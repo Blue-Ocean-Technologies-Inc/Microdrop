@@ -226,11 +226,9 @@ def stop_redis_forward(process):
 def log_join_limits(name):
     """Log what joining a running MicroDrop does not handle yet."""
     logger.warning(
-        f"Joined {name}'s MicroDrop. Known limits: this process's workers flush "
-        "the shared Dramatiq queues when they start, so messages queued there "
-        f"at that moment are lost; {name}'s MicroDrop warns that another "
-        "instance shares its Redis; this computer's preferences are not "
-        f"applied to {name}."
+        f"Joined {name}'s MicroDrop. Known limits: {name}'s MicroDrop warns "
+        "that another instance shares its Redis; this computer's preferences "
+        f"are not applied to {name}."
     )
 
 

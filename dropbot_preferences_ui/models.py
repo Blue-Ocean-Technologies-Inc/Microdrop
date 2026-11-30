@@ -15,6 +15,9 @@ from traits.api import Range, observe
 # Microdrop package imports.
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
 
+# Microdrop utils imports.
+from microdrop_utils.remote_join import skip_app_globals_write_when_joined
+
 # Local imports.
 from .consts import (
     UI_DEFAULT_FREQUENCY,
@@ -89,6 +92,10 @@ class VoltageFrequencyRangePreferences(PreferencesHelper):
         """Seed app_globals with the persisted values on first use, so a
         reader that beats the preferences pane to construction still sees
         this plugin's real state instead of the trait declarations' defaults."""
+
+        if skip_app_globals_write_when_joined("the voltage/frequency ranges"):
+            return
+
         for key in VOLTAGE_FREQUENCY_RANGE_APP_GLOBALS_KEYS:
             if key not in app_globals:
                 app_globals[key] = getattr(self, key)
@@ -99,5 +106,10 @@ class VoltageFrequencyRangePreferences(PreferencesHelper):
     )
     def _publish_to_app_globals(self, event):
         """Mirror any change (from the preferences pane, or any other
-        frontend plugin's spinner) into app_globals for readers."""
+        frontend plugin's spinner) into app_globals for readers. A joined
+        Pi keeps its own values."""
+
+        if skip_app_globals_write_when_joined(f"{event.name}={event.new!r}"):
+            return
+
         app_globals[event.name] = event.new

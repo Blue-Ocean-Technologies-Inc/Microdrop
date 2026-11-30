@@ -34,7 +34,10 @@ from traits.api import (
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
 
 # Microdrop utils imports.
-from microdrop_utils.remote_join import is_joined_remote
+from microdrop_utils.remote_join import (
+    is_joined_remote,
+    skip_app_globals_write_when_joined,
+)
 
 # Local imports.
 from ..consts import CHANNEL_AREAS_KEY, user_disabled_channels_mirror
@@ -330,6 +333,10 @@ class Electrodes(HasTraits):
 
     @observe(CHANNEL_AREAS_KEY)
     def _channel_electrode_areas_scaled_map_changed(self, event):
+        # A joined Pi keeps the channel areas of its own device load.
+        if skip_app_globals_write_when_joined("this computer's channel areas"):
+            return
+
         _update_app_globals_on_trait_change_event(event)
 
     @observe("user_disabled_channels.items, svg_model")

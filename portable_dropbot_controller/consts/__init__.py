@@ -177,6 +177,10 @@ from .hardware import STATUS_EVENTS_RESYNC_INTERVAL_S as STATUS_EVENTS_RESYNC_IN
 from .hardware import STATUS_EVENTS_STALE_S as STATUS_EVENTS_STALE_S
 from .hardware import STATUS_FAILURE_DISCONNECT_LIMIT as STATUS_FAILURE_DISCONNECT_LIMIT
 from .hardware import VOLTAGE_BOUNDS as VOLTAGE_BOUNDS
+from .hardware import StartDeviceMonitoringRequest as StartDeviceMonitoringRequest
+from .hardware import (
+    start_device_monitoring_publisher as start_device_monitoring_publisher,
+)
 from .heater import DEFAULT_TEMP_CHANNEL as DEFAULT_TEMP_CHANNEL
 from .heater import HEATER_FAILSAFE_ALARM_CODES as HEATER_FAILSAFE_ALARM_CODES
 from .heater import TEMP_CHANNEL_MAX as TEMP_CHANNEL_MAX

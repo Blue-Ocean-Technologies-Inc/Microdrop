@@ -17,7 +17,11 @@ from traits.api import Bool, Instance, List, observe
 from traits.observation.api import trait
 
 # Microdrop package imports.
+from portable_dropbot_controller.consts import start_device_monitoring_publisher
 from template_status_and_controls.base_plugin import BaseStatusPlugin
+
+# Microdrop utils imports.
+from microdrop_utils.remote_join import is_joined_remote
 
 # Local imports.
 from .consts import ACTOR_TOPIC_DICT, PKG, PKG_name
@@ -153,16 +157,11 @@ class PortableDropbotStatusAndControlsPlugin(BaseStatusPlugin):
         """A frontend joined to a portable's running MicroDrop starts after
         that backend announced its connection, so every pane would show
         disconnected: once all the panes' listeners are up, ask it again."""
-        from microdrop_utils.remote_join import is_joined_remote
 
         if not is_joined_remote():
             return
 
-        from portable_dropbot_controller.consts import START_DEVICE_MONITORING
-
-        from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
-
-        publish_message(topic=START_DEVICE_MONITORING, message="")
+        start_device_monitoring_publisher.publish({})
 
     def _on_window_created(self, window):
         """Called when the application window is created."""

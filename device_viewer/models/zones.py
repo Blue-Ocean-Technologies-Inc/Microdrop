@@ -45,6 +45,9 @@ from traits.api import (
 # Microdrop package imports.
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
 
+# Microdrop utils imports.
+from microdrop_utils.remote_join import skip_app_globals_write_when_joined
+
 # Local imports.
 from ..consts import (
     ZONE_COLOR_CYCLE,
@@ -790,6 +793,11 @@ class ZoneLayerManager(HasTraits):
     def _mirror_to_app_globals(self, event):
         if not self.globals_key:
             return
+
+        # A joined Pi keeps the zones of its own device load.
+        if skip_app_globals_write_when_joined("this computer's zones"):
+            return
+
         try:
             app_globals[self.globals_key] = self.snapshot_for_app_globals()
         except Exception:

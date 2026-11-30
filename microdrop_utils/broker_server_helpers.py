@@ -30,6 +30,7 @@ from microdrop_utils.child_process_lifetime import (
     parent_death_preexec_fn,
 )
 from microdrop_utils.redis_manager import rebind_redis_hash_proxies
+from microdrop_utils.remote_join import is_joined_remote, joined_host_name
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -280,8 +281,14 @@ def start_workers(**kwargs) -> "dramatiq.worker.Worker":
     # Add the CurrentMessage middleware so you we can inspect the timestamp
     BROKER.add_middleware(CurrentMessage())
 
-    # Flush any old messages, start the worker, then run your app logic
-    BROKER.flush_all()
+    # Flush any old messages, start the worker, then run your app logic.
+    # A joined process shares the other machine's live queues: keep them.
+    if is_joined_remote():
+        logger.info(f"Joined {joined_host_name()}: not flushing its Dramatiq queues")
+
+    else:
+        BROKER.flush_all()
+
     worker = Worker(broker=BROKER, **kwargs)
     worker.start()
 
