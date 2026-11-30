@@ -70,6 +70,11 @@ LAUNCH_JOIN = "join"
 LOOPBACK_HOST = "127.0.0.1"
 JOIN_TIMEOUT_S = 15
 
+#: A raw key on the Pi's Redis (not app_globals) naming the one computer
+#: joined to it, and how long it outlives that computer's last refresh.
+JOIN_LEASE_KEY = "microdrop:remote_join:client"
+JOIN_LEASE_TTL_S = 30
+
 PORTAL_TITLE = "MicroDrop — Choose Where to Run"
 ADD_CONNECTION_TITLE = "Add Portable DropBot"
 

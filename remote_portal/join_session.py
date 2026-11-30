@@ -17,15 +17,26 @@ before any plugin module is imported. Nothing is synced to the Pi; a version
 different from this checkout's is logged, not refused. This computer's
 preferences stay out of the Pi's app_globals (see
 :mod:`microdrop_utils.remote_join`).
+
+Only one computer joins a Pi at a time. Joining claims a lease, the raw
+Redis key ``JOIN_LEASE_KEY`` on the Pi (JSON: host, user, pid, since), with
+``SET NX EX``; a computer finding it taken does not join. A daemon thread
+renews it while joined, and leaving deletes it — both only while it is
+still this computer's. A crash leaves it to expire after
+``JOIN_LEASE_TTL_S``. The Pi itself never reads it.
 """
 
 # Standard library imports.
+import getpass
+import json
+import os
 import socket
 import subprocess
 import threading
 import time
 from collections import deque
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 # Third-party imports.
@@ -41,7 +52,14 @@ from microdrop_utils.child_process_lifetime import (
 from microdrop_utils.remote_join import set_joined_host
 
 # Local imports.
-from .consts import CONNECT_TIMEOUT_S, JOIN_TIMEOUT_S, LOOPBACK_HOST, STOP_TIMEOUT_S
+from .consts import (
+    CONNECT_TIMEOUT_S,
+    JOIN_LEASE_KEY,
+    JOIN_LEASE_TTL_S,
+    JOIN_TIMEOUT_S,
+    LOOPBACK_HOST,
+    STOP_TIMEOUT_S,
+)
 from .store import ConnectionStore
 
 # Logger import.
@@ -60,6 +78,21 @@ SSH_NOT_FOUND = (
     "OpenSSH client not found — install the Windows OpenSSH Client feature "
     "(Settings > System > Optional features)."
 )
+
+#: Compare-and-renew and compare-and-delete of the join lease: another
+#: computer's lease, claimed after ours expired, is never touched.
+RENEW_LEASE_SCRIPT = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('EXPIRE', KEYS[1], ARGV[2])
+end
+return 0
+"""
+RELEASE_LEASE_SCRIPT = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    return redis.call('DEL', KEYS[1])
+end
+return 0
+"""
 
 
 class RemoteSessionError(RuntimeError):
@@ -280,6 +313,125 @@ def wait_for_redis(process, port, timeout_s=JOIN_TIMEOUT_S):
         client.close()
 
 
+def tunnel_redis_client(port):
+    """Return a Redis client on the forward's end here."""
+    return Redis(
+        host=LOOPBACK_HOST,
+        port=port,
+        socket_connect_timeout=CONNECT_TIMEOUT_S,
+        socket_timeout=CONNECT_TIMEOUT_S,
+    )
+
+
+def new_lease_value():
+    """Return the join lease naming this computer and process."""
+    return json.dumps(
+        {
+            "host": socket.gethostname(),
+            "user": getpass.getuser(),
+            "pid": os.getpid(),
+            "since": datetime.now().isoformat(sep=" ", timespec="seconds"),
+        }
+    )
+
+
+def lease_held_message(name, holder_value):
+    """Return what the user is told when another computer holds the lease."""
+
+    try:
+        holder = json.loads(holder_value)
+
+    except (TypeError, ValueError):
+        # Gone or unreadable since the claim failed: name no one.
+        holder = {}
+
+    host = holder.get("host", "another computer")
+    since = holder.get("since", "an unknown time")
+
+    return (
+        f"{name} is already being mirrored by {host} (since {since}). "
+        "Close MicroDrop there first."
+    )
+
+
+def renew_join_lease(name, port, value, stopping):
+    """Renew the lease every third of its lifetime until ``stopping`` is set,
+    on a client of its own; warn once when a renewal fails."""
+    client = tunnel_redis_client(port)
+    renew = client.register_script(RENEW_LEASE_SCRIPT)
+    warned = False
+
+    try:
+        while not stopping.wait(JOIN_LEASE_TTL_S / 3):
+            try:
+                if renew(keys=[JOIN_LEASE_KEY], args=[value, JOIN_LEASE_TTL_S]):
+                    continue
+
+                reason = "it expired, or another computer holds it now"
+
+            except RedisError as exc:
+                reason = exc
+
+            if not warned and not stopping.is_set():
+                logger.warning(f"Could not renew the join lease on {name}: {reason}")
+                warned = True
+
+    finally:
+        client.close()
+
+
+@contextmanager
+def join_lease_context(name, port):
+    """Hold the Pi's join lease for the block.
+
+    Raises
+    ------
+    RemoteSessionError
+        When another computer already holds it, or it cannot be claimed.
+    """
+    client = tunnel_redis_client(port)
+    value = new_lease_value()
+
+    try:
+        claimed = client.set(JOIN_LEASE_KEY, value, nx=True, ex=JOIN_LEASE_TTL_S)
+        holder_value = None if claimed else client.get(JOIN_LEASE_KEY)
+
+    except RedisError as exc:
+        client.close()
+
+        raise RemoteSessionError(
+            f"Could not claim {name} for this computer: {exc}"
+        ) from exc
+
+    if not claimed:
+        client.close()
+
+        raise RemoteSessionError(lease_held_message(name, holder_value))
+
+    stopping = threading.Event()
+    threading.Thread(
+        target=renew_join_lease,
+        args=(name, port, value, stopping),
+        daemon=True,
+    ).start()
+
+    try:
+        yield
+
+    finally:
+        stopping.set()
+
+        try:
+            client.register_script(RELEASE_LEASE_SCRIPT)(
+                keys=[JOIN_LEASE_KEY], args=[value]
+            )
+
+        except RedisError as exc:
+            logger.warning(f"Could not release the join lease on {name}: {exc}")
+
+        client.close()
+
+
 def stop_redis_forward(process):
     """Close the forward; kill it when it does not go in time."""
 
@@ -310,7 +462,8 @@ def joined_session_context(connection, store=None):
     """Point this process at a Pi's running MicroDrop for the block.
 
     Enter it before any plugin module is imported, and instead of starting
-    a Redis server here. The forward closes on exit.
+    a Redis server here. The join lease is released and the forward closed
+    on exit.
 
     Parameters
     ----------
@@ -322,8 +475,8 @@ def joined_session_context(connection, store=None):
     Raises
     ------
     RemoteSessionError
-        When ssh cannot be run here, or the Pi's Redis does not answer
-        through the forward in time.
+        When ssh cannot be run here, the Pi's Redis does not answer
+        through the forward in time, or another computer already joined.
     """
 
     if store is None:
@@ -362,11 +515,12 @@ def joined_session_context(connection, store=None):
                 f"{JOIN_TIMEOUT_S} s — is MicroDrop still running there?{detail}"
             )
 
-        broker_server_helpers.set_redis_endpoint(LOOPBACK_HOST, local_port)
-        set_joined_host(connection.name)
-        log_join_limits(connection.name)
+        with join_lease_context(connection.name, local_port):
+            broker_server_helpers.set_redis_endpoint(LOOPBACK_HOST, local_port)
+            set_joined_host(connection.name)
+            log_join_limits(connection.name)
 
-        yield process
+            yield process
 
     finally:
         stopping.set()
