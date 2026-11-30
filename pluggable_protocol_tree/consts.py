@@ -17,6 +17,9 @@ defined here, ACTOR_TOPIC_DICT aggregating the listener-->topic map."""
 import os
 from pathlib import Path
 
+# Third-party imports.
+from pydantic import BaseModel
+
 # Microdrop package imports.
 from device_viewer.consts import (
     CALIBRATION_DATA,
@@ -54,6 +57,9 @@ from pluggable_protocol_tree.models.report_contributions import (
     ProtocolLoggingDataContributionPublisher,
     ProtocolLoggingMetadataContributionPublisher,
 )
+
+# Microdrop utils imports.
+from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
 
 PKG = ".".join(__name__.split(".")[:-1])
 PKG_name = PKG.title().replace("_", " ")
@@ -236,6 +242,65 @@ protocol_tree_add_step_publisher = ProtocolTreeAddStepPublisher(
 
 SYNC_LISTENER_NAME = "protocol_tree_dv_sync_listener"
 
+# Protocol tree -> every other protocol tree on this Redis (a laptop joined to
+# a portable and the Pi's own GUI): the whole protocol after each settled
+# local edit. A tree receiving it shows the same protocol without sending it
+# back, unless it already shows that revision.
+PROTOCOL_TREE_MIRROR = "ui/protocol_tree/mirror"
+
+# A joining protocol tree -> every other protocol tree: send me your
+# protocol. Answered with a PROTOCOL_TREE_MIRROR, so a joining laptop opens
+# showing the portable's protocol.
+PROTOCOL_TREE_MIRROR_REQUEST = "ui/protocol_tree/mirror_request"
+
+PROTOCOL_MIRROR_LISTENER_NAME = "protocol_tree_mirror_listener"
+
+# Quiet period after the last protocol edit before the mirror is sent:
+# batches a burst of edits (typing, a drag) into one message.
+PROTOCOL_MIRROR_DEBOUNCE_S = 0.5
+
+# How long a joining tree holds back its own edits waiting for the answer to
+# its mirror request; past it, a portable without the mirror is assumed.
+PROTOCOL_MIRROR_ANSWER_TIMEOUT_S = 10.0
+
+
+class ProtocolTreeMirrorMessage(BaseModel):
+    """Payload for PROTOCOL_TREE_MIRROR."""
+
+    # Id of the publishing tree's mirror, so it can skip its echo.
+    origin: str
+
+    # SHA-256 of the protocol's rows (the save format without its metadata):
+    # a tree already showing that revision applies nothing.
+    revision: str
+
+    # The protocol in the save format, as JSON text: kept as text so values
+    # JSON alone allows (NaN) arrive unchanged.
+    protocol: str
+
+    # The sender's protocol name, shown by a joined laptop.
+    protocol_name: str = ""
+
+    # Origin of the PROTOCOL_TREE_MIRROR_REQUEST this answers; None when
+    # sent after an edit.
+    answer_to: str | None = None
+
+
+class ProtocolTreeMirrorRequestMessage(BaseModel):
+    """Payload for PROTOCOL_TREE_MIRROR_REQUEST."""
+
+    # Id of the asking tree's mirror, so it does not answer itself.
+    origin: str
+
+
+protocol_tree_mirror_publisher = ValidatedTopicPublisher(
+    topic=PROTOCOL_TREE_MIRROR, validator_class=ProtocolTreeMirrorMessage
+)
+protocol_tree_mirror_request_publisher = ValidatedTopicPublisher(
+    topic=PROTOCOL_TREE_MIRROR_REQUEST,
+    validator_class=ProtocolTreeMirrorRequestMessage,
+)
+
 # DropBot signals sent once the app-globals state the pre-flight checks read
 # has been written: the sync listener re-checks on them.
 PREFLIGHT_HARDWARE_TOPICS = (HARDWARE_LIMITS_UPDATED, DROPBOT_STATE_UPDATED)
@@ -265,6 +330,10 @@ ACTOR_TOPIC_DICT = {
         CALIBRATION_DATA,
         PROTOCOL_LOGGING_METADATA_CONTRIBUTION,
         PROTOCOL_LOGGING_DATA_CONTRIBUTION,
+    ],
+    PROTOCOL_MIRROR_LISTENER_NAME: [
+        PROTOCOL_TREE_MIRROR,
+        PROTOCOL_TREE_MIRROR_REQUEST,
     ],
 }
 

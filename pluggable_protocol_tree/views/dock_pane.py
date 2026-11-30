@@ -72,6 +72,9 @@ from pluggable_protocol_tree.services.logging.controller import (
 )
 from pluggable_protocol_tree.services.preferences import ProtocolPreferences
 from pluggable_protocol_tree.services.protocol_history import ProtocolHistory
+from pluggable_protocol_tree.services.protocol_mirror_controller import (
+    ProtocolMirrorController,
+)
 from pluggable_protocol_tree.services.protocol_state_tracker import (
     PluggableProtocolStateTracker,
 )
@@ -100,6 +103,7 @@ from microdrop_style.colors import DIALOG_ERROR_TEXT_COLOR
 # Microdrop utils imports.
 from microdrop_utils.decorators import attempt_func_execution_with_error_dialog
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+from microdrop_utils.remote_join import is_joined_remote
 from microdrop_utils.sticky_notes import StickyWindowManager
 
 # Logger import.
@@ -125,6 +129,11 @@ class PluggableProtocolDockPane(TraitsDockPane):
     _pane = Instance(ProtocolTreePane)
 
     sync = Instance(DeviceViewerSyncController)
+
+    #: Mirrors the protocol to the other GUI on this Redis; handed in by the
+    #: plugin, None in a standalone pane.
+    protocol_mirror = Instance(ProtocolMirrorController)
+
     sticky_manager = Instance(StickyWindowManager)
     experiment_manager = Instance(ExperimentManager)
     quick_actions = List(desc="Quick actions to mount under the tree.")
@@ -416,6 +425,16 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # Legacy protocol_grid parity: the full app opens with one default
         # step when no protocol is loaded (no-op once a protocol is loaded).
         pane._seed_default_step_if_empty()
+
+        # Mirror to the other GUI from here on; a joined laptop then fetches
+        # the portable's protocol in place of the default just seeded.
+        if self.protocol_mirror is not None:
+            self.protocol_mirror.attach(
+                self.protocol_state_tracker,
+                self.protocol_history,
+                self._tree_edit_policy,
+            )
+            self.protocol_mirror.request_protocol()
 
         # Initial timeline render (structure + position).
         self._rebuild_timeline()
@@ -1561,6 +1580,13 @@ class PluggableProtocolDockPane(TraitsDockPane):
             ctx.advanced_mode = bool(event.new)
         self._recompute_tree_editable()
 
+    @observe("sync:_protocol_running", dispatch="ui", post_init=True)
+    def _on_joined_run_state_changed(self, event):
+        """A joined laptop locks its tree while the portable runs, as the
+        portable locks its own."""
+        if self._pane is not None and is_joined_remote():
+            self._recompute_tree_editable()
+
     @observe("sync:phase_nav_mode", dispatch="ui", post_init=True)
     def _on_phase_nav_mode_changed(self, event):
         """Mode checkbox toggled anywhere (DV sidebar, this pane, force-exit
@@ -1593,21 +1619,27 @@ class PluggableProtocolDockPane(TraitsDockPane):
         )
 
     ######### Helpers ###################
-    def _recompute_tree_editable(self):
-        """Set tree editability from (running, advanced_mode). Idle: fully
-        editable. Running: cell-value editing only when Advanced Mode is on,
-        and structural edits (Add/Delete/Paste) locked regardless (#434/#471)."""
-        running = bool(self.status_controller.model.running)
+    def _tree_edit_policy(self):
+        """Return (editable, structural) from (running, advanced_mode). Idle:
+        fully editable. Running: cell-value editing only when Advanced Mode
+        is on, and structural edits (Add/Delete/Paste) locked regardless
+        (#434/#471). A joined laptop counts the portable's run as running."""
+        running = bool(self.status_controller.model.running) or (
+            is_joined_remote() and self.sync._protocol_running
+        )
         ctx = self.executor._active_proto_ctx
         advanced = (
             bool(ctx.advanced_mode)
             if ctx is not None
             else bool(self.sync.advanced_mode)
         )
-        self._pane.widget.set_editable(
-            editable=(not running) or advanced,
-            structural=not running,
-        )
+
+        return (not running) or advanced, not running
+
+    def _recompute_tree_editable(self):
+        """Set the tree's editability from ``_tree_edit_policy``."""
+        editable, structural = self._tree_edit_policy()
+        self._pane.widget.set_editable(editable=editable, structural=structural)
 
     def _column_by_id(self, col_id):
         for col in self.manager.columns:

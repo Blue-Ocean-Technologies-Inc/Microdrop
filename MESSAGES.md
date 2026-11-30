@@ -1063,3 +1063,17 @@ UserHelpPlugin listener ─► GUI.invoke_later(open_tutorial) ─► tutorial_a
                            (QtWebEngine dialog; the system browser where QtWebEngine cannot load)
 ```
 
+
+### Protocol mirror: one protocol across a joined laptop and the Pi
+
+Both GUIs' protocol trees show the same protocol. `ProtocolMirrorController` (pluggable_protocol_tree, built with its listener `protocol_tree_mirror_listener` at plugin start, attached by the dock pane) sends every settled local edit — steps, groups, order, cell values, column changes — `PROTOCOL_MIRROR_DEBOUNCE_S` (0.5 s) after the last one, in realtime mode or not.
+
+- PROTOCOL_TREE_MIRROR "ui/protocol_tree/mirror" — `ProtocolTreeMirrorMessage{origin, revision, protocol, protocol_name, answer_to}` via `protocol_tree_mirror_publisher`. `protocol` is the save format (`RowManager.to_json()`) as JSON text; `revision` the SHA-256 of `snapshot_protocol` (the save format without `protocol_metadata`). Not sent when the revision is the one both sides last agreed on (last sent or applied).
+- PROTOCOL_TREE_MIRROR_REQUEST "ui/protocol_tree/mirror_request" — `ProtocolTreeMirrorRequestMessage{origin}` via `protocol_tree_mirror_request_publisher`. Sent by a joined laptop once its pane is built; the Pi (never a joined process) answers with a mirror whose `answer_to` is the asker's origin. Until the answer, or `PROTOCOL_MIRROR_ANSWER_TIMEOUT_S` (10 s), the laptop sends nothing.
+- Receiving: own `origin` dropped; a revision the tree already shows skipped; otherwise applied on the GUI thread with `apply_protocol_change` (only what differs is written, rows keep their objects and the selection) inside `ProtocolHistory.external_change()` (no undo entry), with the debounce suppressed (nothing sent back). The protocol metadata (the device's channel map) is not applied.
+- Modified flag: the Pi keeps its flag as it was (clean stays clean, so AutoSave does not write a laptop's change into the Pi's file). The joined laptop shows the Pi's protocol as a clean copy named after it, with no file of its own (Save goes to Save As, AutoSave idle).
+- Join with unsaved edits: when the answer would replace the laptop's unsaved edits, "Replace Unsaved Protocol?" asks first; NO keeps them, logs a warning and stops the mirror both ways for the session.
+- Runs: the Pi applies a laptop's change only as far as its own GUI allows edits — during a run, cell values with Advanced Mode on and no structural change; anything else is held and applied when the run ends (the latest one wins). The laptop always follows the Pi, and locks its own tree while the Pi runs (`PROTOCOL_RUNNING` from the Pi), as the Pi does.
+
+**Traced flow (step duration edited on the laptop)**
+laptop cell edit → `cell_changed` → 0.5 s quiet → `PROTOCOL_TREE_MIRROR {revision: r2}` → laptop drops its own echo; Pi `apply_mirror` → idle → `apply_protocol_change` writes the one cell (`cell_changed` → tree, DV sync, timeline; no undo entry, no send) → Pi `shared_revision = r2`.

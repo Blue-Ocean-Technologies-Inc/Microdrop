@@ -29,6 +29,7 @@ user-edited and is left out of the snapshots.
 
 # Standard library imports.
 import json
+from contextlib import contextmanager
 
 # Enthought library imports.
 from pyface.undo.api import AbstractCommand, CommandStack, UndoManager
@@ -88,6 +89,12 @@ def _rows_by_uuid(payload):
 def _skeleton(payload):
     """The tree's shape: ``(depth, uuid, type)`` per row, in tree order."""
     return [tuple(values[:3]) for values in payload["rows"]]
+
+
+def same_shape(source, target):
+    """Return whether two snapshots hold the same rows in the same places,
+    so that turning one into the other only writes cell values."""
+    return _skeleton(source) == _skeleton(target)
 
 
 def _row_flags(payload, uuid):
@@ -574,6 +581,20 @@ class ProtocolHistory(HasTraits):
 
         try:
             step()
+        finally:
+            self._restoring = False
+            self._snapshot = snapshot_protocol(self.manager)
+
+    @contextmanager
+    def external_change(self):
+        """Keep the edits made inside the block out of the history and rebase
+        on what they leave: a change that is not this user's (a protocol
+        mirrored from another GUI). Earlier entries stay undoable."""
+        self.flush()
+        self._restoring = True
+
+        try:
+            yield
         finally:
             self._restoring = False
             self._snapshot = snapshot_protocol(self.manager)
