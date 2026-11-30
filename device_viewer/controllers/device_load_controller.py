@@ -106,7 +106,10 @@ class DeviceLoadController(HasTraits):
         self.preferences.DEFAULT_SVG_FILE = svg_file
 
         if mirror and self.device_mirror is not None:
-            self.device_mirror.publish_device(svg_file)
+            # Hashed as it was remembered: not read again.
+            self.device_mirror.publish_device(
+                svg_file, sha256=self.device_mirror.device_sha256
+            )
 
         return True
 

@@ -18,7 +18,9 @@ Redis this is, so only a joined laptop moves files, through the join's
 IRemoteFileTransfer (``microdrop_utils.remote_join``): it copies its file
 into the Pi's device folder before sending, and the Pi's file down before
 loading it. Copies run on a thread of their own; a failure is logged and
-shown to the user.
+shown to the user. Nothing is hashed or sent while no other frontend can be
+mirroring this one (``microdrop_utils.mirror_peer``), except in answer to a
+request.
 """
 
 # Standard library imports.
@@ -39,6 +41,7 @@ from microdrop_application.helpers import get_microdrop_redis_globals_manager
 
 # Microdrop utils imports.
 from microdrop_utils.file_handler import file_sha256
+from microdrop_utils.mirror_peer import MirrorPeerCheck
 from microdrop_utils.remote_join import (
     RemoteFileTransferError,
     is_joined_remote,
@@ -72,6 +75,10 @@ class DeviceMirrorController(HasTraits):
     #: Knows which device file this viewer has loaded.
     svg_persistence = Instance(SvgPersistenceService)
 
+    #: Whether another frontend can be mirroring this viewer; the layout
+    #: mirror asks it too.
+    peer_check = Instance(MirrorPeerCheck, ())
+
     #: Loads a received device's local path into this viewer without
     #: sending it back; called on the GUI thread.
     apply_device = Callable()
@@ -99,25 +106,34 @@ class DeviceMirrorController(HasTraits):
 
     # ---------------------------------------------------------- sending
 
-    def publish_device(self, svg_file=None):
-        """Send the device in ``svg_file`` (default: the loaded one) to the
-        other viewers; a joined laptop first copies it to the Pi."""
+    def publish_device(self, svg_file=None, sha256="", force=False):
+        """Send the device in ``svg_file`` (default: the loaded one), whose
+        content hashes to ``sha256`` ("" not known yet), to the other
+        viewers; a joined laptop first copies it to the Pi. Without
+        ``force``, only while another frontend can be mirroring this one."""
         svg_file = str(svg_file or self.svg_persistence.loaded_path)
 
         if not svg_file:
+            return
+
+        if not (force or self.peer_check.peer_present()):
+            logger.debug(f"Device mirror not sent: {svg_file}, nobody mirrors")
+
             return
 
         transfer = joined_file_transfer()
 
         if transfer is not None:
             threading.Thread(
-                target=self._push_and_publish, args=(transfer, svg_file), daemon=True
+                target=self._push_and_publish,
+                args=(transfer, svg_file, sha256),
+                daemon=True,
             ).start()
 
             return
 
         try:
-            sha256 = file_sha256(svg_file)
+            sha256 = sha256 or file_sha256(svg_file)
 
         except OSError as exc:
             logger.error(f"Device mirror not sent: cannot read {svg_file}: {exc}")
@@ -126,11 +142,11 @@ class DeviceMirrorController(HasTraits):
 
         self._publish(svg_file, sha256)
 
-    def _push_and_publish(self, transfer, svg_file):
+    def _push_and_publish(self, transfer, svg_file, sha256):
         """Copy ``svg_file`` into the Pi's device folder, then send the copy."""
 
         try:
-            sha256 = file_sha256(svg_file)
+            sha256 = sha256 or file_sha256(svg_file)
             remote_dir = app_globals.get(DEVICE_REPO_DIR_KEY)
 
             if not remote_dir:
@@ -260,7 +276,8 @@ class DeviceMirrorController(HasTraits):
             return
 
         logger.info(f"Device mirror request answered: asked by {request.origin}")
-        GUI.invoke_later(self.publish_device)
+        self.peer_check.note_peer()
+        GUI.invoke_later(self.publish_device, None, "", True)
 
     # ---------------------------------------------------------- helpers
 

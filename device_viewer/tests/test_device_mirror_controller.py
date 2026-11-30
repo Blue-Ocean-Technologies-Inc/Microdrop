@@ -30,6 +30,7 @@ from device_viewer.services.svg_persistence_service import SvgPersistenceService
 
 # Microdrop utils imports.
 from microdrop_utils.file_handler import file_sha256
+from microdrop_utils.mirror_peer import MirrorPeerCheck
 
 
 @provides(IDeviceViewMainModel)
@@ -190,3 +191,68 @@ def test_relative_or_climbing_path_is_refused(controller, gui, path):
     gui.run_all()
 
     assert controller.applied == []
+
+
+# -------------------------------------------------------------- sending
+
+
+@pytest.fixture
+def sent(monkeypatch):
+    messages = []
+    monkeypatch.setattr(
+        device_mirror_controller.device_mirror_publisher,
+        "publish",
+        lambda message, **_: messages.append(message),
+    )
+
+    return messages
+
+
+@pytest.fixture
+def hashes(monkeypatch):
+    """Count the device files hashed while sending."""
+    hashed = []
+
+    def _counting_sha256(path):
+        hashed.append(path)
+
+        return file_sha256(path)
+
+    monkeypatch.setattr(device_mirror_controller, "file_sha256", _counting_sha256)
+
+    return hashed
+
+
+def test_nothing_hashed_or_sent_when_nobody_mirrors(
+    controller, devices, gui, sent, hashes
+):
+    controller.peer_check = MirrorPeerCheck(
+        joined=lambda: False, joinable=lambda: False
+    )
+
+    controller.publish_device(devices[1])
+
+    assert (sent, hashes) == ([], [])
+
+
+def test_loaded_device_is_sent_without_hashing_it_again(
+    controller, devices, gui, sent, hashes
+):
+    controller.peer_check = MirrorPeerCheck(joined=lambda: True)
+    sha256 = file_sha256(devices[1])
+
+    controller.publish_device(devices[1], sha256=sha256)
+
+    assert hashes == []
+    assert [message["sha256"] for message in sent] == [sha256]
+
+
+def test_request_answered_when_nobody_seemed_to_mirror(controller, gui, sent):
+    controller.peer_check = MirrorPeerCheck(
+        joined=lambda: False, joinable=lambda: False
+    )
+
+    controller.answer_request(json.dumps({"origin": str(uuid.uuid4())}))
+    gui.run_all()
+
+    assert len(sent) == 1
