@@ -22,7 +22,7 @@ without knowing it goes over ssh.
 """
 
 # Enthought library imports.
-from traits.api import HasTraits, Instance, Int, Interface, Str
+from traits.api import HasTraits, Instance, Int, Interface, Set, Str
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join_keys import now_text
@@ -79,6 +79,9 @@ class JoinedRemote(HasTraits):
     #: gave none.
     file_transfer = Instance(IRemoteFileTransfer)
 
+    #: The app_globals writes already logged as skipped.
+    skipped_writes = Set(Str)
+
 
 #: The joined machine; None when this process runs on its own Redis.
 _joined_remote = None
@@ -128,7 +131,8 @@ def is_joined_remote():
 
 
 def skip_app_globals_write_when_joined(what):
-    """Return True, logging why, when ``what`` must not reach app_globals.
+    """Return True, logging why the first time, when ``what`` must not reach
+    app_globals.
 
     Seeding points call it before writing a preference value: a joined
     frontend reads the Pi's values instead of overwriting them.
@@ -137,6 +141,13 @@ def skip_app_globals_write_when_joined(what):
     if _joined_remote is None:
         return False
 
-    logger.info(f"Joined {_joined_remote.name}: not writing {what} to its app_globals")
+    message = f"Joined {_joined_remote.name}: not writing {what} to its app_globals"
+
+    if what in _joined_remote.skipped_writes:
+        logger.debug(message)
+
+    else:
+        _joined_remote.skipped_writes.add(what)
+        logger.info(message)
 
     return True

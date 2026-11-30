@@ -107,7 +107,7 @@ class PreflightController(HasTraits):
         report.scope_line = _scope_line(context, report.step_count)
         report.checks = checks
 
-        logger.info(f"Pre-flight ({report.scope_line}): {report.overall}")
+        logger.debug(f"Pre-flight ({report.scope_line}): {report.overall}")
 
         return report
 
