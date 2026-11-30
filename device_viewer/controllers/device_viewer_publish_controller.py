@@ -273,7 +273,8 @@ class DeviceViewerPublishController(HasTraits):
                     f"channels: {self.model.electrodes.actuated_channels}"
                 )
                 electrode_state_change_publisher.publish(
-                    self.model.electrodes.actuated_channels
+                    self.model.electrodes.actuated_channels,
+                    origin=str(self.model.uuid),
                 )
 
                 return

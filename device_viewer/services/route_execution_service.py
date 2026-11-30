@@ -273,7 +273,9 @@ class RouteExecutionService(HasTraits):
             # free_mode or phase_navigation_mode while idle) is closed and
             # would silently drop this restore — publish explicitly instead,
             # same reason _cleanup does (#493 review F1).
-            electrode_state_change_publisher.publish(self._user_toggled_channels)
+            electrode_state_change_publisher.publish(
+                self._user_toggled_channels, origin=str(self.model.uuid)
+            )
         self._execution_plan = []
         self._current_phase_index = 0
         self._last_set_channels = set()
@@ -475,7 +477,8 @@ class RouteExecutionService(HasTraits):
         )
 
         electrode_state_change_publisher.publish(
-            set() if step_selected_idle else self._user_toggled_channels
+            set() if step_selected_idle else self._user_toggled_channels,
+            origin=str(self.model.uuid),
         )
 
         self._last_set_channels = set()

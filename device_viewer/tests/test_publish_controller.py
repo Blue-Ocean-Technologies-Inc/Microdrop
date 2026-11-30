@@ -142,7 +142,7 @@ def test_electrode_update_published_in_free_mode(
     model.electrodes.actuated_channels = {0}
 
     electrode_publisher.publish.assert_called_once_with(
-        model.electrodes.actuated_channels
+        model.electrodes.actuated_channels, origin=str(model.uuid)
     )
 
 

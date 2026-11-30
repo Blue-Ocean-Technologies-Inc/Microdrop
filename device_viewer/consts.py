@@ -94,6 +94,7 @@ from dropbot_controller.consts import (
     HALTED,
     REALTIME_MODE_UPDATED,
 )
+from electrode_controller.consts import ELECTRODES_STATE_CHANGE
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
@@ -225,6 +226,8 @@ ACTOR_TOPIC_DICT = {
         DEVICE_VIEWER_LOAD_SVG_REQUEST,
         PHASE_NAVIGATION_MODE,
         PHASE_NAVIGATION_REQUEST,
+        # Another frontend's user actuation, mirrored onto this view.
+        ELECTRODES_STATE_CHANGE,
         # Note: DEVICE_VIEWER_GEOMETRY_CHANGED is published BY the DV;
         # the DV does not consume it. The pluggable_protocol_tree
         # controller subscribes via SYNC_ACTOR_TOPIC_DICT. Likewise

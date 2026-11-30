@@ -104,13 +104,14 @@ Receiving: (Via handlers)
 - SETUP_SUCCESS "dropbot/signals/setup_success"
 - PHASE_NAVIGATION_MODE "ui/phase_navigation_mode" (** also self-published)
 - PHASE_NAVIGATION_REQUEST "ui/device_viewer/phase_navigation_request"
+- ELECTRODES_STATE_CHANGE "hardware/requests/electrodes_state_change" (** also self-published) — mirrors another frontend's user actuation (`origin` = that device viewer model's uuid, or None from an older MicroDrop) onto `actuated_channels` without republishing or recording undo; its own echo and anything arriving during a protocol run or route playback (`PROTOCOL_RUNNING`, which covers protocol actuation, also `origin` None) are dropped (`_on_electrodes_state_change_triggered`)
 - DEVICE_VIEWER_CAMERA_SELECT_SOURCE "ui/device_viewer/camera/select_source" (see the camera source selection flow below)
 - DEVICE_VIEWER_CAMERA_APPLY_SETTINGS "ui/device_viewer/camera/apply_settings" (a step's capture setup; see the per-step capture camera settings flow below)
 - DISABLED_CHANNELS_CHANGED "hardware/signals/disabled_channels_changed" (replaces the hardware-disabled set only; see the disabled channels flow below)
 - SHOW_RECORDING "ui/device_viewer/recording_viewer/show_recording" — play the recording at `path` in the Recording Viewer, its pane brought forward (`ShowRecordingRequest`, via `show_recording_publisher`, in `recording_viewer_consts.py`; the video cards' Show button; heard by `RecordingViewerMessageHandler`, made at the plugin's start); see the camera captures flow below
 
 Sending: (Via publish_method)
-- ELECTRODES_STATE_CHANGE "dropbot/requests/electrodes_state_change"
+- ** ELECTRODES_STATE_CHANGE "dropbot/requests/electrodes_state_change"
 - DETECT_DROPLETS "dropbot/requests/detect_droplets" (Find Liquid: the device's channels minus every disabled one; nothing when all are disabled)
 - START_DEVICE_MONITORING "dropbot/requests/start_device_monitoring"
 - SET_REALTIME_MODE "hardware/requests/set_realtime_mode" (T shortcut, via keyboard_shortcut_service)
