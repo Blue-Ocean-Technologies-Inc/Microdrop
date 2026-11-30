@@ -266,17 +266,21 @@ class PortableDropbotStatusAndControlsMessageHandler(BaseMessageHandler):
 
     def _on_light_fan_state_updated_triggered(self, body):
         """Show the light and fan state the backend applied, whichever GUI
-        asked for it. The reported trait is set first, so the controller
-        takes the toggle change for a report and does not send it back; an
-        unknown fan (None) leaves the fan toggle as it is."""
+        asked for it, without sending it back. An unknown fan (None) shows
+        the last reported fan state, so a refused set reverts the toggle."""
         state = LightFanStateUpdated.model_validate_json(str(body))
-
-        self.model.light_on_reported = state.light_on
-        self.model.light_on = state.light_on
 
         if state.fan_on is not None:
             self.model.fan_state_reported = state.fan_on
-            self.model.fan_state = state.fan_on
+
+        self.model.applying_light_fan_report = True
+
+        try:
+            self.model.light_on = state.light_on
+            self.model.fan_state = self.model.fan_state_reported
+
+        finally:
+            self.model.applying_light_fan_report = False
 
     def _on_alarm_triggered(self, body):
         """One REPORT_ALARM frame: a raise adds its code to the active

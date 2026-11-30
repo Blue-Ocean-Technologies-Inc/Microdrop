@@ -135,11 +135,13 @@ class PortableDropbotStatusAndControlsController(
     # ---- Mechanism quick controls ------------------------------------
     # The toggles mirror the motor snapshot (*_reported, synced by the
     # model); only a click CONTRADICTING the reported state is a user
-    # request. Mechanisms are not actuation, so nothing queues behind
-    # realtime mode.
+    # request. The fan and light toggles instead send every change but a
+    # report's, so a fast second click is not taken for the state the
+    # first one left. Mechanisms are not actuation, so nothing queues
+    # behind realtime mode.
     @observe("model:fan_state")
     def _on_fan_changed(self, event):
-        if bool(event.new) == self.model.fan_state_reported:
+        if self.model.applying_light_fan_report:
             return
 
         # No board: the backend drives the one its fan-board preference names.
@@ -205,7 +207,7 @@ class PortableDropbotStatusAndControlsController(
 
     @observe("model:light_on")
     def _on_light_on_changed(self, event):
-        if bool(event.new) == self.model.light_on_reported:
+        if self.model.applying_light_fan_report:
             return
 
         publish_message(topic=SET_LIGHT_ON, message=str(bool(event.new)))

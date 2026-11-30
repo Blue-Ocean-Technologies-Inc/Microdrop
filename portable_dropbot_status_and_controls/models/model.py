@@ -79,9 +79,10 @@ class PortableDropbotStatusAndControlsModel(DropletReadoutsModelMixin, BaseStatu
     light_on = Bool(
         True, desc="Light switch; off drives the LED to 0 keeping the % setpoint"
     )
-    #: The light switch the backend applied (LIGHT_FAN_STATE_UPDATED); a
-    #: light_on change matching it is not a user request.
-    light_on_reported = Bool(True)
+    #: True while a LIGHT_FAN_STATE_UPDATED report is written into light_on
+    #: and fan_state: those changes show the backend's state and are not
+    #: sent back. Every other change of either is the user's toggle.
+    applying_light_fan_report = Bool(False)
 
     # ---- Chevron-collapsed group toggles: only the actuation
     # essentials stay visible; the rest opens on demand (the raw
@@ -118,8 +119,9 @@ class PortableDropbotStatusAndControlsModel(DropletReadoutsModelMixin, BaseStatu
 
     # ---- Mechanism quick controls ------------------------------------
     #: Fan state. The board does not read it back: the backend reports the
-    #: state it last set (fan_state_reported). Which board's fan it drives
-    #: is the backend's fan-board preference.
+    #: state it last set (fan_state_reported), which a refused or unknown
+    #: set shows again. Which board's fan it drives is the backend's
+    #: fan-board preference.
     fan_state = Bool()
     fan_state_reported = Bool()
     # The mechanism toggles mirror what the motor snapshot reports
