@@ -40,6 +40,7 @@ from microdrop_utils.session_heartbeat import (
 )
 
 # Local imports.
+from .actor_routes import ActorRoutesMiddleware
 from .consts import ACTOR_TOPIC_ROUTES, PKG, PKG_name
 
 # Logger import.
@@ -62,6 +63,9 @@ class MessageRouterPlugin(Plugin):
     #: sweep of a sibling process leaves it alone.
     heartbeat = Instance(SessionHeartbeat)
 
+    #: Holds each listener actor's routes until this process declares it.
+    routes_middleware = Instance(ActorRoutesMiddleware)
+
     # Queue names must start with a letter or underscore, not a digit.
     listener_queue = LISTENER_QUEUE_PREFIX + str(uuid.uuid4())
 
@@ -83,6 +87,12 @@ class MessageRouterPlugin(Plugin):
         return SessionHeartbeat(
             redis_client=dramatiq.get_broker().client,
             listener_queue=self.listener_queue,
+        )
+
+    def _routes_middleware_default(self):
+        return ActorRoutesMiddleware(
+            broker=dramatiq.get_broker(),
+            router_data=self.router_actor.message_router_data,
         )
 
     def start(self):
@@ -110,6 +120,8 @@ class MessageRouterPlugin(Plugin):
                 "startup sweep of dead listener queues failed; continuing without it"
             )
 
+        dramatiq.get_broker().add_middleware(self.routes_middleware)
+
         # assign topics to actors when plugin starts
         self._update_router_subscriptions(added=self.actor_topic_routing, removed=[])
 
@@ -122,7 +134,12 @@ class MessageRouterPlugin(Plugin):
         """
         self._update_router_subscriptions(added=[], removed=self.actor_topic_routing)
 
-        dramatiq.get_broker().flush(self.listener_queue)
+        broker = dramatiq.get_broker()
+
+        if self.routes_middleware in broker.middleware:
+            broker.middleware.remove(self.routes_middleware)
+
+        broker.flush(self.listener_queue)
         logger.info(f"router listener queue {self.listener_queue} dropped")
 
         self.heartbeat.stop()
@@ -189,9 +206,12 @@ class MessageRouterPlugin(Plugin):
         to both — the other order would strip the freshly re-added pair.
         """
         data = self.router_actor.message_router_data
+
         for actor_topics_routes in removed:
             for actor_name, topics_list in actor_topics_routes.items():
-                for topic in topics_list:
+                routed = self.routes_middleware.remove_routes(actor_name, topics_list)
+
+                for topic in routed:
                     try:
                         data.remove_subscriber_from_topic(topic, actor_name)
                         logger.debug(f"router unsubscribed {actor_name} from {topic}")
@@ -206,10 +226,7 @@ class MessageRouterPlugin(Plugin):
 
         for actor_topics_routes in added:
             for actor_name, topics_list in actor_topics_routes.items():
-                for topic in topics_list:
-                    data.add_subscriber_to_topic(topic, actor_name)
-
-                logger.debug(f"router subscribed {actor_name} to {topics_list}")
+                self.routes_middleware.add_routes(actor_name, topics_list)
 
     @on_trait_change("actor_topic_routing_items")
     def _on_actor_topic_routing_items_changed(self, event):
