@@ -184,10 +184,14 @@ class ElectrodeLayer:
         # children they are painted over by later-added sibling electrodes
         # wherever a label overhangs its own shape. ElectrodeViews sit at
         # the origin, so the labels' coordinates are already scene coords.
+        # A label unparented this way stays in its electrode's scene, so it
+        # is added only when it is not there already (Qt warns otherwise).
         for electrode_view in self.electrode_views.values():
             electrode_view.text_path.setParentItem(None)
             electrode_view.text_path.setZValue(1)
-            parent_scene.addItem(electrode_view.text_path)
+
+            if electrode_view.text_path.scene() is not parent_scene:
+                parent_scene.addItem(electrode_view.text_path)
 
     def add_connections_to_scene(self, parent_scene: "QGraphicsScene"):
         """

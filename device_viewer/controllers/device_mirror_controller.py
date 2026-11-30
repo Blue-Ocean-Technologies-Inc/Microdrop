@@ -161,6 +161,8 @@ class DeviceMirrorController(HasTraits):
         mirror = DeviceMirrorMessage.model_validate_json(message)
 
         if mirror.origin == str(self.model.uuid):
+            logger.debug(f"Device mirror: own message for {mirror.file_name} ignored")
+
             return
 
         logger.info(
@@ -168,9 +170,7 @@ class DeviceMirrorController(HasTraits):
             f"{mirror.path}, origin {mirror.origin}"
         )
 
-        if mirror.sha256 == self._loaded_sha256():
-            logger.info(f"Device mirror: {mirror.file_name} is already loaded here")
-
+        if self._already_loaded(mirror):
             return
 
         transfer = joined_file_transfer()
@@ -189,7 +189,7 @@ class DeviceMirrorController(HasTraits):
 
             return
 
-        GUI.invoke_later(self.apply_device, mirror.path)
+        GUI.invoke_later(self._apply, mirror, mirror.path)
 
     def _fetch_and_apply(self, transfer, mirror):
         """Copy the Pi's device down, then load the local copy."""
@@ -204,8 +204,21 @@ class DeviceMirrorController(HasTraits):
 
             return
 
-        logger.info(f"Device mirror: loading {local_path} for {mirror.file_name}")
-        GUI.invoke_later(self.apply_device, str(local_path))
+        GUI.invoke_later(self._apply, mirror, str(local_path))
+
+    def _apply(self, mirror, local_path):
+        """Load ``local_path`` for ``mirror`` on the GUI thread, unless an
+        earlier message already loaded that content: messages queue up
+        behind a load, so the check made on receipt can be stale."""
+
+        if self._already_loaded(mirror):
+            return
+
+        logger.info(
+            f"Device mirror applied: loading {local_path} for {mirror.file_name} "
+            f"({mirror.sha256[:8]}), not sent back"
+        )
+        self.apply_device(local_path)
 
     def answer_request(self, message):
         """Send this viewer's device to the viewer that asked for it."""
@@ -218,6 +231,20 @@ class DeviceMirrorController(HasTraits):
         GUI.invoke_later(self.publish_device)
 
     # ---------------------------------------------------------- helpers
+
+    def _already_loaded(self, mirror):
+        """Return True, logging the skip, when this viewer already shows
+        ``mirror``'s content."""
+
+        if mirror.sha256 != self._loaded_sha256():
+            return False
+
+        logger.info(
+            f"Device mirror skipped: {mirror.file_name} ({mirror.sha256[:8]}) is "
+            "already loaded here"
+        )
+
+        return True
 
     def _loaded_sha256(self):
         """Return the SHA-256 of the loaded device file, "" when none."""

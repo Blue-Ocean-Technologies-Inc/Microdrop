@@ -1,0 +1,139 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""DeviceMirrorController never loads a device twice: its own messages and
+content it already shows are skipped, including duplicates queued behind a
+load, so mirrored loads cannot bounce between viewers."""
+
+# Standard library imports.
+import json
+import uuid
+
+# Third-party imports.
+import pytest
+
+# Enthought library imports.
+from traits.api import UUID, HasTraits, provides
+
+# Microdrop package imports.
+from device_viewer.controllers import device_mirror_controller
+from device_viewer.controllers.device_mirror_controller import DeviceMirrorController
+from device_viewer.interfaces.i_main_model import IDeviceViewMainModel
+from device_viewer.services.svg_persistence_service import SvgPersistenceService
+
+# Microdrop utils imports.
+from microdrop_utils.file_handler import file_sha256
+
+
+@provides(IDeviceViewMainModel)
+class _Model(HasTraits):
+    uuid = UUID(can_init=True)
+
+
+class _QueuedGui:
+    """Holds ``invoke_later`` calls until the test runs them, like the GUI
+    thread's event queue does behind a load."""
+
+    def __init__(self):
+        self.queued = []
+
+    def invoke_later(self, callable_, *args):
+        self.queued.append((callable_, args))
+
+    def run_all(self):
+        queued, self.queued = self.queued, []
+
+        for callable_, args in queued:
+            callable_(*args)
+
+
+@pytest.fixture
+def gui(monkeypatch):
+    queued_gui = _QueuedGui()
+    monkeypatch.setattr(device_mirror_controller, "GUI", queued_gui)
+    monkeypatch.setattr(device_mirror_controller, "joined_file_transfer", lambda: None)
+
+    return queued_gui
+
+
+@pytest.fixture
+def devices(tmp_path):
+    first = tmp_path / "first.svg"
+    second = tmp_path / "second.svg"
+    first.write_text("<svg id='first'/>")
+    second.write_text("<svg id='second'/>")
+
+    return first, second
+
+
+@pytest.fixture
+def controller(devices):
+    persistence = SvgPersistenceService(loaded_path=str(devices[0]))
+    applied = []
+
+    def apply_device(path):
+        # Stands in for the pane's load: the loaded device changes.
+        applied.append(path)
+        persistence.loaded_path = path
+
+    mirror = DeviceMirrorController(
+        model=_Model(uuid=uuid.uuid4()),
+        svg_persistence=persistence,
+        apply_device=apply_device,
+    )
+    mirror.applied = applied
+
+    return mirror
+
+
+def _message(path, origin):
+    return json.dumps(
+        {
+            "origin": str(origin),
+            "file_name": path.name,
+            "sha256": file_sha256(path),
+            "path": str(path),
+        }
+    )
+
+
+def test_own_message_is_ignored(controller, devices, gui):
+    controller.receive_device(_message(devices[1], controller.model.uuid))
+    gui.run_all()
+
+    assert controller.applied == []
+
+
+def test_content_already_loaded_is_skipped(controller, devices, gui):
+    controller.receive_device(_message(devices[0], uuid.uuid4()))
+    gui.run_all()
+
+    assert controller.applied == []
+
+
+def test_new_content_loads_once(controller, devices, gui):
+    message = _message(devices[1], uuid.uuid4())
+
+    controller.receive_device(message)
+    gui.run_all()
+    controller.receive_device(message)
+    gui.run_all()
+
+    assert controller.applied == [str(devices[1])]
+
+
+def test_duplicates_queued_behind_a_load_apply_once(controller, devices, gui):
+    message = _message(devices[1], uuid.uuid4())
+
+    controller.receive_device(message)
+    controller.receive_device(message)
+    gui.run_all()
+
+    assert controller.applied == [str(devices[1])]
