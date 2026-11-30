@@ -17,6 +17,7 @@ DeviceViewMainModel and a stub video item (camera pixel (x, y) shows at
 item (2x, 2y + 60)); the publishers are mocked."""
 
 # Standard library imports.
+import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -43,12 +44,24 @@ from device_viewer.controllers.device_viewer_publish_controller import (
     DeviceViewerPublishController,
 )
 from device_viewer.models.alignment_preset_store import AlignmentPresetStore
+from device_viewer.models.camera import CameraModel
+from device_viewer.models.camera_identity import CameraIdentity
 from device_viewer.models.main_model import DeviceViewMainModel
 from device_viewer.models.perspective import PerspectiveModel
 from device_viewer.preferences import DeviceViewerPreferences
 from device_viewer.utils.camera_endpoints import CameraEndpointStore
 
 MIRROR_MODULE = "device_viewer.controllers.camera_alignment_mirror_controller"
+
+LOCAL_CAMERA = CameraIdentity(camera_id="usb#a", label="USB Camera")
+PORTABLE_CAMERA = CameraIdentity(label="Portable camera (pi)")
+
+#: The laptop's alignment preferences, and whose alignment they hold.
+ALIGNMENT_PREFERENCES = (
+    "camera.reference_rect",
+    "camera.transformed_reference_rect",
+    "camera.alignment_setup",
+)
 
 DEVICES = Path(__file__).resolve().parents[1] / "resources" / "devices"
 
@@ -102,6 +115,7 @@ def mirror(model, tmp_path):
         post_notification=MagicMock(),
         get_video_item=StubVideoItem,
         get_dialog_parent=lambda: None,
+        is_remote_camera=lambda camera: camera.same_as(PORTABLE_CAMERA),
     )
 
     return CameraAlignmentMirrorController(alignment=alignment)
@@ -232,6 +246,63 @@ def test_laptop_ignores_its_own_message(_joined, mirror):
         )
 
     gui.invoke_later.assert_not_called()
+
+
+def _preferences(model):
+    preferences = model.preferences.preferences
+
+    return [preferences.get(name, "") for name in ALIGNMENT_PREFERENCES]
+
+
+def _view_portable_and_back(mirror, model):
+    """Switch to the portable feed, show the portable's alignment and edit
+    it there, then switch back to the local camera."""
+    cameras = mirror.alignment.camera_model
+
+    cameras.camera_identity = PORTABLE_CAMERA
+    mirror.portable_feed_active = True
+    mirror._keep_and_apply(_message())
+    _set_live(
+        model, [[10.0, 10.0], [600.0, 10.0], [600.0, 400.0], [10.0, 400.0]], SCENE_QUAD
+    )
+    mirror.portable_feed_active = False
+    cameras.camera_identity = LOCAL_CAMERA
+
+
+def test_portable_alignment_never_reaches_the_laptop_preferences(mirror, model):
+    local_quad = [[20.0, 30.0], [300.0, 30.0], [300.0, 200.0], [20.0, 200.0]]
+    _set_live(model, local_quad, [[5.0, 5.0], [90.0, 5.0], [90.0, 70.0], [5.0, 70.0]])
+    mirror.alignment.camera_model = CameraModel(camera_identity=LOCAL_CAMERA)
+    local_reference = _reference(model)
+    saved = _preferences(model)
+
+    _view_portable_and_back(mirror, model)
+
+    # The local camera's alignment is back exactly, and nothing of the
+    # portable's was saved here.
+    assert _reference(model) == local_reference
+    assert _preferences(model) == saved
+    assert (
+        mirror.alignment.preset_store.last_used_for(PORTABLE_CAMERA, "2x3device")
+        is None
+    )
+
+
+def test_unaligned_local_camera_stays_unaligned(mirror, model):
+    mirror.alignment.camera_model = CameraModel(camera_identity=LOCAL_CAMERA)
+    saved = _preferences(model)
+
+    _view_portable_and_back(mirror, model)
+
+    assert _reference(model) == []
+    assert model.camera_perspective.transformation.isIdentity()
+
+    # Still no alignment saved for it ("" and "[]" alike), still its setup.
+    rects = _preferences(model)[:2]
+
+    assert saved[:2] == ["", ""]
+    assert all(json.loads(text or "[]") == [] for text in rects)
+    assert json.loads(_preferences(model)[2])["camera_id"] == LOCAL_CAMERA.camera_id
 
 
 # ---------------------------------------------------------------------- #

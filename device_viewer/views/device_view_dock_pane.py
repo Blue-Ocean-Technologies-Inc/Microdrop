@@ -94,6 +94,7 @@ from ..controllers.camera_alignment_controller import (
 )
 from ..controllers.camera_alignment_mirror_controller import (
     CameraAlignmentMirrorController,
+    is_portable_camera,
 )
 from ..controllers.device_load_controller import DeviceLoadController
 from ..controllers.device_mirror_controller import DeviceMirrorController
@@ -380,6 +381,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
                 if self.camera_control_widget is not None
                 else ""
             ),
+            is_remote_camera=is_portable_camera,
         )
         self.camera_alignment_mirror = CameraAlignmentMirrorController(
             alignment=self.camera_alignment_controller

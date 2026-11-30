@@ -52,6 +52,12 @@ class PerspectiveModel(HasTraits):
     #: undo stack.
     restoring = Bool(False)
 
+    #: Whether the rects are saved to the preferences. False while the live
+    #: alignment belongs to a camera whose alignment is kept on another
+    #: computer (a joined portable's): the preferences keep the last local
+    #: camera's alignment meanwhile.
+    persisted = Bool(True)
+
     # -------------------- Methods ------------------------
     def get_closest_point(self, point: QPointF) -> Tuple[Optional[QPointF], int]:
         """

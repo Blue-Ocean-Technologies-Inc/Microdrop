@@ -60,6 +60,14 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
+def is_portable_camera(camera):
+    """Whether ``camera`` (a CameraIdentity) is the joined portable's camera
+    feed, whose alignment is the portable's and kept in memory only."""
+    return is_joined_remote() and camera.label == portable_camera_label(
+        joined_host_name()
+    )
+
+
 def quad_in_frame_if_possible(camera_quad, frame_size, target_size):
     """Return ``(quad, size)``: ``camera_quad`` (pixels of a ``frame_size``
     frame) in pixels of a ``target_size`` frame, or unchanged when no
@@ -259,16 +267,14 @@ class CameraAlignmentMirrorController(HasTraits):
 
     # ------------------------------------------------------- joined laptop
 
-    @observe("alignment:camera_model:[selected_camera,provider_feed_active]")
+    @observe("alignment:camera_model:[camera_identity,provider_feed_active]")
     def _follow_portable_feed(self, event):
         """Ask for the portable's alignment whenever its feed starts."""
         camera_model = self.alignment.camera_model
         active = (
-            is_joined_remote()
-            and camera_model is not None
+            camera_model is not None
             and camera_model.provider_feed_active
-            and camera_model.selected_camera
-            == portable_camera_label(joined_host_name())
+            and is_portable_camera(camera_model.camera_identity)
         )
 
         if active == self.portable_feed_active:

@@ -715,6 +715,10 @@ class DeviceViewMainModel(HasTraits):
 
     @observe("camera_perspective:transformation")
     def _camera_perspective_changed(self, event=None):
+
+        if not self.camera_perspective.persisted:
+            return
+
         self.preferences.preferences.set(
             "camera.reference_rect",
             qpointf_list_serialize(self.camera_perspective.reference_rect),
