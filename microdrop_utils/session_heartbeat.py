@@ -109,12 +109,29 @@ class SessionHeartbeat(HasTraits):
         self.redis_client.set(self.key, owner, ex=self.ttl_s)
 
     def _refresh_until_stopped(self):
+        """Refresh the key until stopped, logging the first failure of an
+        outage and its recovery, not every retry."""
+        failing = False
+
         while not self._stop_event.wait(self.refresh_s):
             try:
                 self._write_key()
+
             except RedisError as error:
                 # A missed refresh is survivable while the key's TTL lasts.
-                logger.warning(f"session heartbeat {self.key} not refreshed: {error}")
+                if not failing:
+                    logger.warning(
+                        f"session heartbeat {self.key} not refreshed: {error}"
+                    )
+
+                failing = True
+
+                continue
+
+            if failing:
+                logger.info(f"session heartbeat {self.key} refreshed again")
+
+            failing = False
 
 
 def session_heartbeat_key(listener_queue):

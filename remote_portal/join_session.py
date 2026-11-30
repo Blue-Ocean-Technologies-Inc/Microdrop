@@ -45,6 +45,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 # Third-party imports.
+import dramatiq
 from redis import Redis
 from redis.exceptions import RedisError
 
@@ -75,6 +76,12 @@ from .consts import (
     STOP_TIMEOUT_S,
 )
 from .device_transfer import SshFileTransfer
+from .redis_outage import (
+    SSH_CHANNEL_OPEN_FAILED,
+    ConsumerLogFilterMiddleware,
+    ConsumerOutageFilter,
+    RedisOutageReport,
+)
 from .store import ConnectionStore
 
 # Logger import.
@@ -301,15 +308,27 @@ def start_redis_forward(destination, local_port, remote_port, *options):
     return process
 
 
-def relay_forward_output(name, process, last_lines, stopping):
+def relay_forward_output(name, process, last_lines, stopping, outage):
     """Log the forward's output, keeping its last lines for an error message,
-    then warn when it closes while the app still needs it."""
+    then warn when it closes while the app still needs it.
+
+    A channel the Pi refused (its Redis is down) goes to ``outage``: ssh
+    prints one per connection attempt of every client here.
+    """
 
     for line in process.stdout:
         text = line.decode(errors="replace").rstrip()
 
-        if text:
-            last_lines.append(text)
+        if not text:
+            continue
+
+        last_lines.append(text)
+
+        if SSH_CHANNEL_OPEN_FAILED in text:
+            outage.failed(f"ssh: {text}")
+            logger.debug(f"[{name} ssh] {text}")
+
+        else:
             logger.info(f"[{name} ssh] {text}")
 
     exit_code = process.wait()
@@ -385,45 +404,37 @@ def report_join_lease_taken(name, holder_value):
     GUI.invoke_later(warning, None, message, title="Join lease lost", cancel=False)
 
 
-def renew_join_lease(name, port, value, stopping):
+def renew_join_lease(name, port, value, stopping, outage):
     """Renew the lease every third of its lifetime until ``stopping`` is set,
     on a client of its own.
 
     A lease that lapsed (the computer slept, the link dropped) is claimed
     again. One another computer holds by then is left to it: the user is
-    told and the renewal stops. A failed renewal is logged once, and its
-    recovery once.
+    told and the renewal stops. A failed renewal, and the next one that
+    works, go to ``outage``.
     """
     client = tunnel_redis_client(port)
     renew = client.register_script(COMPARE_AND_EXPIRE_SCRIPT)
-    failing = False
 
     try:
         while not stopping.wait(JOIN_LEASE_TTL_S / 3):
             try:
                 if renew(keys=[JOIN_LEASE_KEY], args=[value, JOIN_LEASE_TTL_S]):
-                    if failing:
-                        logger.info(f"Join lease renewed on {name} again")
-
-                    failing = False
+                    outage.recovered()
 
                     continue
 
                 if client.set(JOIN_LEASE_KEY, value, nx=True, ex=JOIN_LEASE_TTL_S):
+                    outage.recovered()
                     logger.info(f"Join lease re-claimed on {name}: it had lapsed")
-                    failing = False
 
                     continue
 
                 holder_value = client.get(JOIN_LEASE_KEY)
 
             except RedisError as exc:
-                if not failing and not stopping.is_set():
-                    logger.warning(
-                        f"Join lease renewal failed on {name}: {exc}; retrying"
-                    )
-
-                failing = True
+                if not stopping.is_set():
+                    outage.failed(f"join lease renewal: {exc}")
 
                 continue
 
@@ -441,9 +452,10 @@ def renew_join_lease(name, port, value, stopping):
 
 
 @contextmanager
-def join_lease_context(name, port):
+def join_lease_context(name, port, outage):
     """Hold the Pi's join lease for the block; on leaving, also delete the
-    input lock this computer may have left on the Pi.
+    input lock this computer may have left on the Pi. Renewal failures go to
+    ``outage``.
 
     Raises
     ------
@@ -477,7 +489,7 @@ def join_lease_context(name, port):
     stopping = threading.Event()
     threading.Thread(
         target=renew_join_lease,
-        args=(name, port, value, stopping),
+        args=(name, port, value, stopping, outage),
         daemon=True,
     ).start()
 
@@ -577,9 +589,11 @@ def joined_session_context(connection, store=None):
 
     last_lines = deque(maxlen=FORWARD_OUTPUT_LINES)
     stopping = threading.Event()
+    outage = RedisOutageReport(name=connection.name)
+    consumer_logs = ConsumerLogFilterMiddleware(ConsumerOutageFilter(outage))
     threading.Thread(
         target=relay_forward_output,
-        args=(connection.name, process, last_lines, stopping),
+        args=(connection.name, process, last_lines, stopping, outage),
         daemon=True,
     ).start()
 
@@ -592,8 +606,11 @@ def joined_session_context(connection, store=None):
                 f"{JOIN_TIMEOUT_S} s — is MicroDrop still running there?{detail}"
             )
 
-        with join_lease_context(connection.name, local_port):
+        outage.recovered()
+
+        with join_lease_context(connection.name, local_port, outage):
             broker_server_helpers.set_redis_endpoint(LOOPBACK_HOST, local_port)
+            dramatiq.get_broker().add_middleware(consumer_logs)
             set_joined_host(
                 connection.name,
                 host=connection.host,
@@ -613,5 +630,6 @@ def joined_session_context(connection, store=None):
 
     finally:
         stopping.set()
+        consumer_logs.detach()
         logger.info(f"Closing the ssh forward to {connection.name}")
         stop_redis_forward(process)

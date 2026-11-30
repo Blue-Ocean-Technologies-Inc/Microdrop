@@ -238,6 +238,9 @@ class JoinStatusPoller(HasTraits):
 
             return snapshot
 
+        if self._warned:
+            logger.info("The remote-join keys are readable again")
+
         self._warned = False
         snapshot.lease_value = lease
         snapshot.lock_value = lock
