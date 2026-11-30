@@ -1434,6 +1434,69 @@ class CameraAlignmentWorkflowController(HasTraits):
         finally:
             perspective.restoring = False
 
+    # ------------------------------------------------------------------ #
+    # The live alignment in camera pixels, for another frontend
+    # ------------------------------------------------------------------ #
+    def live_camera_alignment(self):
+        """Return the live alignment as ``(camera quad, frame size, scene
+        quad)``: the corners in pixels of the live frame, that frame's
+        [w, h], and where the corners land in the scene. None while it is
+        incomplete or no frame converts it to pixels."""
+        camera_quad = self._current_camera_quad()
+        scene_quad = self._live_scene_quad()
+
+        if camera_quad is None or scene_quad is None:
+            return None
+
+        return camera_quad, self._frame_size(), scene_quad
+
+    def place_camera_alignment(self, camera_quad, frame_size, scene_quad, as_restore):
+        """Put an alignment made on another frontend on the live one, in one
+        step: ``camera_quad`` (pixels of a ``frame_size`` frame) is rescaled
+        to the live frame and lands on ``scene_quad``.
+
+        ``as_restore`` places it as a restore does: off the undo stack and
+        not taken for the user's change. Otherwise it is a local edit,
+        remembered as the camera's last-used alignment.
+
+        Raises ``ValueError`` when the live feed cannot place it.
+        """
+        live_frame_size = self._frame_size()
+
+        if not valid_frame_size(live_frame_size):
+            raise ValueError("the camera shows no picture")
+
+        live_quad = camera_quad_in_frame(camera_quad, frame_size, live_frame_size)
+
+        if live_quad is None:
+            raise ValueError(
+                f"the camera picture's shape ({_size_text(live_frame_size)}) "
+                f"differs from the alignment's ({_size_text(frame_size)})"
+            )
+
+        mapping = self._item_mapping_for(live_frame_size)
+
+        if mapping is None:
+            raise ValueError("the camera view has no size")
+
+        reference_rect = [
+            QPointF(*camera_point_to_item(point, mapping)) for point in live_quad
+        ]
+        transformed_reference_rect = [QPointF(x, y) for x, y in scene_quad]
+
+        if as_restore:
+            self._set_live_rects(reference_rect, transformed_reference_rect)
+
+            return
+
+        self._stop_glide()
+
+        perspective = self.model.camera_perspective
+        perspective.reference_rect = reference_rect
+        perspective.transformed_reference_rect = transformed_reference_rect
+
+        self._remember_live_alignment()
+
     def _refresh_presets_quietly(self):
         """Reread the presets for a restore, logging (not showing) a file
         that cannot be read: the alignment window reports it when opened."""

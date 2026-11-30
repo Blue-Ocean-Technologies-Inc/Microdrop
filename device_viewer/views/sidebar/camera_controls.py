@@ -14,7 +14,7 @@ button, camera alignment, layer opacity."""
 
 # Enthought library imports.
 from pyface.qt.QtWidgets import QHBoxLayout, QPushButton, QWidget
-from traits.api import Instance, observe
+from traits.api import HasTraits, Instance, observe
 from traitsui.api import UI
 
 # Microdrop style imports.
@@ -22,9 +22,14 @@ from microdrop_style.button_styles import TEXT_BUTTON_STYLE
 
 # Microdrop utils imports.
 from microdrop_utils.item_view_fitting import fit_item_views
+from microdrop_utils.remote_join import is_joined_remote
 
 # Local imports.
-from ...consts import CAMERA_PROPERTIES_LOADING_TEXT
+from ...consts import (
+    APPLY_ALIGNMENT_TO_PORTABLE_LABEL,
+    APPLY_ALIGNMENT_TO_PORTABLE_TIP,
+    CAMERA_PROPERTIES_LOADING_TEXT,
+)
 from ..alpha_view.alpha_table import alpha_table_view
 from ..camera_control_view.properties_window import CameraPropertiesWindow
 from ..camera_control_view.widget import CameraControlWidget
@@ -51,6 +56,14 @@ class CameraControlsSection(SizedSidebarSection):
     #: Layer opacity table UI; tall enough for every row, as wide as the
     #: sidebar.
     alpha_view_ui = Instance(UI)
+
+    #: The camera alignment mirror (its portable_feed_active and
+    #: apply_to_portable); None outside a joined laptop.
+    alignment_mirror = Instance(HasTraits)
+
+    #: Sends the portable feed's alignment to the portable; only on a
+    #: joined laptop, enabled while the portable's camera feed runs.
+    apply_to_portable_button = Instance(QPushButton)
 
     def apply_sizes(self, preferences):
         self.alpha_view_ui.control.setMaximumWidth(
@@ -84,6 +97,16 @@ class CameraControlsSection(SizedSidebarSection):
         if not controllable and not loading:
             window.close()
 
+    @observe("apply_to_portable_button, alignment_mirror:portable_feed_active")
+    def _offer_apply_to_portable(self, event):
+
+        if self.apply_to_portable_button is None or self.alignment_mirror is None:
+            return
+
+        self.apply_to_portable_button.setEnabled(
+            self.alignment_mirror.portable_feed_active
+        )
+
 
 def build_camera_controls(
     model,
@@ -94,6 +117,7 @@ def build_camera_controls(
     on_align_camera,
     on_go_to_endpoint,
     frame_taps=None,
+    alignment_mirror=None,
 ):
     """Build the Camera Controls section.
 
@@ -106,6 +130,9 @@ def build_camera_controls(
         Callable returning the camera frame taps other plugins contribute.
     on_align_camera, on_go_to_endpoint
         Handlers for the Align Camera and Go To Endpoint buttons.
+    alignment_mirror
+        The camera alignment mirror; on a joined laptop it adds the Apply
+        to Portable button.
     """
     alpha_view_ui = model.edit_traits(view=alpha_table_view)
 
@@ -165,6 +192,15 @@ def build_camera_controls(
         action_button.clicked.connect(handler)
         alignment_layout.addWidget(action_button, 1)
 
+    apply_to_portable_button = None
+
+    if alignment_mirror is not None and is_joined_remote():
+        apply_to_portable_button = QPushButton(APPLY_ALIGNMENT_TO_PORTABLE_LABEL)
+        apply_to_portable_button.setStyleSheet(TEXT_BUTTON_STYLE)
+        apply_to_portable_button.setToolTip(APPLY_ALIGNMENT_TO_PORTABLE_TIP)
+        apply_to_portable_button.clicked.connect(alignment_mirror.apply_to_portable)
+        alignment_layout.addWidget(apply_to_portable_button, 1)
+
     widget = stack_widgets(
         [
             camera_control_widget,
@@ -198,4 +234,6 @@ def build_camera_controls(
         camera_properties_window=camera_properties_window,
         camera_properties_button=camera_properties_button,
         alpha_view_ui=alpha_view_ui,
+        alignment_mirror=alignment_mirror,
+        apply_to_portable_button=apply_to_portable_button,
     )

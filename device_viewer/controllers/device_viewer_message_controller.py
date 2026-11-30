@@ -507,6 +507,18 @@ class DeviceViewerMessageController(HasTraits):
         """Answer another frontend's device viewer with this one's device."""
         self.pane.device_mirror.answer_request(message)
 
+    def _on_camera_alignment_mirror_triggered(self, message):
+        """Show the portable's camera alignment on its feed (joined laptop)."""
+        self.pane.camera_alignment_mirror.receive_alignment(message)
+
+    def _on_camera_alignment_mirror_request_triggered(self, message):
+        """Answer a joined laptop with this portable's camera alignment."""
+        self.pane.camera_alignment_mirror.answer_request(message)
+
+    def _on_camera_alignment_push_triggered(self, message):
+        """Take a joined laptop's confirmed camera alignment as this one."""
+        self.pane.camera_alignment_mirror.receive_push(message)
+
     def _on_drops_detected_triggered(self, message):
         detected_channels = json.loads(message).get("detected_channels") or []
 

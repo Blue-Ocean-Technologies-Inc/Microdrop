@@ -108,6 +108,9 @@ Receiving: (Via handlers)
 - DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST "ui/device_viewer/electrodes_mirror_request" (** also self-published) — another device viewer loaded a device and asks for the actuated channels (`ElectrodesMirrorRequestMessage`; `origin` = its model uuid); answered with a DEVICE_VIEWER_ELECTRODES_MIRROR snapshot of this view, its own request ignored (`_on_electrodes_mirror_request_triggered`)
 - DEVICE_VIEWER_DEVICE_MIRROR "ui/device_viewer/device_mirror" (** also self-published) — another frontend's user loaded a device (`DeviceMirrorMessage`; `origin`, `file_name`, `sha256`, `path` on the Redis host); loaded here without being sent back, skipped when this view already shows that content; see the device mirror flow below (`_on_device_mirror_triggered`)
 - DEVICE_VIEWER_DEVICE_MIRROR_REQUEST "ui/device_viewer/device_mirror_request" (** also self-published) — a joining device viewer asks for the loaded device (`DeviceMirrorRequestMessage`); answered with a DEVICE_VIEWER_DEVICE_MIRROR, its own request ignored (`_on_device_mirror_request_triggered`)
+- DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR "ui/device_viewer/camera_alignment_mirror" (** also self-published) — a portable's live camera alignment (`CameraAlignmentMirrorMessage`; `origin`, `device_key`, `frame_size`, `camera_quad` in that frame's pixels, `scene_quad`); only a joined laptop applies it, to its "Portable camera" feed alone, as a restore (no undo entry, never sent back); see the camera alignment mirror flow below (`_on_camera_alignment_mirror_triggered`)
+- DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST "ui/device_viewer/camera_alignment_mirror_request" (** also self-published) — a joined laptop started the portable camera feed (`CameraAlignmentMirrorRequestMessage`); a frontend that joined no other answers with a DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR (`_on_camera_alignment_mirror_request_triggered`)
+- DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH "ui/device_viewer/camera_alignment_push" (** also self-published) — a joined laptop's confirmed Apply to Portable (`CameraAlignmentMirrorMessage`); a frontend that joined no other applies it as a local edit (undo entry, last-used alignment remembered), refused for another device or while a protocol runs, then answers with one DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR (`_on_camera_alignment_push_triggered`)
 - DEVICE_VIEWER_CAMERA_SELECT_SOURCE "ui/device_viewer/camera/select_source" (see the camera source selection flow below)
 - DEVICE_VIEWER_CAMERA_APPLY_SETTINGS "ui/device_viewer/camera/apply_settings" (a step's capture setup; see the per-step capture camera settings flow below)
 - DISABLED_CHANNELS_CHANGED "hardware/signals/disabled_channels_changed" (replaces the hardware-disabled set only; see the disabled channels flow below)
@@ -119,6 +122,9 @@ Sending: (Via publish_method)
 - ** DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST "ui/device_viewer/electrodes_mirror_request" (`electrodes_mirror_request_publisher`; each time this view loads a device, so a joining laptop starts from the portable's electrodes)
 - ** DEVICE_VIEWER_DEVICE_MIRROR "ui/device_viewer/device_mirror" (`device_mirror_publisher`; a device the user loads — Device menu, load-SVG request — never the start-up load or a mirrored one; also the answer to a DEVICE_VIEWER_DEVICE_MIRROR_REQUEST)
 - ** DEVICE_VIEWER_DEVICE_MIRROR_REQUEST "ui/device_viewer/device_mirror_request" (`device_mirror_request_publisher`; once after the start-up load, only in a joined process)
+- ** DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR "ui/device_viewer/camera_alignment_mirror" (`camera_alignment_mirror_publisher`; a frontend that joined no other, 400 ms after its live camera alignment last changed, on request, and once after applying a push; never while incomplete or without a camera picture)
+- ** DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST "ui/device_viewer/camera_alignment_mirror_request" (`camera_alignment_mirror_request_publisher`; a joined laptop, each time its portable camera feed starts)
+- ** DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH "ui/device_viewer/camera_alignment_push" (`camera_alignment_push_publisher`; a joined laptop, only from Apply to Portable after its user confirms)
 - DETECT_DROPLETS "dropbot/requests/detect_droplets" (Find Liquid: the device's channels minus every disabled one; nothing when all are disabled)
 - START_DEVICE_MONITORING "dropbot/requests/start_device_monitoring"
 - SET_REALTIME_MODE "hardware/requests/set_realtime_mode" (T shortcut, via keyboard_shortcut_service)
@@ -517,6 +523,17 @@ Only the joined laptop moves files, through the join's `IRemoteFileTransfer` (`m
 
 **Traced flow (device loaded on the laptop)**
 laptop Device > Load… `chip.svg` → `push` hashes the files in the Pi's device folder over ssh → uploads `chip.svg` there → `DEVICE_VIEWER_DEVICE_MIRROR {path: "<Pi device folder>/chip.svg"}` → laptop drops its own echo; Pi `_on_device_mirror_triggered` → file is local → loads it with `mirror=False`.
+
+### Camera alignment mirror: the Pi's alignment on a joined laptop's portable feed
+
+`CameraAlignmentMirrorController` (device_viewer) carries the camera alignment as camera pixels, not video-item points: each side converts through its own feed and video item (`CameraAlignmentWorkflowController.live_camera_alignment` / `place_camera_alignment`). The quad is rescaled from `frame_size` to the receiver's live frame (same picture shape only), so the Pi's 1920×1080 corners land on a 640×360 stream and back. The scene quad is shared as is: both views load the same device (`device_key` must match, else the alignment is held until that device's view is built).
+
+- Pi → laptop: the laptop keeps the latest alignment and places it while its "Portable camera (<name>)" feed runs: on receipt, on a new frame size, after a device load, and over any restore of the laptop's own per-camera memory. It never touches the laptop's other cameras, and an alignment already in place is skipped, so the Pi's answer to a push changes nothing.
+- Laptop → Pi: the laptop user's own alignment edits on the portable feed stay local until Apply to Portable (Camera Controls, next to Align Camera / Go To Endpoint; shown only on a joined laptop, enabled while the portable feed runs) and a "Replace the portable's camera alignment?" confirmation. The quad goes back to the Pi's frame size when known.
+- Echo: changes made while applying a received alignment or push are never sent; the Pi sends its result once after a push.
+
+**Traced flow (laptop applies its alignment to the portable)**
+laptop Apply to Portable → confirm → `DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH {frame_size: Pi's, camera_quad, scene_quad}` → laptop drops its own echo; Pi `apply_push` → `place_camera_alignment(as_restore=False)` (undo entry, last-used remembered, `camera.reference_rect` preferences) → `DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR` once → laptop finds it already in place.
 
 ### Remote camera stream: the Pi's camera on a joined laptop
 

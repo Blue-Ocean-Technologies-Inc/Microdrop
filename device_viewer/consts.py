@@ -184,6 +184,22 @@ DEVICE_VIEWER_DEVICE_MIRROR = "ui/device_viewer/device_mirror"
 # Each answers with a DEVICE_MIRROR, so a joining laptop opens the Pi's.
 DEVICE_VIEWER_DEVICE_MIRROR_REQUEST = "ui/device_viewer/device_mirror_request"
 
+# A portable's device viewer (not joined) -> a joined laptop: its live camera
+# alignment, after each change and on request. The laptop puts it on the
+# "Portable camera" feed only, never on its own cameras.
+DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR = "ui/device_viewer/camera_alignment_mirror"
+
+# A joined laptop starting the portable camera feed -> the portable: send me
+# your camera alignment. Answered with a CAMERA_ALIGNMENT_MIRROR.
+DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST = (
+    "ui/device_viewer/camera_alignment_mirror_request"
+)
+
+# A joined laptop -> the portable: replace your camera alignment with this
+# one. Sent only by the laptop user's confirmed "Apply to Portable"; the
+# portable applies it as a local edit and answers with a MIRROR once.
+DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH = "ui/device_viewer/camera_alignment_push"
+
 # Sidebar route-executor execution params -> the selected protocol step.
 # Published by the DV commit button; consumed by the active protocol widget
 # (pluggable_protocol_tree sync controller; protocol_grid keeps its own
@@ -256,6 +272,11 @@ ACTOR_TOPIC_DICT = {
         # Another frontend's device load, and its request for this one's.
         DEVICE_VIEWER_DEVICE_MIRROR,
         DEVICE_VIEWER_DEVICE_MIRROR_REQUEST,
+        # A portable's camera alignment, a joined laptop's request for it,
+        # and a joined laptop's confirmed replacement of it.
+        DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR,
+        DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST,
+        DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH,
         # Note: DEVICE_VIEWER_GEOMETRY_CHANGED is published BY the DV;
         # the DV does not consume it. The pluggable_protocol_tree
         # controller subscribes via SYNC_ACTOR_TOPIC_DICT. Likewise
@@ -301,6 +322,32 @@ class DeviceMirrorMessage(BaseModel):
 
 class DeviceMirrorRequestMessage(BaseModel):
     """Payload for DEVICE_VIEWER_DEVICE_MIRROR_REQUEST."""
+
+    # Uuid of the asking device viewer model, so it does not answer itself.
+    origin: str
+
+
+class CameraAlignmentMirrorMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR and _PUSH."""
+
+    # Uuid of the publishing device viewer model, so it can skip its echo.
+    origin: str
+
+    # The device the scene quad belongs to (its file stem).
+    device_key: str
+
+    # [w, h] of the frame the camera quad's pixels are in: the portable's
+    # camera frame (a laptop scales it to the stream's and back).
+    frame_size: list[float]
+
+    # The four reference corners: in camera pixels, and where they land on
+    # the device scene.
+    camera_quad: list[list[float]]
+    scene_quad: list[list[float]]
+
+
+class CameraAlignmentMirrorRequestMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST."""
 
     # Uuid of the asking device viewer model, so it does not answer itself.
     origin: str
@@ -395,6 +442,18 @@ device_mirror_publisher = ValidatedTopicPublisher(
 device_mirror_request_publisher = ValidatedTopicPublisher(
     topic=DEVICE_VIEWER_DEVICE_MIRROR_REQUEST,
     validator_class=DeviceMirrorRequestMessage,
+)
+camera_alignment_mirror_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR,
+    validator_class=CameraAlignmentMirrorMessage,
+)
+camera_alignment_mirror_request_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST,
+    validator_class=CameraAlignmentMirrorRequestMessage,
+)
+camera_alignment_push_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH,
+    validator_class=CameraAlignmentMirrorMessage,
 )
 
 APP_GLOBALS_KEYS = [
@@ -891,6 +950,18 @@ NOTHING_CONFIRMED_MESSAGE = (
 #: fraction have the same picture shape, so a saved camera quad rescales
 #: onto the live frame axis by axis.
 ALIGNMENT_ASPECT_RATIO_TOLERANCE = 0.01
+
+#: Quiet period (ms) after the last alignment change before a portable
+#: sends its alignment to a joined laptop: one message per drag or glide.
+CAMERA_ALIGNMENT_MIRROR_DEBOUNCE_MS = 400
+
+#: The joined laptop's "Apply to Portable" button and its confirmation.
+APPLY_ALIGNMENT_TO_PORTABLE_LABEL = "Apply to Portable"
+APPLY_ALIGNMENT_TO_PORTABLE_TIP = (
+    "Replace the portable's camera alignment with the one shown here for its camera"
+)
+APPLY_ALIGNMENT_TO_PORTABLE_TITLE = "Apply Alignment to Portable"
+APPLY_ALIGNMENT_TO_PORTABLE_QUESTION = "Replace the portable's camera alignment?"
 
 #: Naming rule and store refusals.
 PRESET_NAME_EMPTY_MESSAGE = "Enter a name for the preset."

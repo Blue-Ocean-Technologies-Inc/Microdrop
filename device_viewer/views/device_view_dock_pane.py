@@ -92,6 +92,9 @@ from ..controllers.calibration_reminder_controller import (
 from ..controllers.camera_alignment_controller import (
     CameraAlignmentWorkflowController,
 )
+from ..controllers.camera_alignment_mirror_controller import (
+    CameraAlignmentMirrorController,
+)
 from ..controllers.device_load_controller import DeviceLoadController
 from ..controllers.device_mirror_controller import DeviceMirrorController
 from ..controllers.device_viewer_message_controller import (
@@ -243,6 +246,9 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
     #: endpoint store, the Camera Alignment dialog, and Go To Endpoint (#781).
     camera_alignment_controller = Instance(CameraAlignmentWorkflowController)
 
+    #: Shares the camera alignment between a portable and a joined laptop.
+    camera_alignment_mirror = Instance(CameraAlignmentMirrorController)
+
     #: Mounts the layers sibling plugins contribute (#650); None until
     #: ``create_contents`` builds the sidebar they join.
     layer_host = Instance(LayerHost)
@@ -374,6 +380,9 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
                 if self.camera_control_widget is not None
                 else ""
             ),
+        )
+        self.camera_alignment_mirror = CameraAlignmentMirrorController(
+            alignment=self.camera_alignment_controller
         )
 
         self._create_sidebar_builder()
@@ -841,6 +850,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
         # The video item now spans the new device's scene: restore the
         # camera alignment saved for this camera on this device.
         self.camera_alignment_controller.device_loaded()
+        self.camera_alignment_mirror.device_loaded()
 
     def _set_device_view_from_svg(self, svg_file=None, mirror=True):
         """Load a device into the model now; rebuild the view from it only
@@ -1036,6 +1046,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             source_providers=self._camera_source_providers,
             on_align_camera=self.camera_alignment_controller.open_camera_alignment,
             on_go_to_endpoint=self.camera_alignment_controller.go_to_endpoint,
+            alignment_mirror=self.camera_alignment_mirror,
             frame_taps=self._camera_frame_taps,
         )
 
