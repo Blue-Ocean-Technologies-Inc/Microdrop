@@ -16,7 +16,7 @@ import pickle
 from pathlib import Path
 
 # Enthought library imports.
-from envisage.ui.tasks.api import TasksApplication
+from envisage.ui.tasks.api import TasksApplication, VetoableTaskWindowEvent
 from envisage.ui.tasks.tasks_application import DEFAULT_STATE_FILENAME
 from pyface.image_resource import ImageResource
 from pyface.qt import QtWidgets
@@ -373,16 +373,11 @@ class MicrodropApplication(TasksApplication):
         is destroyed, so the window and app never close. Here it degrades to
         "layout not saved" for that window instead.
         """
-        window_layouts = []
-
-        for window in self.windows:
-            try:
-                window_layouts.append(window.get_window_layout())
-            except RuntimeError as error:
-                logger.warning(
-                    f"Could not save window layout for {window!r}: {error}\n"
-                    f"{describe_dock_widgets(window.control)}"
-                )
+        window_layouts = [
+            layout
+            for layout in map(self._window_layout_or_none, self.windows)
+            if layout is not None
+        ]
 
         if window_layouts:
             self._state.previous_window_layouts = window_layouts
@@ -397,3 +392,55 @@ class MicrodropApplication(TasksApplication):
             logger.exception("Error while saving application state")
         else:
             logger.debug("Application state successfully saved")
+
+    def _on_window_closing(self, window, trait_name, event):
+        """Override so a window whose layout cannot be read still closes.
+
+        The base handler stores the closing window's layout unguarded, and
+        pyface reads it from a Qt control that may already be gone; that
+        window's layout is then just not saved.
+        """
+        self.window_closing = window_event = VetoableTaskWindowEvent(window=window)
+
+        if window_event.veto:
+            event.veto = True
+
+            return
+
+        window_layout = self._window_layout_or_none(window)
+
+        if window_layout is not None:
+            self._state.push_window_layout(window_layout)
+
+        # Exiting implicitly with the last window: no other chance to save.
+        if len(self.windows) == 1 and not self._explicit_exit:
+            self._prepare_exit()
+
+    def _window_layout_or_none(self, window):
+        """Return ``window``'s layout, or None, with one warning, when pyface
+        cannot read it.
+
+        Pyface's ``MainWindowLayout`` reads the window's Qt control
+        unguarded (an ``AttributeError`` once it is destroyed) and raises
+        ``RuntimeError`` for a dock arrangement it cannot express as nested
+        splitters.
+        """
+
+        if window.control is None:
+            logger.warning(f"Window layout not saved for {window!r}: no window")
+
+            return None
+
+        try:
+            return window.get_window_layout()
+
+        except AttributeError as error:
+            logger.warning(f"Window layout not saved for {window!r}: {error}")
+
+        except RuntimeError as error:
+            logger.warning(
+                f"Could not save window layout for {window!r}: {error}\n"
+                f"{describe_dock_widgets(window.control)}"
+            )
+
+        return None
