@@ -79,11 +79,13 @@ class DeviceLoadController(HasTraits):
 
         except Exception as e:
             self.device_loaded = False
+            self._remember_device(None)
             self._report_load_failure(svg_file, e)
 
             return False
 
         self.device_loaded = True
+        self._remember_device(svg_file)
 
         if unloaded > 0:
             warning(
@@ -107,6 +109,13 @@ class DeviceLoadController(HasTraits):
             self.device_mirror.publish_device(svg_file)
 
         return True
+
+    def _remember_device(self, svg_file):
+        """Tell the device mirror which device the model now holds (None:
+        none), so layout mirrors apply only between equal devices."""
+
+        if self.device_mirror is not None:
+            self.device_mirror.remember_loaded_device(svg_file)
 
     def _report_load_failure(self, svg_file, e):
         logger.error(

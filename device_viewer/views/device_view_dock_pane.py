@@ -105,6 +105,7 @@ from ..controllers.device_viewer_publish_controller import (
     DeviceViewerPublishController,
 )
 from ..controllers.layer_host import LayerHost
+from ..controllers.layout_mirror_controller import LayoutMirrorController
 from ..controllers.sidebar_section_builder import SidebarSectionBuilder
 from ..controllers.zones_controller import ZonesController
 from ..default_settings import ELECTRODE_OFF, video_key
@@ -220,6 +221,9 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
 
     #: Mirrors device loads with the other frontends' device viewers.
     device_mirror = Instance(DeviceMirrorController)
+
+    #: Mirrors routes, zones and disabled channels with them.
+    layout_mirror = Instance(LayoutMirrorController)
 
     #: True once ``create_contents`` has built the view; a device load
     #: rebuilds the view only then.
@@ -356,6 +360,13 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             model=self.model,
             svg_persistence=self.svg_persistence,
             apply_device=self._apply_mirrored_device,
+        )
+
+        # Before the first load, so it takes that device's layout as shown.
+        self.layout_mirror = LayoutMirrorController(
+            model=self.model,
+            publish_controller=self.publish_controller,
+            device_mirror=self.device_mirror,
         )
 
         self.device_loader = DeviceLoadController(

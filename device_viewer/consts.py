@@ -10,6 +10,7 @@
 
 # Standard library imports.
 from pathlib import Path
+from typing import Literal, get_args
 
 # Third-party imports.
 from pydantic import BaseModel
@@ -206,6 +207,16 @@ DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT = (
     "ui/device_viewer/camera_alignment_push_result"
 )
 
+# Device viewer -> every other device viewer: the whole of one layout domain
+# (routes, zones or user-disabled channels) once a local change settles, or
+# in answer to a LAYOUT_MIRROR_REQUEST. Applied only by a viewer with the
+# same device loaded that shows something else; never sent back.
+DEVICE_VIEWER_LAYOUT_MIRROR = "ui/device_viewer/layout_mirror"
+
+# A joined laptop that loaded a device -> the portable: send me your routes,
+# zones and disabled channels. Answered with one LAYOUT_MIRROR per domain.
+DEVICE_VIEWER_LAYOUT_MIRROR_REQUEST = "ui/device_viewer/layout_mirror_request"
+
 # Sidebar route-executor execution params -> the selected protocol step.
 # Published by the DV commit button; consumed by the active protocol widget
 # (pluggable_protocol_tree sync controller; protocol_grid keeps its own
@@ -284,6 +295,10 @@ ACTOR_TOPIC_DICT = {
         DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST,
         DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH,
         DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT,
+        # Another frontend's routes, zones or disabled channels, and a
+        # joined laptop's request for this one's.
+        DEVICE_VIEWER_LAYOUT_MIRROR,
+        DEVICE_VIEWER_LAYOUT_MIRROR_REQUEST,
         # Note: DEVICE_VIEWER_GEOMETRY_CHANGED is published BY the DV;
         # the DV does not consume it. The pluggable_protocol_tree
         # controller subscribes via SYNC_ACTOR_TOPIC_DICT. Likewise
@@ -370,6 +385,39 @@ class CameraAlignmentPushResultMessage(BaseModel):
 
     # Why the push was refused; "" when accepted.
     reason: str = ""
+
+
+#: What a LAYOUT_MIRROR carries: each domain is sent whole, on its own.
+LayoutMirrorDomain = Literal["routes", "zones", "disabled_channels"]
+LAYOUT_MIRROR_DOMAINS = get_args(LayoutMirrorDomain)
+
+
+class LayoutMirrorMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_LAYOUT_MIRROR."""
+
+    # Uuid of the publishing device viewer model, so it can skip its echo.
+    origin: str
+
+    domain: LayoutMirrorDomain
+
+    # SHA-256 of the sender's device as the device mirror exchanged it: a
+    # viewer with another device loaded skips the message.
+    device_sha256: str
+
+    # SHA-256 of the snapshot's canonical JSON: a viewer already showing
+    # that content skips the message.
+    sha256: str
+
+    # The domain's whole state: route layers, zone types and regions, or
+    # the sorted user-disabled channels.
+    snapshot: list | dict
+
+
+class LayoutMirrorRequestMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_LAYOUT_MIRROR_REQUEST."""
+
+    # Uuid of the asking device viewer model, so it does not answer itself.
+    origin: str
 
 
 # ---------------------------------------------------------------------------
@@ -477,6 +525,13 @@ camera_alignment_push_publisher = ValidatedTopicPublisher(
 camera_alignment_push_result_publisher = ValidatedTopicPublisher(
     topic=DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT,
     validator_class=CameraAlignmentPushResultMessage,
+)
+layout_mirror_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_LAYOUT_MIRROR, validator_class=LayoutMirrorMessage
+)
+layout_mirror_request_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_LAYOUT_MIRROR_REQUEST,
+    validator_class=LayoutMirrorRequestMessage,
 )
 
 APP_GLOBALS_KEYS = [
@@ -977,6 +1032,10 @@ ALIGNMENT_ASPECT_RATIO_TOLERANCE = 0.01
 #: Quiet period (ms) after the last alignment change before a portable
 #: sends its alignment to a joined laptop: one message per drag or glide.
 CAMERA_ALIGNMENT_MIRROR_DEBOUNCE_MS = 400
+
+#: Quiet period (ms) after the last routes, zones or disabled-channels
+#: change before its LAYOUT_MIRROR is sent: one message per drag or stroke.
+LAYOUT_MIRROR_DEBOUNCE_MS = 300
 
 #: The joined laptop's "Apply to Portable" button and its confirmation.
 APPLY_ALIGNMENT_TO_PORTABLE_LABEL = "Apply to Portable"

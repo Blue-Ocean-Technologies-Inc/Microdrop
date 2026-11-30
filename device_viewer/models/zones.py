@@ -866,6 +866,29 @@ class ZoneLayerManager(HasTraits):
         for zone_type in self.zone_types:
             zone_type.region_count = self.region_count(zone_type.id)
 
+    # ------------------------------------------------------------- mirror
+    def mirror_snapshot(self):
+        """Return the zone types and regions as plain data, as another
+        device viewer applies them with ``apply_mirror_snapshot``."""
+        snapshot = self._snapshot()
+        del snapshot["active_zone_id"]
+
+        return snapshot
+
+    def apply_mirror_snapshot(self, snapshot):
+        """Show ``snapshot``'s zone types and regions in place of these,
+        with no undo entry. The active zone type stays when it still
+        exists; an interaction in progress is dropped."""
+        zone_ids = [zone_type["id"] for zone_type in snapshot["zone_types"]]
+
+        if self.active_zone_id in zone_ids:
+            active_zone_id = self.active_zone_id
+
+        else:
+            active_zone_id = zone_ids[0] if zone_ids else ""
+
+        self._restore({**snapshot, "active_zone_id": active_zone_id})
+
     # --------------------------------------------------------------- undo
     def _snapshot(self):
         return {

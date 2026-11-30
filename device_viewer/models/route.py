@@ -567,6 +567,33 @@ class RouteLayerManager(HasTraits):
             new_layers.append(RouteLayer(route=route, color=color))
         self.layers = new_layers
 
+    def mirror_snapshot(self):
+        """Return the layer stack as plain data — each route's electrode ids
+        and color, in order — as another device viewer applies it with
+        ``apply_mirror_snapshot``."""
+        return [
+            {"route": list(layer.route.route), "color": layer.color}
+            for layer in self.layers
+        ]
+
+    def apply_mirror_snapshot(self, snapshot):
+        """Replace the layer stack with ``snapshot``'s in one assignment,
+        keeping the selected row's position when it still exists."""
+        selected_index = (
+            self.layers.index(self.selected_layer)
+            if self.selected_layer in self.layers
+            else None
+        )
+
+        new_layers = [
+            RouteLayer(route=Route(route=list(layer["route"])), color=layer["color"])
+            for layer in snapshot
+        ]
+        self.layers = new_layers
+
+        if selected_index is not None and selected_index < len(new_layers):
+            self.selected_layer = new_layers[selected_index]
+
     def replace_layer(self, old_route_layer: RouteLayer, new_routes: list[Route]):
         index = self.layers.index(old_route_layer)
 

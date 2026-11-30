@@ -30,7 +30,7 @@ from redis.exceptions import RedisError
 
 # Enthought library imports.
 from pyface.api import GUI
-from traits.api import Callable, HasTraits, Instance
+from traits.api import Callable, HasTraits, Instance, Str
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import error
@@ -74,6 +74,27 @@ class DeviceMirrorController(HasTraits):
     #: Loads a received device's local path into this viewer without
     #: sending it back; called on the GUI thread.
     apply_device = Callable()
+
+    #: SHA-256 of the device this viewer shows, as loaded here or last
+    #: exchanged through this mirror; "" with none. A save on either side
+    #: leaves it, so two viewers that agreed on a device keep agreeing.
+    device_sha256 = Str()
+
+    def remember_loaded_device(self, svg_file):
+        """Take ``svg_file``'s content as this viewer's device; ``None``
+        (a failed load) leaves none."""
+
+        if svg_file is None:
+            self.device_sha256 = ""
+
+            return
+
+        try:
+            self.device_sha256 = file_sha256(svg_file)
+
+        except OSError as exc:
+            logger.warning(f"Device mirror: cannot hash {svg_file}: {exc}")
+            self.device_sha256 = ""
 
     # ---------------------------------------------------------- sending
 
@@ -129,6 +150,9 @@ class DeviceMirrorController(HasTraits):
 
     def _publish(self, path, sha256):
         file_name = Path(path).name
+
+        # The receivers load this content: it is the device agreed on now.
+        self.device_sha256 = sha256
 
         logger.info(
             f"Device mirror sent: {file_name} ({sha256[:8]}) at {path}, "
@@ -238,6 +262,8 @@ class DeviceMirrorController(HasTraits):
 
         if mirror.sha256 != self._loaded_sha256():
             return False
+
+        self.device_sha256 = mirror.sha256
 
         logger.info(
             f"Device mirror skipped: {mirror.file_name} ({mirror.sha256[:8]}) is "
