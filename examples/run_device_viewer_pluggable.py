@@ -28,6 +28,9 @@ from functools import partial
 from envisage.ui.tasks.tasks_application import TasksApplication
 from pyface.qt.QtWidgets import QApplication
 
+# Microdrop package imports.
+from remote_portal.consts import LAUNCH_JOIN, LAUNCH_QUIT, LAUNCH_REMOTE, MODE_JOIN
+
 # Microdrop utils imports.
 from microdrop_utils.app_setup_helpers import microdrop_runner_setup
 
@@ -164,6 +167,46 @@ def main(plugins, contexts, application, persist, splash_screen=None):
             time.sleep(0.001)
 
 
+def _find_remote_connection(id_or_name, parser):
+    """Return the saved remote connection ``--remote`` names, or exit."""
+    from remote_portal.store import ConnectionStore
+
+    connection = ConnectionStore().find(id_or_name)
+
+    if connection is None:
+        parser.error(f"no saved remote connection {id_or_name!r}")
+
+    return connection
+
+
+def _exit_on_remote_session_error(exc, splash_screen):
+    """Tell the user why the remote session could not start, then exit."""
+    # Lazy: the styled dialogs pull in the notifications package.
+    from microdrop_application.dialogs.pyface_wrapper import error
+
+    logger.error(f"Remote session failed: {exc}")
+
+    if splash_screen is not None:
+        splash_screen.close()
+
+    error(None, str(exc), title="Portable DropBot Unavailable")
+
+    sys.exit(1)
+
+
+def _join_remote_microdrop(stack, connection, splash_screen):
+    """Point this process at the Pi's running MicroDrop until ``stack``
+    closes, or tell the user why it cannot and exit."""
+    from remote_portal.join_session import joined_session_context
+    from remote_portal.remote_session import RemoteSessionError
+
+    try:
+        stack.enter_context(joined_session_context(connection))
+
+    except RemoteSessionError as exc:
+        _exit_on_remote_session_error(exc, splash_screen)
+
+
 def cli():
     """Parse the command line and run the selected plugin layers.
 
@@ -198,8 +241,24 @@ def cli():
         "the colocated service plugins. Default: frontend backend.",
     )
 
+    parser.add_argument(
+        "--remote",
+        metavar="CONNECTION",
+        default=None,
+        help="Drive a portable DropBot saved in the remote portal (its id or "
+        "name) from this GUI, without showing the portal.",
+    )
+
     args = parser.parse_args()
     selected = set(args.plugins)
+    device = args.device
+    remote_connection = None
+    join_remote = False
+
+    if args.remote is not None:
+        remote_connection = _find_remote_connection(args.remote, parser)
+        join_remote = remote_connection.mode == MODE_JOIN
+        selected, device = {"frontend"}, "portable"
 
     # A GUI process when the frontend is loaded; otherwise a persistent
     # headless backend process.
@@ -207,8 +266,40 @@ def cli():
 
     # The splash goes up right after the local source update step and before
     # the plugin imports, the slow part of startup; the plugin modules load
-    # only once the update step has returned.
-    splash_screen = microdrop_runner_setup(show_splash_screen=has_frontend)
+    # only once the update step has returned. The remote portal, when turned
+    # on, comes between the two.
+    splash_screen, launch_choice = microdrop_runner_setup(
+        show_splash_screen=has_frontend,
+        offer_remote_portal=has_frontend and remote_connection is None,
+    )
+
+    if launch_choice is not None and launch_choice.kind == LAUNCH_QUIT:
+        sys.exit(0)
+
+    if launch_choice is not None and launch_choice.kind in (LAUNCH_REMOTE, LAUNCH_JOIN):
+        remote_connection = launch_choice.connection
+        join_remote = launch_choice.kind == LAUNCH_JOIN
+        selected, device = {"frontend"}, "portable"
+
+    # Joining a Pi's running MicroDrop points every Redis client of this
+    # process at its Redis, so it happens before any plugin module (and so
+    # any actor) is imported, and lasts until the application has closed.
+    with contextlib.ExitStack() as join_stack:
+        if join_remote:
+            _join_remote_microdrop(join_stack, remote_connection, splash_screen)
+
+        _run_plugin_layers(
+            selected, device, remote_connection, join_remote, splash_screen
+        )
+
+
+def _run_plugin_layers(selected, device, remote_connection, join_remote, splash_screen):
+    """Import and run the selected plugin layers for ``device``.
+
+    ``remote_connection`` is the portable DropBot this GUI drives, if any;
+    ``join_remote`` says this process already joined its running MicroDrop.
+    """
+    has_frontend = "frontend" in selected
 
     from examples.plugin_consts import (
         BACKEND_APPLICATION,
@@ -234,13 +325,13 @@ def cli():
 
     if "frontend" in selected:
         plugins += FRONTEND_PLUGINS
-        if args.device == "dropbot":
+        if device == "dropbot":
             plugins += DROPBOT_FRONTEND_PLUGINS
-        elif args.device == "opendrop":
+        elif device == "opendrop":
             plugins += OPENDROP_FRONTEND_PLUGINS
-        elif args.device == "portable":
+        elif device == "portable":
             plugins += PORTABLE_DROPBOT_FRONTEND_PLUGINS
-        elif args.device == "mock":
+        elif device == "mock":
             plugins += MOCK_DROPBOT_FRONTEND_PLUGINS + DROPBOT_FRONTEND_PLUGINS
 
     # Service plugins are host-bound by trust and must colocate with the GUI,
@@ -256,13 +347,13 @@ def cli():
 
     if "backend" in selected:
         plugins += BACKEND_PLUGINS
-        if args.device == "dropbot":
+        if device == "dropbot":
             plugins += DROPBOT_BACKEND_PLUGINS
-        elif args.device == "opendrop":
+        elif device == "opendrop":
             plugins += OPENDROP_BACKEND_PLUGINS
-        elif args.device == "portable":
+        elif device == "portable":
             plugins += _lazy_load_portable_dropbot_plugins()
-        elif args.device == "mock":
+        elif device == "mock":
             plugins += MOCK_DROPBOT_BACKEND_PLUGINS
 
     # De-duplicate while preserving load order (matters for service priority).
@@ -272,13 +363,38 @@ def cli():
     # assumed to be remote and connects to an already-running Redis.
     contexts = (SERVER_CONTEXT + REQUIRED_CONTEXT) if has_frontend else REQUIRED_CONTEXT
 
-    main(
-        plugins=plugins,
-        contexts=contexts,
-        application=FRONTEND_APPLICATION if has_frontend else BACKEND_APPLICATION,
-        persist=not has_frontend,
-        splash_screen=splash_screen,
-    )
+    # Joined, the Pi's own Redis and app carry on: this process brings only
+    # its workers. Otherwise the portable DropBot's half joins this machine's
+    # Redis through the session's reverse tunnel, so it starts once Redis is
+    # up and stops before Redis does.
+    if join_remote:
+        contexts = REQUIRED_CONTEXT
+
+    elif remote_connection is not None:
+        from remote_portal.remote_session import remote_session_context
+
+        remote_context = (remote_session_context, {"connection": remote_connection})
+        contexts = SERVER_CONTEXT + [remote_context] + REQUIRED_CONTEXT
+
+    if remote_connection is None:
+        remote_errors = ()
+
+    else:
+        from remote_portal.remote_session import RemoteSessionError
+
+        remote_errors = (RemoteSessionError,)
+
+    try:
+        main(
+            plugins=plugins,
+            contexts=contexts,
+            application=FRONTEND_APPLICATION if has_frontend else BACKEND_APPLICATION,
+            persist=not has_frontend,
+            splash_screen=splash_screen,
+        )
+
+    except remote_errors as exc:
+        _exit_on_remote_session_error(exc, splash_screen)
 
 
 if __name__ == "__main__":

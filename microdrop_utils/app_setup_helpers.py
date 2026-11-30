@@ -37,7 +37,27 @@ def _open_startup_splash_screen():
     return splash_screen
 
 
-def microdrop_runner_setup(show_splash_screen=False):
+def _run_remote_portal_if_enabled():
+    """Show the remote portal when it is turned on, and return its choice.
+
+    Returns
+    -------
+    LaunchChoice or None
+        None when the portal is off, so startup goes on unchanged.
+    """
+    # Imported here: the portal is opt-in, and a process without it should
+    # not pay for its modules.
+    from remote_portal.preferences import portal_enabled_at_startup
+
+    if not portal_enabled_at_startup():
+        return None
+
+    from remote_portal.startup import run_portal
+
+    return run_portal()
+
+
+def microdrop_runner_setup(show_splash_screen=False, offer_remote_portal=False):
     """
     Common setup for all MicroDrop runner scripts.
 
@@ -48,8 +68,9 @@ def microdrop_runner_setup(show_splash_screen=False):
     :func:`~microdrop_utils.source_update_startup.apply_source_update_policy`).
     When that moves the checkout to a newer release, it re-runs this command
     on the new version and exits with its exit code, so this call does not
-    return. A development checkout is never moved. Optionally it then opens
-    the splash screen, before the caller imports any plugin module.
+    return. A development checkout is never moved. Optionally it then shows
+    the remote portal (when its preference is on) and opens the splash
+    screen, before the caller imports any plugin module.
 
     Must be called before importing any modules that use dramatiq.get_broker().
 
@@ -58,12 +79,16 @@ def microdrop_runner_setup(show_splash_screen=False):
     show_splash_screen : bool
         Open the splash after the update step, for a process that goes on to
         run the GUI application.
+    offer_remote_portal : bool
+        Show the remote portal before the splash, if the user turned it on.
 
     Returns
     -------
-    MicrodropSplashScreen or None
-        The open splash, for the GUI application to take over as its
-        ``splash_screen``; None unless ``show_splash_screen`` is set.
+    tuple
+        The open splash (``MicrodropSplashScreen``, for the GUI application to
+        take over as its ``splash_screen``; None unless ``show_splash_screen``
+        is set) and the portal's ``LaunchChoice`` (None when the portal was
+        not shown).
     """
     configure_dramatiq_broker()
 
@@ -81,11 +106,14 @@ def microdrop_runner_setup(show_splash_screen=False):
 
     apply_source_update_policy()
 
+    # After the update step, for the same reason as the splash below; before
+    # the splash, which would otherwise sit on top of it.
+    launch_choice = _run_remote_portal_if_enabled() if offer_remote_portal else None
+
     # Only after the update step: on Windows a moved checkout re-runs the app
     # in a child while this process waits, and a splash opened earlier would
     # stay on top of the relaunched app. Also after init_logger(), which
     # would drop the splash's log handler.
-    if show_splash_screen:
-        return _open_startup_splash_screen()
+    splash_screen = _open_startup_splash_screen() if show_splash_screen else None
 
-    return None
+    return splash_screen, launch_choice
