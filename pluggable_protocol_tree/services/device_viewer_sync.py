@@ -648,7 +648,12 @@ class DeviceViewerSyncController(HasTraits):
             return
 
         logger.info("Device View Sync: Received geometry change")
-        self.electrode_ids_channels_map = dict(geo_change_msg.id_to_channel)
+        # An electrode wired to no channel maps to None.
+        self.electrode_ids_channels_map = {
+            electrode_id: channel
+            for electrode_id, channel in geo_change_msg.id_to_channel.items()
+            if channel is not None
+        }
         self.electrode_centroids = {
             electrode_id: tuple(point)
             for electrode_id, point in (geo_change_msg.centroids or {}).items()
@@ -846,9 +851,9 @@ class DeviceViewerSyncController(HasTraits):
             return
         row = self.row_manager.get_row_by_uuid(set_cell_msg.step_id)
         if row is None or isinstance(row, GroupRow):
-            logger.warning(
-                f"set-cell for unknown step {set_cell_msg.step_id!r} dropped"
-            )
+            # Every GUI on a shared Redis hears every set-cell, also for steps
+            # of a protocol only another one has loaded.
+            logger.debug(f"set-cell for unknown step {set_cell_msg.step_id!r} dropped")
             return
         try:
             column = self.row_manager._column_by_id(set_cell_msg.col_id)
