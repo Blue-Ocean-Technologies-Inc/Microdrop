@@ -165,6 +165,10 @@ class DeviceViewerPublishController(HasTraits):
         if isinstance(event, ListChangeEvent) and event.object is self.model.alpha_map:
             return
 
+        # Applied from elsewhere (a layout mirror): not an edit to undo.
+        if self._disable_state_messages:
+            return
+
         # A restored camera alignment is not an edit: switching back
         # reverses it, and undoing it would hand the leftover alignment to
         # the camera it was restored for.

@@ -9,9 +9,10 @@
 # Thanks for using Microdrop open source!
 
 """LayoutMirrorController applies another viewer's routes, zones and
-disabled channels only with the same device loaded and only when they
-differ, never sends them back, and sends a local change once it settles.
-Runs against a real DeviceViewMainModel with the publishers patched."""
+disabled channels only with the same device loaded, and its layer
+opacities whatever device is loaded, only when they differ; it never sends
+them back, and sends a local change once it settles. Runs against a real
+DeviceViewMainModel with the publishers patched."""
 
 # Standard library imports.
 from pathlib import Path
@@ -31,6 +32,7 @@ from device_viewer.controllers.device_viewer_publish_controller import (
     DeviceViewerPublishController,
 )
 from device_viewer.controllers.layout_mirror_controller import LayoutMirrorController
+from device_viewer.default_settings import video_key, zones_key
 from device_viewer.models.main_model import DeviceViewMainModel
 from device_viewer.preferences import DeviceViewerPreferences
 from device_viewer.utils.layout_mirror import same_device, snapshot_sha256
@@ -244,6 +246,43 @@ def test_local_change_sent_once_settled(controller, model, gui, publisher):
     controller.send_layout("disabled_channels")
 
     publisher.publish.assert_called_once()
+
+
+def test_alpha_applied_whatever_device_without_echo(controller, model, publisher):
+    undo_depth = len(model.undo_manager.active_stack._stack)
+    alpha = {zones_key: {"alpha": 55, "visible": False}, "Not here": {"alpha": 5}}
+
+    controller.apply_layout(_mirror(alpha, domain="alpha", device_sha256="b" * 64))
+
+    zones_row = model._alpha_index[zones_key]
+    assert (zones_row.alpha, zones_row.visible) == (55, False)
+    assert model.preferences.default_alphas[zones_key] == 55
+    assert model.preferences.default_visibility[zones_key] is False
+    assert "Not here" not in model._alpha_index
+    publisher.publish.assert_not_called()
+    assert len(model.undo_manager.active_stack._stack) == undo_depth
+
+
+def test_alpha_change_sent_without_a_device(controller, model, gui, publisher):
+    controller.device_mirror.device_sha256 = ""
+    gui.run_all()
+
+    model._alpha_index[zones_key].alpha = 40
+    gui.run_all()
+
+    publisher.publish.assert_called_once()
+    message = publisher.publish.call_args.args[0]
+    assert message["domain"] == "alpha"
+    assert message["device_sha256"] == ""
+    assert message["snapshot"][zones_key] == {"alpha": 40, "visible": True}
+    assert "visible" not in message["snapshot"][video_key]
+
+
+def test_video_visibility_is_not_sent(controller, model, gui, publisher):
+    model._alpha_index[video_key].visible = False
+    gui.run_all()
+
+    publisher.publish.assert_not_called()
 
 
 def test_nothing_sent_without_a_device(controller, model, gui, publisher):

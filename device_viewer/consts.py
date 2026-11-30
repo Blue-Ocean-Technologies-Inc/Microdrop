@@ -208,13 +208,15 @@ DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT = (
 )
 
 # Device viewer -> every other device viewer: the whole of one layout domain
-# (routes, zones or user-disabled channels) once a local change settles, or
-# in answer to a LAYOUT_MIRROR_REQUEST. Applied only by a viewer with the
-# same device loaded that shows something else; never sent back.
+# (routes, zones, user-disabled channels or layer opacities) once a local
+# change settles, or in answer to a LAYOUT_MIRROR_REQUEST. Applied only by a
+# viewer that shows something else and, but for the opacities, has the same
+# device loaded; never sent back.
 DEVICE_VIEWER_LAYOUT_MIRROR = "ui/device_viewer/layout_mirror"
 
 # A joined laptop that loaded a device -> the portable: send me your routes,
-# zones and disabled channels. Answered with one LAYOUT_MIRROR per domain.
+# zones, disabled channels and layer opacities. Answered with one
+# LAYOUT_MIRROR per domain.
 DEVICE_VIEWER_LAYOUT_MIRROR_REQUEST = "ui/device_viewer/layout_mirror_request"
 
 # Sidebar route-executor execution params -> the selected protocol step.
@@ -388,8 +390,12 @@ class CameraAlignmentPushResultMessage(BaseModel):
 
 
 #: What a LAYOUT_MIRROR carries: each domain is sent whole, on its own.
-LayoutMirrorDomain = Literal["routes", "zones", "disabled_channels"]
+LayoutMirrorDomain = Literal["routes", "zones", "disabled_channels", "alpha"]
 LAYOUT_MIRROR_DOMAINS = get_args(LayoutMirrorDomain)
+
+#: Domains that belong to the loaded device. The layer opacities ("alpha")
+#: are a display preference, applied whatever device is loaded.
+DEVICE_LAYOUT_MIRROR_DOMAINS = ("routes", "zones", "disabled_channels")
 
 
 class LayoutMirrorMessage(BaseModel):
@@ -401,15 +407,16 @@ class LayoutMirrorMessage(BaseModel):
     domain: LayoutMirrorDomain
 
     # SHA-256 of the sender's device as the device mirror exchanged it: a
-    # viewer with another device loaded skips the message.
+    # viewer with another device loaded skips the message, unless its
+    # domain is device-free ("" when the sender has none loaded).
     device_sha256: str
 
     # SHA-256 of the snapshot's canonical JSON: a viewer already showing
     # that content skips the message.
     sha256: str
 
-    # The domain's whole state: route layers, zone types and regions, or
-    # the sorted user-disabled channels.
+    # The domain's whole state: route layers, zone types and regions, the
+    # sorted user-disabled channels, or each opacity row's values by key.
     snapshot: list | dict
 
 
