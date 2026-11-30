@@ -346,4 +346,8 @@ class Electrodes(HasTraits):
         Registered at construction, so it runs before any outside observer
         of the set — the publish controller's actuation republish included.
         """
+        # A joined Pi writes its own copy, of the set the layout mirror sent.
+        if skip_app_globals_write_when_joined("this computer's disabled channels"):
+            return
+
         user_disabled_channels_mirror.write(self.user_disabled_channels)
