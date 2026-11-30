@@ -37,6 +37,9 @@ from device_viewer.models.main_model import DeviceViewMainModel
 from device_viewer.preferences import DeviceViewerPreferences
 from device_viewer.utils.layout_mirror import same_device, snapshot_sha256
 
+# Microdrop utils imports.
+from microdrop_utils.mirror_peer import MirrorPeerCheck
+
 BUNDLED_2X3 = (
     Path(__file__).resolve().parents[1] / "resources" / "devices" / "2x3device.svg"
 )
@@ -99,8 +102,7 @@ def publisher():
         yield mock
 
 
-@pytest.fixture
-def model():
+def _new_model():
     undo_manager = UndoManager(active_stack=CommandStack())
     undo_manager.active_stack.undo_manager = undo_manager
 
@@ -112,9 +114,8 @@ def model():
     return model
 
 
-@pytest.fixture
-def controller(model, gui, publisher):
-    device_mirror = DeviceMirrorController(model=model)
+def _new_controller(model, peer, gui, publisher):
+    device_mirror = DeviceMirrorController(model=model, peer_check=peer)
     controller = LayoutMirrorController(
         model=model,
         publish_controller=DeviceViewerPublishController(model=model),
@@ -127,16 +128,42 @@ def controller(model, gui, publisher):
     return controller
 
 
+@pytest.fixture
+def model():
+    return _new_model()
+
+
+@pytest.fixture
+def peer():
+    """A joined laptop's check (always a peer); set ``joined`` to False and
+    no other frontend mirrors this one."""
+    return MirrorPeerCheck(joined=lambda: True, joinable=lambda: False)
+
+
+@pytest.fixture
+def controller(model, gui, publisher, peer):
+    return _new_controller(model, peer, gui, publisher)
+
+
 def _electrode_ids(model):
     return sorted(model.electrodes.electrode_ids_channels_map)
 
 
-def _mirror(snapshot, domain="routes", origin="other", device_sha256=DEVICE_SHA256):
+def _mirror(
+    snapshot,
+    domain="routes",
+    origin="other",
+    device_sha256=DEVICE_SHA256,
+    revision=1,
+    step_id="",
+):
     return LayoutMirrorMessage(
         origin=origin,
         domain=domain,
         device_sha256=device_sha256,
         sha256=snapshot_sha256(snapshot),
+        revision=revision,
+        step_id=step_id,
         snapshot=snapshot,
     )
 
@@ -293,3 +320,108 @@ def test_nothing_sent_without_a_device(controller, model, gui, publisher):
     gui.run_all()
 
     publisher.publish.assert_not_called()
+
+
+# ------------------------------------------------------- nobody mirrors
+
+
+def test_nothing_debounced_or_sent_when_nobody_mirrors(
+    controller, model, gui, publisher, peer
+):
+    peer.joined = lambda: False
+
+    model.electrodes.user_disabled_channels = {2}
+    model._alpha_index[zones_key].alpha = 40
+
+    assert gui.queued == []
+
+    controller.send_layout("disabled_channels")
+
+    publisher.publish.assert_not_called()
+
+
+def test_request_answered_when_nobody_seemed_to_mirror(
+    controller, gui, publisher, peer
+):
+    peer.joined = lambda: False
+
+    controller.answer_request('{"origin": "laptop"}')
+    gui.run_all()
+
+    domains = [call.args[0]["domain"] for call in publisher.publish.call_args_list]
+    assert sorted(domains) == ["alpha", "disabled_channels", "routes", "zones"]
+
+
+# ------------------------------------------------------ route context
+
+
+def test_routes_apply_only_to_the_same_step(controller, model):
+    snapshot = _routes_snapshot(model)
+    model.step_id = "step-1"
+
+    controller.apply_layout(_mirror(snapshot, revision=1, step_id=""))
+
+    assert model.routes.mirror_snapshot() == []
+
+    controller.apply_layout(_mirror(snapshot, revision=2, step_id="step-1"))
+
+    assert model.routes.mirror_snapshot() == snapshot
+
+
+def test_sent_routes_name_their_step(controller, model, gui, publisher):
+    model.step_id = "step-1"
+
+    controller.send_layout("routes", force=True)
+
+    message = publisher.publish.call_args.args[0]
+    assert (message["step_id"], message["revision"]) == ("step-1", 1)
+
+
+# ---------------------------------------------------------- revisions
+
+
+def test_older_revision_is_not_applied(controller, model):
+    snapshot = _routes_snapshot(model)
+    controller.apply_layout(_mirror(snapshot, revision=3))
+
+    controller.apply_layout(_mirror([], revision=2))
+
+    assert model.routes.mirror_snapshot() == snapshot
+
+
+def test_next_send_outranks_what_was_applied(controller, model, publisher):
+    controller.apply_layout(_mirror(_routes_snapshot(model), revision=7))
+    model.routes.apply_mirror_snapshot([])
+
+    controller.send_layout("routes")
+
+    assert publisher.publish.call_args.args[0]["revision"] == 8
+
+
+def test_edits_on_both_sides_at_once_converge(gui, publisher):
+    viewers = []
+
+    for _ in range(2):
+        peer = MirrorPeerCheck(joined=lambda: True, joinable=lambda: False)
+        viewers.append(_new_controller(_new_model(), peer, gui, publisher))
+
+    ids = _electrode_ids(viewers[0].model)
+
+    # Each side draws its own route before the other's arrives.
+    for viewer, route in zip(viewers, ([ids[0], ids[1]], [ids[2], ids[3]])):
+        viewer.model.routes.apply_mirror_snapshot([{"route": route, "color": "red"}])
+
+    gui.run_all()
+    sent = [call.args[0] for call in publisher.publish.call_args_list]
+
+    assert len(sent) == 2
+
+    # Delivered crosswise, as Redis would.
+    for viewer in viewers:
+        for message in sent:
+            viewer.receive_layout(LayoutMirrorMessage(**message).model_dump_json())
+
+    gui.run_all()
+
+    first, second = (viewer.model.routes.mirror_snapshot() for viewer in viewers)
+    assert first == second

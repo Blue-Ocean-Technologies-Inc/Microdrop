@@ -441,6 +441,16 @@ class LayoutMirrorMessage(BaseModel):
     # that content skips the message.
     sha256: str
 
+    # The domain's revision, one past the highest the sender sent or
+    # applied, with the origin breaking ties: a viewer applies only a
+    # (revision, origin) above the one it shows, so edits made on both
+    # sides at once end the same on both.
+    revision: int = 0
+
+    # The protocol step whose routes a "routes" snapshot holds, "" for free
+    # mode: a viewer showing another step's routes, or free mode's, skips it.
+    step_id: str = ""
+
     # The domain's whole state: route layers, zone types and regions, the
     # sorted user-disabled channels, or each opacity row's values by key.
     snapshot: list | dict

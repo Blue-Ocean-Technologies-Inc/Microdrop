@@ -17,19 +17,26 @@ change settles (LAYOUT_MIRROR_DEBOUNCE_MS), with the sender's device hash
 and the snapshot's content hash. A receiver applies it only when it shows
 something else and, for a device domain, only with the same device
 loaded; the opacities are a display preference and follow whatever device
-is loaded. It applies under the publish controller's suppression: nothing
-is sent back and no undo step is recorded. The applied change then
-persists the receiver's own way (the Pi's app_globals, SVG zones layer
-and preferences; a joined laptop's guards keep it off the Pi's
-app_globals, and each machine's opacities go to its own preferences).
+is loaded. Routes apply only to the same protocol step, or free mode, as
+the sender's. Each message carries the domain's revision: a viewer applies
+only one above what it shows, ties going to the higher origin, so edits
+made on both sides at once settle on one of them on both. It applies under
+the publish controller's suppression: nothing is sent back and no undo step
+is recorded. The applied change then persists the receiver's own way (the
+Pi's app_globals, SVG zones layer and preferences; a joined laptop's guards
+keep it off the Pi's app_globals, and each machine's opacities go to its
+own preferences).
 
 A joined laptop asks for the portable's layout after each device load, so
 it opens showing the Pi's routes, zones and opacities instead of its own.
+Nothing is debounced, hashed or sent while no other frontend can be
+mirroring this one (the device mirror's ``peer_check``), except in answer
+to a request.
 """
 
 # Enthought library imports.
 from pyface.api import GUI
-from traits.api import Dict, HasTraits, Instance, Int, Str, observe
+from traits.api import Dict, HasTraits, Instance, Int, Str, Tuple, observe
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join import is_joined_remote
@@ -79,6 +86,9 @@ class LayoutMirrorController(HasTraits):
     #: no later change followed it.
     _change_counts = Dict(Str, Int)
 
+    #: Domain -> (revision, origin) of the state last sent or applied.
+    _revisions = Dict(Str, Tuple(Int, Str))
+
     def traits_init(self):
         # The opacities loaded from preferences are taken as shown, so a
         # change that leaves them as they were (the video row following
@@ -87,6 +97,12 @@ class LayoutMirrorController(HasTraits):
 
     def _origin(self):
         return str(self.model.uuid)
+
+    def _step_id(self):
+        return self.model.step_id or ""
+
+    def _peer_present(self):
+        return self.device_mirror.peer_check.peer_present()
 
     # ---------------------------------------------------------- domains
 
@@ -163,6 +179,9 @@ class LayoutMirrorController(HasTraits):
         if self.publish_controller._disable_state_messages:
             return
 
+        if not self._peer_present():
+            return
+
         change_count = self._change_counts.get(domain, 0) + 1
         self._change_counts[domain] = change_count
 
@@ -179,8 +198,14 @@ class LayoutMirrorController(HasTraits):
 
     def send_layout(self, domain, force=False):
         """Send ``domain``'s whole state to the other viewers; without
-        ``force``, only when it differs from what was last sent or shown."""
+        ``force``, only when another frontend can be mirroring this one and
+        the state differs from what was last sent or shown."""
         device_sha256 = self.device_mirror.device_sha256
+
+        if not (force or self._peer_present()):
+            logger.debug(f"Layout mirror not sent: {domain}, nobody mirrors")
+
+            return
 
         if not device_sha256 and domain in DEVICE_LAYOUT_MIRROR_DOMAINS:
             logger.debug(f"Layout mirror not sent: {domain}, no device loaded")
@@ -196,10 +221,12 @@ class LayoutMirrorController(HasTraits):
             return
 
         self._shown_sha256[domain] = sha256
+        revision = self._revisions.get(domain, (0, ""))[0] + 1
+        self._revisions[domain] = (revision, self._origin())
 
         logger.info(
-            f"Layout mirror sent: {domain} ({sha256[:8]}) on device "
-            f"{device_sha256[:8]}, origin {self._origin()}"
+            f"Layout mirror sent: {domain} ({sha256[:8]}) revision {revision} on "
+            f"device {device_sha256[:8]}, origin {self._origin()}"
         )
         layout_mirror_publisher.publish(
             {
@@ -207,6 +234,8 @@ class LayoutMirrorController(HasTraits):
                 "domain": domain,
                 "device_sha256": device_sha256,
                 "sha256": sha256,
+                "revision": revision,
+                "step_id": self._step_id(),
                 "snapshot": snapshot,
             }
         )
@@ -225,11 +254,18 @@ class LayoutMirrorController(HasTraits):
     def _follow_device(self):
         """Take the newly loaded device's layout as already shown, so the
         load's own changes are not sent; a joined laptop then asks the
-        portable for its layout."""
+        portable for its layout. With nobody mirroring nothing is hashed:
+        what was shown before is forgotten instead."""
+        peer_present = self._peer_present()
 
         for domain in DEVICE_LAYOUT_MIRROR_DOMAINS:
             self._change_counts[domain] = self._change_counts.get(domain, 0) + 1
-            self._shown_sha256[domain] = snapshot_sha256(self._snapshot(domain))
+
+            if peer_present:
+                self._shown_sha256[domain] = snapshot_sha256(self._snapshot(domain))
+
+            else:
+                self._shown_sha256.pop(domain, None)
 
         if self.device_mirror.device_sha256 and is_joined_remote():
             self.request_layout()
@@ -255,9 +291,33 @@ class LayoutMirrorController(HasTraits):
         GUI.invoke_later(self.apply_layout, mirror)
 
     def apply_layout(self, mirror):
-        """Apply ``mirror`` unless this viewer already shows that content
-        or, for a device domain, has another device loaded."""
+        """Apply ``mirror`` unless this viewer shows a later revision, or
+        already that content, or for a device domain another device, or for
+        routes another step's or free mode's."""
+        stamp = (mirror.revision, mirror.origin)
+        shown_stamp = self._revisions.get(mirror.domain, (0, ""))
+
+        if stamp <= shown_stamp:
+            logger.debug(
+                f"Layout mirror skipped: {mirror.domain} revision {stamp} is not "
+                f"after the shown {shown_stamp}"
+            )
+
+            return
+
+        # Taken even when skipped below: the next send must outrank it.
+        self._revisions[mirror.domain] = stamp
         device_sha256 = self.device_mirror.device_sha256
+        step_id = self._step_id()
+
+        if mirror.domain == "routes" and mirror.step_id != step_id:
+            logger.debug(
+                f"Layout mirror skipped: routes are for step "
+                f"{mirror.step_id or '(free mode)'}, this viewer shows "
+                f"{step_id or '(free mode)'}"
+            )
+
+            return
 
         if mirror.domain in DEVICE_LAYOUT_MIRROR_DOMAINS and not same_device(
             mirror.device_sha256, device_sha256
@@ -300,4 +360,5 @@ class LayoutMirrorController(HasTraits):
             return
 
         logger.info(f"Layout mirror request answered: asked by {request.origin}")
+        self.device_mirror.peer_check.note_peer()
         GUI.invoke_later(self.send_all_layouts)
