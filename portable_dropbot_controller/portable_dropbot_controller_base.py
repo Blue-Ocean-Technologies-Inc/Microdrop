@@ -10,6 +10,7 @@
 
 # Standard library imports.
 import json
+import logging
 import threading
 import time
 from contextlib import nullcontext
@@ -263,8 +264,10 @@ class PortableDropbotControllerBase(RealtimeModeMixin):
             {"light_on": self.light_on, "fan_on": self.fan_on}
         )
 
-    def _publish_error(self, context, error):
-        logger.error(f"Portable Dropbot {context} failed: {error}")
+    def _publish_error(self, context, error, level=logging.ERROR):
+        """Log and publish a failure; ``level`` WARNING for a refusal the
+        user resolves, such as HV refused with no device on the pads."""
+        logger.log(level, f"Portable Dropbot {context} failed: {error}")
         publish_message(
             topic=ERROR_RAISED,
             message=json.dumps({"context": context, "error": str(error)}),
