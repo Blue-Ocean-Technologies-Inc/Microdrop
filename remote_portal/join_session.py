@@ -527,8 +527,7 @@ def stop_redis_forward(process):
 def log_join_limits(name):
     """Log what joining a running MicroDrop does not handle yet."""
     logger.warning(
-        f"Joined {name}'s MicroDrop. Known limits: {name}'s MicroDrop warns "
-        "that another instance shares its Redis; this computer's preferences "
+        f"Joined {name}'s MicroDrop. Known limit: this computer's preferences "
         f"are not applied to {name}."
     )
 

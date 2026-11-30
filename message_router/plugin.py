@@ -32,6 +32,8 @@ from microdrop_utils.dramatiq_pub_sub_helpers import (
     LISTENER_QUEUE_PREFIX,
     MessageRouterActor,
 )
+from microdrop_utils.remote_join import is_joined_remote
+from microdrop_utils.remote_join_keys import JOIN_LEASE_KEY, parse_holder_value
 from microdrop_utils.session_heartbeat import (
     SessionHeartbeat,
     session_owner,
@@ -151,8 +153,14 @@ class MessageRouterPlugin(Plugin):
         Checked once every plugin has started, so the notifications
         listener exists to show the warning. A sibling subscribing the same
         listener actors receives the same requests and signals as this
-        process, and competes with it for the DropBot.
+        process, and competes with it for the DropBot. A remote join shares
+        the Redis on purpose: the joined GUI never warns, and its host does
+        not warn about the computer holding its join lease.
         """
+
+        if is_joined_remote():
+            return
+
         own_actor_names = {
             actor_name
             for actor_topics_routes in self.actor_topic_routing
@@ -167,13 +175,16 @@ class MessageRouterPlugin(Plugin):
             )
             client = dramatiq.get_broker().client
             owners = [session_owner(client, queue) for queue in sorted(shared)]
+            lease = parse_holder_value(client.get(JOIN_LEASE_KEY))
         except RedisError:
             logger.exception("check for another MicroDrop instance failed")
 
             return
 
+        joined_owner = f"{lease.get('host')}:{lease.get('pid')}" if lease else None
+
         # An expired heartbeat is a crashed session, not a running one.
-        owners = [owner for owner in owners if owner is not None]
+        owners = [owner for owner in owners if owner not in (None, joined_owner)]
 
         if not owners:
             return
