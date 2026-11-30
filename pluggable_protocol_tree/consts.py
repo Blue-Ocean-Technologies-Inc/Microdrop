@@ -242,16 +242,30 @@ protocol_tree_add_step_publisher = ProtocolTreeAddStepPublisher(
 
 SYNC_LISTENER_NAME = "protocol_tree_dv_sync_listener"
 
-# Protocol tree -> every other protocol tree on this Redis (a laptop joined to
-# a portable and the Pi's own GUI): the whole protocol after each settled
-# local edit. A tree receiving it shows the same protocol without sending it
-# back, unless it already shows that revision.
+# Protocol tree mirror between a portable's GUI and the laptop joined to it.
+# Exactly one side is in charge: the laptop while it holds the portable's
+# input lock, the portable otherwise. The portable always sends its protocol
+# and run state; the laptop sends its edits and run requests only while in
+# charge, and the portable takes them only from the lock holder.
+
+# Protocol tree -> the other side: the whole protocol after each settled
+# edit, and the portable's protocol after it applied the laptop's. A tree
+# receiving it shows the same protocol without sending it back, unless it
+# already shows that revision.
 PROTOCOL_TREE_MIRROR = "ui/protocol_tree/mirror"
 
-# A joining protocol tree -> every other protocol tree: send me your
-# protocol. Answered with a PROTOCOL_TREE_MIRROR, so a joining laptop opens
-# showing the portable's protocol.
+# A joining laptop -> the portable: send me your protocol. Answered with a
+# PROTOCOL_TREE_MIRROR, so the laptop opens showing the portable's protocol.
 PROTOCOL_TREE_MIRROR_REQUEST = "ui/protocol_tree/mirror_request"
+
+# The laptop in charge -> the portable: press this run control, the
+# portable running the protocol as if pressed there (start skips the
+# portable's pre-flight check: the laptop ran its own).
+PROTOCOL_TREE_RUN_REQUEST = "ui/protocol_tree/run_request"
+
+# The portable -> the laptop: each executor event of its runs, which the
+# laptop replays into its own status display.
+PROTOCOL_TREE_RUN_STATE = "ui/protocol_tree/run_state"
 
 PROTOCOL_MIRROR_LISTENER_NAME = "protocol_tree_mirror_listener"
 
@@ -259,9 +273,40 @@ PROTOCOL_MIRROR_LISTENER_NAME = "protocol_tree_mirror_listener"
 # batches a burst of edits (typing, a drag) into one message.
 PROTOCOL_MIRROR_DEBOUNCE_S = 0.5
 
-# How long a joining tree holds back its own edits waiting for the answer to
-# its mirror request; past it, a portable without the mirror is assumed.
-PROTOCOL_MIRROR_ANSWER_TIMEOUT_S = 10.0
+# Seconds between reads of the join lease and the input lock.
+PROTOCOL_LOCK_POLL_INTERVAL_S = 2.0
+
+# Tooltip over the joined laptop's run controls while the portable is in
+# charge.
+PORTABLE_IN_CONTROL_TOOLTIP = "Portable is in control — lock it to edit from here"
+
+# PROTOCOL_TREE_RUN_REQUEST actions.
+RUN_ACTION_START = "start"
+RUN_ACTION_TOGGLE_PAUSE = "toggle_pause"
+RUN_ACTION_PAUSE = "pause"
+RUN_ACTION_STOP = "stop"
+
+# Executor events mirrored to the laptop (ExecutorSignals trait names).
+MIRRORED_EXECUTOR_EVENTS = (
+    "protocol_started",
+    "protocol_paused",
+    "protocol_resumed",
+    "protocol_finished",
+    "protocol_aborted",
+    "protocol_error",
+    "protocol_wait_started",
+    "protocol_wait_finished",
+    "ack_wait_started",
+    "ack_wait_finished",
+    "step_started",
+    "step_finished",
+    "step_repetition",
+    "protocol_repetition_finished",
+    "phase_started",
+    "phase_extended",
+    "dyn_phase_started",
+    "dyn_idle_entered",
+)
 
 
 class ProtocolTreeMirrorMessage(BaseModel):
@@ -269,6 +314,10 @@ class ProtocolTreeMirrorMessage(BaseModel):
 
     # Id of the publishing tree's mirror, so it can skip its echo.
     origin: str
+
+    # Host name of the sending computer: the portable takes a laptop's
+    # protocol only while that computer holds its input lock.
+    host: str = ""
 
     # SHA-256 of the protocol's rows (the save format without its metadata):
     # a tree already showing that revision applies nothing.
@@ -293,6 +342,40 @@ class ProtocolTreeMirrorRequestMessage(BaseModel):
     origin: str
 
 
+class ProtocolTreeRunRequestMessage(BaseModel):
+    """Payload for PROTOCOL_TREE_RUN_REQUEST."""
+
+    origin: str
+
+    # Host name of the asking computer, checked against the lock holder.
+    host: str
+
+    # One of the RUN_ACTION_* values.
+    action: str
+
+    # RUN_ACTION_START only: what the laptop's run would have started with.
+    start_step_path: list[int] | None = None
+    run_paths: list[list[int]] | None = None
+    repeats: int = 1
+    preview_mode: bool = False
+
+
+class ProtocolTreeRunStateMessage(BaseModel):
+    """Payload for PROTOCOL_TREE_RUN_STATE."""
+
+    origin: str
+
+    # The ExecutorSignals event (one of MIRRORED_EXECUTOR_EVENTS).
+    event: str
+
+    # The event's value as JSON text, rows as {"row": <uuid>} (text keeps
+    # an infinite ack-wait timeout).
+    payload: str
+
+    # The run's scope (executor.run_paths), so the laptop counts its steps.
+    run_paths: list[list[int]] | None = None
+
+
 protocol_tree_mirror_publisher = ValidatedTopicPublisher(
     topic=PROTOCOL_TREE_MIRROR, validator_class=ProtocolTreeMirrorMessage
 )
@@ -300,6 +383,13 @@ protocol_tree_mirror_request_publisher = ValidatedTopicPublisher(
     topic=PROTOCOL_TREE_MIRROR_REQUEST,
     validator_class=ProtocolTreeMirrorRequestMessage,
 )
+protocol_tree_run_request_publisher = ValidatedTopicPublisher(
+    topic=PROTOCOL_TREE_RUN_REQUEST, validator_class=ProtocolTreeRunRequestMessage
+)
+protocol_tree_run_state_publisher = ValidatedTopicPublisher(
+    topic=PROTOCOL_TREE_RUN_STATE, validator_class=ProtocolTreeRunStateMessage
+)
+
 
 # DropBot signals sent once the app-globals state the pre-flight checks read
 # has been written: the sync listener re-checks on them.
@@ -334,6 +424,8 @@ ACTOR_TOPIC_DICT = {
     PROTOCOL_MIRROR_LISTENER_NAME: [
         PROTOCOL_TREE_MIRROR,
         PROTOCOL_TREE_MIRROR_REQUEST,
+        PROTOCOL_TREE_RUN_REQUEST,
+        PROTOCOL_TREE_RUN_STATE,
     ],
 }
 

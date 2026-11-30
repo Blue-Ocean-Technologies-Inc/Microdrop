@@ -8,18 +8,19 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Tests for the protocol mirror: debounce, echo, revision and run gating.
+"""Tests for the protocol mirror: debounce, echo, revision, the input lock
+deciding who is in charge, run gating, run requests and run state.
 
-Two trees are wired back to back: what one publishes the other receives at
-once, on this thread. The debounce timer is never left to fire: tests drive
-``_on_timer_timeout`` against a fake clock.
+A portable and a joined laptop are wired back to back: what one publishes
+the other receives at once, on this thread. The debounce timer is never
+left to fire: tests drive ``_on_timer_timeout`` against a fake clock.
 """
 
 # Third-party imports.
 import pytest
 
 # Enthought library imports.
-from traits.api import HasTraits, Instance, List, observe
+from traits.api import Any, HasTraits, Instance, List, observe
 
 # Microdrop package imports.
 from pluggable_protocol_tree.builtins.duration_column import make_duration_column
@@ -27,20 +28,27 @@ from pluggable_protocol_tree.builtins.id_column import make_id_column
 from pluggable_protocol_tree.builtins.name_column import make_name_column
 from pluggable_protocol_tree.builtins.type_column import make_type_column
 from pluggable_protocol_tree.consts import (
+    RUN_ACTION_START,
     ProtocolTreeMirrorMessage,
     ProtocolTreeMirrorRequestMessage,
+    ProtocolTreeRunRequestMessage,
+    ProtocolTreeRunStateMessage,
 )
+from pluggable_protocol_tree.execution.executor import ProtocolExecutor
 from pluggable_protocol_tree.models.protocol_mirror import (
     APPLY,
-    AWAITING,
-    DETACHED,
+    LOCAL_EDIT_PENDING,
+    NOT_IN_CHARGE,
+    NOT_LOCK_HOLDER,
     OWN,
     SAME,
     SEND,
     ProtocolMirrorModel,
+    decode_event_value,
+    encode_event_value,
 )
 from pluggable_protocol_tree.models.row_manager import RowManager
-from pluggable_protocol_tree.services import protocol_mirror_controller
+from pluggable_protocol_tree.services.input_lock_watch import InputLockWatch
 from pluggable_protocol_tree.services.protocol_history import ProtocolHistory
 from pluggable_protocol_tree.services.protocol_mirror_controller import (
     ProtocolMirrorController,
@@ -49,6 +57,8 @@ from pluggable_protocol_tree.services.protocol_state_tracker import (
     PluggableProtocolStateTracker,
 )
 
+LAPTOP_HOST = "laptop"
+
 
 class _Clock:
     def __init__(self):
@@ -56,6 +66,16 @@ class _Clock:
 
     def __call__(self):
         return self.now
+
+
+class _FakeLockWatch(InputLockWatch):
+    """The join keys as the test sets them; never touches Redis."""
+
+    def start(self):
+        pass
+
+    def read_lock_host(self):
+        return self.lock_host
 
 
 class _TrackerWiring(HasTraits):
@@ -77,22 +97,30 @@ class _TrackerWiring(HasTraits):
         )
 
 
-class _EditRecorder(HasTraits):
-    """Records the manager's edit events."""
+class _Recorder(HasTraits):
+    """Records the manager's edit events and the executor's step_started."""
 
     manager = Instance(RowManager)
 
-    events = List()
+    executor = Instance(ProtocolExecutor)
+
+    edits = List()
+
+    step_started = Any()
 
     @observe("manager:cell_changed, manager:rows_changed")
     def _on_edit(self, event):
-        self.events.append(event.name)
+        self.edits.append(event.name)
+
+    @observe("executor:signals:step_started")
+    def _on_step_started(self, event):
+        self.step_started = event.new
 
 
 class _Side:
     """One GUI's protocol tree with its mirror."""
 
-    def __init__(self, clock):
+    def __init__(self, clock, joined):
         self.manager = RowManager(
             columns=[
                 make_type_column(),
@@ -106,27 +134,52 @@ class _Side:
         self.history = ProtocolHistory(
             manager=self.manager, protocol_state_tracker=self.tracker
         )
+        self.executor = ProtocolExecutor(row_manager=self.manager)
+        self.recorder = _Recorder(manager=self.manager, executor=self.executor)
         self.policy = (True, True)
         self.sent = []
-        self.requests = []
-        self.confirm_answer = True
+        self.run_requests = []
+        self.peer = None
         self.mirror = ProtocolMirrorController(
             manager=self.manager,
+            host=LAPTOP_HOST if joined else "portable",
+            joined=lambda: joined,
+            lock_watch=_FakeLockWatch(lease_host=LAPTOP_HOST),
             clock=clock,
             schedule=lambda callback, *args: callback(*args),
-            publish_mirror=self._publish,
-            publish_request=self.requests.append,
-            confirm_replace=lambda: self.confirm_answer,
+            publish_mirror=self._deliver("mirror", ProtocolTreeMirrorMessage),
+            publish_request=self._deliver("request", ProtocolTreeMirrorRequestMessage),
+            publish_run_request=self._deliver("run", ProtocolTreeRunRequestMessage),
+            publish_run_state=self._deliver("state", ProtocolTreeRunStateMessage),
         )
-        self.mirror.attach(self.tracker, self.history, lambda: self.policy)
-        self.peer = None
+        self.mirror.attach(
+            self.tracker,
+            self.history,
+            lambda: self.policy,
+            self.executor,
+            self.run_requests.append,
+        )
 
-    def _publish(self, payload):
-        message = ProtocolTreeMirrorMessage.model_validate(payload).model_dump_json()
-        self.sent.append(payload)
+    def _deliver(self, kind, message_class):
+        def publish(payload):
+            message = message_class.model_validate(payload).model_dump_json()
+            self.sent.append((kind, payload))
 
-        if self.peer is not None:
-            self.peer.mirror.receive_protocol(message)
+            if self.peer is None:
+                return
+
+            receive = {
+                "mirror": self.peer.mirror.receive_protocol,
+                "request": self.peer.mirror.answer_request,
+                "run": self.peer.mirror.receive_run_request,
+                "state": self.peer.mirror.receive_run_state,
+            }[kind]
+            receive(message)
+
+        return publish
+
+    def sent_of(self, kind):
+        return [payload for sent_kind, payload in self.sent if sent_kind == kind]
 
     def settle(self, clock):
         """Let the debounce run out."""
@@ -136,6 +189,15 @@ class _Side:
     def names(self):
         return [row.name for row in self.manager.iter_all_rows()]
 
+    def durations(self):
+        return [row.duration_s for row in self.manager.iter_all_rows()]
+
+
+def _lock(pi, laptop, host):
+    """Set the input lock holder on both sides ("" for unlocked)."""
+    pi.mirror.lock_watch.lock_host = host
+    laptop.mirror.lock_watch.lock_host = host
+
 
 @pytest.fixture
 def clock():
@@ -144,7 +206,7 @@ def clock():
 
 @pytest.fixture
 def pair(qapp, clock):
-    pi, laptop = _Side(clock), _Side(clock)
+    pi, laptop = _Side(clock, joined=False), _Side(clock, joined=True)
     pi.peer, laptop.peer = laptop, pi
 
     return pi, laptop
@@ -167,20 +229,12 @@ def test_debounce_restarts_on_each_change_and_fires_once():
 def test_publish_verdicts():
     model = ProtocolMirrorModel()
 
-    assert model.publish_verdict("r1", 0.0) == SEND
+    assert model.publish_verdict("r1", in_charge=False) == NOT_IN_CHARGE
+    assert model.publish_verdict("r1", in_charge=True) == SEND
 
     model.shared_revision = "r1"
 
-    assert model.publish_verdict("r1", 0.0) == SAME
-
-    model.start_awaiting(0.0, timeout_s=10.0)
-
-    assert model.publish_verdict("r2", 5.0) == AWAITING
-    assert model.publish_verdict("r2", 11.0) == SEND
-
-    model.detached = True
-
-    assert model.publish_verdict("r2", 11.0) == DETACHED
+    assert model.publish_verdict("r1", in_charge=True) == SAME
 
 
 def test_receive_verdicts():
@@ -189,9 +243,19 @@ def test_receive_verdicts():
     def mirror(origin, revision):
         return ProtocolTreeMirrorMessage(origin=origin, revision=revision, protocol="")
 
-    assert model.receive_verdict(mirror(model.origin, "r2"), "r1") == OWN
-    assert model.receive_verdict(mirror("other", "r1"), "r1") == SAME
-    assert model.receive_verdict(mirror("other", "r2"), "r1") == APPLY
+    assert model.receive_verdict(mirror(model.origin, "r2"), "r1", True, False) == OWN
+    assert model.receive_verdict(mirror("x", "r2"), "r1", False, False) == (
+        NOT_LOCK_HOLDER
+    )
+    assert model.receive_verdict(mirror("x", "r1"), "r1", True, False) == SAME
+    assert model.receive_verdict(mirror("x", "r2"), "r1", True, False) == APPLY
+
+    model.note_change(0.0)
+
+    assert model.receive_verdict(mirror("x", "r2"), "r1", True, False) == APPLY
+    assert model.receive_verdict(mirror("x", "r2"), "r1", True, True) == (
+        LOCAL_EDIT_PENDING
+    )
 
 
 def test_apply_allowed_follows_the_run_lock():
@@ -201,54 +265,61 @@ def test_apply_allowed_follows_the_run_lock():
     assert not ProtocolMirrorModel.apply_allowed(False, False, True)
 
 
-# --- controller --------------------------------------------------------------
+def test_event_values_round_trip_with_rows_by_uuid(qapp):
+    manager = RowManager(columns=[make_type_column(), make_name_column()])
+    manager.add_step(values={"name": "A"})
+    row = manager.get_row((0,))
+    encoded = encode_event_value((row, 1, 3))
+
+    assert encoded == [{"row": row.uuid}, 1, 3]
+    assert decode_event_value(encoded, manager.get_row_by_uuid) == (row, 1, 3)
+
+    with pytest.raises(KeyError):
+        decode_event_value({"row": "missing"}, manager.get_row_by_uuid)
 
 
-def test_an_edit_is_sent_once_settled_and_applied_without_an_echo(pair, clock):
+# --- protocol: portable in charge (unlocked) -------------------------------
+
+
+def test_portable_edits_reach_the_laptop_without_an_echo(pair, clock):
     pi, laptop = pair
     pi.manager.add_step(values={"name": "A"})
     pi.manager.add_step(values={"name": "B"})
 
-    assert pi.sent == []
+    assert pi.sent_of("mirror") == []
 
     pi.settle(clock)
 
-    assert len(pi.sent) == 1
+    assert len(pi.sent_of("mirror")) == 1
     assert laptop.names() == ["A", "B"]
-    # Applying arms no send on the receiver: nothing goes back.
     assert laptop.mirror.model.due_at is None
     assert laptop.sent == []
 
 
-def test_an_applied_mirror_records_no_undo_and_keeps_the_receiver_clean(pair, clock):
-    pi, laptop = pair
-    pi.manager.add_step(values={"name": "A"})
-    pi.settle(clock)
-
-    pi.manager.set_value((0,), "duration_s", 4.0)
-    pi.settle(clock)
-
-    assert [row.duration_s for row in laptop.manager.iter_all_rows()] == [4.0]
-    assert laptop.history.undo_name == ""
-    assert not laptop.tracker.is_modified
-
-
-def test_the_receiver_keeps_its_rows_and_skips_a_revision_it_shows(pair, clock):
+def test_an_applied_mirror_records_no_undo_and_leaves_the_laptop_clean(pair, clock):
     pi, laptop = pair
     pi.manager.add_step(values={"name": "A"})
     pi.settle(clock)
     rows = list(laptop.manager.iter_all_rows())
 
-    pi.manager.set_value((0,), "duration_s", 2.0)
+    pi.manager.set_value((0,), "duration_s", 4.0)
     pi.settle(clock)
 
+    assert laptop.durations() == [4.0]
     assert list(laptop.manager.iter_all_rows()) == rows
+    assert laptop.history.undo_name == ""
+    assert not laptop.tracker.is_modified
 
-    # The same revision again (an answer to a request) changes nothing.
-    recorder = _EditRecorder(manager=laptop.manager)
+
+def test_a_revision_already_shown_changes_nothing(pair, clock):
+    pi, laptop = pair
+    pi.manager.add_step(values={"name": "A"})
+    pi.settle(clock)
+    laptop.recorder.edits = []
+
     pi.mirror.publish_protocol(answer_to="someone")
 
-    assert recorder.events == []
+    assert laptop.recorder.edits == []
 
 
 def test_an_unchanged_protocol_is_not_sent_again(pair, clock):
@@ -260,11 +331,79 @@ def test_an_unchanged_protocol_is_not_sent_again(pair, clock):
     pi.manager.set_value((0,), "duration_s", 1.0)
     pi.settle(clock)
 
-    assert len(pi.sent) == 1
+    assert len(pi.sent_of("mirror")) == 1
 
 
-def test_a_structural_change_waits_for_the_receivers_run_to_end(pair, clock):
+def test_the_portable_sends_nothing_while_nobody_is_joined(pair, clock):
     pi, laptop = pair
+    pi.mirror.lock_watch.lease_host = ""
+    pi.manager.add_step(values={"name": "A"})
+    pi.settle(clock)
+
+    assert pi.sent == []
+
+
+def test_the_laptop_sends_no_edits_while_the_portable_is_in_charge(pair, clock):
+    pi, laptop = pair
+    laptop.manager.add_step(values={"name": "Laptop"})
+    laptop.settle(clock)
+
+    assert laptop.sent_of("mirror") == []
+    assert pi.names() == []
+
+
+def test_the_joined_laptop_asks_and_shows_the_portables_protocol(pair, clock):
+    pi, laptop = pair
+    pi.manager.add_step(values={"name": "Pi step"})
+    pi.tracker.protocol_name = "pi_protocol"
+    laptop.manager.add_step(values={"name": "Laptop step"})
+
+    laptop.mirror.request_protocol()
+
+    assert laptop.names() == ["Pi step"]
+    assert laptop.tracker.protocol_name == "pi_protocol"
+    assert laptop.tracker.loaded_protocol_path == ""
+    assert not laptop.tracker.is_modified
+
+
+# --- protocol: laptop in charge (locked) -----------------------------------
+
+
+def test_the_lock_holders_edits_apply_on_the_portable_and_echo_back(pair, clock):
+    pi, laptop = pair
+    _lock(pi, laptop, LAPTOP_HOST)
+    laptop.manager.add_step(values={"name": "A"})
+    laptop.settle(clock)
+
+    assert pi.names() == ["A"]
+    # The portable sends back what it applied; the laptop shows it already.
+    assert len(pi.sent_of("mirror")) == 1
+    assert laptop.mirror.model.shared_revision == pi.mirror.model.shared_revision
+    assert pi.history.undo_name == ""
+
+
+def test_taking_the_lock_sends_nothing(pair, clock):
+    pi, laptop = pair
+    laptop.manager.add_step(values={"name": "Pending"})
+    _lock(pi, laptop, LAPTOP_HOST)
+    laptop.settle(clock)
+
+    assert laptop.sent_of("mirror") == []
+
+
+def test_the_portable_refuses_a_protocol_from_a_computer_without_the_lock(pair, clock):
+    pi, laptop = pair
+    _lock(pi, laptop, LAPTOP_HOST)
+    pi.mirror.lock_watch.lock_host = "someone-else"
+    laptop.manager.add_step(values={"name": "A"})
+    laptop.settle(clock)
+
+    assert pi.names() == []
+
+
+def test_a_structural_change_waits_for_the_portables_run_to_end(pair, clock):
+    pi, laptop = pair
+    _lock(pi, laptop, LAPTOP_HOST)
     laptop.manager.add_step(values={"name": "A"})
     laptop.settle(clock)
     pi.tracker.is_active = True
@@ -283,8 +422,9 @@ def test_a_structural_change_waits_for_the_receivers_run_to_end(pair, clock):
     assert pi.mirror.model.deferred is None
 
 
-def test_a_cell_edit_applies_mid_run_when_the_receiver_allows_it(pair, clock):
+def test_a_cell_edit_applies_mid_run_when_the_portable_allows_it(pair, clock):
     pi, laptop = pair
+    _lock(pi, laptop, LAPTOP_HOST)
     laptop.manager.add_step(values={"name": "A"})
     laptop.settle(clock)
     pi.tracker.is_active = True
@@ -293,58 +433,54 @@ def test_a_cell_edit_applies_mid_run_when_the_receiver_allows_it(pair, clock):
     laptop.manager.set_value((0,), "duration_s", 3.0)
     laptop.settle(clock)
 
-    assert [row.duration_s for row in pi.manager.iter_all_rows()] == [3.0]
+    assert pi.durations() == [3.0]
 
 
-def test_the_joined_laptop_asks_and_shows_the_portables_protocol(
-    pair, clock, monkeypatch
-):
+def test_the_laptop_keeps_a_pending_edit_over_an_older_portable_state(pair, clock):
     pi, laptop = pair
-    pi.manager.add_step(values={"name": "Pi step"})
-    pi.tracker.protocol_name = "pi_protocol"
-    monkeypatch.setattr(protocol_mirror_controller, "is_joined_remote", lambda: True)
-
-    laptop.mirror.request_protocol()
-
-    # The Pi side answers (it is not joined in this process's eyes either,
-    # so answer through the request handler with the joined check bypassed).
-    request = ProtocolTreeMirrorRequestMessage.model_validate(laptop.requests[0])
-    pi.mirror.publish_protocol(answer_to=request.origin)
-
-    assert laptop.names() == ["Pi step"]
-    assert laptop.tracker.protocol_name == "pi_protocol"
-    assert laptop.tracker.loaded_protocol_path == ""
-    assert not laptop.tracker.is_modified
-
-
-def test_declining_the_answer_keeps_unsaved_edits_and_the_sides_apart(
-    pair, clock, monkeypatch
-):
-    pi, laptop = pair
-    pi.manager.add_step(values={"name": "Pi step"})
-    laptop.manager.add_step(values={"name": "Laptop step"})
-    laptop.confirm_answer = False
-    monkeypatch.setattr(protocol_mirror_controller, "is_joined_remote", lambda: True)
-
-    laptop.mirror.request_protocol()
-    pi.mirror.publish_protocol(answer_to=laptop.mirror.model.origin)
-
-    assert laptop.names() == ["Laptop step"]
-    assert laptop.mirror.model.detached
-
-    laptop.manager.set_value((0,), "duration_s", 5.0)
+    _lock(pi, laptop, LAPTOP_HOST)
+    laptop.manager.add_step(values={"name": "A"})
     laptop.settle(clock)
 
-    assert laptop.sent == []
+    laptop.manager.set_value((0,), "duration_s", 7.0)
+    pi.mirror.publish_protocol(force=True)
+
+    assert laptop.durations() == [7.0]
 
 
-def test_a_joined_laptop_holds_its_edits_until_answered(pair, clock, monkeypatch):
+# --- run control and run state ---------------------------------------------
+
+
+def test_run_requests_go_only_from_the_lock_holder_to_the_portable(pair):
     pi, laptop = pair
-    monkeypatch.setattr(protocol_mirror_controller, "is_joined_remote", lambda: True)
-    laptop.peer = None
+    laptop.mirror.forward_run_action(RUN_ACTION_START, repeats=2)
 
-    laptop.mirror.request_protocol()
-    laptop.manager.add_step(values={"name": "Early"})
-    laptop.settle(clock)
+    assert laptop.sent_of("run") == []
 
-    assert laptop.sent == []
+    _lock(pi, laptop, LAPTOP_HOST)
+    laptop.mirror.forward_run_action(RUN_ACTION_START, repeats=2)
+
+    assert [r.action for r in pi.run_requests] == [RUN_ACTION_START]
+    assert pi.run_requests[0].repeats == 2
+
+    pi.mirror.lock_watch.lock_host = "someone-else"
+    laptop.mirror.forward_run_action(RUN_ACTION_START)
+
+    assert len(pi.run_requests) == 1
+
+
+def test_the_portables_run_events_replay_on_the_laptop(pair, clock):
+    pi, laptop = pair
+    pi.manager.add_step(values={"name": "A"})
+    pi.settle(clock)
+    pi_row = pi.manager.get_row((0,))
+
+    pi.executor.signals.step_started = (pi_row, 1, 1)
+
+    row, index, total = laptop.recorder.step_started
+
+    assert row is laptop.manager.get_row((0,))
+    assert row.uuid == pi_row.uuid
+    assert (index, total) == (1, 1)
+    # Replayed events are never sent on.
+    assert laptop.sent_of("state") == []
