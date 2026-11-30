@@ -101,7 +101,7 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
         self._monitor_stopping = False
 
         if self.portable_dropbot_connection_active and self.proxy is not None:
-            self._publish_connected()
+            self._resend_current_status()
             return
 
         if isinstance(self.monitor_scheduler, BackgroundScheduler):
@@ -131,6 +131,17 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
         # rescue a stuck job: the connect deadline is what bounds that join.
         atexit.register(self._shutdown_monitor_scheduler)
         logger.info("Portable Dropbot monitor started.")
+
+    def _resend_current_status(self):
+        """Answer a frontend that joined a live connection: most signals go
+        out only on a change, so re-send the connection, realtime mode and
+        a full status read (signal board and motors) for every indicator.
+        Firmware versions are left out: re-sending them would repeat the
+        outdated-firmware warning on every frontend."""
+        self._publish_connected()
+        self._publish_realtime_mode()
+        self._publish_status_snapshot()
+        logger.info("Portable Dropbot status snapshot re-sent on request.")
 
     def cleanup(self):
         """Abandon in-flight connects and stop the port scanner before the

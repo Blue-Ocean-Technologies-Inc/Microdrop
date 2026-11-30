@@ -26,6 +26,11 @@ from microdrop_utils.remote_join import is_joined_remote
 # Local imports.
 from .consts import ACTOR_TOPIC_DICT, PKG, PKG_name
 
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
 
 class PortableDropbotStatusAndControlsPlugin(BaseStatusPlugin):
     """Envisage plugin for Portable Dropbot status display, controls,
@@ -155,13 +160,15 @@ class PortableDropbotStatusAndControlsPlugin(BaseStatusPlugin):
     @staticmethod
     def _ask_joined_backend_for_connection():
         """A frontend joined to a portable's running MicroDrop starts after
-        that backend announced its connection, so every pane would show
-        disconnected: once all the panes' listeners are up, ask it again."""
+        that backend announced its connection and most of its state, which
+        it sends only on a change: once all the panes' listeners are up, ask
+        it for the connection and a full status snapshot."""
 
         if not is_joined_remote():
             return
 
         start_device_monitoring_publisher.publish({})
+        logger.info("joined: requested status snapshot")
 
     def _on_window_created(self, window):
         """Called when the application window is created."""

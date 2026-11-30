@@ -127,8 +127,15 @@ class BaseStatusModel(HasTraits):
 
         self.connection_status_text = "Active" if event.new else "Inactive"
         self.halted = False
+
+        # A frontend joined to a running backend hears the chip state before
+        # the connection, so the chip already known decides the colour.
         if self.connected:
-            self.icon_color = self.CONNECTED_NO_DEVICE_COLOR
+            self.icon_color = (
+                self.CONNECTED_COLOR
+                if self.chip_inserted
+                else self.CONNECTED_NO_DEVICE_COLOR
+            )
         else:
             self.icon_color = self.DISCONNECTED_COLOR
             self.chip_inserted = False
