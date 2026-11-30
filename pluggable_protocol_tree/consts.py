@@ -267,6 +267,10 @@ PROTOCOL_TREE_RUN_REQUEST = "ui/protocol_tree/run_request"
 # laptop replays into its own status display.
 PROTOCOL_TREE_RUN_STATE = "ui/protocol_tree/run_state"
 
+# The portable -> the laptop whose run request it did not run: why, which
+# the laptop shows as a notice.
+PROTOCOL_TREE_RUN_REFUSED = "ui/protocol_tree/run_refused"
+
 PROTOCOL_MIRROR_LISTENER_NAME = "protocol_tree_mirror_listener"
 
 # Quiet period after the last protocol edit before the mirror is sent:
@@ -275,6 +279,19 @@ PROTOCOL_MIRROR_DEBOUNCE_S = 0.5
 
 # Seconds between reads of the join lease and the input lock.
 PROTOCOL_LOCK_POLL_INTERVAL_S = 2.0
+
+# How long the portable waits for the protocol a laptop pressed Run on (the
+# mirror and the run request travel apart) before refusing the run, and how
+# often (ms) it checks meanwhile.
+RUN_REQUEST_PROTOCOL_WAIT_S = 2.0
+RUN_REQUEST_PROTOCOL_CHECK_MS = 100
+
+# What the laptop is told when the portable refused its Run for showing
+# another protocol.
+RUN_REFUSED_DIFFERENT_PROTOCOL = "Portable has a different protocol — try Run again"
+
+# How long (ms) that notice shows on the laptop before closing itself.
+RUN_REFUSED_NOTICE_MS = 8000
 
 # Tooltip over the joined laptop's run controls while the portable is in
 # charge.
@@ -359,6 +376,10 @@ class ProtocolTreeRunRequestMessage(BaseModel):
     repeats: int = 1
     preview_mode: bool = False
 
+    # RUN_ACTION_START only: the portable's revision of the protocol the
+    # laptop pressed Run on; the portable starts only while it shows it.
+    revision: str = ""
+
 
 class ProtocolTreeRunStateMessage(BaseModel):
     """Payload for PROTOCOL_TREE_RUN_STATE."""
@@ -376,6 +397,22 @@ class ProtocolTreeRunStateMessage(BaseModel):
     run_paths: list[list[int]] | None = None
 
 
+class ProtocolTreeRunRefusedMessage(BaseModel):
+    """Payload for PROTOCOL_TREE_RUN_REFUSED."""
+
+    origin: str
+
+    # Origin of the refused PROTOCOL_TREE_RUN_REQUEST: only that laptop
+    # shows the notice.
+    answer_to: str
+
+    # The refused RUN_ACTION_* value.
+    action: str
+
+    # Why, as the laptop shows it.
+    reason: str
+
+
 protocol_tree_mirror_publisher = ValidatedTopicPublisher(
     topic=PROTOCOL_TREE_MIRROR, validator_class=ProtocolTreeMirrorMessage
 )
@@ -388,6 +425,9 @@ protocol_tree_run_request_publisher = ValidatedTopicPublisher(
 )
 protocol_tree_run_state_publisher = ValidatedTopicPublisher(
     topic=PROTOCOL_TREE_RUN_STATE, validator_class=ProtocolTreeRunStateMessage
+)
+protocol_tree_run_refused_publisher = ValidatedTopicPublisher(
+    topic=PROTOCOL_TREE_RUN_REFUSED, validator_class=ProtocolTreeRunRefusedMessage
 )
 
 
@@ -426,6 +466,7 @@ ACTOR_TOPIC_DICT = {
         PROTOCOL_TREE_MIRROR_REQUEST,
         PROTOCOL_TREE_RUN_REQUEST,
         PROTOCOL_TREE_RUN_STATE,
+        PROTOCOL_TREE_RUN_REFUSED,
     ],
 }
 

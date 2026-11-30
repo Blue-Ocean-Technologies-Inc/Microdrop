@@ -28,6 +28,13 @@ input lock (``InputLockWatch``), the portable otherwise.
   pressed there and sends every executor event back
   (PROTOCOL_TREE_RUN_STATE), which the laptop replays into its own
   executor signals, so its status display follows the portable's run.
+  Run first sends an edit still in its debounce and names the protocol's
+  revision; the portable starts only once it shows that revision (waiting
+  ``RUN_REQUEST_PROTOCOL_WAIT_S`` for a mirror still on its way), else
+  refuses and tells the laptop (PROTOCOL_TREE_RUN_REFUSED).
+
+Nothing is snapshotted or sent while nobody is joined, and the input lock
+is watched only on a joined laptop or a portable that can be joined.
 
 The portable takes protocols and run requests only from the computer that
 holds its input lock, and applies a protocol only as far as its own GUI
@@ -46,7 +53,16 @@ from pydantic import ValidationError
 # Enthought library imports.
 from pyface.api import GUI
 from pyface.qt.QtCore import QTimer
-from traits.api import Bool, Callable, HasTraits, Instance, Property, Str, observe
+from traits.api import (
+    Bool,
+    Callable,
+    Event,
+    HasTraits,
+    Instance,
+    Property,
+    Str,
+    observe,
+)
 
 # Microdrop package imports.
 from pluggable_protocol_tree.consts import (
@@ -54,14 +70,21 @@ from pluggable_protocol_tree.consts import (
     PROTOCOL_MIRROR_LISTENER_NAME,
     PROTOCOL_TREE_MIRROR,
     PROTOCOL_TREE_MIRROR_REQUEST,
+    PROTOCOL_TREE_RUN_REFUSED,
     PROTOCOL_TREE_RUN_REQUEST,
     PROTOCOL_TREE_RUN_STATE,
+    RUN_ACTION_START,
+    RUN_REFUSED_DIFFERENT_PROTOCOL,
+    RUN_REQUEST_PROTOCOL_CHECK_MS,
+    RUN_REQUEST_PROTOCOL_WAIT_S,
     ProtocolTreeMirrorMessage,
     ProtocolTreeMirrorRequestMessage,
+    ProtocolTreeRunRefusedMessage,
     ProtocolTreeRunRequestMessage,
     ProtocolTreeRunStateMessage,
     protocol_tree_mirror_publisher,
     protocol_tree_mirror_request_publisher,
+    protocol_tree_run_refused_publisher,
     protocol_tree_run_request_publisher,
     protocol_tree_run_state_publisher,
 )
@@ -93,6 +116,7 @@ from microdrop_utils.dramatiq_controller_base import (
 )
 from microdrop_utils.remote_join import is_joined_remote
 from microdrop_utils.remote_join_keys import this_host_name
+from microdrop_utils.system_config import is_rpi
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -159,9 +183,22 @@ class ProtocolMirrorController(HasTraits):
     publish_request = Callable()
     publish_run_request = Callable()
     publish_run_state = Callable()
+    publish_run_refused = Callable()
+
+    #: Fired (GUI thread) on a joined laptop with why the portable did not
+    #: run this laptop's run request.
+    run_refused = Event(Str)
 
     #: Runs a callable on the GUI thread (``GUI.invoke_later``).
     schedule = Callable(GUI.invoke_later)
+
+    #: Runs a callable on the GUI thread after a delay in ms
+    #: (``GUI.invoke_after``).
+    schedule_after = Callable(GUI.invoke_after)
+
+    #: Whether this frontend can be joined: a portable (Raspberry Pi);
+    #: overridable in tests.
+    joinable = Callable(is_rpi)
 
     #: Monotonic clock source; overridable in tests.
     clock = Callable(time.monotonic)
@@ -193,6 +230,9 @@ class ProtocolMirrorController(HasTraits):
     def _publish_run_state_default(self):
         return protocol_tree_run_state_publisher.publish
 
+    def _publish_run_refused_default(self):
+        return protocol_tree_run_refused_publisher.publish
+
     def _get_in_charge(self):
         lock_host = self.lock_watch.lock_host
 
@@ -202,13 +242,28 @@ class ProtocolMirrorController(HasTraits):
         return not lock_host
 
     def declare_listener(self):
-        """Create the listener actor and start watching the input lock;
-        called once, at plugin start."""
+        """Create the listener actor and, on a frontend a join concerns (a
+        joined laptop, or a portable that can be joined), start watching the
+        input lock; called once, at plugin start."""
         self.dramatiq_actor = generate_class_method_dramatiq_listener_actor(
             listener_name=PROTOCOL_MIRROR_LISTENER_NAME,
             class_method=self._listener_routine,
         )
-        self.lock_watch.start()
+
+        if self.joined() or self.joinable():
+            self.lock_watch.start()
+
+        else:
+            logger.debug("Protocol mirror: not joined nor joinable, lock not watched")
+
+    def stop(self):
+        """Stop watching the input lock and drop a pending send; called at
+        plugin stop."""
+        self.lock_watch.stop()
+        self.model.due_at = None
+
+        if self._timer is not None:
+            self._timer.stop()
 
     def attach(
         self,
@@ -242,6 +297,9 @@ class ProtocolMirrorController(HasTraits):
         elif topic == PROTOCOL_TREE_RUN_STATE:
             self.receive_run_state(message)
 
+        elif topic == PROTOCOL_TREE_RUN_REFUSED:
+            self.receive_run_refusal(message)
+
     def _sender_holds_lock(self, host):
         """Portable side: whether ``host`` holds the input lock now (a fresh
         read, so a lock just overridden on the touchscreen counts)."""
@@ -251,7 +309,13 @@ class ProtocolMirrorController(HasTraits):
 
     @observe("manager:cell_changed, manager:rows_changed", dispatch="ui")
     def _on_protocol_changed(self, event):
-        if self._applying or self.protocol_state_tracker is None:
+        # With nobody joined there is no one to send to: no debounce, no
+        # snapshot, no hash.
+        if (
+            self._applying
+            or self.protocol_state_tracker is None
+            or not self._join_present()
+        ):
             return
 
         self.model.note_change(self.clock())
@@ -260,9 +324,18 @@ class ProtocolMirrorController(HasTraits):
     @observe("in_charge", dispatch="ui")
     def _on_in_charge_changed(self, event):
         # A change of hands sends nothing: the laptop already shows the
-        # portable's protocol, and the side in charge starts afresh.
+        # portable's protocol, and the side in charge starts afresh. A
+        # laptop protocol a run held back goes too: it was taken from the
+        # previous holder.
         logger.info(f"Protocol mirror: this side in charge: {event.new}")
         self.model.due_at = None
+
+        if self.model.deferred is not None:
+            logger.info(
+                f"Protocol mirror: dropped deferred revision "
+                f"{self.model.deferred.revision[:8]}, the input lock changed hands"
+            )
+            self.model.deferred = None
 
     def _arm_timer(self):
         if self._timer is None:
@@ -280,8 +353,13 @@ class ProtocolMirrorController(HasTraits):
         self._timer.start(int(wait_s * 1000))
 
     def _on_timer_timeout(self):
-        if self.model.claim_due(self.clock()):
+        if self.model.claim_due(self.clock()) and self._join_present():
             self.publish_protocol()
+
+    def _join_present(self):
+        """Whether a join concerns this tree now: it is a joined laptop, or
+        a computer holds this portable's join lease."""
+        return self.joined() or bool(self.lock_watch.lease_host)
 
     def _may_send(self):
         """The laptop sends while in charge; the portable while joined."""
@@ -302,7 +380,7 @@ class ProtocolMirrorController(HasTraits):
             verdict = self.model.publish_verdict(revision, self._may_send())
 
             if verdict != SEND:
-                logger.info(
+                logger.debug(
                     f"Protocol mirror not sent ({verdict}): revision {revision[:8]}"
                 )
 
@@ -400,6 +478,7 @@ class ProtocolMirrorController(HasTraits):
         if verdict != APPLY:
             if verdict == SAME:
                 self.model.shared_revision = local_revision
+                self.model.note_matched(mirror.revision, local_revision)
 
             logger.info(
                 f"Protocol mirror skipped ({verdict}): revision {mirror.revision[:8]}"
@@ -450,6 +529,7 @@ class ProtocolMirrorController(HasTraits):
             self._applying = False
 
         self.model.shared_revision = protocol_revision(snapshot_protocol(self.manager))
+        self.model.note_matched(mirror.revision, self.model.shared_revision)
 
         logger.info(
             f"Protocol mirror applied: '{mirror.protocol_name}' revision "
@@ -484,9 +564,13 @@ class ProtocolMirrorController(HasTraits):
         self.model.deferred = None
         logger.info(f"Protocol mirror: run ended, applying {mirror.revision[:8]}")
 
-        # After the run's own end-of-run handlers have settled; the sender
-        # was checked when it arrived.
-        self.schedule(self.apply_mirror, mirror, True)
+        # After the run's own end-of-run handlers have settled.
+        self.schedule(self._apply_deferred, mirror)
+
+    def _apply_deferred(self, mirror):
+        """Apply a protocol a run held back, if its sender still holds the
+        input lock: one overridden meanwhile must not replace this tree."""
+        self.apply_mirror(mirror, self._sender_holds_lock(mirror.host))
 
     # ------------------------------------------------------ run controls
 
@@ -498,10 +582,34 @@ class ProtocolMirrorController(HasTraits):
 
             return
 
+        if action == RUN_ACTION_START:
+            params["revision"] = self._flush_for_run()
+
         logger.info(f"Run request sent: {action} {params}")
         self.publish_run_request(
             {"origin": self.model.origin, "host": self.host, "action": action, **params}
         )
+
+    def _flush_for_run(self):
+        """Laptop: send an edit still waiting out its debounce now, and
+        return the revision the portable must show to run this protocol."""
+        local_revision = protocol_revision(snapshot_protocol(self.manager))
+
+        if (
+            self.model.due_at is not None
+            or local_revision != self.model.shared_revision
+        ):
+            self.model.due_at = None
+
+            if self._timer is not None:
+                self._timer.stop()
+
+            logger.info(
+                f"Protocol mirror: sending revision {local_revision[:8]} before Run"
+            )
+            self.publish_protocol(force=True)
+
+        return self.model.run_revision(local_revision)
 
     def receive_run_request(self, message):
         """Portable: run a laptop's run control, if it holds the lock."""
@@ -531,7 +639,72 @@ class ProtocolMirrorController(HasTraits):
             return
 
         logger.info(f"Run request received: {request.action} from {request.host}")
-        self.schedule(self.run_action, request)
+        self.schedule(
+            self._run_when_shown, request, self.clock() + RUN_REQUEST_PROTOCOL_WAIT_S
+        )
+
+    def _run_when_shown(self, request, deadline):
+        """Portable (GUI thread): run a laptop's run control; a start only
+        once this tree shows the protocol it was pressed on. Its mirror
+        travels apart from the request, so wait for it until ``deadline``,
+        then refuse."""
+
+        if request.action != RUN_ACTION_START:
+            self.run_action(request)
+
+            return
+
+        local_revision = protocol_revision(snapshot_protocol(self.manager))
+
+        if self.model.shows(request.revision, local_revision):
+            self.run_action(request)
+
+            return
+
+        if self.clock() < deadline:
+            self.schedule_after(
+                RUN_REQUEST_PROTOCOL_CHECK_MS, self._run_when_shown, request, deadline
+            )
+
+            return
+
+        logger.warning(
+            f"Run request from {request.host} refused: it was pressed on revision "
+            f"{request.revision[:8]}, this tree shows {local_revision[:8]}"
+        )
+        self.publish_run_refused(
+            {
+                "origin": self.model.origin,
+                "answer_to": request.origin,
+                "action": request.action,
+                "reason": RUN_REFUSED_DIFFERENT_PROTOCOL,
+            }
+        )
+
+    def receive_run_refusal(self, message):
+        """Laptop: queue the portable's refusal of this tree's run request."""
+
+        if not self.joined():
+            return
+
+        try:
+            refusal = ProtocolTreeRunRefusedMessage.model_validate_json(message)
+
+        except ValidationError as exc:
+            logger.warning(f"Run refusal: bad message dropped: {exc}")
+
+            return
+
+        if refusal.answer_to != self.model.origin:
+            return
+
+        logger.warning(
+            f"Run request '{refusal.action}' refused by the portable: {refusal.reason}"
+        )
+        self.schedule(self._announce_refusal, refusal.reason)
+
+    def _announce_refusal(self, reason):
+        self.run_refused = reason
 
     # --------------------------------------------------------- run state
 

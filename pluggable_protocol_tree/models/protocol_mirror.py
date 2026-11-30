@@ -99,6 +99,12 @@ class ProtocolMirrorModel(HasTraits):
     #: A received mirror held back by a run here, applied when it ends.
     deferred = Instance(ProtocolTreeMirrorMessage)
 
+    #: The other side's revision this tree last took (applied, or found it
+    #: already showed), and this tree's own revision right after: the two
+    #: differ when the sides' columns do, yet show the same protocol.
+    matched_peer_revision = Str()
+    matched_local_revision = Str()
+
     def _origin_default(self):
         return uuid.uuid4().hex
 
@@ -158,6 +164,42 @@ class ProtocolMirrorModel(HasTraits):
             return LOCAL_EDIT_PENDING
 
         return APPLY
+
+    def note_matched(self, peer_revision, local_revision):
+        """Record that this tree, at ``local_revision``, shows the other
+        side's ``peer_revision``."""
+        self.trait_set(
+            matched_peer_revision=peer_revision,
+            matched_local_revision=local_revision,
+        )
+
+    # --- runs ----------------------------------------------------------
+
+    def run_revision(self, local_revision):
+        """Laptop: return the revision a run request names for a tree at
+        ``local_revision``: the portable's, while this tree still shows what
+        it last took from it, else this tree's own (just sent)."""
+
+        if self.matched_peer_revision and local_revision == self.matched_local_revision:
+            return self.matched_peer_revision
+
+        return local_revision
+
+    def shows(self, revision, local_revision):
+        """Portable: return whether a tree at ``local_revision`` shows the
+        protocol at ``revision`` (its own, or the laptop's it last took and
+        has not changed since)."""
+
+        if not revision:
+            return False
+
+        if revision == local_revision:
+            return True
+
+        return (
+            revision == self.matched_peer_revision
+            and local_revision == self.matched_local_revision
+        )
 
     @staticmethod
     def apply_allowed(editable, structural, same_shape):

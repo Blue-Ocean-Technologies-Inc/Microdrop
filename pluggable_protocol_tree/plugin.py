@@ -375,6 +375,14 @@ class PluggableProtocolTreePlugin(Plugin):
                 f"(Redis unreachable?): {e}"
             )
 
+    def stop(self):
+        """Stop the protocol mirror's input-lock watch (hot unload, exit)."""
+
+        if self.protocol_mirror is not None:
+            self.protocol_mirror.stop()
+
+        super().stop()
+
     # --- runtime column hot load/unload ------------------------------
 
     @on_trait_change("_column_extension_point_items")

@@ -29,8 +29,11 @@ from pluggable_protocol_tree.builtins.name_column import make_name_column
 from pluggable_protocol_tree.builtins.type_column import make_type_column
 from pluggable_protocol_tree.consts import (
     RUN_ACTION_START,
+    RUN_REFUSED_DIFFERENT_PROTOCOL,
+    RUN_REQUEST_PROTOCOL_WAIT_S,
     ProtocolTreeMirrorMessage,
     ProtocolTreeMirrorRequestMessage,
+    ProtocolTreeRunRefusedMessage,
     ProtocolTreeRunRequestMessage,
     ProtocolTreeRunStateMessage,
 )
@@ -98,15 +101,20 @@ class _TrackerWiring(HasTraits):
 
 
 class _Recorder(HasTraits):
-    """Records the manager's edit events and the executor's step_started."""
+    """Records the manager's edit events, the executor's step_started and
+    the mirror's run refusals."""
 
     manager = Instance(RowManager)
 
     executor = Instance(ProtocolExecutor)
 
+    mirror = Instance(ProtocolMirrorController)
+
     edits = List()
 
     step_started = Any()
+
+    refusals = List()
 
     @observe("manager:cell_changed, manager:rows_changed")
     def _on_edit(self, event):
@@ -115,6 +123,10 @@ class _Recorder(HasTraits):
     @observe("executor:signals:step_started")
     def _on_step_started(self, event):
         self.step_started = event.new
+
+    @observe("mirror:run_refused")
+    def _on_run_refused(self, event):
+        self.refusals.append(event.new)
 
 
 class _Side:
@@ -139,6 +151,7 @@ class _Side:
         self.policy = (True, True)
         self.sent = []
         self.run_requests = []
+        self.retries = []
         self.peer = None
         self.mirror = ProtocolMirrorController(
             manager=self.manager,
@@ -147,11 +160,16 @@ class _Side:
             lock_watch=_FakeLockWatch(lease_host=LAPTOP_HOST),
             clock=clock,
             schedule=lambda callback, *args: callback(*args),
+            schedule_after=lambda ms, callback, *args: self.retries.append(
+                (callback, args)
+            ),
             publish_mirror=self._deliver("mirror", ProtocolTreeMirrorMessage),
             publish_request=self._deliver("request", ProtocolTreeMirrorRequestMessage),
             publish_run_request=self._deliver("run", ProtocolTreeRunRequestMessage),
             publish_run_state=self._deliver("state", ProtocolTreeRunStateMessage),
+            publish_run_refused=self._deliver("refused", ProtocolTreeRunRefusedMessage),
         )
+        self.recorder.mirror = self.mirror
         self.mirror.attach(
             self.tracker,
             self.history,
@@ -173,10 +191,23 @@ class _Side:
                 "request": self.peer.mirror.answer_request,
                 "run": self.peer.mirror.receive_run_request,
                 "state": self.peer.mirror.receive_run_state,
+                "refused": self.peer.mirror.receive_run_refusal,
             }[kind]
             receive(message)
 
         return publish
+
+    def hold_mirrors(self):
+        """Keep this side's protocol mirrors from the peer; return them."""
+        held = []
+        self.mirror.publish_mirror = held.append
+
+        return held
+
+    def retry(self):
+        """Run the oldest pending delayed callback."""
+        callback, args = self.retries.pop(0)
+        callback(*args)
 
     def sent_of(self, kind):
         return [payload for sent_kind, payload in self.sent if sent_kind == kind]
@@ -265,6 +296,22 @@ def test_apply_allowed_follows_the_run_lock():
     assert not ProtocolMirrorModel.apply_allowed(False, False, True)
 
 
+def test_run_revisions_follow_the_last_protocol_taken():
+    model = ProtocolMirrorModel()
+
+    assert model.run_revision("mine") == "mine"
+    assert model.shows("mine", "mine")
+    assert not model.shows("", "mine")
+    assert not model.shows("theirs", "mine")
+
+    model.note_matched("theirs", "mine")
+
+    assert model.run_revision("mine") == "theirs"
+    assert model.run_revision("edited") == "edited"
+    assert model.shows("theirs", "mine")
+    assert not model.shows("theirs", "edited")
+
+
 def test_event_values_round_trip_with_rows_by_uuid(qapp):
     manager = RowManager(columns=[make_type_column(), make_name_column()])
     manager.add_step(values={"name": "A"})
@@ -338,6 +385,10 @@ def test_the_portable_sends_nothing_while_nobody_is_joined(pair, clock):
     pi, laptop = pair
     pi.mirror.lock_watch.lease_host = ""
     pi.manager.add_step(values={"name": "A"})
+
+    # Nothing is even armed, snapshotted or hashed.
+    assert pi.mirror.model.due_at is None
+
     pi.settle(clock)
 
     assert pi.sent == []
@@ -422,6 +473,42 @@ def test_a_structural_change_waits_for_the_portables_run_to_end(pair, clock):
     assert pi.mirror.model.deferred is None
 
 
+def _defer_a_structural_change(pi, laptop, clock):
+    _lock(pi, laptop, LAPTOP_HOST)
+    laptop.manager.add_step(values={"name": "A"})
+    laptop.settle(clock)
+    pi.tracker.is_active = True
+    pi.policy = (True, False)
+
+    laptop.manager.add_step(values={"name": "B"})
+    laptop.settle(clock)
+    pi.policy = (True, True)
+
+
+def test_a_deferred_protocol_is_dropped_when_the_lock_changes_hands(pair, clock):
+    pi, laptop = pair
+    _defer_a_structural_change(pi, laptop, clock)
+
+    pi.mirror.lock_watch.lock_host = ""
+
+    assert pi.mirror.model.deferred is None
+
+    pi.tracker.is_active = False
+
+    assert pi.names() == ["A"]
+
+
+def test_a_deferred_protocol_needs_the_lock_when_the_run_ends(pair, clock, monkeypatch):
+    pi, laptop = pair
+    _defer_a_structural_change(pi, laptop, clock)
+
+    # Overridden on the touchscreen; the poll has not seen it yet.
+    monkeypatch.setattr(pi.mirror.lock_watch, "read_lock_host", lambda: "")
+    pi.tracker.is_active = False
+
+    assert pi.names() == ["A"]
+
+
 def test_a_cell_edit_applies_mid_run_when_the_portable_allows_it(pair, clock):
     pi, laptop = pair
     _lock(pi, laptop, LAPTOP_HOST)
@@ -467,6 +554,64 @@ def test_run_requests_go_only_from_the_lock_holder_to_the_portable(pair):
     laptop.mirror.forward_run_action(RUN_ACTION_START)
 
     assert len(pi.run_requests) == 1
+
+
+def test_run_sends_an_edit_still_in_its_debounce_first(pair, clock):
+    pi, laptop = pair
+    _lock(pi, laptop, LAPTOP_HOST)
+    laptop.manager.add_step(values={"name": "A"})
+
+    laptop.mirror.forward_run_action(RUN_ACTION_START)
+
+    assert laptop.mirror.model.due_at is None
+    assert pi.names() == ["A"]
+    assert [r.action for r in pi.run_requests] == [RUN_ACTION_START]
+    assert pi.run_requests[0].revision == pi.mirror.model.shared_revision
+
+
+def test_the_portable_waits_for_the_protocol_a_run_was_pressed_on(pair, clock):
+    pi, laptop = pair
+    _lock(pi, laptop, LAPTOP_HOST)
+    held = laptop.hold_mirrors()
+    laptop.manager.add_step(values={"name": "A"})
+
+    laptop.mirror.forward_run_action(RUN_ACTION_START)
+
+    assert pi.run_requests == []
+    assert len(pi.retries) == 1
+
+    pi.mirror.receive_protocol(
+        ProtocolTreeMirrorMessage.model_validate(held[0]).model_dump_json()
+    )
+    pi.retry()
+
+    assert pi.names() == ["A"]
+    assert [r.action for r in pi.run_requests] == [RUN_ACTION_START]
+
+
+def test_the_portable_refuses_a_run_on_a_protocol_it_does_not_show(pair, clock):
+    pi, laptop = pair
+    _lock(pi, laptop, LAPTOP_HOST)
+    laptop.hold_mirrors()
+    laptop.manager.add_step(values={"name": "A"})
+
+    laptop.mirror.forward_run_action(RUN_ACTION_START)
+    clock.now += RUN_REQUEST_PROTOCOL_WAIT_S + 0.1
+    pi.retry()
+
+    assert pi.run_requests == []
+    assert pi.retries == []
+    assert laptop.recorder.refusals == [RUN_REFUSED_DIFFERENT_PROTOCOL]
+
+
+def test_stop_ends_the_lock_watch(pair):
+    pi, laptop = pair
+    pi.mirror.model.note_change(0.0)
+
+    pi.mirror.stop()
+
+    assert pi.mirror.lock_watch._stopping.is_set()
+    assert pi.mirror.model.due_at is None
 
 
 def test_the_portables_run_events_replay_on_the_laptop(pair, clock):

@@ -56,6 +56,7 @@ from pluggable_protocol_tree.consts import (
     RUN_ACTION_START,
     RUN_ACTION_STOP,
     RUN_ACTION_TOGGLE_PAUSE,
+    RUN_REFUSED_NOTICE_MS,
 )
 from pluggable_protocol_tree.execution.events import PauseEvent
 from pluggable_protocol_tree.execution.exceptions import StepExecutionError
@@ -1699,6 +1700,19 @@ class PluggableProtocolDockPane(TraitsDockPane):
         ):
             widget.setEnabled(in_charge)
             widget.setToolTip(tooltip)
+
+    @observe("protocol_mirror:run_refused", dispatch="ui")
+    def _on_remote_run_refused(self, event):
+        """Joined laptop: say why the portable did not run this side's Run,
+        in a notice that closes itself and leaves the window usable."""
+        information(
+            self.control,
+            event.new,
+            title="Run Not Started",
+            cancel=False,
+            modal=False,
+            timeout=RUN_REFUSED_NOTICE_MS,
+        )
 
     @observe("sync:phase_nav_mode", dispatch="ui", post_init=True)
     def _on_phase_nav_mode_changed(self, event):
