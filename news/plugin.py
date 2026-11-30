@@ -27,6 +27,9 @@ at launch: the release notes are the Releases sub-section and its toast.
 
 Add a post by editing ``news/resources/feed.json`` by hand; it is validated
 by ``news/resources/feed.schema.json``, which describes every field.
+Newsletters also come straight from Sci-Bots' website, fetched once a month
+on a worker thread (``controllers.newsletter_refresh``) and cached in the
+application home.
 """
 
 # Standard library imports.
@@ -34,7 +37,7 @@ from pathlib import Path
 
 # Enthought library imports.
 from envisage.api import Plugin
-from traits.api import Any, List
+from traits.api import Any, Instance, List
 from traits.etsconfig.api import ETSConfig
 
 # Microdrop package imports.
@@ -78,6 +81,10 @@ class NewsPlugin(Plugin):
     #: Raises the alerts and records what has been seen.
     _alerts = Any()
 
+    #: Fetches the newsletters from the website when due; named by path so
+    #: the module loads only once the plugin starts.
+    _newsletters = Instance("news.controllers.newsletter_refresh.NewsletterRefresh")
+
     def _sections_default(self):
         from .services.news_feed import make_news_section
 
@@ -86,6 +93,7 @@ class NewsPlugin(Plugin):
     def start(self):
         """Load what has been seen, and mark what has not."""
         from .controllers.news_alerts import NewsAlertsController, release_version
+        from .controllers.newsletter_refresh import NewsletterRefresh
         from .services.seen_state import NewsSeenState
 
         section = self.sections[0]
@@ -108,5 +116,14 @@ class NewsPlugin(Plugin):
         self._alerts = NewsAlertsController(section=section, state=state)
         self._alerts.raise_launch_alerts()
 
+        self._newsletters = NewsletterRefresh(
+            controller=section.controller, state=state
+        )
+        self._newsletters.start()
+
     def stop(self):
+        if self._newsletters is not None:
+            self._newsletters.stop()
+
+        self._newsletters = None
         self._alerts = None
