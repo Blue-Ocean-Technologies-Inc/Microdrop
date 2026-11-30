@@ -35,6 +35,7 @@ from user_help_plugin.consts import TUTORIAL_ORDER_DEVICE, TUTORIALS, TutorialEn
 from .consts import (
     ACTOR_TOPIC_DICT,
     CAMERA_ALIGNMENT_TUTORIAL_HTML_PATH,
+    CAMERA_FRAME_TAPS,
     CAMERA_SOURCES,
     DEVICE_FILES_TUTORIAL_HTML_PATH,
     DEVICE_VIEWER_BASICS_TUTORIAL_HTML_PATH,
@@ -105,6 +106,15 @@ class DeviceViewerPlugin(Plugin):
         id=CAMERA_SOURCES,
         desc="Zero-arg factories returning camera-source providers for the "
         "device viewer's video layer",
+    )
+
+    #: Consumers of the camera panel's live frames (e.g. the remote camera
+    #: stream): zero-arg factories returning a tap. See
+    #: consts.CAMERA_FRAME_TAPS for the contract.
+    camera_frame_taps = ExtensionPoint(
+        List(Callable),
+        id=CAMERA_FRAME_TAPS,
+        desc="Zero-arg factories returning taps offered the camera panel's live frames",
     )
 
     #: Device viewer layers (#650): zero-arg factories returning an

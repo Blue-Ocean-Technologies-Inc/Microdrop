@@ -52,6 +52,7 @@ from microdrop_utils.camera_image_controls import (
     IMAGE_CONTROL_LABELS,
 )
 from microdrop_utils.libcamera_tuning import lens_focus_span
+from microdrop_utils.remote_join import is_joined_remote
 from microdrop_utils.system_config import is_rpi
 from microdrop_utils.v4l2_fps_getter import (
     V4L2_EXPOSURE_AUTO,
@@ -126,6 +127,11 @@ class CameraController(HasTraits):
     #: toggle button; set_controls turns an idle camera on first.
     turn_camera_on = Callable()
 
+    #: Joined to a portable's MicroDrop: the panel only displays, and
+    #: publishes neither its camera state nor its capture setup, which the
+    #: portable's own panel owns (a protocol's requests run there).
+    display_only = Bool()
+
     #: Coalesces the focus slider's drag into focus writes.
     focus_edits = Instance(LatestValueThrottle)
 
@@ -165,6 +171,9 @@ class CameraController(HasTraits):
     #: camera; cleared on every source selection.
     _shown_settings_warnings = Set()
 
+    def _display_only_default(self):
+        return is_joined_remote()
+
     def _focus_edits_default(self):
         return LatestValueThrottle(
             interval=FOCUS_WRITE_INTERVAL_S, callback=self._write_focus
@@ -190,6 +199,10 @@ class CameraController(HasTraits):
         """Publish the selection, on/off and lease state on
         DEVICE_VIEWER_CAMERA_STATE — on every change, including the panel's
         first source selection."""
+
+        if self.display_only:
+            return
+
         camera_state_publisher.publish(
             {
                 "selected_camera": self.model.selected_camera,
@@ -865,7 +878,7 @@ class CameraController(HasTraits):
     def _publish_settings(self, _value=None):
         # A snapshot pending from before the lookup would carry none of the
         # camera's properties; the end of the lookup submits it again.
-        if self.model.camera_properties_loading:
+        if self.model.camera_properties_loading or self.display_only:
             return
 
         user_edit = self._settings_user_edit

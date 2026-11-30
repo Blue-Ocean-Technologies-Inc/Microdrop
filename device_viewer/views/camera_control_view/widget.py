@@ -80,6 +80,7 @@ from ...utils.capture import ImageSaver, get_transformed_frame
 from ...utils.frame_luma import frame_centre_luma
 from ...utils.recording.factory import build_recorder
 from ..electrode_view.electrode_scene import ElectrodeScene
+from .frame_taps import CameraFrameTaps
 from .qt_camera_device import QtCameraDevice
 
 # Logger import.
@@ -113,6 +114,7 @@ class CameraControlWidget(QWidget):
         scene: ElectrodeScene,
         preferences: Preferences,
         source_providers=None,
+        frame_taps=None,
     ):
         super().__init__()
         self.model = model
@@ -140,6 +142,10 @@ class CameraControlWidget(QWidget):
         # are safe as combo userData, so providers ride a side dict).
         self.source_providers = source_providers
         self._provider_sources = {}
+        # CAMERA_FRAME_TAPS contributions, offered the preview frames; a
+        # callable, refreshed like the sources above.
+        self.frame_taps = CameraFrameTaps(tap_source=frame_taps)
+        self.frame_taps.refresh()
         self._active_feed = None
         self._feed_controls = None
         # The select_source request (dict) whose reply waits on a
@@ -541,12 +547,17 @@ class CameraControlWidget(QWidget):
     def _forward_preview_frame(self, frame):
         self.camera_device.forward_preview_frame(frame)
 
+        # Taps get a detached QImage, never the frame (see QtCameraDevice).
+        if not self.camera_device.rebuild_pending:
+            self.frame_taps.offer(frame.toImage)
+
         # A running autofocus sweep measures every frame, not the preview's.
         if self.camera_model.focus.autofocusing:
             self.controller.autofocus_frame(frame_centre_luma(frame))
 
     def _forward_preview_image(self, image):
         self.camera_device.forward_preview_image(image)
+        self.frame_taps.offer(lambda: image)
 
     def _on_feed_streaming(self, active):
         """Provider feeds own their preview state (e.g. the fluorescence

@@ -1053,6 +1053,17 @@ camera_edit_status_message_text = "Drag vertices to align with device outline"
 # concern (the fluorescence capture chain writes its own burst folders).
 CAMERA_SOURCES = "device_viewer.camera_sources"
 
+# Extension point: consumers of the camera panel's live frames (e.g. the
+# remote camera stream to a joined computer). Contributions are zero-arg
+# factories returning a tap object (None for none):
+#   tap.wanted        -> bool   # cheap: a frame is due now
+#   tap.offer(qimage)           # called on the GUI thread; hand it off
+# The panel asks ``wanted`` for every preview frame and converts the frame
+# to a detached full-size QImage only when a tap wants one, so a tap owns
+# its rate gate, scaling and encoding (off the GUI thread). No QVideoFrame
+# reaches a tap: one of a stopped libcamera stream must not outlive it.
+CAMERA_FRAME_TAPS = "device_viewer.camera_frame_taps"
+
 # Extension point: device viewer layers (#650). Contributions are zero-arg
 # factories returning an IDeviceViewerLayer; the pane builds and attaches
 # one layer per factory, and detaches it when its plugin is unloaded.

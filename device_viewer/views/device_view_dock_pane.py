@@ -1036,6 +1036,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             source_providers=self._camera_source_providers,
             on_align_camera=self.camera_alignment_controller.open_camera_alignment,
             on_go_to_endpoint=self.camera_alignment_controller.go_to_endpoint,
+            frame_taps=self._camera_frame_taps,
         )
 
     def _attach_camera_controls(self, section):
@@ -1517,32 +1518,55 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
     @observe("task:window:application:extra_plugins_loaded", post_init=True)
     def _on_extra_plugins_loaded(self, event):
         """Hot-loaded plugin groups start after the camera panel is built:
-        re-enumerate so their camera sources appear without a manual
-        refresh."""
+        re-enumerate so their camera sources and frame taps appear without
+        a manual refresh."""
         if getattr(self, "camera_control_widget", None) is not None:
             self.camera_control_widget.initialize_camera_list()
+            self.camera_control_widget.frame_taps.refresh()
 
     def _camera_source_providers(self):
         """Instantiate camera-source providers contributed by other plugins
-        (CAMERA_SOURCES extension point). A failing factory is logged and
-        skipped so a broken contribution can't take the camera panel down."""
+        (CAMERA_SOURCES extension point)."""
         from device_viewer.consts import CAMERA_SOURCES
 
-        providers = []
+        return self._contributed_camera_objects(CAMERA_SOURCES, "Camera-source")
+
+    def _camera_frame_taps(self):
+        """Instantiate camera frame taps contributed by other plugins
+        (CAMERA_FRAME_TAPS extension point)."""
+        from device_viewer.consts import CAMERA_FRAME_TAPS
+
+        return self._contributed_camera_objects(CAMERA_FRAME_TAPS, "Camera frame tap")
+
+    def _contributed_camera_objects(self, extension_point_id, kind):
+        """Call every factory contributed to ``extension_point_id``; one
+        returning None contributes nothing for now. A failing factory is
+        logged and skipped so a broken contribution can't take the camera
+        panel down."""
+        contributed = []
+
         try:
-            factories = self.task.window.application.get_extensions(CAMERA_SOURCES)
+            factories = self.task.window.application.get_extensions(extension_point_id)
         except Exception:
-            logger.warning("Camera-source extension point unavailable")
-            return providers
+            logger.warning(f"{kind} extension point unavailable")
+
+            return contributed
+
         for factory in factories:
             try:
-                providers.append(factory())
+                instance = factory()
             except Exception:
                 logger.error(
-                    f"Camera-source provider {factory!r} failed to construct; skipping",
+                    f"{kind} factory {factory!r} failed to construct; skipping",
                     exc_info=True,
                 )
-        return providers
+
+                continue
+
+            if instance is not None:
+                contributed.append(instance)
+
+        return contributed
 
     @observe("task:window:status_bar_manager")
     def _setup_app_statusbar(self, event):

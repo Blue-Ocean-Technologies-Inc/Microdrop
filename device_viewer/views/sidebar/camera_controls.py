@@ -93,6 +93,7 @@ def build_camera_controls(
     source_providers,
     on_align_camera,
     on_go_to_endpoint,
+    frame_taps=None,
 ):
     """Build the Camera Controls section.
 
@@ -101,6 +102,8 @@ def build_camera_controls(
     source_providers
         Callable returning the camera-source providers other plugins
         contribute.
+    frame_taps
+        Callable returning the camera frame taps other plugins contribute.
     on_align_camera, on_go_to_endpoint
         Handlers for the Align Camera and Go To Endpoint buttons.
     """
@@ -116,6 +119,7 @@ def build_camera_controls(
         scene,
         app_preferences,
         source_providers=source_providers,
+        frame_taps=frame_taps,
     )
 
     camera_properties_window = CameraPropertiesWindow(

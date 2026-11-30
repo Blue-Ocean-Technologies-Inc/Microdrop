@@ -43,6 +43,7 @@ from microdrop_utils.dramatiq_controller_base import (
     generate_class_method_dramatiq_listener_actor,
 )
 from microdrop_utils.i_dramatiq_controller_base import IDramatiqControllerBase
+from microdrop_utils.remote_join import is_joined_remote, joined_host_name
 
 # Local imports.
 from ..consts import (
@@ -95,6 +96,23 @@ class DeviceViewerMessageController(HasTraits):
 
     def listener_actor_routine(self, message, topic):
         return basic_listener_actor_routine(self, message, topic)
+
+    @staticmethod
+    def _camera_display_only(request):
+        """Return True, logging it, when this process joined a portable's
+        MicroDrop: its camera panel only shows the portable's camera, and
+        the portable's own panel answers ``request`` (captures, recordings
+        and camera setups of a protocol run happen there, once)."""
+
+        if not is_joined_remote():
+            return False
+
+        logger.debug(
+            f"Camera {request} request left to {joined_host_name()}'s camera "
+            "panel: this joined panel only displays"
+        )
+
+        return True
 
     # ------- Dramatiq handlers ---------------------------
 
@@ -293,7 +311,7 @@ class DeviceViewerMessageController(HasTraits):
         camera widget."""
         logger.debug(f"Screen capture triggered: {message}")
 
-        if not self.pane.model:
+        if not self.pane.model or self._camera_display_only("screen capture"):
             return
 
         capture_data = None
@@ -316,6 +334,10 @@ class DeviceViewerMessageController(HasTraits):
         signal itself. An invalid request, or one whose camera panel failed
         to build, is answered ok=False here instead, so a waiting requester
         fails fast rather than timing out."""
+
+        if self._camera_display_only("set controls"):
+            return
+
         request, reply = parse_camera_controls_request(message)
 
         if reply is not None:
@@ -337,6 +359,10 @@ class DeviceViewerMessageController(HasTraits):
         setup); applied on the GUI thread by the camera widget, which
         answers the applied signal itself. An invalid request, or one whose
         camera panel failed to build, is answered ok=False here instead."""
+
+        if self._camera_display_only("apply settings"):
+            return
+
         request, reply = parse_camera_settings_request(message)
 
         if reply is not None:
@@ -360,6 +386,9 @@ class DeviceViewerMessageController(HasTraits):
         if not (self.pane.model and message and message.strip()):
             return
 
+        if self._camera_display_only("screen recording"):
+            return
+
         try:
             recording_data = json.loads(message)
         except (json.JSONDecodeError, TypeError):
@@ -380,7 +409,7 @@ class DeviceViewerMessageController(HasTraits):
         "false" is ignored and "true" still applies."""
         logger.debug(f"Camera activation triggered: {message}")
 
-        if not self.pane.model:
+        if not self.pane.model or self._camera_display_only("camera on/off"):
             return
 
         active = message.lower() == "true"
@@ -411,6 +440,10 @@ class DeviceViewerMessageController(HasTraits):
         camera_active "false" handled after this request cannot slip in
         before the selection is applied; a request waiting for the camera
         panel sets it on delivery, ahead of the requests queued behind it."""
+
+        if self._camera_display_only("select source"):
+            return
+
         request, reply = parse_camera_select_source_request(message)
 
         if reply is not None:
