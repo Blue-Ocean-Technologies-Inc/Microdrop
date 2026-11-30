@@ -40,8 +40,14 @@ KNOWN_HOSTS_FILENAME = "known_hosts"
 KEYS_DIRNAME = "keys"
 DEVICES_DIRNAME = "devices"
 
-#: How long one device file copy to or from a joined Pi may take.
+#: How long one ssh call to a joined Pi may take; for a download, how long
+#: it may go without receiving anything (a large one takes what it needs).
 TRANSFER_TIMEOUT_S = 60
+
+#: How much of a download is read at a time, and how often (s) its stall
+#: watchdog looks.
+TRANSFER_CHUNK_BYTES = 256 * 1024
+TRANSFER_STALL_CHECK_S = 1
 
 #: Hex digits of a file's SHA-256 added to its name when another file with
 #: different content already holds that name.

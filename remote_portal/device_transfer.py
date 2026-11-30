@@ -18,25 +18,34 @@ never copied twice; a name already taken by other content gets a short
 hash of the new content added.
 
 Downloads land in the store's per-connection cache
-(``remote_connections/devices/<id>/``), uploads in the folder the caller
-names on the Pi.
+(``remote_connections/devices/<id>/``) or where the caller names; they are
+streamed to a hidden ``.partial`` file and renamed once complete. Uploads
+land in the folder the caller names on the Pi.
 """
 
 # Standard library imports.
-import hashlib
+import re
 import shlex
 import subprocess
+import threading
+import time
 from pathlib import Path, PurePosixPath
 
 # Enthought library imports.
-from traits.api import HasTraits, Instance, List, Str, provides
+from traits.api import Any, Bool, Float, HasTraits, Instance, List, Str, provides
 
 # Microdrop utils imports.
-from microdrop_utils.file_handler import file_sha256, write_atomically
+from microdrop_utils.file_handler import file_sha256, write_stream_atomically
 from microdrop_utils.remote_join import IRemoteFileTransfer, RemoteFileTransferError
 
 # Local imports.
-from .consts import CONNECT_TIMEOUT_S, SHORT_HASH_LENGTH, TRANSFER_TIMEOUT_S
+from .consts import (
+    CONNECT_TIMEOUT_S,
+    SHORT_HASH_LENGTH,
+    TRANSFER_CHUNK_BYTES,
+    TRANSFER_STALL_CHECK_S,
+    TRANSFER_TIMEOUT_S,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -49,6 +58,9 @@ REMOTE_HASHES_SCRIPT = (
     'cd -- "$1" 2>/dev/null || exit 0; '
     "find . -maxdepth 1 -type f ! -name '.*' -exec sha256sum -- {} +"
 )
+
+#: A hex SHA-256, as sha256sum prints it.
+SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 
 def free_name(file_name, sha256, taken_names):
@@ -81,6 +93,58 @@ def parse_remote_hashes(output):
     return hashes
 
 
+def ssh_failure_detail(stderr, returncode):
+    """Return the last line ssh (or the remote command) printed on
+    ``stderr``, else its exit code."""
+    lines = stderr.decode(errors="replace").strip().splitlines()
+
+    return lines[-1] if lines else f"ssh exit {returncode}"
+
+
+class StallWatchdog(HasTraits):
+    """Kills a download's ssh once nothing arrived for ``timeout_s``: a
+    stalled link must not hold the copy forever, while a large file that
+    keeps arriving may take as long as it needs."""
+
+    #: The ssh process to kill.
+    process = Any()
+
+    #: How long (s) without data counts as stalled.
+    timeout_s = Float(TRANSFER_TIMEOUT_S)
+
+    #: Whether the watchdog killed the process.
+    expired = Bool()
+
+    #: ``time.monotonic()`` of the last data received.
+    _last_fed = Float()
+
+    #: Set to end the watch.
+    _stopped = Instance(threading.Event, ())
+
+    def start(self):
+        self._last_fed = time.monotonic()
+
+        threading.Thread(
+            target=self._watch, name="device-transfer-watchdog", daemon=True
+        ).start()
+
+    def feed(self):
+        """Note that data arrived."""
+        self._last_fed = time.monotonic()
+
+    def stop(self):
+        self._stopped.set()
+
+    def _watch(self):
+
+        while not self._stopped.wait(TRANSFER_STALL_CHECK_S):
+            if time.monotonic() - self._last_fed > self.timeout_s:
+                self.expired = True
+                self.process.kill()
+
+                return
+
+
 @provides(IRemoteFileTransfer)
 class SshFileTransfer(HasTraits):
     """Copies files to and from a joined Pi over ssh."""
@@ -100,44 +164,46 @@ class SshFileTransfer(HasTraits):
 
     # ------------------------------------------------ IRemoteFileTransfer
 
-    def fetch(self, remote_path, sha256):
-        """Return a local copy of the Pi's ``remote_path``, hashing to
-        ``sha256``, copying it down only when the cache has no such copy."""
+    def remote_sha256(self, remote_path):
+        """Return the hex SHA-256 of the Pi's ``remote_path``."""
         file_name = PurePosixPath(remote_path).name
-        cached = self._cached_hashes()
-
-        for name, digest in cached.items():
-            if digest == sha256:
-                local_path = self.cache_dir / name
-                logger.info(
-                    f"Device transfer: {file_name} from {self.name} is already "
-                    f"here as {local_path}"
-                )
-
-                return local_path
-
-        logger.info(f"Device transfer: copying {remote_path} from {self.name}")
-
-        content = self._run_ssh(
-            f"cat -- {shlex.quote(str(remote_path))}",
-            f"copy {file_name} from {self.name}",
+        output = self._run_ssh(
+            f"sha256sum -- {shlex.quote(str(remote_path))}",
+            f"hash {file_name} on {self.name}",
         )
+        fields = output.decode(errors="replace").split(maxsplit=1)
 
-        if hashlib.sha256(content).hexdigest() != sha256:
+        if not fields or not SHA256_PATTERN.fullmatch(fields[0]):
             raise RemoteFileTransferError(
-                f"{file_name} changed on {self.name} while it was being copied; "
-                "load it there again."
+                f"Could not hash {file_name} on {self.name}: unexpected answer."
             )
 
-        local_path = self.cache_dir / free_name(file_name, sha256, cached)
+        return fields[0]
 
-        try:
-            write_atomically(local_path, content)
+    def fetch(self, remote_path, sha256, local_path=None, on_progress=None):
+        """Return a local copy of the Pi's ``remote_path``, hashing to
+        ``sha256``, at ``local_path`` or in the cache, copying it down only
+        when no such copy is there yet."""
+        file_name = PurePosixPath(remote_path).name
 
-        except OSError as exc:
-            raise RemoteFileTransferError(
-                f"Could not save {file_name} from {self.name} to {local_path}: {exc}"
-            ) from exc
+        if local_path is None:
+            local_path = self._cache_path(file_name, sha256)
+
+        local_path = Path(local_path)
+
+        if self._holds(local_path, sha256):
+            logger.info(
+                f"Device transfer: {file_name} from {self.name} is already here "
+                f"as {local_path}"
+            )
+
+            return local_path
+
+        logger.info(
+            f"Device transfer: copying {remote_path} from {self.name} to {local_path}"
+        )
+
+        self._download(remote_path, sha256, local_path, on_progress)
 
         logger.info(
             f"Device transfer: copied {remote_path} from {self.name} to {local_path}"
@@ -201,6 +267,30 @@ class SshFileTransfer(HasTraits):
 
     # ------------------------------------------------------------ helpers
 
+    def _cache_path(self, file_name, sha256):
+        """Return the cached copy holding ``sha256``'s content, else a free
+        name in the cache for one."""
+        cached = self._cached_hashes()
+
+        for name, digest in cached.items():
+            if digest == sha256:
+                return self.cache_dir / name
+
+        return self.cache_dir / free_name(file_name, sha256, cached)
+
+    @staticmethod
+    def _holds(local_path, sha256):
+        """Whether ``local_path`` is a file whose content hashes to
+        ``sha256``."""
+
+        try:
+            return local_path.is_file() and file_sha256(local_path) == sha256
+
+        except OSError as exc:
+            raise RemoteFileTransferError(
+                f"Could not read {local_path}: {exc}"
+            ) from exc
+
     def _cached_hashes(self):
         """Return ``{name: sha256}`` of the files already copied down."""
 
@@ -219,6 +309,96 @@ class SshFileTransfer(HasTraits):
                 f"Could not read the device cache {self.cache_dir}: {exc}"
             ) from exc
 
+    def _download(self, remote_path, sha256, local_path, on_progress):
+        """Stream the Pi's ``remote_path`` into ``local_path``, which only
+        takes the content once it is complete and hashes to ``sha256``."""
+        file_name = PurePosixPath(remote_path).name
+        what = f"copy {file_name} from {self.name}"
+
+        try:
+            process = subprocess.Popen(
+                self._ssh_args(f"cat -- {shlex.quote(str(remote_path))}"),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+
+        except OSError as exc:
+            raise RemoteFileTransferError(
+                f"Could not {what}: ssh could not run ({exc})."
+            ) from exc
+
+        watchdog = StallWatchdog(process=process)
+        watchdog.start()
+
+        try:
+            write_stream_atomically(
+                local_path,
+                self._received_chunks(process, watchdog, what, on_progress),
+                expected_sha256=sha256,
+            )
+
+        except ValueError as exc:
+            raise RemoteFileTransferError(
+                f"{file_name} changed on {self.name} while it was being copied; "
+                "load it there again."
+            ) from exc
+
+        except OSError as exc:
+            raise RemoteFileTransferError(
+                f"Could not save {file_name} from {self.name} to {local_path}: {exc}"
+            ) from exc
+
+        finally:
+            watchdog.stop()
+
+            if process.poll() is None:
+                process.kill()
+
+            process.wait()
+            process.stdout.close()
+            process.stderr.close()
+
+    @staticmethod
+    def _received_chunks(process, watchdog, what, on_progress):
+        """Yield ssh's output as it arrives; raise RemoteFileTransferError,
+        once it ends, when the copy failed or stalled."""
+        received = 0
+
+        while chunk := process.stdout.read1(TRANSFER_CHUNK_BYTES):
+            watchdog.feed()
+            received += len(chunk)
+
+            if on_progress is not None:
+                on_progress(received)
+
+            yield chunk
+
+        # ssh says little on stderr, so reading it only now cannot block it.
+        stderr = process.stderr.read()
+        returncode = process.wait()
+
+        if watchdog.expired:
+            raise RemoteFileTransferError(
+                f"Could not {what}: nothing arrived for {TRANSFER_TIMEOUT_S} s."
+            )
+
+        if returncode:
+            raise RemoteFileTransferError(
+                f"Could not {what}: {ssh_failure_detail(stderr, returncode)}"
+            )
+
+    def _ssh_args(self, command):
+        """Return the ssh command line running ``command`` on the Pi."""
+        return [
+            "ssh",
+            "-o",
+            f"ConnectTimeout={CONNECT_TIMEOUT_S}",
+            *self.ssh_options,
+            self.destination,
+            command,
+        ]
+
     def _run_ssh(self, command, what, stdin=None):
         """Run ``command`` on the Pi and return its output.
 
@@ -228,23 +408,16 @@ class SshFileTransfer(HasTraits):
             Saying what could not be done, when ssh cannot run, times out or
             the command fails.
         """
-
-        args = [
-            "ssh",
-            "-o",
-            f"ConnectTimeout={CONNECT_TIMEOUT_S}",
-            *self.ssh_options,
-            self.destination,
-            command,
-        ]
-
         stdin_kwargs = (
             {"stdin": subprocess.DEVNULL} if stdin is None else {"input": stdin}
         )
 
         try:
             result = subprocess.run(
-                args, capture_output=True, timeout=TRANSFER_TIMEOUT_S, **stdin_kwargs
+                self._ssh_args(command),
+                capture_output=True,
+                timeout=TRANSFER_TIMEOUT_S,
+                **stdin_kwargs,
             )
 
         except subprocess.TimeoutExpired as exc:
@@ -258,8 +431,7 @@ class SshFileTransfer(HasTraits):
             ) from exc
 
         if result.returncode:
-            lines = result.stderr.decode(errors="replace").strip().splitlines()
-            detail = lines[-1] if lines else f"ssh exit {result.returncode}"
+            detail = ssh_failure_detail(result.stderr, result.returncode)
 
             raise RemoteFileTransferError(f"Could not {what}: {detail}")
 

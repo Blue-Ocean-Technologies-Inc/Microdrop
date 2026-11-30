@@ -40,14 +40,24 @@ class RemoteFileTransferError(RuntimeError):
 class IRemoteFileTransfer(Interface):
     """Copies files between this computer and the machine it joined.
 
-    Both calls block for as long as the copy takes: call them off the GUI
-    thread. Both raise RemoteFileTransferError on failure.
+    Every call blocks for as long as the copy takes: call them off the GUI
+    thread. Each raises RemoteFileTransferError on failure.
     """
 
-    def fetch(self, remote_path, sha256):
+    def remote_sha256(self, remote_path):
+        """Return the hex SHA-256 of the joined machine's ``remote_path``."""
+
+    def fetch(self, remote_path, sha256, local_path=None, on_progress=None):
         """Return a local path holding the joined machine's ``remote_path``,
         whose content hashes to ``sha256``; copied down only when no local
-        copy has that content yet."""
+        copy has that content yet.
+
+        The copy lands in the transfer's own cache, or at ``local_path``
+        when given. It is streamed to a hidden ``.partial`` file beside it
+        and renamed only once complete and matching ``sha256``, so a
+        partial file never sits under the real name. ``on_progress(bytes)``
+        is called, on the copying thread, with the bytes received so far.
+        """
 
     def push(self, local_path, sha256, remote_dir):
         """Return the path, in ``remote_dir`` on the joined machine, of a
