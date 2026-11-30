@@ -275,6 +275,7 @@ class ElectrodeLayer:
         self.remove_endpoints_to_scene(parent_scene)
         self.remove_zones_to_scene(parent_scene)
         parent_scene.removeItem(self.reference_rect_item)
+        parent_scene.removeItem(self.reference_rect_path_item)
 
         for item in (self.slug_halo_item, self.slug_outline_item):
             if item is not None:

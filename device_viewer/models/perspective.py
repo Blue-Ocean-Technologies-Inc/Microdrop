@@ -16,6 +16,9 @@ from pyface.qt.QtCore import QPointF
 from pyface.qt.QtGui import QTransform
 from traits.api import Bool, Event, HasTraits, Instance, List, observe
 
+# Local imports.
+from ..utils.device_warnings import warn_once_per_device
+
 # Logger import.
 from logger.logger_service import get_logger
 
@@ -104,9 +107,13 @@ class PerspectiveModel(HasTraits):
             src = self.default_rect
 
         else:
-            logger.warning(
+            # The calibration belongs to the camera, not to any device
+            # file, so this warns once per process.
+            warn_once_per_device(
+                logger,
+                "",
                 "Neither reference rectangle nor a fallback default rectangle "
-                "has been set: Transformation not updated"
+                "has been set: Transformation not updated",
             )
             return
 

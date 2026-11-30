@@ -55,6 +55,7 @@ from ..consts import (
     ZONE_OUTLINE_GAP_CLOSING_FRACTION,
     ZONE_SELECT_MODE,
 )
+from ..utils.device_warnings import warn_once_per_device
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -299,10 +300,15 @@ class ZoneLayerManager(HasTraits):
 
     # ---------------------------------------------------------------- mutate
     def set_device(
-        self, electrode_polygons, electrode_id_to_channel_map, electrode_neighbours=None
+        self,
+        electrode_polygons,
+        electrode_id_to_channel_map,
+        electrode_neighbours=None,
+        device_path="",
     ):
         """Swap in a new device's geometry; existing regions reference stale
-        electrode ids, so they are dropped (zone types persist)."""
+        electrode ids, so they are dropped (zone types persist).
+        ``device_path`` keys the once-per-file content warnings."""
         self.regions = []
         self.selected_regions = []
         self.editing_region = None
@@ -315,9 +321,11 @@ class ZoneLayerManager(HasTraits):
         self._undo_stack = []
         self._redo_stack = []
         if self.electrode_polygons and not self.electrode_neighbours:
-            logger.warning(
+            warn_once_per_device(
+                logger,
+                device_path,
                 "Device has no electrode neighbour graph; contiguity checks "
-                "are disabled"
+                "are disabled",
             )
 
     def update_channel_map(self, electrode_id_to_channel_map):

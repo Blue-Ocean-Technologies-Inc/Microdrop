@@ -465,6 +465,7 @@ class DeviceViewMainModel(HasTraits):
             svg_model.polygons,
             self.electrodes.electrode_ids_channels_map,
             svg_model.neighbours,
+            device_path=svg_model.filename,
         )
         return self.zones.load_records(svg_model.zone_records)
 
