@@ -39,6 +39,12 @@ class ShowRecordingRequest(BaseModel):
     #: The recording file to play.
     path: str = Field(min_length=1)
 
+    #: The asking process's SESSION_LISTENER_QUEUE
+    #: (``microdrop_utils.listener_queue``), whose file ``path`` is: any
+    #: other process, such as one at the other end of a remote join, ignores
+    #: the request. Empty, every process acts on it.
+    origin: str = ""
+
 
 show_recording_publisher = ValidatedTopicPublisher(
     topic=SHOW_RECORDING, validator_class=ShowRecordingRequest

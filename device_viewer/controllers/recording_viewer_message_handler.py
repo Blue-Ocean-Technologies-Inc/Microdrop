@@ -25,6 +25,7 @@ from microdrop_utils.dramatiq_controller_base import (
     generate_class_method_dramatiq_listener_actor,
     unregister_dramatiq_listener_actor,
 )
+from microdrop_utils.listener_queue import is_other_process
 
 # Local imports.
 from ..recording_viewer_consts import (
@@ -69,5 +70,10 @@ class RecordingViewerMessageHandler(HasTraits):
 
     def _on_show_recording_triggered(self, message):
         request = ShowRecordingRequest.model_validate_json(message)
+
+        if is_other_process(request.origin):
+            logger.debug(f"Another process's file not shown: {request.path}")
+
+            return
 
         GUI.invoke_later(self.show_recording, request.path)

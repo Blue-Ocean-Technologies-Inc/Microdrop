@@ -46,6 +46,7 @@ from remote_capture_fetch.consts import (
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_controller_base import is_dramatiq_listener_registered
+from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 
 # Local imports.
 from ..consts import CAMERA_CAPTURES_CATEGORY_ID, PKG
@@ -239,7 +240,9 @@ class CaptureNotificationsController(HasTraits):
                 "kind": "publish",
                 "label": SHOW_LABEL,
                 "topic": topic,
-                "message": request_class(path=str(path)).model_dump_json(),
+                "message": request_class(
+                    path=str(path), origin=SESSION_LISTENER_QUEUE
+                ).model_dump_json(),
             }
 
         return {
@@ -260,7 +263,9 @@ class CaptureNotificationsController(HasTraits):
         linked_file=None,
     ):
         """Post a card; ``linked_file``'s name in the detail links to its
-        folder (the file's path is the link's tooltip)."""
+        folder (the file's path is the link's tooltip). A card naming a
+        file is this process's alone: across a remote join, the other
+        side has no such file."""
         links = []
 
         if linked_file is not None:
@@ -278,6 +283,7 @@ class CaptureNotificationsController(HasTraits):
             "action": action,
             "thumbnail": thumbnail,
             "links": links,
+            "origin": SESSION_LISTENER_QUEUE if linked_file is not None else "",
         }
 
         self.post_notification(payload)
