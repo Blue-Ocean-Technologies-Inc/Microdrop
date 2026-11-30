@@ -25,6 +25,7 @@ from portable_dropbot_controller.consts import (
     AlarmsCleared,
     ChipLockFailed,
     FirmwareVersionsUpdated,
+    LightFanStateUpdated,
 )
 from template_status_and_controls.base_message_handler import (
     BaseMessageHandler,
@@ -262,6 +263,20 @@ class PortableDropbotStatusAndControlsMessageHandler(BaseMessageHandler):
             self.model.chip_locked_reported = data.get("pads_smart_engaged", False) or (
                 mechanisms.get("lpush") == 1 and mechanisms.get("rpush") == 1
             )
+
+    def _on_light_fan_state_updated_triggered(self, body):
+        """Show the light and fan state the backend applied, whichever GUI
+        asked for it. The reported trait is set first, so the controller
+        takes the toggle change for a report and does not send it back; an
+        unknown fan (None) leaves the fan toggle as it is."""
+        state = LightFanStateUpdated.model_validate_json(str(body))
+
+        self.model.light_on_reported = state.light_on
+        self.model.light_on = state.light_on
+
+        if state.fan_on is not None:
+            self.model.fan_state_reported = state.fan_on
+            self.model.fan_state = state.fan_on
 
     def _on_alarm_triggered(self, body):
         """One REPORT_ALARM frame: a raise adds its code to the active

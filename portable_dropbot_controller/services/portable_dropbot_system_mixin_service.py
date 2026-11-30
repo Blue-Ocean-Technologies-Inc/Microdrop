@@ -86,6 +86,13 @@ class PortableDropbotSystemMixinService(HasTraits):
         ok, result = self._proxy_call(
             f"{board} fan", lambda: self.proxy.uart.setFan(on, board=board)
         )
+
+        # A refused set keeps the last known state, which the GUIs then
+        # show again in place of the click.
+        if ok and result:
+            self.fan_on = on
+
+        self._publish_light_fan_state()
         logger.info(
             f"Portable Dropbot {board} fan --> "
             f"{'on' if on else 'off'}: "

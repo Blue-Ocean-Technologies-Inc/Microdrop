@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 import dramatiq
 
 # Enthought library imports.
-from traits.api import Any, Bool, Instance, Int, Str, provides
+from traits.api import Any, Bool, Instance, Int, Str, Union, provides
 
 # Microdrop package imports.
 from dropbot_controller.consts import CAPACITANCE_UPDATED
@@ -55,6 +55,7 @@ from .consts import (
     STATUS_FAILURE_DISCONNECT_LIMIT,
     STATUS_UPDATED,
     alarm_raised_publisher,
+    light_fan_state_publisher,
 )
 from .interfaces.i_portable_dropbot_controller_base import (
     IPortableDropbotControllerBase,
@@ -101,6 +102,9 @@ class PortableDropbotControllerBase(RealtimeModeMixin):
     #: Illumination switch: off drives the LED to 0 while keeping the
     #: % setpoint for the next on.
     light_on = Bool(True)
+    #: The fan state last set on this connection; None until a fan
+    #: request, since the board does not report it.
+    fan_on = Union(None, Bool)
     #: The last PAD_ENGAGE left the pads pressing the chip (or may have).
     #: The motor board's lpush/rpush track its own press and are not known
     #: to follow a smart engage, so the chip lock indicator reads this too.
@@ -251,6 +255,12 @@ class PortableDropbotControllerBase(RealtimeModeMixin):
         publish_message(
             topic=REALTIME_MODE_UPDATED,
             message="True" if self.realtime_mode else "False",
+        )
+
+    def _publish_light_fan_state(self):
+        """Tell every GUI on this backend the light switch and fan state."""
+        light_fan_state_publisher.publish(
+            {"light_on": self.light_on, "fan_on": self.fan_on}
         )
 
     def _publish_error(self, context, error):

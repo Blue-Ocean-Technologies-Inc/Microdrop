@@ -252,6 +252,7 @@ class PortableDropbotStatesSettingMixinService(HasTraits):
     def on_set_light_on_request(self, message):
         self.light_on = str(message) == "True"
         self._apply_light_intensity()
+        self._publish_light_fan_state()
         logger.info(f"Portable Dropbot illumination {'on' if self.light_on else 'off'}")
 
     def on_set_rgb_light_request(self, message):

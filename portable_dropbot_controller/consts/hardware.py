@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
 
 # Local imports.
-from .topics import START_DEVICE_MONITORING
+from .topics import LIGHT_FAN_STATE_UPDATED, START_DEVICE_MONITORING
 
 #: Serial defaults for the Portable Dropbot boards. The driver's
 #: connect() probes its own baud whitelist beyond this starting rate.
@@ -140,4 +140,18 @@ class StartDeviceMonitoringRequest(BaseModel):
 
 start_device_monitoring_publisher = ValidatedTopicPublisher(
     topic=START_DEVICE_MONITORING, validator_class=StartDeviceMonitoringRequest
+)
+
+
+class LightFanStateUpdated(BaseModel):
+    """The light switch and fan state the backend applied. The fan is not
+    read back from the board: `fan_on` is None until a fan request on the
+    current connection."""
+
+    light_on: bool
+    fan_on: bool | None = None
+
+
+light_fan_state_publisher = ValidatedTopicPublisher(
+    topic=LIGHT_FAN_STATE_UPDATED, validator_class=LightFanStateUpdated
 )

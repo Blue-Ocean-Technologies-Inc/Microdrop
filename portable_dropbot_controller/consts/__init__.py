@@ -177,7 +177,9 @@ from .hardware import STATUS_EVENTS_RESYNC_INTERVAL_S as STATUS_EVENTS_RESYNC_IN
 from .hardware import STATUS_EVENTS_STALE_S as STATUS_EVENTS_STALE_S
 from .hardware import STATUS_FAILURE_DISCONNECT_LIMIT as STATUS_FAILURE_DISCONNECT_LIMIT
 from .hardware import VOLTAGE_BOUNDS as VOLTAGE_BOUNDS
+from .hardware import LightFanStateUpdated as LightFanStateUpdated
 from .hardware import StartDeviceMonitoringRequest as StartDeviceMonitoringRequest
+from .hardware import light_fan_state_publisher as light_fan_state_publisher
 from .hardware import (
     start_device_monitoring_publisher as start_device_monitoring_publisher,
 )
@@ -382,6 +384,7 @@ from .topics import HEATER_TUNE_START as HEATER_TUNE_START
 from .topics import HEATER_TUNE_VERIFY_DONE as HEATER_TUNE_VERIFY_DONE
 from .topics import HEATER_TUNE_VERIFY_START as HEATER_TUNE_VERIFY_START
 from .topics import HOME_ALL as HOME_ALL
+from .topics import LIGHT_FAN_STATE_UPDATED as LIGHT_FAN_STATE_UPDATED
 from .topics import LOCK_CHIP as LOCK_CHIP
 from .topics import MAGNET_APPLIED as MAGNET_APPLIED
 from .topics import MAGNET_ENGAGE_PRESET as MAGNET_ENGAGE_PRESET

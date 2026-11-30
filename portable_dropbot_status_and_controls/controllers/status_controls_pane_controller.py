@@ -139,6 +139,9 @@ class PortableDropbotStatusAndControlsController(
     # realtime mode.
     @observe("model:fan_state")
     def _on_fan_changed(self, event):
+        if bool(event.new) == self.model.fan_state_reported:
+            return
+
         # No board: the backend drives the one its fan-board preference names.
         publish_message(topic=SET_FAN, message=json.dumps({"on": bool(event.new)}))
         logger.debug(
@@ -202,5 +205,8 @@ class PortableDropbotStatusAndControlsController(
 
     @observe("model:light_on")
     def _on_light_on_changed(self, event):
+        if bool(event.new) == self.model.light_on_reported:
+            return
+
         publish_message(topic=SET_LIGHT_ON, message=str(bool(event.new)))
         logger.debug(f"Light --> {'on' if event.new else 'off'}")

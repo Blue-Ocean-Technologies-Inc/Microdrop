@@ -78,6 +78,9 @@ CHIP_LOCK_FAILED = "portable_dropbot/signals/chip_lock_failed"
 #: The boards' firmware versions, read once per connect
 #: (FirmwareVersionsUpdated).
 FIRMWARE_VERSIONS_UPDATED = "portable_dropbot/signals/firmware_versions_updated"
+#: The light switch and fan state the backend applied (LightFanStateUpdated),
+#: so every GUI on the backend shows them.
+LIGHT_FAN_STATE_UPDATED = "portable_dropbot/signals/light_fan_state_updated"
 
 # Request topics handled by this plugin.
 RETRY_CONNECTION = "portable_dropbot/requests/retry_connection"

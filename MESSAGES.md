@@ -493,8 +493,13 @@ an E-STOP during a tray move latches 04012 → `ALARM_RAISED` → Alarms box "Ac
 
 The backend publishes `hardware/signals/connected` once, when it connects, so a frontend that joins a portable's running MicroDrop (the remote portal) would start with every pane disconnected.
 
-- `START_DEVICE_MONITORING = "portable_dropbot/requests/start_device_monitoring"` — empty message (raw `publish_message`, like `REFRESH_PORTS`). Routed through the generic request gate to `on_start_device_monitoring_request`: while connected it republishes `PORTABLE_DROPBOT_CONNECTED`; while disconnected it is refused, with no reply and no side effect.
+- `START_DEVICE_MONITORING = "portable_dropbot/requests/start_device_monitoring"` — empty message (raw `publish_message`, like `REFRESH_PORTS`). Routed through the generic request gate to `on_start_device_monitoring_request`: while connected, `_resend_current_status` republishes `PORTABLE_DROPBOT_CONNECTED`, `REALTIME_MODE_UPDATED`, a full status read (`STATUS_UPDATED` + `MOTORS_UPDATED`, which drive the chip lock, tray and magnet icons) and `LIGHT_FAN_STATE_UPDATED`, and logs one info line of what it sent. Firmware versions are not re-sent (they would repeat the outdated-firmware warning). While disconnected it is refused, with no reply and no side effect.
 - `PortableDropbotStatusAndControlsPlugin` publishes it at `application_initialized` when `is_joined_remote()`, after every pane's listener is declared.
+- `LIGHT_FAN_STATE_UPDATED = "portable_dropbot/signals/light_fan_state_updated"` — `LightFanStateUpdated {light_on: bool, fan_on: bool | None}` through `light_fan_state_publisher`. The backend publishes it after every `SET_LIGHT_ON` and `SET_FAN` request, on connect and in the resend above. The fan is not read back from the board: `fan_on` is the state the last successful `SET_FAN` set on this connection, `None` before one (reset on every disconnect).
+- Frontend `_on_light_fan_state_updated_triggered` (both GUIs, the Pi's and a joined laptop's) sets `light_on_reported` / `fan_state_reported` and then the toggles; a `None` fan leaves the fan toggle alone. The status pane controller publishes `SET_LIGHT_ON` / `SET_FAN` only for a toggle change contradicting its `*_reported` trait, so a report is never sent back as a request.
+
+**Traced flow (light toggled on one GUI)**
+laptop light click → `SET_LIGHT_ON "False"` → `on_set_light_on_request` → LED to 0 → `LIGHT_FAN_STATE_UPDATED {light_on: false, fan_on: null}` → both GUIs: `light_on_reported = False`, `light_on = False` (the Pi's controller sees the change match the report and publishes nothing).
 
 ### Portable DropBot status: change-only events, poll fallback (#1051, #1082)
 
