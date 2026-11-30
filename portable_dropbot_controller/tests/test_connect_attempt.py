@@ -122,6 +122,9 @@ class _Base(HasTraits):
     def _publish_connected(self):
         self.connected_published = True
 
+    def _publish_light_fan_state(self):
+        pass
+
     def _publish_status_snapshot(self):
         pass
 
