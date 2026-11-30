@@ -29,6 +29,7 @@ from microdrop_utils.child_process_lifetime import (
     kill_child_with_parent,
     parent_death_preexec_fn,
 )
+from microdrop_utils.redis_manager import rebind_redis_hash_proxies
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -61,6 +62,10 @@ def load_redis_settings() -> dict:
 
 
 settings = load_redis_settings()
+
+#: The Redis server this process talks to: redis_settings.json, unless
+#: set_redis_endpoint() pointed the process elsewhere. Read them at call
+#: time (``broker_server_helpers.REDIS_PORT``), never as an import-time copy.
 REDIS_HOST = settings["host"]
 REDIS_PORT = settings["port"]
 
@@ -105,20 +110,58 @@ def load_dramatiq_worker_settings() -> dict:
     }
 
 
-def configure_dramatiq_broker(host=REDIS_HOST, port=REDIS_PORT):
-    """
-    Load redis settings and configure the global Dramatiq RedisBroker.
+def redis_endpoint(host=None, port=None):
+    """Return ``(host, port)``, each falling back to this process's endpoint."""
+    return (
+        REDIS_HOST if host is None else host,
+        REDIS_PORT if port is None else port,
+    )
 
-    This MUST be called before any other module calls dramatiq.get_broker(),
-    so it runs at import time of this module.
+
+def set_redis_endpoint(host, port):
+    """Point every Redis client of this process at ``host:port``.
+
+    Updates the endpoint the helpers here default to and installs a new
+    global broker on it. Actors bind to the broker that is global when they
+    are declared, and the shared app-globals proxies keep the client they
+    were built with, so both already made are moved onto the new broker.
+    Call it before the workers start.
     """
+    global REDIS_HOST, REDIS_PORT
+
+    REDIS_HOST, REDIS_PORT = host, port
+    logger.info(f"Redis endpoint for this process: {host}:{port}")
+
+    old_broker = get_broker()
+    endpoint = configure_dramatiq_broker()
+    new_broker = get_broker()
+
+    for actor_name in old_broker.get_declared_actors():
+        actor = old_broker.get_actor(actor_name)
+        actor.broker = new_broker
+        new_broker.declare_actor(actor)
+
+    rebind_redis_hash_proxies(new_broker.client)
+
+    return endpoint
+
+
+def configure_dramatiq_broker(host=None, port=None):
+    """
+    Configure the global Dramatiq RedisBroker on this process's endpoint.
+
+    This MUST be called before any other module calls dramatiq.get_broker().
+    """
+    host, port = redis_endpoint(host, port)
     url = f"redis://{host}:{port}/0"
     set_broker(RedisBroker(url=url))
     return host, port, url
 
 
-def is_redis_running(host=REDIS_HOST, port=REDIS_PORT) -> bool:
+def is_redis_running(host=None, port=None) -> bool:
     """Instantly checks if the Redis port is open and accepting connections."""
+    host, port = redis_endpoint(host, port)
+
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         # 10 millisecond timeout for instant feedback
         s.settimeout(0.01)
@@ -131,7 +174,7 @@ def is_redis_running(host=REDIS_HOST, port=REDIS_PORT) -> bool:
 
 
 def start_redis_server(
-    timeout: float = 3.0, host=REDIS_HOST, port=REDIS_PORT
+    timeout: float = 3.0, host=None, port=None
 ) -> Optional[subprocess.Popen]:
     """
     Starts the Redis server using the local redis.conf file.
@@ -145,6 +188,8 @@ def start_redis_server(
         The subprocess.Popen instance if a new server was started,
         or None if it was already running or failed to start.
     """
+    host, port = redis_endpoint(host, port)
+
     if is_redis_running(host=host, port=port):
         print("Redis server is already running.")
         return None
@@ -244,13 +289,13 @@ def start_workers(**kwargs) -> "dramatiq.worker.Worker":
 
 
 @contextmanager
-def redis_server_context(host=REDIS_HOST, port=REDIS_PORT, timeout: float = 3.0):
+def redis_server_context(host=None, port=None, timeout: float = 3.0):
     """
     Context manager for apps that make use of a redis server.
 
     Args:
-        host: Redis server host address (default: from redis_settings.json).
-        port: Redis server port (default: from redis_settings.json).
+        host: Redis server host address (default: this process's endpoint).
+        port: Redis server port (default: this process's endpoint).
         timeout: Maximum time in seconds to wait for the server to start.
     """
     process = None

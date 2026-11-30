@@ -8,18 +8,18 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
 import json
-from typing import Optional, cast
+from typing import Optional
 
-from traits.api import HasTraits, Instance, Str, Property
-
-
+# Enthought library imports.
+from traits.api import HasTraits, Instance, Str
 
 #: global redis_hash proxies instances.
 _redis_hash_proxies: dict[str, Optional["RedisHashDictProxy"]] = {}
 
 
-def set_redis_hash_dict_proxy(proxy: 'RedisHashDictProxy'):
+def set_redis_hash_dict_proxy(proxy: "RedisHashDictProxy"):
     """
     Explicitly sets or overrides a shared Redis proxy for its hash name.
 
@@ -33,7 +33,18 @@ def set_redis_hash_dict_proxy(proxy: 'RedisHashDictProxy'):
     _redis_hash_proxies[proxy.hash_name] = proxy
 
 
-def get_redis_hash_proxy(redis_client, hash_name: str) -> 'RedisHashDictProxy':
+def rebind_redis_hash_proxies(redis_client):
+    """Point every shared proxy made so far at ``redis_client``.
+
+    For a process whose Redis endpoint changes at startup, after a module
+    already fetched its proxy.
+    """
+
+    for proxy in _redis_hash_proxies.values():
+        proxy.redis_client = redis_client
+
+
+def get_redis_hash_proxy(redis_client, hash_name: str) -> "RedisHashDictProxy":
     """
     Gets the shared RedisHashDictProxy instance for a specific hash name.
 
@@ -48,21 +59,15 @@ def get_redis_hash_proxy(redis_client, hash_name: str) -> 'RedisHashDictProxy':
 
     # Check if an instance for this specific hash_name already exists.
     if hash_name not in _redis_hash_proxies:
-
-        new_proxy = RedisHashDictProxy(
-            redis_client=redis_client,
-            hash_name=hash_name
-        )
+        new_proxy = RedisHashDictProxy(redis_client=redis_client, hash_name=hash_name)
         set_redis_hash_dict_proxy(new_proxy)
 
     # The instance is now guaranteed to exist in the dictionary.
     return _redis_hash_proxies[hash_name]
 
 
-
 class RedisHashDictProxy(HasTraits):
-
-    redis_client = Instance('redis.StrictRedis')
+    redis_client = Instance("redis.StrictRedis")
     hash_name = Str("routing_info")
 
     # Magic methods to make the class behave like a dictionary
@@ -111,7 +116,12 @@ class RedisHashDictProxy(HasTraits):
         """
         Returns a string representation of the Redis hash.
         """
-        return str({k: json.loads(v) for k, v in self.redis_client.hgetall(self.hash_name).items()})
+        return str(
+            {
+                k: json.loads(v)
+                for k, v in self.redis_client.hgetall(self.hash_name).items()
+            }
+        )
 
     # Additional dictionary-like methods
     def keys(self):
@@ -139,7 +149,10 @@ class RedisHashDictProxy(HasTraits):
         """
         Returns the key-value pairs (keys and lists) in the Redis hash.
         """
-        return ((k, json.loads(v)) for k, v in self.redis_client.hgetall(self.hash_name).items())
+        return (
+            (k, json.loads(v))
+            for k, v in self.redis_client.hgetall(self.hash_name).items()
+        )
 
     def clear(self):
         """
@@ -160,13 +173,16 @@ class RedisHashDictProxy(HasTraits):
         """
         Updates the Redis hash with the provided dictionary of lists.
         """
-        self.redis_client.hmset(self.hash_name, mapping={k: json.dumps(v) for k, v in data.items()})
+        self.redis_client.hmset(
+            self.hash_name, mapping={k: json.dumps(v) for k, v in data.items()}
+        )
 
 
 # Example usage
 if __name__ == "__main__":
-    from microdrop_utils.broker_server_helpers import redis_server_context
     from dramatiq import get_broker
+
+    from microdrop_utils.broker_server_helpers import redis_server_context
 
     with redis_server_context():
         client = get_broker().client
@@ -195,7 +211,9 @@ if __name__ == "__main__":
 
         # Update with a dictionary
         redis_dict.update({"key3": ["val5", "val6"], "key4": "val7", "key5": 343})
-        print("Updated items:", list(redis_dict.items()))  # [('key1', [...]), ('key3', [...]), ...]
+        print(
+            "Updated items:", list(redis_dict.items())
+        )  # [('key1', [...]), ('key3', [...]), ...]
 
         # Clear all data
         redis_dict.clear()
