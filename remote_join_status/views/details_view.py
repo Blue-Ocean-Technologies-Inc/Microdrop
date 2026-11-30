@@ -24,11 +24,11 @@ Runs standalone against just the model:
 """
 
 # Enthought library imports.
-from pyface.qt import QtCore, QtGui
+from pyface.qt import QtCore, QtGui, QtWidgets
 from traitsui.api import Handler, Item, OKButton, VGroup, View
 
 # Local imports.
-from ..consts import DETAILS_TITLE, ROLE_HOST
+from ..consts import DETAILS_SCREEN_MARGIN_PX, DETAILS_TITLE, ROLE_HOST
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -57,18 +57,44 @@ class _AnchorPressReplayBlocker(QtCore.QObject):
         return False
 
 
+class _KeepOnScreen(QtCore.QObject):
+    """Place the popup again once it has its real size, and whenever a
+    live update resizes it, so its whole frame stays on the screen."""
+
+    def eventFilter(self, watched, event):
+        """Re-place the popup when it is shown or resized."""
+
+        if event.type() in (QtCore.QEvent.Type.Show, QtCore.QEvent.Type.Resize):
+            place_above_anchor(watched)
+
+        return False
+
+
 def place_above_anchor(panel):
     """Move ``panel`` just above its parent widget, or below it without
-    room, inside the screen's available area."""
+    room, with its whole frame inside the available area of the anchor's
+    screen."""
     anchor = panel.parentWidget()
 
     if anchor is None:
         return
 
-    size = panel.sizeHint()
+    # Before the first show the frame is only the default size.
+    if not panel.isVisible():
+        panel.adjustSize()
+
+    frame = panel.frameGeometry()
+    size = frame.size()
+
     anchor_top_left = anchor.mapToGlobal(QtCore.QPoint(0, 0))
-    screen = anchor.screen() or QtGui.QGuiApplication.primaryScreen()
-    available = screen.availableGeometry()
+    anchor_centre = anchor.mapToGlobal(anchor.rect().center())
+    screen = (
+        QtGui.QGuiApplication.screenAt(anchor_centre)
+        or anchor.screen()
+        or QtGui.QGuiApplication.primaryScreen()
+    )
+    margin = DETAILS_SCREEN_MARGIN_PX
+    available = screen.availableGeometry().adjusted(margin, margin, -margin, -margin)
 
     x = anchor_top_left.x()
     y = anchor_top_left.y() - size.height()
@@ -79,6 +105,10 @@ def place_above_anchor(panel):
     x = max(available.left(), min(x, available.right() + 1 - size.width()))
     y = max(available.top(), min(y, available.bottom() + 1 - size.height()))
 
+    if frame.topLeft() == QtCore.QPoint(x, y):
+        return
+
+    # A top-level move() places the frame, decoration included.
     panel.move(x, y)
 
     logger.info(
@@ -91,10 +121,15 @@ class RemoteJoinDetailsHandler(Handler):
     """Show the live dialog as a popup anchored to its parent widget."""
 
     def init(self, info):
-        """Make the dialog a popup: frameless, closed by a tap outside."""
+        """Make the dialog a popup: frameless, closed by a tap outside, its
+        values wrapped rather than widening it off the screen."""
         panel = info.ui.control
         panel.setWindowFlags(QtCore.Qt.WindowType.Popup)
         panel.installEventFilter(_AnchorPressReplayBlocker(panel))
+        panel.installEventFilter(_KeepOnScreen(panel))
+
+        for label in panel.findChildren(QtWidgets.QLabel):
+            label.setWordWrap(True)
 
         return True
 

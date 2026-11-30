@@ -34,8 +34,21 @@ Runs standalone against just the model and a window::
 from pyface.qt import QtCore, QtGui, QtWidgets
 from traits.api import Any, Callable, HasTraits, Instance, observe
 
+# Microdrop style imports.
+from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY
+
 # Local imports.
-from ..consts import OVERLAY_SHADE_RGBA, UNLOCK_HOLD_S, UNLOCK_PROGRESS_INTERVAL_MS
+from ..consts import (
+    LOCK_CARD_MAX_WINDOW_FRACTION,
+    LOCK_CARD_MIN_WIDTH_PX,
+    LOCK_CARD_TITLE_FONT_SCALE,
+    OVERLAY_SHADE_RGBA,
+    UNLOCK_BUTTON_GLYPH,
+    UNLOCK_BUTTON_GLYPH_PX,
+    UNLOCK_BUTTON_MIN_HEIGHT_PX,
+    UNLOCK_HOLD_S,
+    UNLOCK_PROGRESS_INTERVAL_MS,
+)
 from ..models.remote_join_status import RemoteJoinStatus
 
 # Logger import.
@@ -72,6 +85,22 @@ USER_INPUT_EVENTS = frozenset(
 _PROGRESS_STEPS = 1000
 
 
+def _title_font(font):
+    """Return a bold copy of ``font``, ``LOCK_CARD_TITLE_FONT_SCALE`` times
+    larger."""
+    font = QtGui.QFont(font)
+    font.setBold(True)
+
+    # A font sized in pixels reports -1 points.
+    if font.pointSizeF() > 0:
+        font.setPointSizeF(font.pointSizeF() * LOCK_CARD_TITLE_FONT_SCALE)
+
+    else:
+        font.setPixelSize(round(font.pixelSize() * LOCK_CARD_TITLE_FONT_SCALE))
+
+    return font
+
+
 class InputLockOverlay(QtWidgets.QWidget):
     """A shade over ``window`` that keeps the local user's input out of it."""
 
@@ -86,17 +115,18 @@ class InputLockOverlay(QtWidgets.QWidget):
         self._message = QtWidgets.QLabel()
         self._message.setWordWrap(True)
         self._message.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        font = self._message.font()
-        font.setBold(True)
+        self._message.setFont(_title_font(self._message.font()))
 
-        # -1 for a font sized in pixels, which keeps its size.
-        if font.pointSizeF() > 0:
-            font.setPointSizeF(font.pointSizeF() * 1.4)
+        glyph_font = QtGui.QFont(ICON_FONT_FAMILY)
+        glyph_font.setPixelSize(UNLOCK_BUTTON_GLYPH_PX)
 
-        self._message.setFont(font)
-
-        self._button = QtWidgets.QPushButton(f"Hold {UNLOCK_HOLD_S} s to unlock")
+        hint = f"Hold to unlock ({UNLOCK_HOLD_S} s)"
+        self._button = QtWidgets.QPushButton(UNLOCK_BUTTON_GLYPH)
+        self._button.setFont(glyph_font)
+        self._button.setToolTip(hint)
+        self._button.setAccessibleName(hint)
         self._button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        self._button.setMinimumHeight(UNLOCK_BUTTON_MIN_HEIGHT_PX)
         self._button.pressed.connect(self._start_hold)
         self._button.released.connect(self._cancel_hold)
 
@@ -109,17 +139,21 @@ class InputLockOverlay(QtWidgets.QWidget):
         self._hold_timer.setInterval(UNLOCK_PROGRESS_INTERVAL_MS)
         self._hold_timer.timeout.connect(self._advance_hold)
 
-        card = QtWidgets.QFrame()
-        card.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
-        card.setAutoFillBackground(True)
-        card_layout = QtWidgets.QVBoxLayout(card)
+        # The progress bar sits above the button: a hand holding the button
+        # would cover a bar below it.
+        self._card = QtWidgets.QFrame()
+        self._card.setFrameShape(QtWidgets.QFrame.Shape.StyledPanel)
+        self._card.setAutoFillBackground(True)
+        card_layout = QtWidgets.QVBoxLayout(self._card)
+        card_layout.setContentsMargins(24, 20, 24, 20)
+        card_layout.setSpacing(14)
         card_layout.addWidget(self._message)
-        card_layout.addWidget(self._button)
         card_layout.addWidget(self._progress)
+        card_layout.addWidget(self._button)
 
         layout = QtWidgets.QVBoxLayout(self)
         layout.addStretch()
-        layout.addWidget(card, 0, QtCore.Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self._card, 0, QtCore.Qt.AlignmentFlag.AlignCenter)
         layout.addStretch()
 
         self.hide()
@@ -129,6 +163,7 @@ class InputLockOverlay(QtWidgets.QWidget):
     def set_message(self, text):
         """Say who controls the portable."""
         self._message.setText(text)
+        self._fit_card()
 
     def show_over_window(self):
         """Cover the window and start keeping input out of it."""
@@ -199,7 +234,33 @@ class InputLockOverlay(QtWidgets.QWidget):
         painter = QtGui.QPainter(self)
         painter.fillRect(self.rect(), QtGui.QColor(*OVERLAY_SHADE_RGBA))
 
+    def resizeEvent(self, event):
+        """Re-fit the card to the window's new size; the layout re-centres it."""
+        super().resizeEvent(event)
+        self._fit_card()
+
     # --- Protected interface -------------------------------------------------
+
+    def _fit_card(self):
+        """Widen the card to fit the title on one line where the window has
+        room, else wrap it, and give it the height its layout needs at that
+        width."""
+        margins = self._card.layout().contentsMargins()
+        padding = margins.left() + margins.right() + 2 * self._card.frameWidth()
+        title_width = self._message.fontMetrics().horizontalAdvance(
+            self._message.text()
+        )
+
+        widest = int(self.width() * LOCK_CARD_MAX_WINDOW_FRACTION)
+        width = max(LOCK_CARD_MIN_WIDTH_PX, title_width + padding)
+
+        # A window narrower than the card's minimum still gets the minimum.
+        width = min(width, max(widest, LOCK_CARD_MIN_WIDTH_PX))
+
+        # Fixed, as the shade's centring layout would squeeze a card whose
+        # height depends on its width down to its minimum.
+        self._card.setFixedSize(width, self._card.heightForWidth(width))
+        self._card.updateGeometry()
 
     def _belongs_to_window(self, widget):
         top = widget.window()

@@ -52,8 +52,9 @@ from ..consts import (
 
 
 def since_text(since, now):
-    """Return e.g. ``"2026-11-30 10:02:11 (1 h 05 min ago)"``, or the bare
-    ``since`` when it is not a time."""
+    """Return e.g. ``"10:02:11 (1 h 05 min ago)"``, with the date in front
+    when ``since`` is not today, or the bare ``since`` when it is not a
+    time."""
 
     try:
         started = datetime.fromisoformat(since)
@@ -61,11 +62,16 @@ def since_text(since, now):
     except ValueError:
         return since or "Unknown"
 
-    seconds = (datetime.fromtimestamp(now) - started).total_seconds()
+    current = datetime.fromtimestamp(now)
+    seconds = (current - started).total_seconds()
     hours, minutes = divmod(max(0, int(seconds // 60)), 60)
     duration = f"{hours} h {minutes:02d} min" if hours else f"{minutes} min"
+    clock = f"{started:%H:%M:%S}"
 
-    return f"{since} ({duration} ago)"
+    if started.date() != current.date():
+        clock = f"{started:%Y-%m-%d} {clock}"
+
+    return f"{clock} ({duration} ago)"
 
 
 class JoinStatusSnapshot(HasTraits):

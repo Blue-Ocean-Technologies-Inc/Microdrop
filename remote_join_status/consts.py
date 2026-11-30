@@ -15,6 +15,7 @@ from microdrop_style.colors import ACCENT_COLOR, WARNING_COLOR
 from microdrop_style.icons.icons import (
     ICON_CAST_CONNECTED,
     ICON_LOCK,
+    ICON_LOCK_OPEN,
     ICON_LOCK_PERSON,
     ICON_SCREEN_SHARE,
 )
@@ -68,5 +69,20 @@ UNLOCK_PROGRESS_INTERVAL_MS = 50
 
 #: The input-lock overlay's shade over the window (RGBA).
 OVERLAY_SHADE_RGBA = (0, 0, 0, 150)
+
+#: The overlay card: its narrowest width (px), the widest share of the
+#: window it may take, and its title's size relative to the app font.
+LOCK_CARD_MIN_WIDTH_PX = 420
+LOCK_CARD_MAX_WINDOW_FRACTION = 0.6
+LOCK_CARD_TITLE_FONT_SCALE = 1.3
+
+#: The card's Unlock button: a finger-sized bar (height in px) showing only
+#: an unlock glyph (size in px).
+UNLOCK_BUTTON_GLYPH = ICON_LOCK_OPEN
+UNLOCK_BUTTON_MIN_HEIGHT_PX = 76
+UNLOCK_BUTTON_GLYPH_PX = 48
+
+#: The gap (px) the details popup keeps from the screen's edges.
+DETAILS_SCREEN_MARGIN_PX = 8
 
 DETAILS_TITLE = "Remote Join"
