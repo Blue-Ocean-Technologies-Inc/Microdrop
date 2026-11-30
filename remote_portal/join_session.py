@@ -23,7 +23,11 @@ Redis key ``JOIN_LEASE_KEY`` on the Pi (JSON: host, user, pid, since), with
 ``SET NX EX``; a computer finding it taken does not join. A daemon thread
 renews it while joined, and leaving deletes it — both only while it is
 still this computer's. A crash leaves it to expire after
-``JOIN_LEASE_TTL_S``. The Pi itself never reads it.
+``JOIN_LEASE_TTL_S``. The Pi's MicroDrop only shows who holds it.
+
+Leaving also deletes the input lock this computer may have left on the Pi
+(:mod:`microdrop_utils.remote_join_keys`), whether or not the plugin that
+set it got to.
 """
 
 # Standard library imports.
@@ -36,7 +40,6 @@ import threading
 import time
 from collections import deque
 from contextlib import contextmanager
-from datetime import datetime
 from pathlib import Path
 
 # Third-party imports.
@@ -50,6 +53,14 @@ from microdrop_utils.child_process_lifetime import (
     parent_death_preexec_fn,
 )
 from microdrop_utils.remote_join import set_joined_host
+from microdrop_utils.remote_join_keys import (
+    COMPARE_AND_DELETE_SCRIPT,
+    COMPARE_AND_EXPIRE_SCRIPT,
+    lease_held_message,
+    now_text,
+    release_input_lock_held_by,
+    this_host_name,
+)
 
 # Local imports.
 from .consts import (
@@ -78,21 +89,6 @@ SSH_NOT_FOUND = (
     "OpenSSH client not found — install the Windows OpenSSH Client feature "
     "(Settings > System > Optional features)."
 )
-
-#: Compare-and-renew and compare-and-delete of the join lease: another
-#: computer's lease, claimed after ours expired, is never touched.
-RENEW_LEASE_SCRIPT = """
-if redis.call('GET', KEYS[1]) == ARGV[1] then
-    return redis.call('EXPIRE', KEYS[1], ARGV[2])
-end
-return 0
-"""
-RELEASE_LEASE_SCRIPT = """
-if redis.call('GET', KEYS[1]) == ARGV[1] then
-    return redis.call('DEL', KEYS[1])
-end
-return 0
-"""
 
 
 class RemoteSessionError(RuntimeError):
@@ -203,7 +199,14 @@ def remote_source_version(destination, remote_launcher, *options):
 
 
 def warn_on_version_mismatch(connection, destination, options):
-    """Log when the Pi runs another MicroDrop version than this checkout."""
+    """Log when the Pi runs another MicroDrop version than this checkout.
+
+    Returns
+    -------
+    tuple of str
+        This checkout's and the Pi's ``git describe``, each "" when git
+        could not say.
+    """
     local_version = local_source_version()
     remote_version = remote_source_version(
         destination, connection.remote_repo_dir, *options
@@ -214,18 +217,17 @@ def warn_on_version_mismatch(connection, destination, options):
             f"Could not read {connection.name}'s MicroDrop version; joining anyway."
         )
 
-        return
-
-    if remote_version != local_version:
+    elif remote_version != local_version:
         logger.warning(
             f"{connection.name} runs MicroDrop {remote_version}, this computer "
             f"{local_version or 'an unknown version'}: their messages may not "
             "match. Joining anyway."
         )
 
-        return
+    else:
+        logger.info(f"{connection.name} runs the same MicroDrop, {remote_version}")
 
-    logger.info(f"{connection.name} runs the same MicroDrop, {remote_version}")
+    return local_version, remote_version
 
 
 def start_redis_forward(destination, local_port, remote_port, *options):
@@ -327,30 +329,11 @@ def new_lease_value():
     """Return the join lease naming this computer and process."""
     return json.dumps(
         {
-            "host": socket.gethostname(),
+            "host": this_host_name(),
             "user": getpass.getuser(),
             "pid": os.getpid(),
-            "since": datetime.now().isoformat(sep=" ", timespec="seconds"),
+            "since": now_text(),
         }
-    )
-
-
-def lease_held_message(name, holder_value):
-    """Return what the user is told when another computer holds the lease."""
-
-    try:
-        holder = json.loads(holder_value)
-
-    except (TypeError, ValueError):
-        # Gone or unreadable since the claim failed: name no one.
-        holder = {}
-
-    host = holder.get("host", "another computer")
-    since = holder.get("since", "an unknown time")
-
-    return (
-        f"{name} is already being mirrored by {host} (since {since}). "
-        "Close MicroDrop there first."
     )
 
 
@@ -358,7 +341,7 @@ def renew_join_lease(name, port, value, stopping):
     """Renew the lease every third of its lifetime until ``stopping`` is set,
     on a client of its own; warn once when a renewal fails."""
     client = tunnel_redis_client(port)
-    renew = client.register_script(RENEW_LEASE_SCRIPT)
+    renew = client.register_script(COMPARE_AND_EXPIRE_SCRIPT)
     warned = False
 
     try:
@@ -382,7 +365,8 @@ def renew_join_lease(name, port, value, stopping):
 
 @contextmanager
 def join_lease_context(name, port):
-    """Hold the Pi's join lease for the block.
+    """Hold the Pi's join lease for the block; on leaving, also delete the
+    input lock this computer may have left on the Pi.
 
     Raises
     ------
@@ -421,8 +405,11 @@ def join_lease_context(name, port):
     finally:
         stopping.set()
 
+        if release_input_lock_held_by(client, this_host_name()):
+            logger.info(f"Released the input lock this computer left on {name}")
+
         try:
-            client.register_script(RELEASE_LEASE_SCRIPT)(
+            client.register_script(COMPARE_AND_DELETE_SCRIPT)(
                 keys=[JOIN_LEASE_KEY], args=[value]
             )
 
@@ -490,7 +477,9 @@ def joined_session_context(connection, store=None):
     remote_port = broker_server_helpers.REDIS_PORT
     local_port = free_local_port()
 
-    warn_on_version_mismatch(connection, destination, options)
+    local_version, remote_version = warn_on_version_mismatch(
+        connection, destination, options
+    )
 
     logger.info(
         f"Joining {connection.name}'s MicroDrop: forwarding "
@@ -517,7 +506,13 @@ def joined_session_context(connection, store=None):
 
         with join_lease_context(connection.name, local_port):
             broker_server_helpers.set_redis_endpoint(LOOPBACK_HOST, local_port)
-            set_joined_host(connection.name)
+            set_joined_host(
+                connection.name,
+                host=connection.host,
+                local_port=local_port,
+                local_version=local_version,
+                remote_version=remote_version,
+            )
             log_join_limits(connection.name)
 
             yield process

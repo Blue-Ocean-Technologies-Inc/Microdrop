@@ -24,6 +24,11 @@ Adding a connection never sends a credential to an unconfirmed host:
 4. :func:`check_connection` proves the new key works against the pinned
    known_hosts with a RejectPolicy.
 
+Before a join, :func:`check_connection` also reads the Pi's join lease
+through the same login, so a Pi another computer already mirrors is
+refused on its card. That read is advisory: the join's own atomic claim is
+what keeps a second computer out.
+
 The key or password that bootstraps the login is never copied or stored.
 """
 
@@ -40,9 +45,10 @@ import paramiko
 # Microdrop utils imports.
 from microdrop_utils import broker_server_helpers
 from microdrop_utils.paramiko_helpers import generate_ssh_keypair, upload_public_key
+from microdrop_utils.remote_join_keys import JOIN_LEASE_KEY, lease_held_message
 
 # Local imports.
-from .consts import CONNECT_TIMEOUT_S
+from .consts import CONNECT_TIMEOUT_S, LEASE_READ_TIMEOUT_S, LOOPBACK_HOST
 from .store import known_hosts_entry
 
 # Logger import.
@@ -58,6 +64,12 @@ IDENTITY_FILE_PATTERN = re.compile(
 #: What reading a private key file can raise.
 KEY_LOAD_ERRORS = (paramiko.SSHException, paramiko.UnknownKeyType, OSError, ValueError)
 
+#: What reading a key off the Pi's Redis through the login can raise.
+REDIS_READ_ERRORS = (paramiko.SSHException, OSError, ValueError)
+
+#: The line ending of the Redis protocol (RESP).
+RESP_CRLF = b"\r\n"
+
 
 class RemoteSetupError(Exception):
     """A portal step failed for a reason the message explains to the user."""
@@ -65,6 +77,10 @@ class RemoteSetupError(Exception):
 
 class PasswordNeeded(RemoteSetupError):
     """No key on this computer logs in; the add dialog asks for the password."""
+
+
+class JoinLeaseHeld(RemoteSetupError):
+    """Another computer already mirrors the Pi; the message names it."""
 
 
 def host_key_fingerprint(key):
@@ -312,6 +328,12 @@ def check_connection(connection, store, probe_redis_port=True):
         With ``probe_redis_port``, whether the Pi's Redis port is taken: its
         own MicroDrop holds it while running, so there is a MicroDrop to
         join. None when not probed.
+
+    Raises
+    ------
+    JoinLeaseHeld
+        When the probe finds MicroDrop running and another computer already
+        holds its join lease.
     """
 
     port_in_use = None
@@ -337,10 +359,111 @@ def check_connection(connection, store, probe_redis_port=True):
             )
             port_in_use = stdout.channel.recv_exit_status() == 0
 
+        if port_in_use:
+            holder_value = read_join_lease(client, connection.name)
+
+            if holder_value is not None:
+                raise JoinLeaseHeld(lease_held_message(connection.name, holder_value))
+
     finally:
         client.close()
 
     return port_in_use
+
+
+def read_join_lease(client, name):
+    """Return the Pi's join lease value through ``client``'s login, or None
+    when no computer holds it or it cannot be read (logged, never raised)."""
+
+    try:
+        return read_remote_redis_key(client, JOIN_LEASE_KEY)
+
+    except REDIS_READ_ERRORS as exc:
+        logger.warning(f"Could not read {name}'s join lease; trying to join: {exc}")
+
+        return None
+
+
+def read_remote_redis_key(client, key, timeout_s=LEASE_READ_TIMEOUT_S):
+    """Return ``GET key`` of the Pi's Redis, read over a ``direct-tcpip``
+    channel of ``client``'s login; None when the key is absent.
+
+    Raises
+    ------
+    paramiko.SSHException, OSError
+        When the channel cannot be opened, or Redis does not answer in time.
+    ValueError
+        When the reply is an error or not a bulk string.
+    """
+    transport = client.get_transport()
+    channel = transport.open_channel(
+        "direct-tcpip",
+        (LOOPBACK_HOST, broker_server_helpers.REDIS_PORT),
+        (LOOPBACK_HOST, 0),
+        timeout=timeout_s,
+    )
+
+    try:
+        channel.settimeout(timeout_s)
+        channel.sendall(resp_command("GET", key))
+
+        reply = b""
+
+        while True:
+            value, complete = parse_resp_bulk_reply(reply)
+
+            if complete:
+                return value
+
+            chunk = channel.recv(4096)
+
+            if not chunk:
+                raise ValueError("Redis closed the connection mid-reply")
+
+            reply += chunk
+
+    finally:
+        channel.close()
+
+
+def resp_command(*parts):
+    """Return a Redis command in RESP, as an array of bulk strings."""
+    encoded = [part.encode() for part in parts]
+    lines = [f"*{len(encoded)}".encode()]
+
+    for part in encoded:
+        lines.extend([f"${len(part)}".encode(), part])
+
+    return RESP_CRLF.join(lines) + RESP_CRLF
+
+
+def parse_resp_bulk_reply(reply):
+    """Return ``(value, complete)`` for the RESP reply received so far.
+
+    ``value`` is the bulk string's bytes, or None for a nil reply; it means
+    nothing until ``complete``. Raises ValueError for an error reply or any
+    other reply type.
+    """
+    header, separator, rest = reply.partition(RESP_CRLF)
+
+    if not separator:
+        return None, False
+
+    if header.startswith(b"-"):
+        raise ValueError(f"Redis said: {header[1:].decode(errors='replace')}")
+
+    if not header.startswith(b"$"):
+        raise ValueError(f"Unexpected Redis reply: {header[:40]!r}")
+
+    length = int(header[1:])
+
+    if length < 0:
+        return None, True
+
+    if len(rest) < length + 2:
+        return None, False
+
+    return rest[:length], True
 
 
 def is_expected_ssh_error(exc):

@@ -8,6 +8,13 @@
 #
 # Thanks for using Microdrop open source!
 
+# The join lease is shared with the remote-join status plugin; re-exported
+# here for the portal's own modules.
+
+# Microdrop utils imports.
+from microdrop_utils.remote_join_keys import JOIN_LEASE_KEY as JOIN_LEASE_KEY
+from microdrop_utils.remote_join_keys import JOIN_LEASE_TTL_S as JOIN_LEASE_TTL_S
+
 # This module's package.
 PKG = ".".join(__name__.split(".")[:-1])
 
@@ -70,10 +77,9 @@ LAUNCH_JOIN = "join"
 LOOPBACK_HOST = "127.0.0.1"
 JOIN_TIMEOUT_S = 15
 
-#: A raw key on the Pi's Redis (not app_globals) naming the one computer
-#: joined to it, and how long it outlives that computer's last refresh.
-JOIN_LEASE_KEY = "microdrop:remote_join:client"
-JOIN_LEASE_TTL_S = 30
+#: How long the card's check waits to read the join lease off the Pi's
+#: Redis before it gives up and lets the join decide.
+LEASE_READ_TIMEOUT_S = 3
 
 PORTAL_TITLE = "MicroDrop — Choose Where to Run"
 ADD_CONNECTION_TITLE = "Add Portable DropBot"

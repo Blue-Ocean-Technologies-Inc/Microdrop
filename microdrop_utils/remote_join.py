@@ -17,30 +17,70 @@ flag before any plugin module is imported; the places that seed
 preferences into app_globals check it.
 """
 
+# Enthought library imports.
+from traits.api import HasTraits, Int, Str
+
+# Microdrop utils imports.
+from microdrop_utils.remote_join_keys import now_text
+
 # Logger import.
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-#: The joined machine's name; empty when this process runs on its own Redis.
-_joined_host_name = ""
+
+class JoinedRemote(HasTraits):
+    """The portable DropBot this process joined, as the join recorded it."""
+
+    #: The saved connection's name for the Pi.
+    name = Str()
+
+    #: The Pi's host name or address.
+    host = Str()
+
+    #: The ssh forward's port on this computer's loopback.
+    local_port = Int()
+
+    #: ``git describe`` of this computer's and of the Pi's MicroDrop; ""
+    #: when git could not say.
+    local_version = Str()
+    remote_version = Str()
+
+    #: When the join started, as the join lease's ``since`` reads.
+    since = Str()
 
 
-def set_joined_host(name):
+#: The joined machine; None when this process runs on its own Redis.
+_joined_remote = None
+
+
+def set_joined_host(name, host="", local_port=0, local_version="", remote_version=""):
     """Mark this process as joined to ``name``'s running MicroDrop."""
-    global _joined_host_name
+    global _joined_remote
 
-    _joined_host_name = name
+    _joined_remote = JoinedRemote(
+        name=name,
+        host=host,
+        local_port=local_port,
+        local_version=local_version,
+        remote_version=remote_version,
+        since=now_text(),
+    )
+
+
+def joined_remote():
+    """Return the joined machine's JoinedRemote, or None when not joined."""
+    return _joined_remote
 
 
 def joined_host_name():
     """Return the joined machine's name, or "" when not joined."""
-    return _joined_host_name
+    return "" if _joined_remote is None else _joined_remote.name
 
 
 def is_joined_remote():
     """Return True when this process joined another machine's MicroDrop."""
-    return bool(_joined_host_name)
+    return _joined_remote is not None
 
 
 def skip_app_globals_write_when_joined(what):
@@ -50,9 +90,9 @@ def skip_app_globals_write_when_joined(what):
     frontend reads the Pi's values instead of overwriting them.
     """
 
-    if not _joined_host_name:
+    if _joined_remote is None:
         return False
 
-    logger.info(f"Joined {_joined_host_name}: not writing {what} to its app_globals")
+    logger.info(f"Joined {_joined_remote.name}: not writing {what} to its app_globals")
 
     return True
