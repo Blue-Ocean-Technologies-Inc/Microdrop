@@ -18,6 +18,7 @@ under it as on the portable.
 
 # Microdrop package imports.
 from device_viewer.consts import (
+    DEVICE_VIEWER_CAMERA_STATE,
     DEVICE_VIEWER_MEDIA_CAPTURED,
     DEVICE_VIEWER_RECORDING_STATE,
 )
@@ -37,11 +38,13 @@ LISTENER_NAME = f"{PKG}_listener"
 
 # Routed only on a joined computer (see the plugin): the portable announces
 # its finished captures, recordings and self-test results, and its
-# recording state for this computer's record button.
+# recording and camera on/off states for this computer's record and camera
+# buttons (a joined computer's camera panel publishes no camera state).
 ACTOR_TOPIC_DICT = {
     LISTENER_NAME: [
         DEVICE_VIEWER_MEDIA_CAPTURED,
         DEVICE_VIEWER_RECORDING_STATE,
+        DEVICE_VIEWER_CAMERA_STATE,
         SELF_TEST_RESULT,
     ]
 }
@@ -77,5 +80,5 @@ FETCHING_GLYPH = ICON_SYNC
 FETCHING_GLYPH_COLOR = ACCENT_COLOR
 
 #: Shared in-process between this plugin and the camera panel: the
-#: portable's recording state, and each capture once copied here.
+#: portable's recording and camera states, and each capture once copied here.
 remote_capture_state = RemoteCaptureState()

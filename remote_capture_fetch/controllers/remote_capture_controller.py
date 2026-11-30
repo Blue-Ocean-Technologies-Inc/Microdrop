@@ -17,7 +17,8 @@ complete here it is announced as a local capture is: images to the image
 viewer through ``media_capture_event_model``, and both to the camera panel
 (its Captures card) through ``remote_capture_state``. The portable's
 recording state (DEVICE_VIEWER_RECORDING_STATE) is kept there for this
-computer's record button.
+computer's record button, and its camera on/off (DEVICE_VIEWER_CAMERA_STATE)
+announced there for its camera button.
 
 DEVICE_VIEWER_MEDIA_CAPTURED is read raw: its model's path must exist,
 which a portable path does not here. The same topic also carries this
@@ -179,6 +180,15 @@ class RemoteCaptureController(HasTraits):
             logger.info(f"Remote capture fetch: portable recording {recording}")
 
         self.state.portable_recording = recording
+
+    def _on_state_triggered(self, message):
+        """The portable's DEVICE_VIEWER_CAMERA_STATE, for the camera button."""
+        active = bool(_json_object(message).get("active", False))
+
+        GUI.invoke_later(self._announce_portable_camera, active)
+
+    def _announce_portable_camera(self, active):
+        self.state.portable_camera_active = active
 
     # ------------------------------------------------ copies
 

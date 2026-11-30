@@ -177,6 +177,7 @@ class CameraControlWidget(QWidget):
             show_recording_state=lambda active: self.record_toggle_button.setChecked(
                 active
             ),
+            follow_portable_camera=self._follow_portable_camera,
         )
         self.capture_notifications = CaptureNotificationsController(
             camera_model=self.camera_model, main_model=model
@@ -390,7 +391,14 @@ class CameraControlWidget(QWidget):
             )
 
         if choice in (OK, YES):
-            self.turn_off_camera() if self._feed_active() else self.turn_on_camera()
+            turn_on = not self._feed_active()
+            self.on_camera_active(turn_on)
+
+            # The press switches the portable's camera too; its camera
+            # state comes back and is followed (_follow_portable_camera).
+            if self.controller.portable_camera_selected():
+                self.controller.camera_on_portable(turn_on)
+
         else:
             # Revert the button's checked state since Qt auto-toggles it on click
             self.camera_toggle_button.setChecked(self._feed_active())
@@ -408,6 +416,18 @@ class CameraControlWidget(QWidget):
             self.turn_on_camera()
         else:
             self.turn_off_camera()
+
+    def _follow_portable_camera(self, active):
+        """Switch the portable camera's feed here on or off with that
+        camera, as its camera state says."""
+
+        if active == self._feed_active():
+            return
+
+        logger.info(f"Following the portable's camera: {'on' if active else 'off'}")
+
+        self.on_camera_active(active)
+        self.model.set_visible(video_key, self._feed_active())
 
     def _feed_active(self) -> bool:
         """True while any video source is live (QCamera or provider feed)."""

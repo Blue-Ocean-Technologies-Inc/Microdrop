@@ -25,6 +25,11 @@ class RemoteCaptureState(HasTraits):
     #: The portable's camera is recording, as its recording state says.
     portable_recording = Bool()
 
+    #: Fired with whether the portable's camera is on, on each of its camera
+    #: states — repeats included, so a camera panel here that missed one
+    #: still follows the next.
+    portable_camera_active = Event(Bool)
+
     #: This computer's record button started the portable's recording, so
     #: the recording's card pops up here like a local one.
     recording_requested = Bool()

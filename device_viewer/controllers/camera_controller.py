@@ -81,6 +81,7 @@ from ..consts import (
     AUTOFOCUS_TIMEOUT_S,
     CAMERA_SETTINGS_PUBLISH_INTERVAL_S,
     CAPTURES_DIR_NAME,
+    DEVICE_VIEWER_CAMERA_ACTIVE,
     DEVICE_VIEWER_SCREEN_CAPTURE,
     DEVICE_VIEWER_SCREEN_RECORDING,
     FALLBACK_PIXEL_FORMATS,
@@ -151,6 +152,11 @@ class CameraController(HasTraits):
     #: as the portable's recording starts and stops, while its camera is
     #: selected here.
     show_recording_state = Callable(lambda active: None)
+
+    #: ``follow_portable_camera(active)``: switches the view's feed of the
+    #: portable's camera, and its toggle button, on or off with the
+    #: portable's camera, while that camera is selected here.
+    follow_portable_camera = Callable(lambda active: None)
 
     #: Coalesces the focus slider's drag into focus writes.
     focus_edits = Instance(LatestValueThrottle)
@@ -618,6 +624,25 @@ class CameraController(HasTraits):
         publish_message(json.dumps({"action": action}), DEVICE_VIEWER_SCREEN_RECORDING)
 
         logger.info(f"Recording {action} request forwarded to {joined_host_name()}")
+
+    def camera_on_portable(self, active):
+        """Ask the portable's camera panel to switch its camera on or off,
+        as this computer's camera button; its answer comes back as its
+        camera state (see _follow_portable_camera)."""
+        publish_message(str(active).lower(), DEVICE_VIEWER_CAMERA_ACTIVE)
+
+        logger.info(
+            f"Camera {'on' if active else 'off'} request forwarded to "
+            f"{joined_host_name()}"
+        )
+
+    @observe(trait("remote_capture", notify=False).trait("portable_camera_active"))
+    def _follow_portable_camera(self, event):
+        """Show the portable's camera on/off as this panel's while its
+        camera is selected here, whoever switched it."""
+
+        if self.portable_camera_selected():
+            self.follow_portable_camera(event.new)
 
     @observe(
         [
