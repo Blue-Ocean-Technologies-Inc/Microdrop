@@ -133,3 +133,4 @@ ICON_UNFOLD_LESS = "unfold_less"  # collapse every section at once
 ICON_SCREEN_SHARE = "screen_share"  # another computer mirrors this MicroDrop
 ICON_LOCK_PERSON = "lock_person"  # ...and has locked its inputs
 ICON_CAST_CONNECTED = "cast_connected"  # this MicroDrop mirrors a portable
+ICON_SYNC = "sync"  # captures are being copied from the joined portable

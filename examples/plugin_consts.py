@@ -48,6 +48,7 @@ from portable_dropbot_status_and_controls.plugin import (
 )
 from protocol_quick_action_tools.plugin import ProtocolQuickActionToolsPlugin
 from remote_camera_stream.plugin import RemoteCameraStreamPlugin
+from remote_capture_fetch.plugin import RemoteCaptureFetchPlugin
 from remote_join_status.plugin import RemoteJoinStatusPlugin
 from user_help_plugin import consts as user_help_consts
 from video_protocol_controls.plugin import VideoProtocolControlsPlugin
@@ -117,6 +118,8 @@ FRONTEND_PLUGINS = [
     # a frame tap on the portable); its contributions exist before the
     # device viewer's camera panel enumerates them.
     RemoteCameraStreamPlugin,
+    # Copies the portable's captures to a joined computer as announced.
+    RemoteCaptureFetchPlugin,
     DeviceViewerPlugin,
     LayoutPresetsPlugin,
     PluggableProtocolTreePlugin,

@@ -1091,3 +1091,18 @@ Both device viewers show the same routes, zones and user-disabled channels; eith
 
 **Traced flow (laptop draws a zone)**
 laptop zone commit → 300 ms → `LAYOUT_MIRROR {domain: zones, device_sha256: d1, sha256: z2}` → Pi: same device d1, shows z1 → `apply_mirror_snapshot` under suppression → Pi app_globals ZONES_KEY + SVG zone records + zone-type preferences updated, nothing sent back.
+
+### Remote capture fetch: the portable's captures copied to a joined laptop
+
+On a laptop joined to a portable, captures and recordings happen on the Pi at its camera's full quality and are copied down. `RemoteCaptureFetchPlugin` (`remote_capture_fetch`, listener `remote_capture_fetch_listener`, routed only on a joined laptop) handles three existing topics; nothing changes on the Pi.
+
+- Laptop buttons, while "Portable camera (<name>)" is selected: Capture publishes DEVICE_VIEWER_SCREEN_CAPTURE `{"request_id": "remote_capture_fetch.<uuid>"}`; Record publishes DEVICE_VIEWER_SCREEN_RECORDING `{"action": "start"|"stop"}` (raw, as the protocol columns do). The laptop's own panel ignores both topics (display-only), so only the Pi's panel captures or records. Another camera selected on the laptop captures and records locally as before.
+- DEVICE_VIEWER_MEDIA_CAPTURED "ui/device_viewer/camera/media_captured" — the Pi's announcement of each finished image or video (`path` absolute on the Pi). Read raw on the laptop (`MediaCaptureMessageModel.path` must exist locally). A path that is not POSIX-absolute or exists on the laptop is the laptop's own capture and is skipped. A video's `.transform.json`/`.overlay.json` sidecars are queued ahead of it (optional).
+- SELF_TEST_RESULT "portable_dropbot/signals/self_test_result" — `results_path` (the test's JSON) is mirrored the same way, not opened.
+- DEVICE_VIEWER_RECORDING_STATE "ui/device_viewer/recording_state" — kept in `remote_capture_state.portable_recording` (seeded from the Pi's DEVICE_VIEWER_RECORDING_ACTIVE_KEY at start); the camera controller checks the laptop's record button from it while the portable camera is selected.
+- Copy: one worker thread, `IRemoteFileTransfer.remote_sha256` then `fetch(..., local_path, on_progress)` (ssh `cat`, streamed to a hidden `.partial` file, renamed once complete and SHA-matched). Destination: the laptop's `EXPERIMENTS_DIR` + the Pi path from its experiment folder on (`services/mirror_paths.py`), i.e. the laptop's current experiment folder, where its image and recording viewers already look. Skipped when a file there already has the SHA; a path queued twice is copied once. A status-bar sync icon shows while copies run (tooltip: files left, done, MB of the current one). A failure is `logger.error` (the notifications list it), no dialog.
+- Done: images fire `media_capture_event_model.captured` (the image viewer, as a local capture); images and videos fire `remote_capture_state.capture_fetched`, which the camera panel's `CaptureNotificationsController` posts as its usual Captures card (pops up when the laptop's button asked for it).
+- Known limits: the rsync "Sync Remote Experiments" dialog keeps its own copy under `Remote-Experiments/<host>`, so a file can end up in both places. Notification cards are not join-aware: each side's capture cards reach the other too.
+
+**Traced flow (laptop Capture with the portable camera)**
+laptop Capture → `SCREEN_CAPTURE {request_id: remote_capture_fetch.ab12}` → Pi panel saves `…/Experiments/E/captures/free_mode_T.png` → Pi `MEDIA_CAPTURED {path, type: image, request_id}` → laptop listener → `sha256sum` over ssh → `cat` streamed to `<laptop Experiments>/E/captures/.free_mode_T.png.<tmp>.partial` → rename → image viewer shows it, Captures card pops up.
