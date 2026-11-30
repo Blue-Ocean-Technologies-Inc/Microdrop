@@ -67,18 +67,21 @@ class _ClickableIcon(QtWidgets.QWidget):
         has one.
         """
         self._shown = shown
-
-        if self.parentWidget() is not None:
-            self.setVisible(shown)
+        self._apply_shown()
 
     def event(self, event):
-        """Apply the shown state once the bar has taken the icon."""
+        """Apply the shown state once the bar has taken the icon.
+
+        Not here: shown while ``setParent`` is still running, the icon
+        ends up visible yet flagged hidden, so the bar's layout skips it
+        and never gives it a geometry. The next event-loop pass applies it.
+        """
 
         if (
             event.type() == QtCore.QEvent.Type.ParentChange
             and self.parentWidget() is not None
         ):
-            self.setVisible(self._shown)
+            QtCore.QTimer.singleShot(0, self, self._apply_shown)
 
             logger.info(
                 f"Remote join icon placed in the status bar: parent "
@@ -90,16 +93,29 @@ class _ClickableIcon(QtWidgets.QWidget):
 
         return super().event(event)
 
+    def _apply_shown(self):
+        """Show or hide the icon as meant, once the bar has it."""
+
+        if self.parentWidget() is not None:
+            self.setVisible(self._shown)
+
     def _log_placement(self):
         """Say where the bar laid the icon out, and whether it can be seen."""
         geometry = self.geometry()
+        size_hint = self.sizeHint()
         window = self.window()
+
+        parent = self.parentWidget()
+        layout = parent.layout() if parent is not None else None
+        slot = layout.indexOf(self) if layout is not None else -1
 
         logger.info(
             f"Remote join icon placement: shown {self._shown}, visible "
-            f"{self.isVisible()}, visible to user "
+            f"{self.isVisible()}, hidden {self.isHidden()}, visible to user "
             f"{not self.visibleRegion().isEmpty()}, geometry {geometry.x()},"
-            f"{geometry.y()} {geometry.width()}x{geometry.height()}, window "
+            f"{geometry.y()} {geometry.width()}x{geometry.height()}, size hint "
+            f"{size_hint.width()}x{size_hint.height()}, layout "
+            f"{type(layout).__name__} slot {slot}, window "
             f"{type(window).__name__} visible {window.isVisible()}"
         )
 
