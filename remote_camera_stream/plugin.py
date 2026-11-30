@@ -17,6 +17,7 @@ from device_viewer.consts import CAMERA_FRAME_TAPS, CAMERA_SOURCES
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join import joined_remote
+from microdrop_utils.system_config import is_rpi
 
 # Local imports.
 from .consts import PKG, PKG_name
@@ -35,7 +36,9 @@ class RemoteCameraStreamPlugin(Plugin):
     contributes a "Portable camera (<name>)" device-viewer camera source,
     which pulls the portable's frames over the join. On any other frontend
     (the host) it contributes a device-viewer frame tap that streams the
-    camera panel's frames, but only while a joined computer watches. See
+    camera panel's frames, but only while a joined computer watches; only
+    a portable (a Raspberry Pi) can be joined, so on any other host the
+    publisher does not run and no thread polls Redis. See
     microdrop_utils.remote_camera_keys for the keys between them.
     """
 
@@ -70,8 +73,15 @@ class RemoteCameraStreamPlugin(Plugin):
         return [self._get_publisher] if joined_remote() is None else []
 
     def start(self):
-        """Decide the role; the host starts watching for a viewer."""
+        """Decide the role; a portable host starts watching for a viewer."""
         joined = joined_remote()
+
+        if joined is None and not is_rpi():
+            logger.debug(
+                "Remote camera stream: not a portable, nothing to stream; idle"
+            )
+
+            return
 
         if joined is None:
             from .services.frame_publisher import CameraFramePublisher
