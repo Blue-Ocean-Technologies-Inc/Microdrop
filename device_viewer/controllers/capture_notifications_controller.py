@@ -112,8 +112,12 @@ class CaptureNotificationsController(HasTraits):
     def _post_notification_default(self):
         return notification_publisher.publish
 
-    def _remote_capture_default(self):
-        return remote_capture_state
+    def traits_init(self):
+        # Set, not defaulted: the capture_fetched observer hooks into
+        # remote_capture's value only once one is set, and nothing here
+        # reads it to compute a lazy default.
+        if self.remote_capture is None:
+            self.remote_capture = remote_capture_state
 
     @observe(trait("remote_capture", notify=False).trait("capture_fetched"))
     def _post_fetched_capture(self, event):
