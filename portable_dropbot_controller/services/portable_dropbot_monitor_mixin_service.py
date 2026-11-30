@@ -98,7 +98,12 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
     _stalled_ports = Set(Str)
 
     def on_start_device_monitoring_request(self, *args, **kwargs):
-        self._monitor_stopping = False
+        # A frontend (a joined one included) can still ask while the plugin
+        # stops: a scheduler restarted then outlives interpreter shutdown.
+        if self._monitor_stopping:
+            logger.debug("Portable Dropbot monitoring not started: stopping")
+
+            return
 
         if self.portable_dropbot_connection_active and self.proxy is not None:
             self._resend_current_status()
@@ -568,9 +573,10 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
         if self.portable_dropbot_connection_active:
             self._publish_disconnected()
         self.portable_dropbot_connection_active = False
-        if self._user_disconnected:
+        if self._user_disconnected or self._monitor_stopping:
             # Deliberate disconnect: the scanner stays paused until
-            # the user connects/retries again.
+            # the user connects/retries again. Stopping: cleanup's own
+            # disconnect must not restart the scanner it just shut down.
             return
         if self.monitor_scheduler is not None:
             if self.monitor_scheduler.state == STATE_PAUSED:
