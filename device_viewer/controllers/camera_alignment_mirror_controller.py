@@ -35,6 +35,7 @@ from traits.api import Bool, HasTraits, Instance, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import YES, confirm, warning
+from notifications.consts import SEVERITY_SUCCESS, SEVERITY_WARNING
 
 # Microdrop utils imports.
 from microdrop_utils.remote_camera_keys import portable_camera_label
@@ -44,12 +45,18 @@ from microdrop_utils.remote_join import is_joined_remote, joined_host_name
 from ..consts import (
     APPLY_ALIGNMENT_TO_PORTABLE_QUESTION,
     APPLY_ALIGNMENT_TO_PORTABLE_TITLE,
+    CAMERA_ALIGNMENT_CATEGORY_ID,
     CAMERA_ALIGNMENT_MIRROR_DEBOUNCE_MS,
+    PKG,
+    PUSH_ACCEPTED_TITLE_TEMPLATE,
+    PUSH_REFUSED_TITLE_TEMPLATE,
     CameraAlignmentMirrorMessage,
     CameraAlignmentMirrorRequestMessage,
+    CameraAlignmentPushResultMessage,
     camera_alignment_mirror_publisher,
     camera_alignment_mirror_request_publisher,
     camera_alignment_push_publisher,
+    camera_alignment_push_result_publisher,
 )
 from ..utils.alignment_geometry import camera_quad_in_frame, quads_close
 from .camera_alignment_controller import CameraAlignmentWorkflowController
@@ -230,40 +237,62 @@ class CameraAlignmentMirrorController(HasTraits):
         GUI.invoke_later(self.apply_push, push)
 
     def apply_push(self, push):
-        """Apply ``push`` as a local edit, then send the result back once
-        (the changes it makes are not sent one by one)."""
-        model = self.alignment.model
+        """Apply ``push`` as a local edit and tell the laptop whether it
+        was; once applied, send the result back once (the changes it makes
+        are not sent one by one)."""
+        reason = self._push_refusal(push)
 
-        if push.device_key != model.device_key:
-            logger.warning(
-                f"Camera alignment push refused: made on {push.device_key}, "
-                f"{model.device_key} is loaded here"
-            )
+        if not reason:
+            try:
+                with self._applying_received():
+                    self.alignment.place_camera_alignment(
+                        push.camera_quad,
+                        push.frame_size,
+                        push.scene_quad,
+                        as_restore=False,
+                    )
 
-            return
+            except ValueError as exc:
+                reason = f"{exc} on the portable"
 
-        if not model.editable:
-            logger.warning("Camera alignment push refused: a protocol is running")
+        self._answer_push(push, reason)
 
-            return
-
-        try:
-            with self._applying_received():
-                self.alignment.place_camera_alignment(
-                    push.camera_quad, push.frame_size, push.scene_quad, as_restore=False
-                )
-
-        except ValueError as exc:
-            logger.warning(f"Camera alignment push not applied: {exc}")
+        if reason:
+            logger.warning(f"Camera alignment push refused: {reason}")
 
             return
 
-        logger.info(f"Camera alignment push applied on {model.device_key}")
+        logger.info(f"Camera alignment push applied on {push.device_key}")
         self.alignment.show_canvas_note(
             "Camera alignment replaced by the joined computer's"
         )
 
         self.publish_alignment()
+
+    def _push_refusal(self, push):
+        """Why ``push`` cannot replace this portable's alignment; "" when
+        it can."""
+        model = self.alignment.model
+
+        if push.device_key != model.device_key:
+            return (
+                f"it was made on {push.device_key}, but {model.device_key} is "
+                "loaded on the portable"
+            )
+
+        if not model.editable:
+            return "a protocol is running on the portable"
+
+        return ""
+
+    def _answer_push(self, push, reason):
+        result = {"origin": push.origin, "accepted": not reason, "reason": reason}
+
+        logger.info(
+            f"Camera alignment push result sent to {push.origin}: "
+            f"{'applied' if not reason else 'refused'}"
+        )
+        camera_alignment_push_result_publisher.publish(result)
 
     # ------------------------------------------------------- joined laptop
 
@@ -358,6 +387,45 @@ class CameraAlignmentMirrorController(HasTraits):
         logger.info(
             f"Camera alignment mirror applied to the portable camera feed on "
             f"{device_key}, not sent back"
+        )
+
+    def receive_push_result(self, message):
+        """Show the portable's answer to this laptop's push. Called on the
+        Dramatiq worker thread."""
+        result = CameraAlignmentPushResultMessage.model_validate_json(message)
+
+        if result.origin != self._origin():
+            return
+
+        logger.info(
+            f"Camera alignment push result received: "
+            f"{'applied' if result.accepted else f'refused, {result.reason}'}"
+        )
+        GUI.invoke_later(self._show_push_result, result)
+
+    def _show_push_result(self, result):
+        """Say whether the portable took this laptop's alignment, as a
+        notification (no dialog)."""
+        name = joined_host_name() or "the portable"
+
+        if result.accepted:
+            title = PUSH_ACCEPTED_TITLE_TEMPLATE.format(name=name)
+            detail, severity = "", SEVERITY_SUCCESS
+
+        else:
+            title = PUSH_REFUSED_TITLE_TEMPLATE.format(name=name)
+            detail, severity = f"Not applied: {result.reason}.", SEVERITY_WARNING
+
+        self.alignment.post_notification(
+            {
+                "title": title,
+                "detail": detail,
+                "severity": severity,
+                "category": "camera",
+                "category_id": CAMERA_ALIGNMENT_CATEGORY_ID,
+                "source": PKG,
+                "thread_id": f"{CAMERA_ALIGNMENT_CATEGORY_ID}.push_to_portable",
+            }
         )
 
     def apply_to_portable(self):

@@ -31,7 +31,10 @@ from pyface.qt.QtWidgets import QApplication
 from pyface.undo.api import CommandStack, UndoManager
 
 # Microdrop package imports.
-from device_viewer.consts import CameraAlignmentMirrorMessage
+from device_viewer.consts import (
+    CameraAlignmentMirrorMessage,
+    CameraAlignmentPushResultMessage,
+)
 from device_viewer.controllers.camera_alignment_controller import (
     CameraAlignmentWorkflowController,
 )
@@ -126,8 +129,9 @@ def publishers():
     with (
         patch(f"{MIRROR_MODULE}.camera_alignment_mirror_publisher") as sent,
         patch(f"{MIRROR_MODULE}.camera_alignment_push_publisher") as pushed,
+        patch(f"{MIRROR_MODULE}.camera_alignment_push_result_publisher") as results,
     ):
-        yield sent, pushed
+        yield sent, pushed, results
 
 
 def _message(origin="other", **fields):
@@ -196,7 +200,7 @@ def test_alignment_matches_once_rescaled_to_the_live_frame():
 def test_laptop_puts_the_portable_alignment_on_the_stream_scaled(
     _joined, mirror, model, publishers
 ):
-    sent, pushed = publishers
+    sent, pushed, _ = publishers
     mirror.portable_feed_active = True
     undo_entries = list(model.undo_manager.active_stack._stack)
 
@@ -319,7 +323,7 @@ def test_portable_sends_its_own_changes_after_a_pause(_joined, mirror, model):
 def test_portable_applies_a_push_as_a_local_edit_and_answers_once(
     _joined, mirror, model, publishers
 ):
-    sent, _ = publishers
+    sent, _, results = publishers
     undo_entries = len(model.undo_manager.active_stack._stack)
 
     mirror.apply_push(_message())
@@ -336,15 +340,53 @@ def test_portable_applies_a_push_as_a_local_edit_and_answers_once(
     )
     assert answer["scene_quad"] == SCENE_QUAD
 
+    # The laptop hears it was applied.
+    results.publish.assert_called_once_with(
+        {"origin": "other", "accepted": True, "reason": ""}
+    )
+
     # A local edit: on the undo stack, like one made here.
     assert len(model.undo_manager.active_stack._stack) > undo_entries
 
 
 @patch(f"{MIRROR_MODULE}.is_joined_remote", return_value=False)
 def test_portable_refuses_a_push_for_another_device(_joined, mirror, model, publishers):
-    sent, _ = publishers
+    sent, _, results = publishers
 
     mirror.apply_push(_message(device_key="another"))
 
     assert _reference(model) == []
     sent.publish.assert_not_called()
+
+    # The laptop hears why.
+    answer = results.publish.call_args.args[0]
+
+    assert answer["origin"] == "other"
+    assert answer["accepted"] is False
+    assert "another" in answer["reason"]
+
+
+@patch(f"{MIRROR_MODULE}.joined_host_name", return_value="pi")
+def test_laptop_shows_the_portable_answer_as_a_notification(_name, mirror):
+    mirror.alignment.post_notification.reset_mock()
+    result = CameraAlignmentPushResultMessage(
+        origin=str(mirror.alignment.model.uuid),
+        accepted=False,
+        reason="a protocol is running on the portable",
+    )
+
+    with patch(f"{MIRROR_MODULE}.GUI") as gui:
+        mirror.receive_push_result(result.model_dump_json())
+        mirror.receive_push_result(
+            result.model_copy(update={"origin": "x"}).model_dump_json()
+        )
+
+    # Only the answer to this laptop's own push is shown.
+    gui.invoke_later.assert_called_once()
+
+    mirror._show_push_result(*gui.invoke_later.call_args.args[1:])
+    notice = mirror.alignment.post_notification.call_args.args[0]
+
+    assert notice["title"] == "pi kept its camera alignment"
+    assert notice["severity"] == "warning"
+    assert "protocol is running" in notice["detail"]

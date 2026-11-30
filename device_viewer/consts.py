@@ -200,6 +200,12 @@ DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST = (
 # portable applies it as a local edit and answers with a MIRROR once.
 DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH = "ui/device_viewer/camera_alignment_push"
 
+# The portable -> the laptop whose CAMERA_ALIGNMENT_PUSH it answers: whether
+# the push was applied, and why not when refused.
+DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT = (
+    "ui/device_viewer/camera_alignment_push_result"
+)
+
 # Sidebar route-executor execution params -> the selected protocol step.
 # Published by the DV commit button; consumed by the active protocol widget
 # (pluggable_protocol_tree sync controller; protocol_grid keeps its own
@@ -277,6 +283,7 @@ ACTOR_TOPIC_DICT = {
         DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR,
         DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST,
         DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH,
+        DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT,
         # Note: DEVICE_VIEWER_GEOMETRY_CHANGED is published BY the DV;
         # the DV does not consume it. The pluggable_protocol_tree
         # controller subscribes via SYNC_ACTOR_TOPIC_DICT. Likewise
@@ -351,6 +358,18 @@ class CameraAlignmentMirrorRequestMessage(BaseModel):
 
     # Uuid of the asking device viewer model, so it does not answer itself.
     origin: str
+
+
+class CameraAlignmentPushResultMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT."""
+
+    # Uuid of the device viewer whose push this answers: only it shows it.
+    origin: str
+
+    accepted: bool
+
+    # Why the push was refused; "" when accepted.
+    reason: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -454,6 +473,10 @@ camera_alignment_mirror_request_publisher = ValidatedTopicPublisher(
 camera_alignment_push_publisher = ValidatedTopicPublisher(
     topic=DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH,
     validator_class=CameraAlignmentMirrorMessage,
+)
+camera_alignment_push_result_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT,
+    validator_class=CameraAlignmentPushResultMessage,
 )
 
 APP_GLOBALS_KEYS = [
@@ -962,6 +985,10 @@ APPLY_ALIGNMENT_TO_PORTABLE_TIP = (
 )
 APPLY_ALIGNMENT_TO_PORTABLE_TITLE = "Apply Alignment to Portable"
 APPLY_ALIGNMENT_TO_PORTABLE_QUESTION = "Replace the portable's camera alignment?"
+
+#: The notification titles of the portable's answer to Apply to Portable.
+PUSH_ACCEPTED_TITLE_TEMPLATE = "Camera alignment applied on {name}"
+PUSH_REFUSED_TITLE_TEMPLATE = "{name} kept its camera alignment"
 
 #: Naming rule and store refusals.
 PRESET_NAME_EMPTY_MESSAGE = "Enter a name for the preset."
