@@ -139,12 +139,30 @@ class PortableDropbotStatusAndControlsPlugin(BaseStatusPlugin):
 
     @observe("application:application_initialized")
     def _on_application_initialized(self, event):
+        self._ask_joined_backend_for_connection()
+
         # Wait for the window to be created
         if self.application.active_window is None:
             self.application.on_trait_change(self._on_window_created, "active_window")
             return
 
         self._set_up_window(self.application.active_window)
+
+    @staticmethod
+    def _ask_joined_backend_for_connection():
+        """A frontend joined to a portable's running MicroDrop starts after
+        that backend announced its connection, so every pane would show
+        disconnected: once all the panes' listeners are up, ask it again."""
+        from microdrop_utils.remote_join import is_joined_remote
+
+        if not is_joined_remote():
+            return
+
+        from portable_dropbot_controller.consts import START_DEVICE_MONITORING
+
+        from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+
+        publish_message(topic=START_DEVICE_MONITORING, message="")
 
     def _on_window_created(self, window):
         """Called when the application window is created."""

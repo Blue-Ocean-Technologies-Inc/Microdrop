@@ -37,6 +37,7 @@ from microdrop_application.helpers import get_microdrop_redis_globals_manager
 
 # Microdrop utils imports.
 from microdrop_utils.decorators import debounce
+from microdrop_utils.remote_join import skip_app_globals_write_when_joined
 
 # Local imports.
 from ..consts import (
@@ -258,6 +259,12 @@ class DeviceViewMainModel(HasTraits):
         """Restore the last measured calibration capacitances so the sidebar
         starts at the previous session's values. Data-only, mirroring the
         camera reference-rect persistence -- no preferences-pane view."""
+
+        # The calibration observers publish to app_globals; a joined Pi keeps
+        # its own calibration.
+        if skip_app_globals_write_when_joined("this computer's calibration"):
+            return
+
         saved = self.preferences.preferences
         l_cap_pref = str(saved.get("calibration.liquid_capacitance_over_area"))
         f_cap_pref = str(saved.get("calibration.filler_capacitance_over_area"))
@@ -620,6 +627,10 @@ class DeviceViewMainModel(HasTraits):
     @observe("electrodes.svg_model.filename")
     def push_globals(self, event):
         logger.debug(f"push_globals: {event.name}: {event.new}")
+
+        # Paths on this computer; a joined Pi's run report reads its own.
+        if skip_app_globals_write_when_joined("the device SVG and repo paths"):
+            return
 
         if self.electrodes.svg_model:
             filename = self.electrodes.svg_model.filename

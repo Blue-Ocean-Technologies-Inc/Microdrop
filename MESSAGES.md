@@ -485,6 +485,13 @@ board latches a halt → STATUS `hv_state` bit3 → `STATUS_UPDATED {halted: tru
 **Traced flow (latched alarm)**
 an E-STOP during a tray move latches 04012 → `ALARM_RAISED` → Alarms box "Active: [04012] ..." → Home All re-homes but the alarm stays → Clear Alarms → `CLEAR_ALARMS {}` → `get_alarms("motor")` → `clear_alarm("motor", "04012")` → re-read → `ALARMS_CLEARED {results: [{board: "motor", cleared: ["04012"]}, {board: "signal"}]}` → code dropped from "Active", "Cleared motor: 04012" logged.
 
+### Portable DropBot connection: a frontend joining a running backend
+
+The backend publishes `hardware/signals/connected` once, when it connects, so a frontend that joins a portable's running MicroDrop (remote portal join mode) would start with every pane disconnected.
+
+- `START_DEVICE_MONITORING = "portable_dropbot/requests/start_device_monitoring"` — empty message (raw `publish_message`, like `REFRESH_PORTS`). Routed through the generic request gate to `on_start_device_monitoring_request`: while connected it republishes `PORTABLE_DROPBOT_CONNECTED`; while disconnected it is refused, with no reply and no side effect.
+- `PortableDropbotStatusAndControlsPlugin` publishes it at `application_initialized` when `is_joined_remote()`, after every pane's listener is declared.
+
 ### Portable DropBot status: change-only events, poll fallback (#1051, #1082)
 
 MCU firmware 1.0.1.33 (dropbot-portable 1.8.0) pushes change-only status events: `DATA_REPORT 0x1205` EVT_FIELDS frames (event mask bit `0x40`), `[0x40][seq][n][n × {field id, u16}]`. Each frame carries every subscribed STATUS field that moved past its deadband (`evt_db`). All fields are resent when the subscription changes and every 5 s, and a gap in `seq` means a lost frame. The topic and payload are unchanged: `STATUS_UPDATED` keeps its keys whether a STATUS read or a merged event produced it.

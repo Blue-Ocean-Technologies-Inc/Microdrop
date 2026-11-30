@@ -81,6 +81,10 @@ FIRMWARE_VERSIONS_UPDATED = "portable_dropbot/signals/firmware_versions_updated"
 
 # Request topics handled by this plugin.
 RETRY_CONNECTION = "portable_dropbot/requests/retry_connection"
+#: Ask the backend to announce its connection: answered with CONNECTED while
+#: a board is connected; refused (no reply) while disconnected. For a
+#: frontend that started after the backend connected.
+START_DEVICE_MONITORING = "portable_dropbot/requests/start_device_monitoring"
 #: Explicit user-chosen serial port (e.g. COM5) to connect on, from
 #: the status pane's port picker; empty message = resume scanning.
 CONNECT_TO_PORT = "portable_dropbot/requests/connect_to_port"

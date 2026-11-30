@@ -441,6 +441,7 @@ from .topics import SET_POGO as SET_POGO
 from .topics import SET_REALTIME_MODE as SET_REALTIME_MODE
 from .topics import SET_RGB_LIGHT as SET_RGB_LIGHT
 from .topics import SET_VOLTAGE as SET_VOLTAGE
+from .topics import START_DEVICE_MONITORING as START_DEVICE_MONITORING
 from .topics import STATUS_UPDATED as STATUS_UPDATED
 from .topics import TEMP_CONTROL as TEMP_CONTROL
 from .topics import TEMP_READ_INFO as TEMP_READ_INFO
