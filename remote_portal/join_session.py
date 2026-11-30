@@ -1,0 +1,302 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Join the MicroDrop a portable DropBot is already running.
+
+The Pi keeps its full app and its own Redis on its 127.0.0.1. An ssh local
+forward maps a free port here onto that Redis, and this process — frontend
+only, no Redis server of its own — points every Redis client at the forward
+before any plugin module is imported. Nothing is synced to the Pi; a version
+different from this checkout's is logged, not refused. This computer's
+preferences stay out of the Pi's app_globals (see
+:mod:`microdrop_utils.remote_join`).
+"""
+
+# Standard library imports.
+import socket
+import subprocess
+import threading
+import time
+from collections import deque
+from contextlib import contextmanager
+
+# Third-party imports.
+from redis import Redis
+from redis.exceptions import RedisError
+
+# Microdrop utils imports.
+from microdrop_utils import broker_server_helpers
+from microdrop_utils.child_process_lifetime import (
+    kill_child_with_parent,
+    parent_death_preexec_fn,
+)
+from microdrop_utils.remote_join import set_joined_host
+
+# Local imports.
+from .consts import CONNECT_TIMEOUT_S, JOIN_TIMEOUT_S, LOOPBACK_HOST, STOP_TIMEOUT_S
+from .remote_session import (
+    RemoteSessionError,
+    connection_ssh_options,
+    git,
+    ssh_command,
+)
+from .store import ConnectionStore
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
+#: How many of the forward's last output lines a failure quotes.
+FORWARD_OUTPUT_LINES = 5
+
+
+def free_local_port():
+    """Return a loopback port nothing listens on right now."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((LOOPBACK_HOST, 0))
+
+        return sock.getsockname()[1]
+
+
+def local_source_version():
+    """Return ``git describe`` of this checkout, or "" when git cannot say."""
+    try:
+        return git("describe", "--tags", "--dirty").decode().strip()
+
+    except (subprocess.CalledProcessError, OSError):
+        return ""
+
+
+def remote_source_version(destination, remote_launcher, *options):
+    """Return ``git describe`` of a Pi's source checkout, or "" on failure."""
+    command = ssh_command(
+        destination, f"git -C {remote_launcher}/src describe --tags --dirty", *options
+    )
+
+    try:
+        result = subprocess.run(
+            command,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=2 * CONNECT_TIMEOUT_S,
+        )
+
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        logger.warning(f"Could not read the Pi's MicroDrop version: {exc}")
+
+        return ""
+
+    if result.returncode:
+        return ""
+
+    return result.stdout.decode(errors="replace").strip()
+
+
+def warn_on_version_mismatch(connection, destination, options):
+    """Log when the Pi runs another MicroDrop version than this checkout."""
+    local_version = local_source_version()
+    remote_version = remote_source_version(
+        destination, connection.remote_repo_dir, *options
+    )
+
+    if not remote_version:
+        logger.warning(
+            f"Could not read {connection.name}'s MicroDrop version; joining anyway."
+        )
+
+        return
+
+    if remote_version != local_version:
+        logger.warning(
+            f"{connection.name} runs MicroDrop {remote_version}, this computer "
+            f"{local_version or 'an unknown version'}: their messages may not "
+            "match. Joining anyway."
+        )
+
+        return
+
+    logger.info(f"{connection.name} runs the same MicroDrop, {remote_version}")
+
+
+def start_redis_forward(destination, local_port, remote_port, *options):
+    """Start ``ssh -N -L`` from ``local_port`` here to the Pi's Redis port."""
+    # ssh exits when the local port is taken or the link drops for 15 s.
+    command = [
+        "ssh",
+        "-N",
+        "-o",
+        f"ConnectTimeout={CONNECT_TIMEOUT_S}",
+        *options,
+        "-o",
+        "ExitOnForwardFailure=yes",
+        "-o",
+        "ServerAliveInterval=5",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-L",
+        f"{LOOPBACK_HOST}:{local_port}:{LOOPBACK_HOST}:{remote_port}",
+        destination,
+    ]
+
+    # Its own process group keeps a console Ctrl+C away from the forward, so
+    # the app can still reach Redis while it shuts down.
+    process = subprocess.Popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+        preexec_fn=parent_death_preexec_fn(),
+    )
+
+    # A crash skips the teardown; the forward must not outlive this process.
+    kill_child_with_parent(process)
+
+    return process
+
+
+def relay_forward_output(name, process, last_lines, stopping):
+    """Log the forward's output, keeping its last lines for an error message,
+    then warn when it closes while the app still needs it."""
+
+    for line in process.stdout:
+        text = line.decode(errors="replace").rstrip()
+
+        if text:
+            last_lines.append(text)
+            logger.info(f"[{name} ssh] {text}")
+
+    exit_code = process.wait()
+
+    if not stopping.is_set():
+        logger.warning(
+            f"The ssh forward to {name}'s Redis closed (exit {exit_code}) — this "
+            "GUI no longer reaches its MicroDrop."
+        )
+
+
+def wait_for_redis(process, port, timeout_s=JOIN_TIMEOUT_S):
+    """Return True once Redis answers PING on ``port``, False when the
+    forward exits or ``timeout_s`` passes first."""
+    client = Redis(
+        host=LOOPBACK_HOST, port=port, socket_connect_timeout=1, socket_timeout=1
+    )
+    deadline = time.monotonic() + timeout_s
+
+    try:
+        while time.monotonic() < deadline and process.poll() is None:
+            try:
+                if client.ping():
+                    return True
+
+            except RedisError:
+                # Not forwarding yet, or nothing answers on the Pi's side.
+                time.sleep(0.2)
+
+        return False
+
+    finally:
+        client.close()
+
+
+def stop_redis_forward(process):
+    """Close the forward; kill it when it does not go in time."""
+
+    if process.poll() is not None:
+        return
+
+    process.terminate()
+
+    try:
+        process.wait(timeout=STOP_TIMEOUT_S)
+
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def log_join_limits(name):
+    """Log what joining a running MicroDrop does not handle yet."""
+    logger.warning(
+        f"Joined {name}'s MicroDrop. Known limits: this process's workers flush "
+        "the shared Dramatiq queues when they start, so messages queued there "
+        f"at that moment are lost; {name}'s MicroDrop warns that another "
+        "instance shares its Redis; this computer's preferences are not "
+        f"applied to {name}."
+    )
+
+
+@contextmanager
+def joined_session_context(connection, store=None):
+    """Point this process at a Pi's running MicroDrop for the block.
+
+    Enter it before any plugin module is imported, and instead of starting
+    a Redis server here. The forward closes on exit.
+
+    Parameters
+    ----------
+    connection : RemoteConnection
+        The portable DropBot whose MicroDrop is running.
+    store : ConnectionStore, optional
+        Where the pinned host keys are; the default store when omitted.
+
+    Raises
+    ------
+    RemoteSessionError
+        When the Pi's Redis does not answer through the forward in time.
+    """
+
+    if store is None:
+        store = ConnectionStore()
+
+    destination = f"{connection.username}@{connection.host}"
+    options = connection_ssh_options(connection, store.known_hosts_path)
+
+    # The configured port, read before the endpoint below replaces it: the
+    # Pi's MicroDrop listens on the same one.
+    remote_port = broker_server_helpers.REDIS_PORT
+    local_port = free_local_port()
+
+    warn_on_version_mismatch(connection, destination, options)
+
+    logger.info(
+        f"Joining {connection.name}'s MicroDrop: forwarding "
+        f"{LOOPBACK_HOST}:{local_port} to its Redis port {remote_port}"
+    )
+    process = start_redis_forward(destination, local_port, remote_port, *options)
+
+    last_lines = deque(maxlen=FORWARD_OUTPUT_LINES)
+    stopping = threading.Event()
+    threading.Thread(
+        target=relay_forward_output,
+        args=(connection.name, process, last_lines, stopping),
+        daemon=True,
+    ).start()
+
+    try:
+        if not wait_for_redis(process, local_port):
+            detail = f" ssh said: {last_lines[-1]}" if last_lines else ""
+
+            raise RemoteSessionError(
+                f"{connection.name}'s Redis did not answer through ssh within "
+                f"{JOIN_TIMEOUT_S} s — is MicroDrop still running there?{detail}"
+            )
+
+        broker_server_helpers.set_redis_endpoint(LOOPBACK_HOST, local_port)
+        set_joined_host(connection.name)
+        log_join_limits(connection.name)
+
+        yield process
+
+    finally:
+        stopping.set()
+        logger.info(f"Closing the ssh forward to {connection.name}")
+        stop_redis_forward(process)

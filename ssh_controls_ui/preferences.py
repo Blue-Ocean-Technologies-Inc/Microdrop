@@ -23,18 +23,31 @@ Preferences pane).
 one-time key upload, and plaintext persistence to ETSConfig is a
 security concern. It stays on ``SSHControlModel`` (session-only).
 """
+
+# Standard library imports.
 import os
 import re
 
-from apptools.preferences.api import PreferencesHelper
+# Third-party imports.
 from dotenv import load_dotenv
+
+# Enthought library imports.
+from apptools.preferences.api import PreferencesHelper
 from envisage.ui.tasks.api import PreferencesCategory, PreferencesPane
-from traits.api import Button, Int, Str, observe
+from traits.api import Instance, Int, Str, observe
 from traitsui.api import Item, VGroup, View
 
-from microdrop_style.text_styles import preferences_group_style_sheet
-from microdrop_utils.preferences_UI_helpers import create_item_label_group
+# Microdrop package imports.
+from remote_portal.preferences import (
+    RemotePortalPreferences,
+    remote_portal_preferences,
+)
 
+# Microdrop style imports.
+from microdrop_style.text_styles import preferences_group_style_sheet
+
+# Microdrop utils imports.
+from microdrop_utils.preferences_UI_helpers import create_item_label_group
 
 # --- .env default constants -------------------------------------------------
 
@@ -82,12 +95,12 @@ class SSHControlPreferences(PreferencesHelper):
 
     preferences_path = "microdrop.ssh_controls"
 
-    host                    = Str
-    port                    = Int
-    username                = Str
-    key_name                = Str
+    host = Str
+    port = Int
+    username = Str
+    key_name = Str
     remote_experiments_path = Str
-    device_id               = Str
+    device_id = Str
 
     # --- Defaults (consulted only when no persisted value exists) -----------
 
@@ -142,13 +155,29 @@ class SSHControlPreferencesPane(PreferencesPane):
     category = ssh_controls_tab.id
 
     settings = VGroup(
-        create_item_label_group("host",                    label_text="Host"),
-        create_item_label_group("port",                    label_text="SSH Port"),
-        create_item_label_group("username",                label_text="Username"),
-        create_item_label_group("key_name",                label_text="SSH Key Name"),
-        create_item_label_group("remote_experiments_path", label_text="Remote Experiments Path"),
-        create_item_label_group("device_id",               label_text="Device ID"),
+        create_item_label_group("host", label_text="Host"),
+        create_item_label_group("port", label_text="SSH Port"),
+        create_item_label_group("username", label_text="Username"),
+        create_item_label_group("key_name", label_text="SSH Key Name"),
+        create_item_label_group(
+            "remote_experiments_path", label_text="Remote Experiments Path"
+        ),
+        create_item_label_group("device_id", label_text="Device ID"),
         label="Remote Backend",
+        show_border=True,
+        style_sheet=preferences_group_style_sheet,
+    )
+
+    #: The remote portal's toggle lives in its own remote_portal.ini, which
+    #: preferences.ini's save at exit cannot overwrite.
+    portal_settings = VGroup(
+        Item(
+            "portal.show_at_startup",
+            label="Show the remote portal at startup",
+            tooltip="Choose between this computer and a saved portable "
+            "DropBot every time MicroDrop starts",
+        ),
+        label="Remote Portal",
         show_border=True,
         style_sheet=preferences_group_style_sheet,
     )
@@ -157,6 +186,27 @@ class SSHControlPreferencesPane(PreferencesPane):
         Item("_"),
         settings,
         Item("_"),
+        portal_settings,
         Item("_"),
         resizable=True,
     )
+
+    #: Read fresh each time the pane opens; saved only on Apply/OK.
+    _portal_preferences = Instance(RemotePortalPreferences)
+
+    def trait_context(self):
+        """Add the remote portal's own preferences as ``portal``."""
+
+        context = super().trait_context()
+        self._portal_preferences = remote_portal_preferences()
+        context["portal"] = self._portal_preferences
+
+        return context
+
+    def apply(self, info=None):
+        """Apply the SSH settings, then save the portal's own file."""
+
+        super().apply(info)
+
+        if self._portal_preferences is not None:
+            self._portal_preferences.preferences.flush()
