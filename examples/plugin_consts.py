@@ -47,6 +47,7 @@ from portable_dropbot_status_and_controls.plugin import (
     PortableDropbotStatusAndControlsPlugin,
 )
 from protocol_quick_action_tools.plugin import ProtocolQuickActionToolsPlugin
+from remote_join_status.plugin import RemoteJoinStatusPlugin
 from user_help_plugin import consts as user_help_consts
 from video_protocol_controls.plugin import VideoProtocolControlsPlugin
 from volume_threshold_protocol_controls.plugin import (
@@ -107,6 +108,10 @@ FRONTEND_PLUGINS = [
     LoggerUIPlugin,
     PluginManagementPlugin,
     AppUpdatesPlugin,
+    # Who mirrors this MicroDrop, or what it joined, and the portable's
+    # input lock: needed from the start, so a lock already set covers the
+    # window as soon as it opens.
+    RemoteJoinStatusPlugin,
     DeviceViewerPlugin,
     LayoutPresetsPlugin,
     PluggableProtocolTreePlugin,

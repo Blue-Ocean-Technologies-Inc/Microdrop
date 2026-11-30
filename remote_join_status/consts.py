@@ -1,0 +1,62 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Constants for the remote_join_status plugin."""
+
+# Microdrop style imports.
+from microdrop_style.icons.icons import (
+    ICON_CAST_CONNECTED,
+    ICON_LOCK,
+    ICON_LOCK_PERSON,
+    ICON_SCREEN_SHARE,
+)
+
+# This module's package.
+PKG = ".".join(__name__.split(".")[:-1])
+PKG_name = PKG.title().replace("_", " ")
+
+# The plugin reads and writes raw keys on Redis (see
+# microdrop_utils.remote_join_keys); it publishes and subscribes to no topics.
+ACTOR_TOPIC_DICT = {}
+
+#: Which side of a join this MicroDrop is: the portable whose Redis a
+#: computer joined, or the computer that joined it.
+ROLE_HOST = "host"
+ROLE_CLIENT = "client"
+
+#: How often (s) the poller reads the keys, and refreshes this computer's
+#: input lock.
+POLL_INTERVAL_S = 2
+
+#: Socket timeouts (s) of the poller's Redis client: a dead link must not
+#: hold the poller, or the plugin's stop, for long.
+REDIS_SOCKET_TIMEOUT_S = 2
+
+#: How long (s) the plugin's stop waits for the poller to finish.
+POLLER_STOP_TIMEOUT_S = 5
+
+#: Status-bar glyphs (Material Symbols ligatures).
+HOST_GLYPH = ICON_SCREEN_SHARE
+HOST_LOCKED_GLYPH = ICON_LOCK_PERSON
+CLIENT_GLYPH = ICON_CAST_CONNECTED
+CLIENT_LOCKED_GLYPH = ICON_LOCK
+
+#: What the joined computer's icon says once the Pi's user took the lock.
+LOCK_OVERRIDDEN_NOTICE = "Lock overridden on the portable"
+
+#: How long (s) the Pi's Unlock button must be held, and how often (ms) its
+#: progress is redrawn meanwhile.
+UNLOCK_HOLD_S = 3
+UNLOCK_PROGRESS_INTERVAL_MS = 50
+
+#: The input-lock overlay's shade over the window (RGBA).
+OVERLAY_SHADE_RGBA = (0, 0, 0, 150)
+
+DETAILS_TITLE = "Remote Join"
