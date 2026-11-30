@@ -8,9 +8,6 @@
 #
 # Thanks for using Microdrop open source!
 
-# Standard library imports.
-import uuid
-
 # Third-party imports.
 import dramatiq
 from redis.exceptions import RedisError
@@ -28,10 +25,8 @@ from notifications.consts import (
 
 # Microdrop utils imports.
 from microdrop_utils.broker_server_helpers import remove_middleware_from_dramatiq_broker
-from microdrop_utils.dramatiq_pub_sub_helpers import (
-    LISTENER_QUEUE_PREFIX,
-    MessageRouterActor,
-)
+from microdrop_utils.dramatiq_pub_sub_helpers import MessageRouterActor
+from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 from microdrop_utils.remote_join import is_joined_remote
 from microdrop_utils.remote_join_keys import JOIN_LEASE_KEY, parse_holder_value
 from microdrop_utils.session_heartbeat import (
@@ -68,8 +63,7 @@ class MessageRouterPlugin(Plugin):
     #: Holds each listener actor's routes until this process declares it.
     routes_middleware = Instance(ActorRoutesMiddleware)
 
-    # Queue names must start with a letter or underscore, not a digit.
-    listener_queue = LISTENER_QUEUE_PREFIX + str(uuid.uuid4())
+    listener_queue = SESSION_LISTENER_QUEUE
 
     # This tells us that the plugin offers the 'greetings' extension point,
     # and that plugins that want to contribute to it must each provide a list

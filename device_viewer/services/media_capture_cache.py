@@ -20,6 +20,9 @@ import dramatiq
 # Microdrop package imports.
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
 
+# Microdrop utils imports.
+from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
+
 # Local imports.
 from ..consts import MEDIA_CAPTURES_KEY, media_captured_publisher
 from ..models.media import MediaCaptureMessageModel, MediaType
@@ -31,7 +34,9 @@ logger = get_logger(__name__)
 app_globals = get_microdrop_redis_globals_manager()
 
 
-@dramatiq.actor
+# On this process's own queue: a process sharing the Redis may not run
+# this actor, and would dead-letter the capture.
+@dramatiq.actor(queue_name=SESSION_LISTENER_QUEUE)
 def _cache_media_capture(name: MediaType, save_path: str, request_id: str = ""):
     media_capture_message = MediaCaptureMessageModel(
         path=Path(save_path), type=name.lower(), request_id=request_id

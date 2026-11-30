@@ -18,6 +18,7 @@ from traits.api import HasTraits, Instance, Str, Type
 # Microdrop utils imports.
 from microdrop_utils.datetime_helpers import TimestampedMessage
 from microdrop_utils.dramatiq_controller_base import DramatiqControllerBase
+from microdrop_utils.listener_queue import LISTENER_QUEUE_PREFIX
 from microdrop_utils.redis_manager import RedisHashDictProxy
 
 # Logger import.
@@ -26,10 +27,6 @@ from logger.logger_service import debug_throttled, get_logger
 logger = get_logger(__name__)
 
 DEFAULT_STORAGE_KEY_NAME = "microdrop:message_router_data"
-
-#: Prefix of the per-process router listener queues ("_" + uuid4). Only these
-#: queues belong to a single session; every other queue is shared.
-LISTENER_QUEUE_PREFIX = "_"
 
 
 class ValidatedTopicPublisher(HasTraits):

@@ -29,6 +29,7 @@ from microdrop_utils.child_process_lifetime import (
     kill_child_with_parent,
     parent_death_preexec_fn,
 )
+from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 from microdrop_utils.redis_manager import rebind_redis_hash_proxies
 from microdrop_utils.remote_join import is_joined_remote, joined_host_name
 
@@ -279,6 +280,21 @@ def remove_middleware_from_dramatiq_broker(
     ]
 
 
+def consumed_queues():
+    """Return the queues this process's worker consumes; None for all declared.
+
+    A joined GUI shares the other machine's Redis, whose ``"default"`` queue
+    carries messages for that machine's router and actors: consuming it
+    would take them away from it, and dead-letter those for actors the GUI
+    does not run. The router fans everything the GUI subscribes to out to
+    its own listener queue, so that queue is the only one it consumes.
+    """
+    if is_joined_remote():
+        return {SESSION_LISTENER_QUEUE}
+
+    return None
+
+
 def start_workers(**kwargs) -> "dramatiq.worker.Worker":
     """
     A startup routine for apps that make use of dramatiq.
@@ -297,7 +313,7 @@ def start_workers(**kwargs) -> "dramatiq.worker.Worker":
     else:
         BROKER.flush_all()
 
-    worker = Worker(broker=BROKER, **kwargs)
+    worker = Worker(broker=BROKER, queues=consumed_queues(), **kwargs)
     worker.start()
 
     return worker

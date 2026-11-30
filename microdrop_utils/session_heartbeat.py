@@ -31,7 +31,7 @@ from redis.exceptions import RedisError
 from traits.api import HasTraits, Instance, Int, Property, Str
 
 # Microdrop utils imports.
-from microdrop_utils.dramatiq_pub_sub_helpers import LISTENER_QUEUE_PREFIX
+from microdrop_utils.listener_queue import LISTENER_QUEUE_PREFIX
 
 # Logger import.
 from logger.logger_service import get_logger
