@@ -15,6 +15,7 @@ from traitsui.api import UI
 
 # Microdrop package imports.
 from microdrop_status_bar.consts import STATUS_BAR_ICONS
+from remote_portal.preferences import saved_unlock_hold_s
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join import joined_remote
@@ -42,6 +43,9 @@ class RemoteJoinStatusPlugin(Plugin):
     host: its icon shows only while a computer mirrors it, and while that
     computer locked its inputs an overlay keeps the local user out of the
     main window until it is unlocked there or held open on the overlay.
+    The overlay's card can be minimized; while it is, a tap on the icon
+    brings it back instead of opening the details. How long Unlock is held
+    is a preference in remote_portal.ini, read at each press.
 
     The icon is built in ``start()``, as the battery icon is: the status-bar
     plugin places contributions made before its window exists once it does.
@@ -91,7 +95,10 @@ class RemoteJoinStatusPlugin(Plugin):
 
         if model.role == ROLE_HOST:
             self._overlay = InputLockOverlayPresenter(
-                model=model, on_unlock=self.controller.override_lock
+                model=model,
+                on_unlock=self.controller.override_lock,
+                read_unlock_hold_s=saved_unlock_hold_s,
+                restore_widget=self._icon,
             )
             self._put_overlay_on_window()
 

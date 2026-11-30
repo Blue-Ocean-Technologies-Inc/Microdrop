@@ -14,6 +14,7 @@
 from microdrop_style.colors import ACCENT_COLOR, WARNING_COLOR
 from microdrop_style.icons.icons import (
     ICON_CAST_CONNECTED,
+    ICON_EXPAND_MORE,
     ICON_LOCK,
     ICON_LOCK_OPEN,
     ICON_LOCK_PERSON,
@@ -62,9 +63,12 @@ ICON_PLACEMENT_LOG_DELAY_MS = 2000
 #: What the joined computer's icon says once the Pi's user took the lock.
 LOCK_OVERRIDDEN_NOTICE = "Lock overridden on the portable"
 
-#: How long (s) the Pi's Unlock button must be held, and how often (ms) its
-#: progress is redrawn meanwhile.
-UNLOCK_HOLD_S = 3
+#: How long (s) the Pi's Unlock button must be held by default, the range
+#: its preference allows, and how often (ms) its progress is redrawn
+#: meanwhile.
+UNLOCK_HOLD_S = 2
+UNLOCK_HOLD_MIN_S = 1
+UNLOCK_HOLD_MAX_S = 10
 UNLOCK_PROGRESS_INTERVAL_MS = 50
 
 #: The input-lock overlay's tint over the window (RGBA); faint, so the
@@ -88,6 +92,12 @@ LOCK_CARD_TITLE_FONT_SCALE = 1.3
 UNLOCK_BUTTON_GLYPH = ICON_LOCK_OPEN
 UNLOCK_BUTTON_MIN_HEIGHT_PX = 76
 UNLOCK_BUTTON_GLYPH_PX = 48
+
+#: The card's minimize button: a finger-sized square (px) with a glyph
+#: (size in px) pointing down to the status bar it hides into.
+LOCK_CARD_MINIMIZE_GLYPH = ICON_EXPAND_MORE
+LOCK_CARD_MINIMIZE_BUTTON_PX = 48
+LOCK_CARD_MINIMIZE_GLYPH_PX = 32
 
 #: The gap (px) the details popup keeps from the screen's edges.
 DETAILS_SCREEN_MARGIN_PX = 8

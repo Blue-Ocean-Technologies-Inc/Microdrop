@@ -19,9 +19,13 @@ Dramatiq messages, and every programmatic change still reach the widgets,
 so the window keeps mirroring what the joined computer does. Dialogs of
 their own stay usable.
 
-The shade carries an Unlock button that must be held for ``UNLOCK_HOLD_S``;
-completing the hold calls the injected ``on_unlock``. Raw Qt: TraitsUI has
-no overlay or press-and-hold widget.
+The card carries an Unlock button that must be held for the injected hold
+time (``UNLOCK_HOLD_S`` by default), read afresh at each press; completing
+the hold calls the injected ``on_unlock``. Its minimize button hides just
+the card: the tint, frame and input blocking stay. A tap on the restore
+widget (the status-bar icon) brings the card back, or a tap anywhere on the
+window when there is none. A new lock always starts with the card shown.
+Raw Qt: TraitsUI has no overlay or press-and-hold widget.
 
 Runs standalone against just the model and a window::
 
@@ -42,6 +46,9 @@ from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY
 from ..consts import (
     LOCK_CARD_MAX_WINDOW_FRACTION,
     LOCK_CARD_MIN_WIDTH_PX,
+    LOCK_CARD_MINIMIZE_BUTTON_PX,
+    LOCK_CARD_MINIMIZE_GLYPH,
+    LOCK_CARD_MINIMIZE_GLYPH_PX,
     LOCK_CARD_TITLE_FONT_SCALE,
     OVERLAY_FRAME_PX,
     OVERLAY_FRAME_RGBA,
@@ -84,6 +91,11 @@ USER_INPUT_EVENTS = frozenset(
     }
 )
 
+#: The events that start a press, which bring back a minimized card.
+PRESS_EVENTS = frozenset(
+    {_EVENT.MouseButtonPress, _EVENT.TouchBegin, _EVENT.TabletPress}
+)
+
 #: Hold progress resolution.
 _PROGRESS_STEPS = 1000
 
@@ -107,10 +119,14 @@ def _title_font(font):
 class InputLockOverlay(QtWidgets.QWidget):
     """A shade over ``window`` that keeps the local user's input out of it."""
 
-    def __init__(self, window, on_unlock):
+    def __init__(self, window, on_unlock, read_hold_s):
         super().__init__(window)
         self._window = window
         self._on_unlock = on_unlock
+        self._read_hold_s = read_hold_s
+        self._hold_s = read_hold_s()
+        self._restore_widget = None
+        self._minimized = False
         self._filtering = False
 
         self.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
@@ -120,14 +136,27 @@ class InputLockOverlay(QtWidgets.QWidget):
         self._message.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self._message.setFont(_title_font(self._message.font()))
 
+        minimize_font = QtGui.QFont(ICON_FONT_FAMILY)
+        minimize_font.setPixelSize(LOCK_CARD_MINIMIZE_GLYPH_PX)
+
+        minimize_hint = "Hide this card; tap the status-bar icon to show it again"
+        self._minimize_button = QtWidgets.QToolButton()
+        self._minimize_button.setText(LOCK_CARD_MINIMIZE_GLYPH)
+        self._minimize_button.setFont(minimize_font)
+        self._minimize_button.setAutoRaise(True)
+        self._minimize_button.setFixedSize(
+            LOCK_CARD_MINIMIZE_BUTTON_PX, LOCK_CARD_MINIMIZE_BUTTON_PX
+        )
+        self._minimize_button.setToolTip(minimize_hint)
+        self._minimize_button.setAccessibleName(minimize_hint)
+        self._minimize_button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        self._minimize_button.clicked.connect(self._minimize_card)
+
         glyph_font = QtGui.QFont(ICON_FONT_FAMILY)
         glyph_font.setPixelSize(UNLOCK_BUTTON_GLYPH_PX)
 
-        hint = f"Hold to unlock ({UNLOCK_HOLD_S} s)"
         self._button = QtWidgets.QPushButton(UNLOCK_BUTTON_GLYPH)
         self._button.setFont(glyph_font)
-        self._button.setToolTip(hint)
-        self._button.setAccessibleName(hint)
         self._button.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
         self._button.setMinimumHeight(UNLOCK_BUTTON_MIN_HEIGHT_PX)
         self._button.pressed.connect(self._start_hold)
@@ -150,7 +179,18 @@ class InputLockOverlay(QtWidgets.QWidget):
         card_layout = QtWidgets.QVBoxLayout(self._card)
         card_layout.setContentsMargins(24, 20, 24, 20)
         card_layout.setSpacing(14)
-        card_layout.addWidget(self._message)
+
+        # The spacing left of the title matches the minimize button on its
+        # right, so the title stays centred on the card.
+        self._header = QtWidgets.QHBoxLayout()
+        self._header.setSpacing(card_layout.spacing())
+        self._header.addSpacing(LOCK_CARD_MINIMIZE_BUTTON_PX)
+        self._header.addWidget(self._message, 1)
+        self._header.addWidget(
+            self._minimize_button, 0, QtCore.Qt.AlignmentFlag.AlignTop
+        )
+
+        card_layout.addLayout(self._header)
         card_layout.addWidget(self._progress)
         card_layout.addWidget(self._button)
 
@@ -173,8 +213,14 @@ class InputLockOverlay(QtWidgets.QWidget):
         self._message.setText(text)
         self._fit_card()
 
+    def set_restore_widget(self, widget):
+        """Let a tap on ``widget`` bring back the minimized card; None lets a
+        tap anywhere on the window do it."""
+        self._restore_widget = widget
+
     def show_over_window(self):
         """Cover the window and start keeping input out of it."""
+        self._show_hold_hint(self._read_hold_s())
         self.setGeometry(self._window.rect())
         self.show()
         self.raise_()
@@ -184,9 +230,13 @@ class InputLockOverlay(QtWidgets.QWidget):
             self._filtering = True
 
     def hide_from_window(self):
-        """Uncover the window and let input through again."""
+        """Uncover the window and let input through again; the next lock
+        starts with the card shown."""
         self._cancel_hold()
         self.hide()
+
+        self._minimized = False
+        self._card.show()
 
         if self._filtering:
             QtWidgets.QApplication.instance().removeEventFilter(self)
@@ -196,7 +246,8 @@ class InputLockOverlay(QtWidgets.QWidget):
 
     def eventFilter(self, watched, event):
         """Follow the window's size and stacking; drop user input aimed at
-        the window or its floating panes, except at this overlay."""
+        the window or its floating panes, except at this overlay. While the
+        card is minimized, a press on the restore widget brings it back."""
         kind = event.type()
 
         if watched is self._window:
@@ -213,6 +264,18 @@ class InputLockOverlay(QtWidgets.QWidget):
         # them: only widget deliveries are judged.
         if not isinstance(watched, QtWidgets.QWidget):
             return False
+
+        # The shade covers the status bar too, so the press usually lands
+        # on this overlay rather than on the icon: judged by position.
+        if (
+            self._minimized
+            and kind in PRESS_EVENTS
+            and self._presses_restore_target(watched, event)
+        ):
+            self._restore_card()
+            event.accept()
+
+            return True
 
         if watched is self or self.isAncestorOf(watched):
             return False
@@ -261,6 +324,10 @@ class InputLockOverlay(QtWidgets.QWidget):
         width."""
         margins = self._card.layout().contentsMargins()
         padding = margins.left() + margins.right() + 2 * self._card.frameWidth()
+
+        # The minimize button and its mirror spacing flank the title.
+        padding += 2 * (LOCK_CARD_MINIMIZE_BUTTON_PX + self._header.spacing())
+
         title_width = self._message.fontMetrics().horizontalAdvance(
             self._message.text()
         )
@@ -287,7 +354,62 @@ class InputLockOverlay(QtWidgets.QWidget):
             and top.parentWidget() is self._window
         )
 
+    def _presses_restore_target(self, watched, event):
+        """Return True when ``event`` presses the restore widget, or, with
+        none showing, anywhere on the window."""
+        target = self._showing_restore_widget()
+
+        if target is None:
+            return watched is self or self._belongs_to_window(watched)
+
+        points = event.points()
+
+        if not points:
+            return False
+
+        position = points[0].globalPosition().toPoint()
+
+        return target.rect().contains(target.mapFromGlobal(position))
+
+    def _showing_restore_widget(self):
+        """Return the restore widget while it shows, else None."""
+
+        if self._restore_widget is None:
+            return None
+
+        # At app exit the window may already have deleted the widget.
+        try:
+            showing = self._restore_widget.isVisible()
+
+        except RuntimeError:
+            return None
+
+        return self._restore_widget if showing else None
+
+    def _minimize_card(self):
+        """Hide the card only; the window stays locked."""
+        self._cancel_hold()
+        self._card.hide()
+        self._minimized = True
+
+        logger.info("Input lock card minimized; a tap on the status icon restores it")
+
+    def _restore_card(self):
+        self._minimized = False
+        self._card.show()
+
+        logger.info("Input lock card restored")
+
+    def _show_hold_hint(self, hold_s):
+        hint = f"Hold to unlock ({hold_s} s)"
+        self._button.setToolTip(hint)
+        self._button.setAccessibleName(hint)
+
     def _start_hold(self):
+        # Read at each press, so a changed preference applies at once.
+        self._hold_s = self._read_hold_s()
+        self._show_hold_hint(self._hold_s)
+
         self._held.start()
         self._progress.setValue(0)
         self._hold_timer.start()
@@ -297,7 +419,7 @@ class InputLockOverlay(QtWidgets.QWidget):
         self._progress.setValue(0)
 
     def _advance_hold(self):
-        fraction = self._held.elapsed() / (UNLOCK_HOLD_S * 1000)
+        fraction = self._held.elapsed() / (self._hold_s * 1000)
         self._progress.setValue(min(_PROGRESS_STEPS, int(fraction * _PROGRESS_STEPS)))
 
         if fraction < 1:
@@ -318,6 +440,13 @@ class InputLockOverlayPresenter(HasTraits):
 
     #: Called once the Unlock button was held long enough.
     on_unlock = Callable()
+
+    #: Returns how long (s) Unlock must be held; called at each press.
+    read_unlock_hold_s = Callable(lambda: UNLOCK_HOLD_S)
+
+    #: The widget whose tap brings back the minimized card (the status-bar
+    #: icon); None lets a tap anywhere on the window do it.
+    restore_widget = Any()
 
     #: The overlay, made the first time the inputs are locked.
     _overlay = Any()
@@ -342,11 +471,14 @@ class InputLockOverlayPresenter(HasTraits):
             return
 
         if self._overlay is None:
-            self._overlay = InputLockOverlay(self.window, self._unlock)
+            self._overlay = InputLockOverlay(
+                self.window, self._unlock, self.read_unlock_hold_s
+            )
 
         if not self._overlay.isVisible():
             logger.info(f"Input lock overlay shown: locked by {self.model.lock.host}")
 
+        self._overlay.set_restore_widget(self.restore_widget)
         self._overlay.set_message(self.model.lock_message)
         self._overlay.show_over_window()
 

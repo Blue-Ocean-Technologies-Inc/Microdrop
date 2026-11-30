@@ -14,8 +14,15 @@ from pathlib import Path
 
 # Enthought library imports.
 from apptools.preferences.api import Preferences, PreferencesHelper
-from traits.api import Bool
+from traits.api import Bool, Range, TraitError
 from traits.etsconfig.api import ETSConfig
+
+# Microdrop package imports.
+from remote_join_status.consts import (
+    UNLOCK_HOLD_MAX_S,
+    UNLOCK_HOLD_MIN_S,
+    UNLOCK_HOLD_S,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.application_home import (
@@ -33,14 +40,24 @@ from .consts import (
     SHOW_AT_STARTUP_PREFERENCE_PATH,
 )
 
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
 
 class RemotePortalPreferences(PreferencesHelper):
-    """Portal settings, on whichever preferences node they are given."""
+    """Portal and remote-join settings, on whichever preferences node they
+    are given."""
 
     preferences_path = PREFERENCES_PATH
 
     #: Show the portal before the GUI starts. Off: startup is unchanged.
     show_at_startup = Bool(False)
+
+    #: How long (s) the portable's Unlock button must be held while a
+    #: joined computer locked its inputs.
+    unlock_hold_s = Range(UNLOCK_HOLD_MIN_S, UNLOCK_HOLD_MAX_S, UNLOCK_HOLD_S)
 
 
 def remote_portal_preferences_file_path():
@@ -82,3 +99,16 @@ def portal_enabled_at_startup():
         False,
         filename=remote_portal_preferences_file_path(),
     )
+
+
+def saved_unlock_hold_s():
+    """Return the saved Unlock hold time (s); the default when the saved
+    value is out of range."""
+
+    try:
+        return remote_portal_preferences().unlock_hold_s
+
+    except TraitError as e:
+        logger.warning(f"Saved unlock hold time unusable, using {UNLOCK_HOLD_S} s: {e}")
+
+        return UNLOCK_HOLD_S

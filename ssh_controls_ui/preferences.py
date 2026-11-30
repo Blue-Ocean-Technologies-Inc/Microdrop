@@ -182,11 +182,27 @@ class SSHControlPreferencesPane(PreferencesPane):
         style_sheet=preferences_group_style_sheet,
     )
 
+    #: Saved in remote_portal.ini too; the portable reads it at each press of
+    #: its Unlock button, so a change applies without a restart.
+    lock_settings = VGroup(
+        Item(
+            "portal.unlock_hold_s",
+            label="Hold to unlock (s)",
+            tooltip="How long the portable's Unlock button must be held "
+            "while a joined computer has locked its inputs",
+        ),
+        label="Input Lock",
+        show_border=True,
+        style_sheet=preferences_group_style_sheet,
+    )
+
     view = View(
         Item("_"),
         settings,
         Item("_"),
         portal_settings,
+        Item("_"),
+        lock_settings,
         Item("_"),
         resizable=True,
     )
