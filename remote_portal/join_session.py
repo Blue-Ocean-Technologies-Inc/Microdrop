@@ -26,6 +26,7 @@ import threading
 import time
 from collections import deque
 from contextlib import contextmanager
+from pathlib import Path
 
 # Third-party imports.
 from redis import Redis
@@ -41,13 +42,6 @@ from microdrop_utils.remote_join import set_joined_host
 
 # Local imports.
 from .consts import CONNECT_TIMEOUT_S, JOIN_TIMEOUT_S, LOOPBACK_HOST, STOP_TIMEOUT_S
-from .remote_session import (
-    RemoteSessionError,
-    connection_ssh_options,
-    git,
-    ssh_command,
-    ssh_start_error,
-)
 from .store import ConnectionStore
 
 # Logger import.
@@ -55,8 +49,69 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
+#: This computer's source checkout, whose version is compared with the Pi's.
+SRC = Path(__file__).resolve().parents[1]
+
 #: How many of the forward's last output lines a failure quotes.
 FORWARD_OUTPUT_LINES = 5
+
+#: What the user is told when the ssh client is not installed here.
+SSH_NOT_FOUND = (
+    "OpenSSH client not found — install the Windows OpenSSH Client feature "
+    "(Settings > System > Optional features)."
+)
+
+
+class RemoteSessionError(RuntimeError):
+    """A portable DropBot's running MicroDrop could not be joined."""
+
+
+def ssh_start_error(exc):
+    """Return the RemoteSessionError for an ssh that could not be run at all."""
+
+    if isinstance(exc, FileNotFoundError):
+        return RemoteSessionError(SSH_NOT_FOUND)
+
+    return RemoteSessionError(f"Could not run ssh: {exc}")
+
+
+def connection_ssh_options(connection, known_hosts_path):
+    """Return the ssh options that reach a saved connection with its own key,
+    accepting only the host key pinned in the portal's known_hosts.
+
+    No ssh config file is read: a ``~/.ssh/config`` entry for the same host
+    must not swap the key, user, port or host keys the portal pinned.
+    """
+    return [
+        "-F",
+        "none",
+        "-p",
+        str(connection.port),
+        "-i",
+        Path(connection.key_path).as_posix(),
+        "-o",
+        "IdentitiesOnly=yes",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=yes",
+        "-o",
+        f"UserKnownHostsFile={ssh_option_path(known_hosts_path)}",
+        "-o",
+        "GlobalKnownHostsFile=none",
+    ]
+
+
+def ssh_option_path(path):
+    """Return ``path`` as the value of an OpenSSH ``-o Name=value`` option.
+
+    Forward slashes, since OpenSSH reads backslashes as escapes. Unquoted:
+    on Windows, quotes inside one argument reach ssh escaped and it rejects
+    them ("invalid quotes"), so only a path with spaces is quoted.
+    """
+    text = Path(path).as_posix()
+
+    return f'"{text}"' if " " in text else text
 
 
 def free_local_port():
@@ -69,18 +124,31 @@ def free_local_port():
 
 def local_source_version():
     """Return ``git describe`` of this checkout, or "" when git cannot say."""
-    try:
-        return git("describe", "--tags", "--dirty").decode().strip()
 
-    except (RemoteSessionError, OSError):
+    try:
+        result = subprocess.run(
+            ["git", "describe", "--tags", "--dirty"],
+            cwd=SRC,
+            check=True,
+            capture_output=True,
+        )
+
+    except (subprocess.CalledProcessError, OSError):
         return ""
+
+    return result.stdout.decode(errors="replace").strip()
 
 
 def remote_source_version(destination, remote_launcher, *options):
     """Return ``git describe`` of a Pi's source checkout, or "" on failure."""
-    command = ssh_command(
-        destination, f"git -C {remote_launcher}/src describe --tags --dirty", *options
-    )
+    command = [
+        "ssh",
+        "-o",
+        f"ConnectTimeout={CONNECT_TIMEOUT_S}",
+        *options,
+        destination,
+        f"git -C {remote_launcher}/src describe --tags --dirty",
+    ]
 
     try:
         result = subprocess.run(

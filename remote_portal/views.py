@@ -18,7 +18,6 @@ Each view stands alone against its model, e.g.
 # Enthought library imports.
 from traitsui.api import (
     CancelButton,
-    EnumEditor,
     HGroup,
     InstanceEditor,
     Item,
@@ -30,22 +29,19 @@ from traitsui.api import (
 )
 
 # Local imports.
-from .consts import ADD_CONNECTION_TITLE, MODE_LABELS, PORTAL_TITLE
-
-mode_editor = EnumEditor(values=MODE_LABELS)
+from .consts import ADD_CONNECTION_TITLE, PORTAL_TITLE
 
 card_view = View(
     VGroup(
         UItem("name", style="readonly"),
         Item("address_text", style="readonly", label="Host"),
         Item("last_used_text", style="readonly", label="Last used"),
-        Item("mode", editor=mode_editor, enabled_when="not checking"),
         UItem("status", style="readonly", visible_when="status"),
         HGroup(
             UItem(
                 "connect_button",
                 enabled_when="not checking",
-                tooltip="Run MicroDrop here, driving this portable DropBot",
+                tooltip="Join the MicroDrop running on this portable DropBot",
             ),
             spring,
             UItem(
@@ -108,7 +104,6 @@ add_connection_view = View(
             "Leave empty to try every key in ~/.ssh.",
         ),
         Item("password", visible_when="needs_password"),
-        Item("mode", editor=mode_editor),
         UItem("status", style="readonly"),
         HGroup(spring, UItem("add_button", enabled_when="can_add")),
         enabled_when="not busy",

@@ -35,16 +35,11 @@ from traits.api import (
 from .consts import (
     ADD_CONNECTION_HINT,
     DEFAULT_REMOTE_LAUNCHER,
-    DEFAULT_REMOTE_PIXI,
     DEFAULT_SSH_PORT,
     DEFAULT_USERNAME,
     LAUNCH_JOIN,
     LAUNCH_LOCAL,
     LAUNCH_QUIT,
-    LAUNCH_REMOTE,
-    MODE_JOIN,
-    MODE_MIRROR,
-    MODE_TAKEOVER,
     SAVED_CONNECTION_TRAITS,
 )
 
@@ -73,13 +68,8 @@ class RemoteConnection(HasTraits):
     #: SHA256 fingerprint of the host key the user confirmed when adding it.
     host_key_fingerprint = Str()
 
-    #: The Pi's launcher checkout (``microdrop-py``) and pixi executable.
+    #: The Pi's launcher checkout (``microdrop-py``).
     remote_repo_dir = Str(DEFAULT_REMOTE_LAUNCHER)
-    remote_pixi = Str(DEFAULT_REMOTE_PIXI)
-
-    #: Mirror keeps the Pi's own GUI running; takeover runs it headless;
-    #: join attaches to the MicroDrop already running there.
-    mode = Enum(MODE_MIRROR, MODE_TAKEOVER, MODE_JOIN)
 
     #: Seconds since the epoch of the last launch through it; 0 is never.
     last_used = Float(0.0)
@@ -130,9 +120,9 @@ class RemoteConnection(HasTraits):
 class LaunchChoice(HasTraits):
     """Where the user chose to run MicroDrop."""
 
-    kind = Enum(LAUNCH_QUIT, LAUNCH_LOCAL, LAUNCH_REMOTE, LAUNCH_JOIN)
+    kind = Enum(LAUNCH_QUIT, LAUNCH_LOCAL, LAUNCH_JOIN)
 
-    #: The portable DropBot to drive, for a remote or join launch.
+    #: The portable DropBot whose running MicroDrop to join.
     connection = Instance(RemoteConnection)
 
 
@@ -179,7 +169,6 @@ class AddConnectionModel(HasTraits):
     )
 
     password = Password(desc="used once to install a key; never saved")
-    mode = Enum(MODE_MIRROR, MODE_TAKEOVER, MODE_JOIN)
 
     #: True once no key on this computer logged in: the "Set up a new key"
     #: step, which shows and requires the password.
@@ -224,5 +213,4 @@ class AddConnectionModel(HasTraits):
             username=self.username,
             key_path=key_path,
             host_key_fingerprint=host_key_fingerprint,
-            mode=self.mode,
         )

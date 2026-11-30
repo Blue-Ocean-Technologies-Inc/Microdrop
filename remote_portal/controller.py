@@ -26,7 +26,7 @@ from traits.api import Bool, Callable, Instance, observe
 from traitsui.api import Controller
 
 # Local imports.
-from .consts import LAUNCH_JOIN, LAUNCH_LOCAL, LAUNCH_REMOTE, MODE_JOIN
+from .consts import LAUNCH_JOIN, LAUNCH_LOCAL
 from .models import AddConnectionModel, LaunchChoice
 from .preferences import RemotePortalPreferences
 from .store import ConnectionStore
@@ -80,6 +80,14 @@ def describe_ssh_error(exc):
     return describe_ssh_error(exc)
 
 
+def microdrop_not_running_message(connection):
+    """Return what the user is told when a Pi has no MicroDrop to join."""
+    return (
+        f"MicroDrop isn't running on {connection.name} — start it on the "
+        "portable, then try again."
+    )
+
+
 class PortalController(Controller):
     """Cards and buttons -> checks, saves and the launch choice."""
 
@@ -121,45 +129,38 @@ class PortalController(Controller):
 
         run_in_background(
             lambda: self.connection_checker(connection, self.store),
-            lambda pi_running: self._launch_remote(connection, pi_running),
+            lambda pi_running: self._join_remote(connection, pi_running),
             lambda exc: self._show_check_failure(connection, exc),
         )
 
-    def _launch_remote(self, connection, pi_running):
+    def _join_remote(self, connection, pi_running):
         connection.checking = False
         self.model.busy = False
 
         if self._closed:
             return
 
-        if connection.mode == MODE_JOIN and not pi_running:
-            connection.status = (
-                f"MicroDrop is not running on {connection.name}, so there is "
-                "nothing to join: start it there, or choose mirror or takeover."
-            )
+        # Nothing to join: the portal stays open for another choice.
+        if not pi_running:
+            self._show_not_running(connection)
 
             return
-
-        # The Pi's own MicroDrop holds its Redis port, which mirror and
-        # takeover need for their tunnel: join it rather than refuse.
-        if pi_running and connection.mode != MODE_JOIN:
-            self._note_joining(connection)
 
         connection.status = ""
         connection.last_used = time.time()
         self.store.save(self.model.connections)
 
-        kind = LAUNCH_JOIN if pi_running else LAUNCH_REMOTE
-        self._choose(LaunchChoice(kind=kind, connection=connection))
+        self._choose(LaunchChoice(kind=LAUNCH_JOIN, connection=connection))
 
-    def _note_joining(self, connection):
+    def _show_not_running(self, connection):
         # Lazy: the styled dialogs pull in the notifications package.
-        from microdrop_application.dialogs.pyface_wrapper import information
+        from microdrop_application.dialogs.pyface_wrapper import error
 
-        note = f"MicroDrop is already running on {connection.name}; joining it."
-        logger.info(note)
+        message = microdrop_not_running_message(connection)
+        logger.warning(message)
+        connection.status = message
 
-        information(self.info.ui.control, note, title="Joining MicroDrop", cancel=False)
+        error(self.info.ui.control, message, title="MicroDrop Not Running")
 
     def _show_check_failure(self, connection, exc):
         connection.checking = False
@@ -211,10 +212,6 @@ class PortalController(Controller):
         self.store.forget(connection, self.model.connections)
         self.store.save(self.model.connections)
         self.model.status_message = f"Removed {connection.name}."
-
-    @observe("model:connections:items:mode")
-    def _save_mode(self, event):
-        self.store.save(self.model.connections)
 
     @observe("model:show_at_startup")
     def _save_show_at_startup(self, event):

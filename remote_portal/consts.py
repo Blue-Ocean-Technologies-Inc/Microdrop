@@ -35,7 +35,8 @@ KEYS_DIRNAME = "keys"
 #: Bumped when the layout of a saved connection changes incompatibly.
 CONNECTIONS_SCHEMA_VERSION = 1
 
-#: The RemoteConnection traits saved in connections.json.
+#: The RemoteConnection traits saved in connections.json. Keys an older
+#: file holds beyond these (``mode``, ``remote_pixi``) are ignored.
 SAVED_CONNECTION_TRAITS = (
     "id",
     "name",
@@ -45,8 +46,6 @@ SAVED_CONNECTION_TRAITS = (
     "key_path",
     "host_key_fingerprint",
     "remote_repo_dir",
-    "remote_pixi",
-    "mode",
     "last_used",
 )
 
@@ -55,41 +54,19 @@ DEFAULT_USERNAME = "portable-dropbot-user"
 DEFAULT_SSH_PORT = 22
 CONNECT_TIMEOUT_S = 10
 
-#: Each Pi's launcher checkout; the mirror worktree sits beside its ``src``.
+#: Each Pi's launcher checkout; its ``src`` says the Pi's MicroDrop version.
 DEFAULT_REMOTE_LAUNCHER = "~/Desktop/pixi-microdrop/microdrop-py"
-DEFAULT_REMOTE_PIXI = "~/.pixi/bin/pixi"
-REMOTE_WORKTREE = "src-remote-demo"
 
-#: How long a Pi's ssh must stay up after starting its app to count as
-#: started: a refused login, a taken Redis port or a failed launch ends it
-#: sooner.
-REMOTE_START_CHECK_S = 5
-
-#: How long a Pi's app gets to shut its board down after the Ctrl+C.
+#: How long the ssh forward gets to close before it is killed.
 STOP_TIMEOUT_S = 10
-CTRL_C = b"\x03"
-
-#: Mirror: the Pi keeps its full app on its own screen and its own
-#: Preferences govern its backend. Takeover: the Pi runs the bare backend.
-#: Join: the Pi's MicroDrop is already running, its Redis included; this GUI
-#: attaches to it without restarting or syncing anything.
-MODE_MIRROR = "mirror"
-MODE_TAKEOVER = "takeover"
-MODE_JOIN = "join"
-MODE_LABELS = {
-    MODE_MIRROR: "Mirror (Pi keeps its screen)",
-    MODE_TAKEOVER: "Takeover (Pi runs headless)",
-    MODE_JOIN: "Join (Pi's running MicroDrop)",
-}
 
 #: What the portal hands back to the launch.
 LAUNCH_QUIT = "quit"
 LAUNCH_LOCAL = "local"
-LAUNCH_REMOTE = "remote"
 LAUNCH_JOIN = "join"
 
-#: Join: the forward's end on this computer, and how long the Pi's Redis gets
-#: to answer through it.
+#: The forward's end on this computer, and how long the Pi's Redis gets to
+#: answer through it.
 LOOPBACK_HOST = "127.0.0.1"
 JOIN_TIMEOUT_S = 15
 

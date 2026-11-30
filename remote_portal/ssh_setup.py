@@ -310,8 +310,8 @@ def check_connection(connection, store, probe_redis_port=True):
     -------
     bool or None
         With ``probe_redis_port``, whether the Pi's Redis port is taken: its
-        own MicroDrop holds it while running, so a session joins it instead
-        of starting the Pi's half. None when not probed.
+        own MicroDrop holds it while running, so there is a MicroDrop to
+        join. None when not probed.
     """
 
     port_in_use = None

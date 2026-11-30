@@ -47,25 +47,10 @@ import argparse
 import os
 import subprocess
 import sys
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
-
-# Microdrop package imports.
-from remote_portal.consts import (
-    DEFAULT_REMOTE_LAUNCHER,
-    DEFAULT_REMOTE_PIXI,
-    STOP_TIMEOUT_S,
-)
-from remote_portal.remote_session import (
-    SRC,
-    RemoteSessionError,
-    checkout_snapshot,
-    remote_app_command,
-    start_remote_app,
-    stop_remote_apps,
-    sync_remote_worktree,
-)
 
 # Microdrop utils imports.
 from microdrop_utils.broker_server_helpers import (
@@ -77,26 +62,56 @@ from microdrop_utils.broker_server_helpers import (
 )
 from microdrop_utils.source_update_startup import SKIP_GIT_UPDATE_ENV_VAR
 
+#: Each Pi's launcher checkout; the demo worktree sits beside its ``src``.
+REMOTE_LAUNCHER = "~/Desktop/pixi-microdrop/microdrop-py"
+REMOTE_PIXI = "~/.pixi/bin/pixi"
+REMOTE_WORKTREE = "src-remote-demo"
 
-def identity_options(args):
-    """Return the ssh options for ``--identity``, when given."""
-    return ["-i", str(args.identity)] if args.identity else []
+STOP_TIMEOUT_S = 10
+CTRL_C = b"\x03"
+SRC = Path(__file__).resolve().parents[2]
+
+
+def git(*args):
+    """Run git in this checkout and return its raw output."""
+    return subprocess.run(
+        ["git", *args], cwd=SRC, check=True, capture_output=True
+    ).stdout
+
+
+def ssh_command(args, host, remote_command, *options):
+    """Build an ssh invocation of ``remote_command`` on ``host``."""
+    command = ["ssh", "-o", "ConnectTimeout=10", *options]
+
+    if args.identity:
+        command += ["-i", str(args.identity)]
+
+    return [*command, host, remote_command]
 
 
 def sync_remote_worktrees(args):
-    """Mirror this checkout onto every Pi's demo worktree: HEAD plus local edits."""
-    commit, patch = checkout_snapshot()
+    """Mirror this checkout onto every Pi's demo worktree: HEAD plus local edits.
+
+    Untracked files are not carried over — commit or ``git add -N`` them.
+    """
+    commit = git("rev-parse", "HEAD").decode().strip()
+    patch = git("diff", "--binary", "HEAD")
+
+    script = (
+        f"set -e; cd {args.remote_launcher}/src; "
+        f"git cat-file -e {commit}^{{commit}} 2>/dev/null || git fetch -q origin; "
+        f"[ -d ../{REMOTE_WORKTREE} ] || "
+        f"git worktree add -q --detach ../{REMOTE_WORKTREE} {commit}; "
+        f"cd ../{REMOTE_WORKTREE}; git reset -q --hard {commit}; git clean -fdq; "
+        f"{'git apply --whitespace=nowarn' if patch else 'true'}"
+    )
 
     for host in args.hosts:
         print(f"Mirroring {commit[:9]} (+{len(patch)} bytes of edits) on {host}...")
+        result = subprocess.run(ssh_command(args, host, script), input=patch)
 
-        try:
-            sync_remote_worktree(
-                host, args.remote_launcher, commit, patch, *identity_options(args)
-            )
-
-        except RemoteSessionError as exc:
-            sys.exit(str(exc))
+        if result.returncode:
+            sys.exit(f"Could not mirror {commit[:9]} on {host} — is it pushed?")
 
 
 def start_frontend():
@@ -117,16 +132,107 @@ def start_frontend():
     )
 
 
+def remote_app_command(args):
+    """Return a Pi's half: the headless backend, or the full app on its screen.
+
+    The full app finds the tunnelled Redis already listening, so it starts no
+    server of its own and joins the GUI's.
+    """
+    if args.mirror:
+        plugins = "frontend backend"
+        qt_env = "DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/$(id -u)"
+
+    else:
+        plugins = "backend"
+        qt_env = "QT_QPA_PLATFORM=offscreen"
+
+    return (
+        f"cd {args.remote_launcher}/{REMOTE_WORKTREE} && "
+        f"{SKIP_GIT_UPDATE_ENV_VAR}=1 {qt_env} "
+        f"exec {args.remote_pixi} run --manifest-path ../pyproject.toml python -m "
+        f"examples.run_device_viewer_pluggable --device portable --plugins {plugins}"
+    )
+
+
+def start_remote_app(args, host):
+    """Start a Pi's half over ssh, its Redis port tunnelled back here."""
+    # -tt gives the Pi's app a terminal we can Ctrl+C through; ssh exits when
+    # the Pi's own Redis holds the port or the link drops for 15 s.
+    command = ssh_command(
+        args,
+        host,
+        remote_app_command(args),
+        "-tt",
+        "-o",
+        "ExitOnForwardFailure=yes",
+        "-o",
+        "ServerAliveInterval=5",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-R",
+        f"{REDIS_PORT}:{REDIS_HOST}:{REDIS_PORT}",
+    )
+
+    # Its own process group keeps a console Ctrl+C away from ssh, so the
+    # Pi's app is always stopped through its terminal, never by a hangup.
+    process = subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+    )
+
+    threading.Thread(target=echo_output, args=(host, process), daemon=True).start()
+
+    return process
+
+
+def echo_output(host, process):
+    """Print a Pi's console output, each line tagged with its host."""
+    for line in process.stdout:
+        text = line.decode(errors="replace").rstrip()
+
+        if text:
+            print(f"[{host}] {text}", flush=True)
+
+
+def stop_remote_apps(processes):
+    """Ctrl+C every Pi's app at once, so each shuts its board down cleanly."""
+    running = [process for process in processes if process.poll() is None]
+
+    for process in running:
+        try:
+            process.stdin.write(CTRL_C)
+            process.stdin.flush()
+
+        except OSError:
+            # Its ssh is already closing; the wait below settles it.
+            pass
+
+    deadline = time.monotonic() + STOP_TIMEOUT_S
+
+    # Any exit from the waits, a second Ctrl+C included, must not leave an ssh
+    # (its own process group) alive holding the Pi's board.
+    try:
+        for process in running:
+            try:
+                process.wait(timeout=max(0.0, deadline - time.monotonic()))
+
+            except subprocess.TimeoutExpired:
+                process.terminate()
+                process.wait()
+
+    finally:
+        for process in running:
+            if process.poll() is None:
+                process.terminate()
+
+
 @contextmanager
 def remote_apps(args):
     """Run every Pi's half for the duration of the block."""
-    remote_command = remote_app_command(
-        args.remote_launcher, args.remote_pixi, mirror=args.mirror
-    )
-    processes = {
-        host: start_remote_app(host, host, remote_command, *identity_options(args))
-        for host in args.hosts
-    }
+    processes = {host: start_remote_app(args, host) for host in args.hosts}
 
     try:
         yield processes
@@ -167,12 +273,12 @@ def main():
     )
     parser.add_argument(
         "--remote-launcher",
-        default=DEFAULT_REMOTE_LAUNCHER,
+        default=REMOTE_LAUNCHER,
         help="each Pi's launcher checkout (default: %(default)s)",
     )
     parser.add_argument(
         "--remote-pixi",
-        default=DEFAULT_REMOTE_PIXI,
+        default=REMOTE_PIXI,
         help="pixi executable on each Pi (default: %(default)s)",
     )
     parser.add_argument(

@@ -9,7 +9,8 @@
 # Thanks for using Microdrop open source!
 
 """The remote portal: an opt-in startup window that picks between running
-MicroDrop locally and driving a saved portable DropBot over SSH.
+MicroDrop locally and joining the MicroDrop a saved portable DropBot is
+already running, over SSH.
 
 Not an Envisage plugin: it runs before the application exists, from
 ``microdrop_utils.app_setup_helpers.microdrop_runner_setup``.

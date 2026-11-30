@@ -11,10 +11,11 @@
 """Open the remote portal standalone on three fake connections, without SSH.
 
 Everything lives in a temporary folder: the store, its connections.json and
-the portal's preferences file. Connecting to "Bench Pi" succeeds after a
-second, "Lab Pi" fails as unreachable and "Old Pi" with a host key mismatch,
-so the inline card errors can be seen. "Add connection…" is real: it does
-contact the host typed in. The chosen LaunchChoice is printed on close.
+the portal's preferences file. Connecting to "Bench Pi" joins its (fake)
+running MicroDrop after a second, "Lab Pi" fails as unreachable and "Old Pi"
+with a host key mismatch, so the inline card errors can be seen.
+"Add connection…" is real: it does contact the host typed in. The chosen
+LaunchChoice is printed on close.
 
 From ``microdrop-py/src``::
 
@@ -27,7 +28,6 @@ import time
 from pathlib import Path
 
 # Microdrop package imports.
-from remote_portal.consts import MODE_TAKEOVER
 from remote_portal.controller import PortalController
 from remote_portal.models import PortalModel, RemoteConnection
 from remote_portal.preferences import remote_portal_preferences
@@ -49,6 +49,9 @@ def fake_check(connection, store):
     if connection.host in FAKE_FAILURES:
         raise RemoteSetupError(FAKE_FAILURES[connection.host])
 
+    # The Pi's MicroDrop is running, so there is something to join.
+    return True
+
 
 def fake_connections():
     """Return three connections that look saved."""
@@ -56,7 +59,7 @@ def fake_connections():
         RemoteConnection(
             name="Bench Pi", host="dropbot.local", last_used=time.time() - 3600
         ),
-        RemoteConnection(name="Lab Pi", host="lab-pi.local", mode=MODE_TAKEOVER),
+        RemoteConnection(name="Lab Pi", host="lab-pi.local"),
         RemoteConnection(name="Old Pi", host="old-pi.local", port=2222),
     ]
 
