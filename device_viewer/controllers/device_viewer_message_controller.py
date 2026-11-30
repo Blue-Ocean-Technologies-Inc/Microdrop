@@ -47,6 +47,7 @@ from microdrop_utils.i_dramatiq_controller_base import IDramatiqControllerBase
 # Local imports.
 from ..consts import (
     ElectrodesMirrorMessage,
+    ElectrodesMirrorRequestMessage,
     PKG_name,
     camera_controls_applied_publisher,
     camera_settings_applied_publisher,
@@ -443,18 +444,27 @@ class DeviceViewerMessageController(HasTraits):
         if mirror.origin == str(self.pane.model.uuid):
             return
 
+        logger.debug(
+            f"Electrodes mirror received: origin {mirror.origin}, "
+            f"{len(mirror.channels)} channels"
+        )
         GUI.invoke_later(self._apply_mirrored_channels, set(mirror.channels))
 
     def _apply_mirrored_channels(self, channels):
-        # Under the inbound-state guard: not republished to the hardware, the
-        # protocol or the other views, and not recorded for undo.
-        publish_controller = self.pane.publish_controller
-        publish_controller._disable_state_messages = True
-
-        try:
+        # Not republished to the hardware, the protocol or the other views,
+        # and not recorded for undo.
+        with self.pane.publish_controller.suppressed_publishing():
             self.pane.model.electrodes.actuated_channels = channels
-        finally:
-            publish_controller._disable_state_messages = False
+
+    def _on_electrodes_mirror_request_triggered(self, message):
+        """Answer another frontend's device viewer with this one's channels."""
+        request = ElectrodesMirrorRequestMessage.model_validate_json(message)
+
+        if request.origin == str(self.pane.model.uuid):
+            return
+
+        logger.info(f"Electrodes mirror request answered: asked by {request.origin}")
+        GUI.invoke_later(self.pane.publish_controller.publish_electrodes_snapshot)
 
     def _on_drops_detected_triggered(self, message):
         detected_channels = json.loads(message).get("detected_channels") or []

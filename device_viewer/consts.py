@@ -169,6 +169,11 @@ PHASE_NAVIGATION_STATE = "ui/device_viewer/phase_navigation_state"
 # stays on the realtime-gated ELECTRODES_STATE_CHANGE.
 DEVICE_VIEWER_ELECTRODES_MIRROR = "ui/device_viewer/electrodes_mirror"
 
+# A device viewer that loaded a device -> every other device viewer: send me
+# your actuated channels. Each answers with an ELECTRODES_MIRROR snapshot, so
+# a joining laptop opens showing the portable's electrodes instead of none.
+DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST = "ui/device_viewer/electrodes_mirror_request"
+
 # Sidebar route-executor execution params -> the selected protocol step.
 # Published by the DV commit button; consumed by the active protocol widget
 # (pluggable_protocol_tree sync controller; protocol_grid keeps its own
@@ -236,6 +241,8 @@ ACTOR_TOPIC_DICT = {
         PHASE_NAVIGATION_REQUEST,
         # Another frontend's actuated channels, mirrored onto this view.
         DEVICE_VIEWER_ELECTRODES_MIRROR,
+        # Another frontend's device viewer asking for this one's channels.
+        DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST,
         # Note: DEVICE_VIEWER_GEOMETRY_CHANGED is published BY the DV;
         # the DV does not consume it. The pluggable_protocol_tree
         # controller subscribes via SYNC_ACTOR_TOPIC_DICT. Likewise
@@ -255,6 +262,13 @@ class ElectrodesMirrorMessage(BaseModel):
     origin: str
 
     channels: list[int]
+
+
+class ElectrodesMirrorRequestMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST."""
+
+    # Uuid of the asking device viewer model, so it does not answer itself.
+    origin: str
 
 
 # ---------------------------------------------------------------------------
@@ -335,6 +349,10 @@ volume_estimate_publisher = ValidatedTopicPublisher(
 )
 electrodes_mirror_publisher = ValidatedTopicPublisher(
     topic=DEVICE_VIEWER_ELECTRODES_MIRROR, validator_class=ElectrodesMirrorMessage
+)
+electrodes_mirror_request_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST,
+    validator_class=ElectrodesMirrorRequestMessage,
 )
 
 APP_GLOBALS_KEYS = [

@@ -105,6 +105,7 @@ Receiving: (Via handlers)
 - PHASE_NAVIGATION_MODE "ui/phase_navigation_mode" (** also self-published)
 - PHASE_NAVIGATION_REQUEST "ui/device_viewer/phase_navigation_request"
 - DEVICE_VIEWER_ELECTRODES_MIRROR "ui/device_viewer/electrodes_mirror" (** also self-published) — another frontend's actuated channels (`ElectrodesMirrorMessage`; `origin` = that device viewer model's uuid), applied onto `actuated_channels` under `_disable_state_messages`, so nothing is republished (no hardware request, state message or mirror) and no undo step is recorded; its own echo is dropped (`_on_electrodes_mirror_triggered`)
+- DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST "ui/device_viewer/electrodes_mirror_request" (** also self-published) — another device viewer loaded a device and asks for the actuated channels (`ElectrodesMirrorRequestMessage`; `origin` = its model uuid); answered with a DEVICE_VIEWER_ELECTRODES_MIRROR snapshot of this view, its own request ignored (`_on_electrodes_mirror_request_triggered`)
 - DEVICE_VIEWER_CAMERA_SELECT_SOURCE "ui/device_viewer/camera/select_source" (see the camera source selection flow below)
 - DEVICE_VIEWER_CAMERA_APPLY_SETTINGS "ui/device_viewer/camera/apply_settings" (a step's capture setup; see the per-step capture camera settings flow below)
 - DISABLED_CHANNELS_CHANGED "hardware/signals/disabled_channels_changed" (replaces the hardware-disabled set only; see the disabled channels flow below)
@@ -112,7 +113,8 @@ Receiving: (Via handlers)
 
 Sending: (Via publish_method)
 - ELECTRODES_STATE_CHANGE "dropbot/requests/electrodes_state_change"
-- ** DEVICE_VIEWER_ELECTRODES_MIRROR "ui/device_viewer/electrodes_mirror" (`electrodes_mirror_publisher`; every local `actuated_channels` change — click, undo/redo, clear, route playback, phase nav — whether or not realtime mode is on or a device is connected; changes applied under `_disable_state_messages` (an inbound mirror or protocol display state) are not sent)
+- ** DEVICE_VIEWER_ELECTRODES_MIRROR "ui/device_viewer/electrodes_mirror" (`electrodes_mirror_publisher`; every local `actuated_channels` change — click, undo/redo, clear, route playback, phase nav — whether or not realtime mode is on or a device is connected; changes applied under `_disable_state_messages` (an inbound mirror or protocol display state) are not sent); also sent as the answer to a DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST
+- ** DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST "ui/device_viewer/electrodes_mirror_request" (`electrodes_mirror_request_publisher`; each time this view loads a device, so a joining laptop starts from the portable's electrodes)
 - DETECT_DROPLETS "dropbot/requests/detect_droplets" (Find Liquid: the device's channels minus every disabled one; nothing when all are disabled)
 - START_DEVICE_MONITORING "dropbot/requests/start_device_monitoring"
 - SET_REALTIME_MODE "hardware/requests/set_realtime_mode" (T shortcut, via keyboard_shortcut_service)

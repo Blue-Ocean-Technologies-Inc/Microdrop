@@ -24,6 +24,7 @@ don't re-broadcast a change that only just arrived.
 
 # Standard library imports.
 import json
+from contextlib import contextmanager
 
 # Enthought library imports.
 from traits.api import Bool, HasTraits, Instance, Str, observe
@@ -47,6 +48,7 @@ from ..consts import (
     PHASE_NAVIGATION_MODE,
     STEP_PARAM_NAMES,
     electrodes_mirror_publisher,
+    electrodes_mirror_request_publisher,
     volume_estimate_publisher,
 )
 from ..models.alpha import AlphaValue
@@ -88,6 +90,18 @@ class DeviceViewerPublishController(HasTraits):
     #: Buffer holding the serialized device-view state message, published
     #: as soon as it's written.
     message_buffer = Str()
+
+    @contextmanager
+    def suppressed_publishing(self):
+        """Apply inbound state in the block without republishing it: no
+        hardware request, state message or mirror, and no undo step."""
+        self._disable_state_messages = True
+
+        try:
+            yield
+
+        finally:
+            self._disable_state_messages = False
 
     # ------------------------------------------------------------- undo
     def undo(self):
@@ -296,12 +310,32 @@ class DeviceViewerPublishController(HasTraits):
         if self._disable_state_messages:
             return
 
-        electrodes_mirror_publisher.publish(
-            {
-                "origin": str(self.model.uuid),
-                "channels": sorted(self.model.electrodes.actuated_channels),
-            }
+        self.publish_electrodes_snapshot()
+
+    def publish_electrodes_snapshot(self):
+        """Send this view's actuated channels to the other device viewers."""
+        channels = sorted(self.model.electrodes.actuated_channels)
+
+        logger.debug(
+            f"Electrodes mirror sent: origin {self.model.uuid}, "
+            f"{len(channels)} channels"
         )
+        electrodes_mirror_publisher.publish(
+            {"origin": str(self.model.uuid), "channels": channels}
+        )
+
+    @observe("model.electrodes.svg_model.filename")
+    def request_electrodes_mirror(self, event):
+        """Ask the other device viewers for their actuated channels once a
+        device is loaded, so a view that opens late (a joining laptop)
+        starts from theirs instead of clearing them on its first click."""
+        svg_model = self.model.electrodes.svg_model
+
+        if svg_model is None or not svg_model.filename:
+            return
+
+        logger.info(f"Electrodes mirror request sent: origin {self.model.uuid}")
+        electrodes_mirror_request_publisher.publish({"origin": str(self.model.uuid)})
 
     @observe("model.protocol_running")
     @observe("model.free_mode")
