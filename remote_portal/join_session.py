@@ -46,6 +46,7 @@ from .remote_session import (
     connection_ssh_options,
     git,
     ssh_command,
+    ssh_start_error,
 )
 from .store import ConnectionStore
 
@@ -71,7 +72,7 @@ def local_source_version():
     try:
         return git("describe", "--tags", "--dirty").decode().strip()
 
-    except (subprocess.CalledProcessError, OSError):
+    except (RemoteSessionError, OSError):
         return ""
 
 
@@ -148,14 +149,18 @@ def start_redis_forward(destination, local_port, remote_port, *options):
 
     # Its own process group keeps a console Ctrl+C away from the forward, so
     # the app can still reach Redis while it shuts down.
-    process = subprocess.Popen(
-        command,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
-        preexec_fn=parent_death_preexec_fn(),
-    )
+    try:
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+            preexec_fn=parent_death_preexec_fn(),
+        )
+
+    except OSError as exc:
+        raise ssh_start_error(exc) from exc
 
     # A crash skips the teardown; the forward must not outlive this process.
     kill_child_with_parent(process)
@@ -249,7 +254,8 @@ def joined_session_context(connection, store=None):
     Raises
     ------
     RemoteSessionError
-        When the Pi's Redis does not answer through the forward in time.
+        When ssh cannot be run here, or the Pi's Redis does not answer
+        through the forward in time.
     """
 
     if store is None:

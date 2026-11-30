@@ -194,6 +194,32 @@ def _exit_on_remote_session_error(exc, splash_screen):
     sys.exit(1)
 
 
+def _remote_microdrop_running(connection, splash_screen):
+    """Return whether the Pi already runs MicroDrop, probed as the portal's
+    card does, or tell the user why the Pi cannot be reached and exit."""
+    # Lazy: the SSH steps import paramiko.
+    from remote_portal.ssh_setup import (
+        check_connection,
+        describe_ssh_error,
+        is_expected_ssh_error,
+    )
+    from remote_portal.store import ConnectionStore
+
+    try:
+        pi_running = check_connection(connection, ConnectionStore())
+
+    except Exception as exc:
+        if not is_expected_ssh_error(exc):
+            raise
+
+        _exit_on_remote_session_error(describe_ssh_error(exc), splash_screen)
+
+    if pi_running:
+        logger.info(f"MicroDrop is already running on {connection.name}; joining it.")
+
+    return bool(pi_running)
+
+
 def _join_remote_microdrop(stack, connection, splash_screen):
     """Point this process at the Pi's running MicroDrop until ``stack``
     closes, or tell the user why it cannot and exit."""
@@ -280,6 +306,11 @@ def cli():
         remote_connection = launch_choice.connection
         join_remote = launch_choice.kind == LAUNCH_JOIN
         selected, device = {"frontend"}, "portable"
+
+    # As from the portal's card: the Pi's own running MicroDrop holds the
+    # Redis port mirror and takeover tunnel to, so --remote joins it instead.
+    if args.remote is not None and not join_remote:
+        join_remote = _remote_microdrop_running(remote_connection, splash_screen)
 
     # Joining a Pi's running MicroDrop points every Redis client of this
     # process at its Redis, so it happens before any plugin module (and so

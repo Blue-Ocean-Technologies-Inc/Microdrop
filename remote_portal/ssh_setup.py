@@ -38,7 +38,7 @@ from pathlib import Path
 import paramiko
 
 # Microdrop utils imports.
-from microdrop_utils.broker_server_helpers import REDIS_PORT
+from microdrop_utils import broker_server_helpers
 from microdrop_utils.paramiko_helpers import generate_ssh_keypair, upload_public_key
 
 # Local imports.
@@ -332,7 +332,8 @@ def check_connection(connection, store, probe_redis_port=True):
 
         if probe_redis_port:
             _stdin, stdout, _stderr = client.exec_command(
-                f"bash -c 'echo > /dev/tcp/127.0.0.1/{REDIS_PORT}' 2>/dev/null"
+                "bash -c 'echo > /dev/tcp/127.0.0.1/"
+                f"{broker_server_helpers.REDIS_PORT}' 2>/dev/null"
             )
             port_in_use = stdout.channel.recv_exit_status() == 0
 

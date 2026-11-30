@@ -144,6 +144,14 @@ def set_redis_endpoint(host, port):
 
     rebind_redis_hash_proxies(new_broker.client)
 
+    # Nothing uses the old broker's connections any more.
+    try:
+        old_broker.close()
+        old_broker.client.close()
+
+    except Exception:
+        logger.warning("Could not close the previous Redis broker", exc_info=True)
+
     return endpoint
 
 

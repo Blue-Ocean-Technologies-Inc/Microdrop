@@ -60,6 +60,11 @@ DEFAULT_REMOTE_LAUNCHER = "~/Desktop/pixi-microdrop/microdrop-py"
 DEFAULT_REMOTE_PIXI = "~/.pixi/bin/pixi"
 REMOTE_WORKTREE = "src-remote-demo"
 
+#: How long a Pi's ssh must stay up after starting its app to count as
+#: started: a refused login, a taken Redis port or a failed launch ends it
+#: sooner.
+REMOTE_START_CHECK_S = 5
+
 #: How long a Pi's app gets to shut its board down after the Ctrl+C.
 STOP_TIMEOUT_S = 10
 CTRL_C = b"\x03"

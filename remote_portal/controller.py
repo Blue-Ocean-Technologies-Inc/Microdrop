@@ -251,6 +251,10 @@ class AddConnectionController(Controller):
         form = self.model
         form.busy = True
 
+        # The host is saved, pinned and later looked up by ssh (which
+        # lowercases it) under this one spelling.
+        form.host = form.host.strip().lower()
+
         # The password step follows a confirmed host key; leaving the step
         # (another host or port) clears needs_password, so it is read again.
         if form.needs_password and self._host_key is not None:
@@ -327,17 +331,22 @@ class AddConnectionController(Controller):
         from .ssh_setup import host_key_fingerprint
 
         form = self.model
+        form.password = ""
+        form.busy = False
+
+        # Cancelled while the key was being installed: nothing is added.
+        if self._closed:
+            logger.info(f"Adding {form.host} was cancelled; its new key is deleted")
+            self._delete_generated_key_pair()
+
+            return
+
         connection = form.make_connection(
             key_path, host_key_fingerprint(self._host_key)
         )
 
-        form.password = ""
-        form.busy = False
-
         self.on_added(connection)
-
-        if not self._closed:
-            self.info.ui.dispose(True)
+        self.info.ui.dispose(True)
 
     def _show_failure(self, exc):
         from .ssh_setup import PasswordNeeded
@@ -346,6 +355,21 @@ class AddConnectionController(Controller):
         form.busy = False
         form.status = describe_ssh_error(exc)
 
+        # A key pair made before the failure belongs to no connection.
+        self._delete_generated_key_pair()
+
         # No key on this computer logs in: the "Set up a new key" step.
         if isinstance(exc, PasswordNeeded):
             form.needs_password = True
+
+    def _delete_generated_key_pair(self):
+        """Delete the key pair this form generated, named by its connection id,
+        as generate_ssh_keypair names it."""
+        private_key = self.store.keys_dir / self.model.connection_id
+
+        for path in (private_key, private_key.with_suffix(".pub")):
+            try:
+                path.unlink(missing_ok=True)
+
+            except OSError:
+                logger.warning(f"Could not delete {path}", exc_info=True)
