@@ -193,34 +193,47 @@ def build_camera_controls(
         alignment_layout.addWidget(action_button, 1)
 
     apply_to_portable_button = None
+    apply_widget = None
 
     if alignment_mirror is not None and is_joined_remote():
+        apply_widget = QWidget()
+        apply_layout = QHBoxLayout(apply_widget)
         apply_to_portable_button = QPushButton(APPLY_ALIGNMENT_TO_PORTABLE_LABEL)
         apply_to_portable_button.setStyleSheet(TEXT_BUTTON_STYLE)
         apply_to_portable_button.setToolTip(APPLY_ALIGNMENT_TO_PORTABLE_TIP)
         apply_to_portable_button.clicked.connect(alignment_mirror.apply_to_portable)
-        alignment_layout.addWidget(apply_to_portable_button, 1)
+        apply_layout.addWidget(apply_to_portable_button, 1)
 
-    widget = stack_widgets(
-        [
-            camera_control_widget,
-            properties_widget,
-            alignment_widget,
-            alpha_view_ui.control,
-        ]
-    )
+    stacked_widgets = [camera_control_widget, properties_widget, alignment_widget]
+
+    if apply_widget is not None:
+        stacked_widgets.append(apply_widget)
+
+    stacked_widgets.append(alpha_view_ui.control)
+    widget = stack_widgets(stacked_widgets)
 
     # Same side margins and gap as the camera-control button rows so
     # the two buttons line up with the four above (each spans a pair);
-    # the bottom margin separates them from the alpha table below. The
-    # Camera Properties button takes the same side margins.
+    # the bottom margin separates them from the alpha table below, or
+    # from the optional Apply to Portable row, which then closes the
+    # block instead. The Camera Properties button takes the same side
+    # margins.
     # Read only now: Qt's default layout margin is wider for a widget
     # that is still a window than for a child, so it settles once the
     # camera widget sits inside the stack.
     _camera_layout = camera_control_widget.layout()
     _camera_margins = _camera_layout.contentsMargins()
+    alignment_bottom_margin = 12
+
+    if apply_widget is not None:
+        alignment_bottom_margin = _camera_layout.spacing()
+        apply_layout.setContentsMargins(
+            _camera_margins.left(), 0, _camera_margins.right(), 12
+        )
+        apply_layout.setSpacing(_camera_layout.spacing())
+
     alignment_layout.setContentsMargins(
-        _camera_margins.left(), 0, _camera_margins.right(), 12
+        _camera_margins.left(), 0, _camera_margins.right(), alignment_bottom_margin
     )
     alignment_layout.setSpacing(_camera_layout.spacing())
     properties_layout.setContentsMargins(
