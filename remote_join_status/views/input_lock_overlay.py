@@ -10,8 +10,9 @@
 
 """The portable's input-lock overlay: the joined computer is in control.
 
-While the input lock exists, a shade covers the main window and an
-application event filter drops the local user's input — mouse, wheel,
+While the input lock exists, a faint tint and an amber frame mark the main
+window, and the Unlock card sits at its bottom edge, so the window stays
+visible. An application event filter drops the local user's input — mouse, wheel,
 touch, tablet, keys and shortcuts — aimed at the main window or its
 floating panes. Nothing else is touched: repaints, timers, Redis and
 Dramatiq messages, and every programmatic change still reach the widgets,
@@ -42,6 +43,8 @@ from ..consts import (
     LOCK_CARD_MAX_WINDOW_FRACTION,
     LOCK_CARD_MIN_WIDTH_PX,
     LOCK_CARD_TITLE_FONT_SCALE,
+    OVERLAY_FRAME_PX,
+    OVERLAY_FRAME_RGBA,
     OVERLAY_SHADE_RGBA,
     UNLOCK_BUTTON_GLYPH,
     UNLOCK_BUTTON_GLYPH_PX,
@@ -151,10 +154,15 @@ class InputLockOverlay(QtWidgets.QWidget):
         card_layout.addWidget(self._progress)
         card_layout.addWidget(self._button)
 
+        # The card sits at the bottom edge so it covers as little as possible.
         layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 24)
         layout.addStretch()
-        layout.addWidget(self._card, 0, QtCore.Qt.AlignmentFlag.AlignCenter)
-        layout.addStretch()
+        layout.addWidget(
+            self._card,
+            0,
+            QtCore.Qt.AlignmentFlag.AlignHCenter | QtCore.Qt.AlignmentFlag.AlignBottom,
+        )
 
         self.hide()
 
@@ -230,12 +238,18 @@ class InputLockOverlay(QtWidgets.QWidget):
         return super().event(event)
 
     def paintEvent(self, event):
-        """Shade the window."""
+        """Tint and frame the window."""
         painter = QtGui.QPainter(self)
         painter.fillRect(self.rect(), QtGui.QColor(*OVERLAY_SHADE_RGBA))
 
+        painter.setPen(QtGui.QPen(QtGui.QColor(*OVERLAY_FRAME_RGBA), OVERLAY_FRAME_PX))
+        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+
+        half = OVERLAY_FRAME_PX // 2
+        painter.drawRect(self.rect().adjusted(half, half, -half, -half))
+
     def resizeEvent(self, event):
-        """Re-fit the card to the window's new size; the layout re-centres it."""
+        """Re-fit the card to the window's new size."""
         super().resizeEvent(event)
         self._fit_card()
 

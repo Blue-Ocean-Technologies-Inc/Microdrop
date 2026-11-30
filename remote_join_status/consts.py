@@ -67,8 +67,15 @@ LOCK_OVERRIDDEN_NOTICE = "Lock overridden on the portable"
 UNLOCK_HOLD_S = 3
 UNLOCK_PROGRESS_INTERVAL_MS = 50
 
-#: The input-lock overlay's shade over the window (RGBA).
-OVERLAY_SHADE_RGBA = (0, 0, 0, 150)
+#: The input-lock overlay's tint over the window (RGBA); faint, so the
+#: window stays readable.
+OVERLAY_SHADE_RGBA = (0, 0, 0, 25)
+
+#: The amber frame round the locked window (RGBA).
+OVERLAY_FRAME_RGBA = (255, 160, 0, 230)
+
+#: The width of that frame (px).
+OVERLAY_FRAME_PX = 4
 
 #: The overlay card: its narrowest width (px), the widest share of the
 #: window it may take, and its title's size relative to the app font.
