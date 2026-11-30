@@ -518,6 +518,19 @@ Only the joined laptop moves files, through the join's `IRemoteFileTransfer` (`m
 **Traced flow (device loaded on the laptop)**
 laptop Device > Load… `chip.svg` → `push` hashes the files in the Pi's device folder over ssh → uploads `chip.svg` there → `DEVICE_VIEWER_DEVICE_MIRROR {path: "<Pi device folder>/chip.svg"}` → laptop drops its own echo; Pi `_on_device_mirror_triggered` → file is local → loads it with `mirror=False`.
 
+### Remote camera stream: the Pi's camera on a joined laptop
+
+Not topics: camera frames would back up the join's shared ssh channel. The `remote_camera_stream` plugin moves them through raw keys on the Pi's Redis (`microdrop_utils/remote_camera_keys.py`), pulled by the laptop through the existing forward.
+
+- `microdrop:remote_join:camera_viewer` — set by the laptop while its "Portable camera (<name>)" source is on (JSON `host, viewer, width, fps, quality`; presets Low 480 px/5 fps/q60, Default 640/10/q70, High 960/15/q80), TTL 6 s, refreshed every 2 s, compare-and-deleted on stop.
+- `microdrop:remote_join:camera_frames` — a stream capped at 4 entries (`XADD ... MAXLEN 4`). Frame entries `jpeg, seq, w, h, src_w, src_h, t`; a status entry `status: "camera off"` when a watched camera delivers no frame for 3 s. Deleted when the stream stops.
+- Pi (host role): `CameraFramePublisher` is a `device_viewer.camera_frame_taps` contribution. It polls every 2 s and streams only while the join lease and the viewer key both exist. The camera panel converts a frame to a QImage only when the tap is due; scaling, JPEG encoding and `XADD` run on the publisher's thread, latest frame wins.
+- Laptop (client role): a `device_viewer.camera_sources` provider. Its reader thread blocks on `XREAD BLOCK 1000` after the last entry it took and shows only the newest of each batch; a status entry or 5 s without entries hides the video layer (`streaming(False)`).
+- The joined laptop's camera panel only displays: its device viewer ignores `DEVICE_VIEWER_SCREEN_CAPTURE`, `DEVICE_VIEWER_SCREEN_RECORDING`, `DEVICE_VIEWER_CAMERA_SELECT_SOURCE`, `DEVICE_VIEWER_CAMERA_APPLY_SETTINGS`, `DEVICE_VIEWER_CAMERA_SET_CONTROLS` and `DEVICE_VIEWER_CAMERA_ACTIVE`, and publishes neither `DEVICE_VIEWER_CAMERA_STATE` nor `DEVICE_VIEWER_CAMERA_SETTINGS`. A protocol's captures, recordings and camera setups run once, on the Pi.
+
+**Traced flow (laptop turns the portable camera on)**
+laptop selects "Portable camera (pi)", camera on → reader `SET camera_viewer {width: 640, fps: 10, quality: 70} EX 6` → Pi poll sees lease + viewer → tap `wanted` every 100 ms → `frame.toImage()` → publisher scales to 640 px, JPEG q70 → `XADD camera_frames MAXLEN 4` → laptop `XREAD` → newest entry decoded → `feed.frame` → video layer under the electrodes.
+
 ### Portable DropBot status: change-only events, poll fallback (#1051, #1082)
 
 MCU firmware 1.0.1.33 (dropbot-portable 1.8.0) pushes change-only status events: `DATA_REPORT 0x1205` EVT_FIELDS frames (event mask bit `0x40`), `[0x40][seq][n][n × {field id, u16}]`. Each frame carries every subscribed STATUS field that moved past its deadband (`evt_db`). All fields are resent when the subscription changes and every 5 s, and a gap in `seq` means a lost frame. The topic and payload are unchanged: `STATUS_UPDATED` keeps its keys whether a STATUS read or a merged event produced it.
