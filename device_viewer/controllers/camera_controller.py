@@ -24,7 +24,9 @@ the view, which calls in here and acts on the answers.
 """
 
 # Standard library imports.
+import json
 import time
+import uuid
 from pathlib import Path
 
 # Enthought library imports.
@@ -45,14 +47,21 @@ from traits.observation.api import trait
 
 # Microdrop package imports.
 from microdrop_application.helpers import get_current_experiment_directory
+from remote_capture_fetch.consts import (
+    REMOTE_CAPTURE_REQUEST_PREFIX,
+    RemoteCaptureState,
+    remote_capture_state,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.camera_image_controls import (
     EXPOSURE_CONTROL,
     IMAGE_CONTROL_LABELS,
 )
+from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 from microdrop_utils.libcamera_tuning import lens_focus_span
-from microdrop_utils.remote_join import is_joined_remote
+from microdrop_utils.remote_camera_keys import portable_camera_label
+from microdrop_utils.remote_join import is_joined_remote, joined_host_name
 from microdrop_utils.system_config import is_rpi
 from microdrop_utils.v4l2_fps_getter import (
     V4L2_EXPOSURE_AUTO,
@@ -72,6 +81,8 @@ from ..consts import (
     AUTOFOCUS_TIMEOUT_S,
     CAMERA_SETTINGS_PUBLISH_INTERVAL_S,
     CAPTURES_DIR_NAME,
+    DEVICE_VIEWER_SCREEN_CAPTURE,
+    DEVICE_VIEWER_SCREEN_RECORDING,
     FALLBACK_PIXEL_FORMATS,
     FOCUS_WRITE_INTERVAL_S,
     LIBCAMERA_PIXEL_FORMAT,
@@ -132,6 +143,15 @@ class CameraController(HasTraits):
     #: portable's own panel owns (a protocol's requests run there).
     display_only = Bool()
 
+    #: The joined portable's recording state, and this computer's record
+    #: requests to it (shared with the remote_capture_fetch plugin).
+    remote_capture = Instance(RemoteCaptureState)
+
+    #: ``show_recording_state(active)``: checks the view's record button
+    #: as the portable's recording starts and stops, while its camera is
+    #: selected here.
+    show_recording_state = Callable(lambda active: None)
+
     #: Coalesces the focus slider's drag into focus writes.
     focus_edits = Instance(LatestValueThrottle)
 
@@ -173,6 +193,9 @@ class CameraController(HasTraits):
 
     def _display_only_default(self):
         return is_joined_remote()
+
+    def _remote_capture_default(self):
+        return remote_capture_state
 
     def _focus_edits_default(self):
         return LatestValueThrottle(
@@ -556,6 +579,69 @@ class CameraController(HasTraits):
         device_viewer_recording_state_publisher.publish(state=active)
         recording_state_model.recording = active
         self.model.recording.active = active
+
+    # ------------------------------------------------------------------ #
+    # The joined portable's camera                                         #
+    # ------------------------------------------------------------------ #
+    def portable_camera_selected(self):
+        """Whether the selected camera is the joined portable's (its feed
+        over the join): this panel's captures and recordings then happen on
+        the portable, at its camera's full quality, and are copied here
+        (remote_capture_fetch)."""
+        return self.display_only and self.model.selected_camera == (
+            portable_camera_label(joined_host_name())
+        )
+
+    def capture_on_portable(self):
+        """Ask the portable's camera panel for a capture, as this
+        computer's capture button; the request_id marks it as this
+        computer's, so its card pops up here once copied."""
+        request_id = f"{REMOTE_CAPTURE_REQUEST_PREFIX}{uuid.uuid4().hex}"
+
+        publish_message(
+            json.dumps({"request_id": request_id}), DEVICE_VIEWER_SCREEN_CAPTURE
+        )
+
+        logger.info(
+            f"Capture request forwarded to {joined_host_name()} "
+            f"(request_id {request_id})"
+        )
+
+    def record_on_portable(self, start):
+        """Ask the portable's camera panel to start or stop recording, as
+        this computer's record button."""
+        action = "start" if start else "stop"
+
+        if start:
+            self.remote_capture.recording_requested = True
+
+        publish_message(json.dumps({"action": action}), DEVICE_VIEWER_SCREEN_RECORDING)
+
+        logger.info(f"Recording {action} request forwarded to {joined_host_name()}")
+
+    @observe(
+        [
+            trait("model", notify=False).trait("selected_camera"),
+            trait("remote_capture", notify=False).trait("portable_recording"),
+        ]
+    )
+    def _follow_portable_recording(self, event):
+        """Show the portable's recording as this panel's while its camera
+        is selected here; none once another camera is (none can record
+        here while the portable's is selected)."""
+
+        if not self.display_only:
+            return
+
+        if self.portable_camera_selected():
+            self.model.recording.active = self.remote_capture.portable_recording
+            self.show_recording_state(self.model.recording.active)
+
+        elif event.name == "selected_camera" and event.old == portable_camera_label(
+            joined_host_name()
+        ):
+            self.model.recording.active = False
+            self.show_recording_state(False)
 
     @staticmethod
     def _media_directory(directory):

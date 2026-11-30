@@ -18,7 +18,9 @@ Recording Viewer); while that viewer's plugin is not running it is a Show
 folder button instead. A card's thumbnail is the photo (the latest of a
 session) or the recording's poster, and the file name in its text links to
 the folder. Publishing is harmless without the notifications plugin:
-nothing subscribes."""
+nothing subscribes. On a computer joined to a portable, the portable's
+captures and recordings are posted here too once copied here (see
+remote_capture_fetch)."""
 
 # Standard library imports.
 import time
@@ -35,6 +37,11 @@ from notifications.consts import (
     SEVERITY_ERROR,
     SEVERITY_SUCCESS,
     notification_publisher,
+)
+from remote_capture_fetch.consts import (
+    MEDIA_TYPE_VIDEO,
+    RemoteCaptureState,
+    remote_capture_state,
 )
 
 # Microdrop utils imports.
@@ -77,6 +84,9 @@ class CaptureNotificationsController(HasTraits):
     #: The device viewer's model: whether a protocol is running.
     main_model = Any()
 
+    #: The joined portable's captures, once copied here.
+    remote_capture = Instance(RemoteCaptureState)
+
     #: ``post_notification(payload)``: posts a NotificationMessage payload;
     #: publishes it on NOTIFICATION_POST by default (no listener, no-op).
     post_notification = Callable()
@@ -100,6 +110,23 @@ class CaptureNotificationsController(HasTraits):
 
     def _post_notification_default(self):
         return notification_publisher.publish
+
+    def _remote_capture_default(self):
+        return remote_capture_state
+
+    @observe(trait("remote_capture", notify=False).trait("capture_fetched"))
+    def _post_fetched_capture(self, event):
+        """Post a capture or recording of the joined portable's, once
+        copied here, as a local one; it pops up when this computer's user
+        asked for it."""
+        fetched = event.new
+        quiet = not fetched.get("pop_up", False)
+
+        if fetched.get("type") == MEDIA_TYPE_VIDEO:
+            self.video_saved(fetched["path"], quiet=quiet)
+
+        else:
+            self.photo_saved(fetched["path"], quiet=quiet)
 
     # ------------------------------------------------------------------ #
     # Photos                                                               #

@@ -174,6 +174,9 @@ class CameraControlWidget(QWidget):
             preferences=self.preferences,
             camera=self.camera_device,
             turn_camera_on=self.turn_on_camera,
+            show_recording_state=lambda active: self.record_toggle_button.setChecked(
+                active
+            ),
         )
         self.capture_notifications = CaptureNotificationsController(
             camera_model=self.camera_model, main_model=model
@@ -302,7 +305,7 @@ class CameraControlWidget(QWidget):
         self.camera_toggle_button.clicked.connect(self.toggle_camera)
         self.button_align.clicked.connect(self.toggle_align_camera_mode)
         self.button_reset.clicked.connect(self.reset)
-        self.capture_image_button.clicked.connect(self.capture_button_handler)
+        self.capture_image_button.clicked.connect(self._on_capture_button)
         self.record_toggle_button.clicked.connect(self.toggle_recording)
         self.record_toggle_button.toggled.connect(self._set_record_tooltip)
         self.camera_refresh_button.clicked.connect(self.initialize_camera_list)
@@ -463,7 +466,7 @@ class CameraControlWidget(QWidget):
 
         # The recorder taps the QtMultimedia session, which provider feeds
         # bypass; screen captures still work (they grab the scene).
-        self.record_toggle_button.setDisabled(True)
+        self.record_toggle_button.setDisabled(self._recording_unavailable())
         self.combo_resolutions.blockSignals(True)
         self.combo_resolutions.clear()  # providers stream full resolution
         self.combo_resolutions.blockSignals(False)
@@ -534,7 +537,7 @@ class CameraControlWidget(QWidget):
 
         # Recording stays unavailable while a provider source is selected
         # (provider feeds bypass the QtMultimedia session the recorder taps).
-        self.record_toggle_button.setDisabled(self.camera_model.provider_selected)
+        self.record_toggle_button.setDisabled(self._recording_unavailable())
         # No feed, no stream: hide the video layer (a QCamera selection
         # re-shows it in on_camera_changed).
         self.video_item.setVisible(False)
@@ -1046,6 +1049,18 @@ class CameraControlWidget(QWidget):
         self.toggle_camera()
 
     @Slot()
+    def _on_capture_button(self):
+        """The capture button: on the joined portable while its camera is
+        selected here (its full-quality frame, copied here once saved)."""
+
+        if self.controller.portable_camera_selected():
+            self.controller.capture_on_portable()
+
+            return
+
+        self.capture_button_handler()
+
+    @Slot()
     def capture_button_handler(self, capture_data=None):
 
         # Feed-aware: provider sources (ASI) have no QCamera; the screen
@@ -1306,8 +1321,25 @@ class CameraControlWidget(QWidget):
         else:
             logger.error(f"Invalid recording data: {recording_data}")
 
+    def _recording_unavailable(self):
+        """Provider feeds bypass the QtMultimedia session the recorder
+        taps; the joined portable's camera records on the portable."""
+        return (
+            self.camera_model.provider_selected
+            and not self.controller.portable_camera_selected()
+        )
+
     @Slot()
     def toggle_recording(self):
+
+        # The portable's recording state checks the button once it records.
+        if self.controller.portable_camera_selected():
+            recording = self.camera_model.recording.active
+            self.controller.record_on_portable(start=not recording)
+            self.record_toggle_button.setChecked(recording)
+
+            return
+
         if self.recorder.is_recording:
             self.video_record_stop()
         else:
