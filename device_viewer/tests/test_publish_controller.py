@@ -45,6 +45,9 @@ from device_viewer.controllers.device_viewer_publish_controller import (
 from device_viewer.models.main_model import DeviceViewMainModel
 from device_viewer.preferences import DeviceViewerPreferences
 
+# Microdrop utils imports.
+from microdrop_utils.mirror_peer import MirrorPeerCheck
+
 BUNDLED_2X3 = (
     Path(__file__).resolve().parents[1] / "resources" / "devices" / "2x3device.svg"
 )
@@ -157,6 +160,8 @@ def test_electrode_update_published_in_free_mode(
 
 
 def test_electrodes_mirrored_with_realtime_off(controller, model, mirror_publisher):
+    controller.peer_check = MirrorPeerCheck(joined=lambda: True)
+
     model.electrodes.actuated_channels = {2, 0}
 
     mirror_publisher.publish.assert_called_once_with(
@@ -164,7 +169,18 @@ def test_electrodes_mirrored_with_realtime_off(controller, model, mirror_publish
     )
 
 
+def test_electrodes_not_mirrored_without_a_peer(controller, model, mirror_publisher):
+    controller.peer_check = MirrorPeerCheck(
+        joined=lambda: False, joinable=lambda: False
+    )
+
+    model.electrodes.actuated_channels = {0}
+
+    mirror_publisher.publish.assert_not_called()
+
+
 def test_applied_mirror_not_mirrored_back(controller, model, mirror_publisher):
+    controller.peer_check = MirrorPeerCheck(joined=lambda: True)
     controller._disable_state_messages = True
 
     model.electrodes.actuated_channels = {0}

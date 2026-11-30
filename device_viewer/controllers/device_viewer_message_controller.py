@@ -497,6 +497,7 @@ class DeviceViewerMessageController(HasTraits):
             return
 
         logger.info(f"Electrodes mirror request answered: asked by {request.origin}")
+        self.pane.publish_controller.peer_check.note_peer()
         GUI.invoke_later(self.pane.publish_controller.publish_electrodes_snapshot)
 
     def _on_device_mirror_triggered(self, message):

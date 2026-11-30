@@ -36,6 +36,7 @@ from electrode_controller.consts import electrode_state_change_publisher
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+from microdrop_utils.mirror_peer import MirrorPeerCheck
 from microdrop_utils.trait_change_commands import SetChangeCommand
 
 # Local imports.
@@ -69,6 +70,11 @@ class DeviceViewerPublishController(HasTraits):
 
     #: Device view model whose changes drive every publish below.
     model = Instance(DeviceViewMainModel)
+
+    #: Whether another frontend can be mirroring this viewer; the device
+    #: and layout mirrors share it. Without a peer the electrodes mirror
+    #: sends nothing.
+    peer_check = Instance(MirrorPeerCheck, ())
 
     #: Used to disable state messages when the model is being updated, to
     #: prevent infinite loops. Set by the pane while it applies an inbound
@@ -300,7 +306,8 @@ class DeviceViewerPublishController(HasTraits):
     @observe("model.electrodes.actuated_channels.items")
     def publish_electrodes_mirror(self, event):
         """Send every local actuation change to the other frontends' device
-        viewers, realtime mode on or off, connected or not.
+        viewers, realtime mode on or off, connected or not, while one can
+        be mirroring this one.
 
         Changes applied under ``_disable_state_messages`` are skipped: a
         mirrored message (republishing it would ping-pong) or a protocol
@@ -311,7 +318,7 @@ class DeviceViewerPublishController(HasTraits):
         if not isinstance(event, SetChangeEvent) and event.name != "actuated_channels":
             return
 
-        if self._disable_state_messages:
+        if self._disable_state_messages or not self.peer_check.peer_present():
             return
 
         self.publish_electrodes_snapshot()
@@ -332,10 +339,14 @@ class DeviceViewerPublishController(HasTraits):
     def request_electrodes_mirror(self, event):
         """Ask the other device viewers for their actuated channels once a
         device is loaded, so a view that opens late (a joining laptop)
-        starts from theirs instead of clearing them on its first click."""
+        starts from theirs instead of clearing them on its first click.
+        Only while one can be mirroring this one."""
         svg_model = self.model.electrodes.svg_model
 
         if svg_model is None or not svg_model.filename:
+            return
+
+        if not self.peer_check.peer_present():
             return
 
         logger.info(f"Electrodes mirror request sent: origin {self.model.uuid}")

@@ -359,6 +359,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
         self.device_mirror = DeviceMirrorController(
             model=self.model,
             svg_persistence=self.svg_persistence,
+            peer_check=self.publish_controller.peer_check,
             apply_device=self._apply_mirrored_device,
         )
 
