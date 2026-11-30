@@ -58,6 +58,7 @@ from microdrop_utils.remote_join_keys import (
     COMPARE_AND_EXPIRE_SCRIPT,
     lease_held_message,
     now_text,
+    parse_holder_value,
     release_input_lock_held_by,
     this_host_name,
 )
@@ -151,12 +152,13 @@ def free_local_port():
         return sock.getsockname()[1]
 
 
-def local_source_version():
-    """Return ``git describe`` of this checkout, or "" when git cannot say."""
+def local_git_output(*args):
+    """Return the output of ``git <args>`` in this checkout, or "" when git
+    cannot say."""
 
     try:
         result = subprocess.run(
-            ["git", "describe", "--tags", "--dirty"],
+            ["git", *args],
             cwd=SRC,
             check=True,
             capture_output=True,
@@ -168,15 +170,27 @@ def local_source_version():
     return result.stdout.decode(errors="replace").strip()
 
 
+def local_source_version():
+    """Return this checkout's ``(commit, describe)``, each "" when git
+    cannot say."""
+    return (
+        local_git_output("rev-parse", "HEAD"),
+        local_git_output("describe", "--tags", "--dirty"),
+    )
+
+
 def remote_source_version(destination, remote_launcher, *options):
-    """Return ``git describe`` of a Pi's source checkout, or "" on failure."""
+    """Return a Pi's source checkout's ``(commit, describe)``, each "" when
+    it cannot be read."""
+    src = f"{remote_launcher}/src"
     command = [
         "ssh",
         "-o",
         f"ConnectTimeout={CONNECT_TIMEOUT_S}",
         *options,
         destination,
-        f"git -C {remote_launcher}/src describe --tags --dirty",
+        f"git -C {src} rev-parse HEAD && "
+        f"(git -C {src} describe --tags --dirty || true)",
     ]
 
     try:
@@ -190,34 +204,45 @@ def remote_source_version(destination, remote_launcher, *options):
     except (subprocess.TimeoutExpired, OSError) as exc:
         logger.warning(f"Could not read the Pi's MicroDrop version: {exc}")
 
-        return ""
+        return "", ""
 
     if result.returncode:
-        return ""
+        return "", ""
 
-    return result.stdout.decode(errors="replace").strip()
+    lines = result.stdout.decode(errors="replace").split()
+    commit = lines[0] if lines else ""
+    describe = lines[1] if len(lines) > 1 else ""
+
+    return commit, describe
 
 
 def warn_on_version_mismatch(connection, destination, options):
-    """Log when the Pi runs another MicroDrop version than this checkout.
+    """Log when the Pi runs another MicroDrop commit than this checkout.
+
+    The commits are compared, not their ``git describe``: two clones may
+    abbreviate the same commit to different lengths.
 
     Returns
     -------
     tuple of str
-        This checkout's and the Pi's ``git describe``, each "" when git
-        could not say.
+        This checkout's and the Pi's version to show, ``git describe`` (or
+        the commit) of each, "" when git could not say; the same text for
+        both when they run the same commit.
     """
-    local_version = local_source_version()
-    remote_version = remote_source_version(
+    local_commit, local_describe = local_source_version()
+    remote_commit, remote_describe = remote_source_version(
         destination, connection.remote_repo_dir, *options
     )
 
-    if not remote_version:
+    local_version = local_describe or local_commit[:10]
+    remote_version = remote_describe or remote_commit[:10]
+
+    if not remote_commit:
         logger.warning(
             f"Could not read {connection.name}'s MicroDrop version; joining anyway."
         )
 
-    elif remote_version != local_version:
+    elif remote_commit != local_commit:
         logger.warning(
             f"{connection.name} runs MicroDrop {remote_version}, this computer "
             f"{local_version or 'an unknown version'}: their messages may not "
@@ -226,6 +251,8 @@ def warn_on_version_mismatch(connection, destination, options):
 
     else:
         logger.info(f"{connection.name} runs the same MicroDrop, {remote_version}")
+
+        local_version = remote_version
 
     return local_version, remote_version
 
@@ -337,27 +364,74 @@ def new_lease_value():
     )
 
 
+def report_join_lease_taken(name, holder_value):
+    """Tell the user another computer took the Pi's join lease; this window
+    keeps running, but no longer as the Pi's joined controller."""
+    host = parse_holder_value(holder_value).get("host", "another computer")
+    message = (
+        f"{host} took over {name}; this window is no longer the joined controller."
+    )
+
+    logger.warning(f"Join lease lost on {name} to {host}; renewal stopped")
+
+    # Lazy: this module is imported before any plugin or Qt module.
+    from pyface.api import GUI
+
+    from microdrop_application.dialogs.pyface_wrapper import warning
+
+    GUI.invoke_later(warning, None, message, title="Join lease lost", cancel=False)
+
+
 def renew_join_lease(name, port, value, stopping):
     """Renew the lease every third of its lifetime until ``stopping`` is set,
-    on a client of its own; warn once when a renewal fails."""
+    on a client of its own.
+
+    A lease that lapsed (the computer slept, the link dropped) is claimed
+    again. One another computer holds by then is left to it: the user is
+    told and the renewal stops. A failed renewal is logged once, and its
+    recovery once.
+    """
     client = tunnel_redis_client(port)
     renew = client.register_script(COMPARE_AND_EXPIRE_SCRIPT)
-    warned = False
+    failing = False
 
     try:
         while not stopping.wait(JOIN_LEASE_TTL_S / 3):
             try:
                 if renew(keys=[JOIN_LEASE_KEY], args=[value, JOIN_LEASE_TTL_S]):
+                    if failing:
+                        logger.info(f"Join lease renewed on {name} again")
+
+                    failing = False
+
                     continue
 
-                reason = "it expired, or another computer holds it now"
+                if client.set(JOIN_LEASE_KEY, value, nx=True, ex=JOIN_LEASE_TTL_S):
+                    logger.info(f"Join lease re-claimed on {name}: it had lapsed")
+                    failing = False
+
+                    continue
+
+                holder_value = client.get(JOIN_LEASE_KEY)
 
             except RedisError as exc:
-                reason = exc
+                if not failing and not stopping.is_set():
+                    logger.warning(
+                        f"Join lease renewal failed on {name}: {exc}; retrying"
+                    )
 
-            if not warned and not stopping.is_set():
-                logger.warning(f"Could not renew the join lease on {name}: {reason}")
-                warned = True
+                failing = True
+
+                continue
+
+            # Lapsed again between the claim and the read: claim it next time.
+            if holder_value is None:
+                continue
+
+            if not stopping.is_set():
+                report_join_lease_taken(name, holder_value)
+
+            return
 
     finally:
         client.close()
@@ -389,8 +463,13 @@ def join_lease_context(name, port):
 
     if not claimed:
         client.close()
+        message = lease_held_message(name, holder_value)
 
-        raise RemoteSessionError(lease_held_message(name, holder_value))
+        logger.warning(f"Join lease already held: {message}")
+
+        raise RemoteSessionError(message)
+
+    logger.info(f"Join lease claimed on {name} by {this_host_name()}")
 
     stopping = threading.Event()
     threading.Thread(
@@ -409,12 +488,19 @@ def join_lease_context(name, port):
             logger.info(f"Released the input lock this computer left on {name}")
 
         try:
-            client.register_script(COMPARE_AND_DELETE_SCRIPT)(
+            released = client.register_script(COMPARE_AND_DELETE_SCRIPT)(
                 keys=[JOIN_LEASE_KEY], args=[value]
             )
 
         except RedisError as exc:
             logger.warning(f"Could not release the join lease on {name}: {exc}")
+
+        else:
+            if released:
+                logger.info(f"Join lease released on {name}")
+
+            else:
+                logger.info(f"Join lease on {name} was no longer ours; left as is")
 
         client.close()
 
