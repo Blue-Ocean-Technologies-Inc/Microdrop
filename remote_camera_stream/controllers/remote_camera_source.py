@@ -25,10 +25,13 @@ from pyface.qt.QtGui import QImage
 from traits.api import Any, Callable, HasTraits, Instance, Str, observe
 
 # Microdrop utils imports.
-from microdrop_utils.remote_camera_keys import request_for_preset
+from microdrop_utils.remote_camera_keys import (
+    portable_camera_label,
+    request_for_preset,
+)
 
 # Local imports.
-from ..consts import SOURCE_KEY, SOURCE_LABEL_TEMPLATE, STATUS_WAITING
+from ..consts import SOURCE_KEY, STATUS_WAITING
 from ..models.remote_camera_stream import RemoteCameraStreamModel
 from ..services.frame_reader import CameraFrameReader
 from ..views.stream_controls_view import stream_controls_view
@@ -183,7 +186,7 @@ class RemoteCameraSourceProvider(HasTraits):
 
     def source_label(self):
         """Return the dropdown entry of the portable's camera."""
-        return SOURCE_LABEL_TEMPLATE.format(name=self.portable_name)
+        return portable_camera_label(self.portable_name)
 
     def list_sources(self):
         return [(self.source_label(), SOURCE_KEY)]

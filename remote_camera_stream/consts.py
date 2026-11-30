@@ -47,9 +47,9 @@ READ_RETRY_S = 1
 #: How often (s) each side logs its frame rate and sizes (debug).
 STATS_LOG_INTERVAL_S = 10
 
-#: The joined computer's one camera source: its key and dropdown label.
+#: The joined computer's one camera source's key; its dropdown label is
+#: microdrop_utils.remote_camera_keys.portable_camera_label.
 SOURCE_KEY = "portable"
-SOURCE_LABEL_TEMPLATE = "Portable camera ({name})"
 
 #: The stream's status line on the joined computer's camera panel.
 STATUS_WAITING = "Waiting for the portable's camera"

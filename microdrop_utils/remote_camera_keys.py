@@ -61,6 +61,15 @@ CAMERA_STREAM_WIDTH_RANGE = (160, 1920)
 CAMERA_STREAM_FPS_RANGE = (1, 30)
 CAMERA_STREAM_QUALITY_RANGE = (10, 95)
 
+#: The joined computer's camera source of the portable's camera, as its
+#: camera panel lists it; the device viewer tells the feed apart by it.
+PORTABLE_CAMERA_LABEL_TEMPLATE = "Portable camera ({name})"
+
+
+def portable_camera_label(name):
+    """Return the camera-source label of portable ``name``'s camera."""
+    return PORTABLE_CAMERA_LABEL_TEMPLATE.format(name=name)
+
 
 def _clamped(value, bounds):
     low, high = bounds
