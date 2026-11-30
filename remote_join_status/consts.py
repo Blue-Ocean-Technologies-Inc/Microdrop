@@ -11,6 +11,7 @@
 """Constants for the remote_join_status plugin."""
 
 # Microdrop style imports.
+from microdrop_style.colors import ACCENT_COLOR, WARNING_COLOR
 from microdrop_style.icons.icons import (
     ICON_CAST_CONNECTED,
     ICON_LOCK,
@@ -47,6 +48,15 @@ HOST_GLYPH = ICON_SCREEN_SHARE
 HOST_LOCKED_GLYPH = ICON_LOCK_PERSON
 CLIENT_GLYPH = ICON_CAST_CONNECTED
 CLIENT_LOCKED_GLYPH = ICON_LOCK
+
+#: Glyph colours: a join is active whenever the icon shows; amber while the
+#: portable's inputs are locked.
+JOINED_GLYPH_COLOR = ACCENT_COLOR
+LOCKED_GLYPH_COLOR = WARNING_COLOR
+
+#: How long (ms) after the bar takes the icon its placement is logged, once
+#: the bar has laid it out.
+ICON_PLACEMENT_LOG_DELAY_MS = 2000
 
 #: What the joined computer's icon says once the Pi's user took the lock.
 LOCK_OVERRIDDEN_NOTICE = "Lock overridden on the portable"

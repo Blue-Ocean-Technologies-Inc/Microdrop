@@ -259,12 +259,18 @@ class InputLockOverlayPresenter(HasTraits):
 
         if not self.model.inputs_locked:
             if self._overlay is not None:
+                if self._overlay.isVisible():
+                    logger.info("Input lock overlay cleared")
+
                 self._overlay.hide_from_window()
 
             return
 
         if self._overlay is None:
             self._overlay = InputLockOverlay(self.window, self._unlock)
+
+        if not self._overlay.isVisible():
+            logger.info(f"Input lock overlay shown: locked by {self.model.lock.host}")
 
         self._overlay.set_message(self.model.lock_message)
         self._overlay.show_over_window()
@@ -286,4 +292,8 @@ class InputLockOverlayPresenter(HasTraits):
         self._overlay = None
 
     def _unlock(self):
+        logger.info(
+            f"Input lock overridden here by holding Unlock (was locked by "
+            f"{self.model.lock.host})"
+        )
         self.on_unlock()

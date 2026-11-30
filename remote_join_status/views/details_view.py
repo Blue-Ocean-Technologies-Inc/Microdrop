@@ -15,15 +15,92 @@ says who mirrors it and whether its inputs are locked; on a joined
 computer what was joined, and it carries the "Lock portable inputs"
 toggle.
 
+TraitsUI places a dialog by its parent, which put it below the status-bar
+icon and off the screen; the handler turns it into a popup above the icon
+instead, kept on the screen, closed by a tap anywhere outside it.
+
 Runs standalone against just the model:
 ``RemoteJoinStatus(role="client").edit_traits(view=ClientDetailsView)``.
 """
 
 # Enthought library imports.
-from traitsui.api import Item, OKButton, VGroup, View
+from pyface.qt import QtCore, QtGui
+from traitsui.api import Handler, Item, OKButton, VGroup, View
 
 # Local imports.
 from ..consts import DETAILS_TITLE, ROLE_HOST
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
+
+class _AnchorPressReplayBlocker(QtCore.QObject):
+    """Keep the press that closes the popup from reopening it.
+
+    Qt replays a press that closes a popup to the widget underneath, so a
+    tap on the icon would close the popup and open a fresh one; a press on
+    the anchor itself is not replayed, making the icon a toggle.
+    """
+
+    def eventFilter(self, watched, event):
+        """Mark presses on the anchor widget as not to be replayed."""
+        anchor = watched.parentWidget()
+
+        if anchor is not None and event.type() == QtCore.QEvent.Type.MouseButtonPress:
+            point = anchor.mapFromGlobal(event.globalPosition().toPoint())
+
+            if anchor.rect().contains(point):
+                watched.setAttribute(QtCore.Qt.WidgetAttribute.WA_NoMouseReplay)
+
+        return False
+
+
+def place_above_anchor(panel):
+    """Move ``panel`` just above its parent widget, or below it without
+    room, inside the screen's available area."""
+    anchor = panel.parentWidget()
+
+    if anchor is None:
+        return
+
+    size = panel.sizeHint()
+    anchor_top_left = anchor.mapToGlobal(QtCore.QPoint(0, 0))
+    screen = anchor.screen() or QtGui.QGuiApplication.primaryScreen()
+    available = screen.availableGeometry()
+
+    x = anchor_top_left.x()
+    y = anchor_top_left.y() - size.height()
+
+    if y < available.top():
+        y = anchor_top_left.y() + anchor.height()
+
+    x = max(available.left(), min(x, available.right() + 1 - size.width()))
+    y = max(available.top(), min(y, available.bottom() + 1 - size.height()))
+
+    panel.move(x, y)
+
+    logger.info(
+        f"Remote join details placed at ({x}, {y}), {size.width()}x"
+        f"{size.height()}, on a {available.width()}x{available.height()} screen"
+    )
+
+
+class RemoteJoinDetailsHandler(Handler):
+    """Show the live dialog as a popup anchored to its parent widget."""
+
+    def init(self, info):
+        """Make the dialog a popup: frameless, closed by a tap outside."""
+        panel = info.ui.control
+        panel.setWindowFlags(QtCore.Qt.WindowType.Popup)
+        panel.installEventFilter(_AnchorPressReplayBlocker(panel))
+
+        return True
+
+    def position(self, info):
+        """Open just above the icon, on the screen."""
+        place_above_anchor(info.ui.control)
 
 
 def _readonly(name, label):
@@ -41,8 +118,9 @@ HostDetailsView = View(
     ),
     title=DETAILS_TITLE,
     kind="live",
-    resizable=True,
+    resizable=False,
     buttons=[OKButton],
+    handler=RemoteJoinDetailsHandler,
 )
 
 ClientDetailsView = View(
@@ -70,8 +148,9 @@ ClientDetailsView = View(
     Item("error", label="Status", style="readonly", visible_when="error"),
     title=DETAILS_TITLE,
     kind="live",
-    resizable=True,
+    resizable=False,
     buttons=[OKButton],
+    handler=RemoteJoinDetailsHandler,
 )
 
 
@@ -79,8 +158,8 @@ def show_details(model, parent, details_ui=None):
     """Open the details dialog of ``model``'s role over ``parent``.
 
     Pass the UI a previous call returned as ``details_ui``: while that
-    dialog is still open it is raised and returned instead of stacking a
-    second one.
+    dialog is still open it is placed at the icon again, raised and
+    returned instead of stacking a second one.
 
     Returns
     -------
@@ -89,6 +168,7 @@ def show_details(model, parent, details_ui=None):
     """
 
     if details_ui is not None and details_ui.control is not None:
+        place_above_anchor(details_ui.control)
         details_ui.control.raise_()
 
         return details_ui

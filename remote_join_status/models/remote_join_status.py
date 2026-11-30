@@ -44,6 +44,8 @@ from ..consts import (
     CLIENT_LOCKED_GLYPH,
     HOST_GLYPH,
     HOST_LOCKED_GLYPH,
+    JOINED_GLYPH_COLOR,
+    LOCKED_GLYPH_COLOR,
     ROLE_CLIENT,
     ROLE_HOST,
 )
@@ -126,6 +128,9 @@ class RemoteJoinStatus(HasTraits):
     #: Material Symbols ligature of the status-bar icon.
     glyph = Property(Str, observe=["role", "inputs_locked", "lock_inputs"])
 
+    #: CSS colour of the status-bar glyph.
+    glyph_color = Property(Str, observe=["role", "inputs_locked", "lock_inputs"])
+
     #: The status-bar icon's tooltip.
     tooltip = Property(
         Str,
@@ -185,6 +190,11 @@ class RemoteJoinStatus(HasTraits):
             return HOST_LOCKED_GLYPH if self.inputs_locked else HOST_GLYPH
 
         return CLIENT_LOCKED_GLYPH if self.lock_inputs else CLIENT_GLYPH
+
+    def _get_glyph_color(self):
+        locked = self.inputs_locked if self.role == ROLE_HOST else self.lock_inputs
+
+        return LOCKED_GLYPH_COLOR if locked else JOINED_GLYPH_COLOR
 
     def _get_tooltip(self):
         if self.role == ROLE_HOST:

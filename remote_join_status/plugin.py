@@ -87,6 +87,7 @@ class RemoteJoinStatusPlugin(Plugin):
             model, on_click=self._show_details
         )
         self.status_bar_icons.append(self._icon)
+        self._log_icon_registered(model)
 
         if model.role == ROLE_HOST:
             self._overlay = InputLockOverlayPresenter(
@@ -144,6 +145,18 @@ class RemoteJoinStatusPlugin(Plugin):
             return
 
         self._overlay.window = window.control
+
+    def _log_icon_registered(self, model):
+        if model.role == ROLE_CLIENT:
+            reason = f"joined {model.joined.name} ({model.joined.host})"
+
+        else:
+            reason = "not joined; shows once a computer mirrors this portable"
+
+        logger.info(
+            f"Remote join icon registered: role {model.role}, shown "
+            f"{model.visible}, {reason}"
+        )
 
     def _show_details(self):
         """Open the details dialog at the icon, or raise the open one."""

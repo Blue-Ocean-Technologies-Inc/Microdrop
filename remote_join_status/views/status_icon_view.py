@@ -30,6 +30,14 @@ from microdrop_status_bar.consts import ICON_PRIORITY_LEFT
 from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY
 from microdrop_style.icon_styles import STATUSBAR_ICON_POINT_SIZE
 
+# Local imports.
+from ..consts import ICON_PLACEMENT_LOG_DELAY_MS
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
 # Plain labels let presses through to the clickable host widget; selectable
 # ones would swallow them.
 _UNSELECTABLE_TEXT = TextEditor(readonly_allow_selection=False)
@@ -72,7 +80,28 @@ class _ClickableIcon(QtWidgets.QWidget):
         ):
             self.setVisible(self._shown)
 
+            logger.info(
+                f"Remote join icon placed in the status bar: parent "
+                f"{type(self.parentWidget()).__name__}, shown {self._shown}"
+            )
+            QtCore.QTimer.singleShot(
+                ICON_PLACEMENT_LOG_DELAY_MS, self, self._log_placement
+            )
+
         return super().event(event)
+
+    def _log_placement(self):
+        """Say where the bar laid the icon out, and whether it can be seen."""
+        geometry = self.geometry()
+        window = self.window()
+
+        logger.info(
+            f"Remote join icon placement: shown {self._shown}, visible "
+            f"{self.isVisible()}, visible to user "
+            f"{not self.visibleRegion().isEmpty()}, geometry {geometry.x()},"
+            f"{geometry.y()} {geometry.width()}x{geometry.height()}, window "
+            f"{type(window).__name__} visible {window.isVisible()}"
+        )
 
     def mousePressEvent(self, event):
         """Call ``on_click`` for a left press; pass anything else on."""
@@ -104,12 +133,20 @@ class RemoteJoinIconHandler(Handler):
 
         return True
 
+    def object_glyph_color_changed(self, info):
+        """Colour the glyph, so an active join stands out in the bar."""
+        info.glyph.control.setStyleSheet(f"color: {info.object.glyph_color};")
+
     def object_tooltip_changed(self, info):
         """Show the details on hover anywhere over the icon."""
         info.ui.control.setToolTip(info.object.tooltip)
 
     def object_visible_changed(self, info):
-        """Show or hide the host widget in the status bar."""
+        """Show or hide the host widget in the status bar.
+
+        The first call, inside ``edit_traits``, comes before the host takes
+        the UI's control; ``build_status_bar_icon`` applies that one.
+        """
         host = info.ui.control.parentWidget()
 
         if isinstance(host, _ClickableIcon):
@@ -139,5 +176,8 @@ def build_status_bar_icon(model, on_click=None):
     layout = QtWidgets.QHBoxLayout(icon)
     layout.setContentsMargins(0, 0, 0, 0)
     layout.addWidget(ui.control)
+
+    # The handler's first visibility call found no host yet.
+    icon.set_shown(model.visible)
 
     return icon, ui
