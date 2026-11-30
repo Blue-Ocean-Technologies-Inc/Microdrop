@@ -16,12 +16,20 @@ all follow whichever backend last wrote the range. A loaded value outside
 the range is flagged in the tooltip and survives an unedited commit.
 """
 
+# Third-party imports.
+from redis.exceptions import RedisError
+
 # Enthought library imports.
 from traits.api import Int, Property, Str
 
 # Microdrop package imports.
 from pluggable_protocol_tree.models.row import GroupRow
 from pluggable_protocol_tree.views.columns.spinbox import IntSpinBoxColumnView
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
 
 #: Qt dynamic property holding a clamped value the user has not edited yet.
 _UNEDITED_VALUE_PROPERTY = "unedited_out_of_range_value"
@@ -90,7 +98,16 @@ class DeviceRangeIntSpinBoxColumnView(IntSpinBoxColumnView):
             return None
 
         value = self.model.get_value(row)
-        low, high = self.model.device_range()
+
+        # Decoration only, asked for on hover: a Redis outage must not
+        # raise into Qt.
+        try:
+            low, high = self.model.device_range()
+
+        except RedisError as error:
+            logger.warning(f"{self.model.col_name}: device range unavailable: {error}")
+
+            return None
 
         if value is None or low <= value <= high:
             return None

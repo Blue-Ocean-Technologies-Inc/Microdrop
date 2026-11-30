@@ -228,6 +228,13 @@ def test_force_recomputes_when_cache_set_after_load(fake_app_globals):
     assert force_col.model.get_value(first_step) is None
 
     fake_app_globals.set_calibration(3.0, 1.0)
+    # The column follows calibration through CALIBRATION_DATA, not by
+    # re-reading the app globals on every paint.
+    force_col.handler._on_calibration_data_triggered(
+        message=json.dumps(
+            {"liquid_capacitance_over_area": 3.0, "filler_capacitance_over_area": 1.0}
+        )
+    )
 
     expected = force_for_step(
         float(first_step.voltage), current_full_electrode_capacitance_per_unit_area()
