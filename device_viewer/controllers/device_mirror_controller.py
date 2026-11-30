@@ -26,6 +26,7 @@ import threading
 from pathlib import Path
 
 # Third-party imports.
+from pydantic import ValidationError
 from redis.exceptions import RedisError
 
 # Enthought library imports.
@@ -182,7 +183,14 @@ class DeviceMirrorController(HasTraits):
     def receive_device(self, message):
         """Load another viewer's device here, copying it down first on a
         joined laptop. Called on the Dramatiq worker thread."""
-        mirror = DeviceMirrorMessage.model_validate_json(message)
+
+        try:
+            mirror = DeviceMirrorMessage.model_validate_json(message)
+
+        except ValidationError as exc:
+            logger.warning(f"Device mirror refused: unsafe or malformed: {exc}")
+
+            return
 
         if mirror.origin == str(self.model.uuid):
             logger.debug(f"Device mirror: own message for {mirror.file_name} ignored")

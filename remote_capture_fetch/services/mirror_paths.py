@@ -22,15 +22,10 @@ it as they find a local capture.
 from pathlib import Path, PurePosixPath
 
 # Microdrop utils imports.
-from microdrop_utils.file_handler import file_sha256
+from microdrop_utils.file_handler import file_sha256, is_unsafe_path_part
 
 # Local imports.
 from ..consts import OUTSIDE_EXPERIMENTS_DIR_NAME, PORTABLE_EXPERIMENTS_DIR_NAME
-
-#: Path parts that must never reach this computer's file system: they would
-#: climb out of the experiments folder, or name a drive on Windows.
-_UNSAFE_PARTS = {"", ".", ".."}
-_UNSAFE_CHARACTERS = ("\\", ":", "\0")
 
 
 def mirror_path(remote_path, experiments_root, experiment_name):
@@ -66,7 +61,7 @@ def mirror_path(remote_path, experiments_root, experiment_name):
 
     parts = remote.parts[1:]
 
-    if not parts or any(_unsafe(part) for part in parts):
+    if not parts or any(is_unsafe_path_part(part) for part in parts):
         raise ValueError(f"Unsafe path from the portable: {remote_path!r}")
 
     return Path(experiments_root).joinpath(
@@ -80,10 +75,6 @@ def needs_fetch(local_path, sha256):
     local_path = Path(local_path)
 
     return not (local_path.is_file() and file_sha256(local_path) == sha256)
-
-
-def _unsafe(part):
-    return part in _UNSAFE_PARTS or any(char in part for char in _UNSAFE_CHARACTERS)
 
 
 def _parts_under_experiments(parts, experiment_name):

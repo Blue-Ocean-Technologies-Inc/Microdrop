@@ -35,7 +35,11 @@ from pathlib import Path, PurePosixPath
 from traits.api import Any, Bool, Float, HasTraits, Instance, List, Str, provides
 
 # Microdrop utils imports.
-from microdrop_utils.file_handler import file_sha256, write_stream_atomically
+from microdrop_utils.file_handler import (
+    file_sha256,
+    is_unsafe_path_part,
+    write_stream_atomically,
+)
 from microdrop_utils.remote_join import IRemoteFileTransfer, RemoteFileTransferError
 
 # Local imports.
@@ -65,7 +69,16 @@ SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 def free_name(file_name, sha256, taken_names):
     """Return ``file_name``, or it with a short hash of ``sha256`` added
-    when another file in the folder already holds that name."""
+    when another file in the folder already holds that name.
+
+    Raises
+    ------
+    ValueError
+        When ``file_name`` is not one plain name: it could leave the folder.
+    """
+
+    if is_unsafe_path_part(file_name):
+        raise ValueError(f"Unsafe file name: {file_name!r}")
 
     if file_name not in taken_names:
         return file_name
@@ -242,7 +255,9 @@ class SshFileTransfer(HasTraits):
                 f"Could not read {local_path} to copy it to {self.name}: {exc}"
             ) from exc
 
-        remote_path = remote_dir / free_name(local_path.name, sha256, remote_hashes)
+        remote_path = remote_dir / self._free_name(
+            local_path.name, sha256, remote_hashes
+        )
         partial_path = remote_path.with_name(f".{remote_path.name}.partial")
         quoted_dir, quoted_partial, quoted_path = (
             shlex.quote(str(path)) for path in (remote_dir, partial_path, remote_path)
@@ -269,14 +284,30 @@ class SshFileTransfer(HasTraits):
 
     def _cache_path(self, file_name, sha256):
         """Return the cached copy holding ``sha256``'s content, else a free
-        name in the cache for one."""
+        name in the cache for one; an unsafe ``file_name`` is refused
+        either way."""
         cached = self._cached_hashes()
+        cache_name = self._free_name(file_name, sha256, cached)
 
         for name, digest in cached.items():
             if digest == sha256:
                 return self.cache_dir / name
 
-        return self.cache_dir / free_name(file_name, sha256, cached)
+        return self.cache_dir / cache_name
+
+    def _free_name(self, file_name, sha256, taken_names):
+        """``free_name``, refusing an unsafe name with a
+        RemoteFileTransferError."""
+
+        try:
+            return free_name(file_name, sha256, taken_names)
+
+        except ValueError as exc:
+            logger.warning(f"Device transfer with {self.name} refused: {exc}")
+
+            raise RemoteFileTransferError(
+                f"Refused to copy {file_name!r}: not a plain file name."
+            ) from exc
 
     @staticmethod
     def _holds(local_path, sha256):

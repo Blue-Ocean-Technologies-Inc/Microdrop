@@ -33,6 +33,12 @@ ATOMIC_WRITE_RETRY_DELAY_S = 0.05
 #: How much of a file is read at a time while hashing it.
 HASH_CHUNK_BYTES = 1024 * 1024
 
+#: What a file or folder name from another machine must not be or hold
+#: before a path here is built from it: it would climb out of the folder it
+#: goes in, or name another folder or a drive on Windows.
+UNSAFE_PATH_PARTS = frozenset({"", ".", ".."})
+UNSAFE_PATH_CHARACTERS = ("/", "\\", ":", "\0")
+
 
 def open_html_in_browser(file_path):
     """Open an HTML file in the default web browser, from any thread.
@@ -149,6 +155,14 @@ def file_sha256(path):
             digest.update(chunk)
 
     return digest.hexdigest()
+
+
+def is_unsafe_path_part(part):
+    """Whether ``part``, one file or folder name from another machine, could
+    leave the folder a path here puts it in."""
+    return part in UNSAFE_PATH_PARTS or any(
+        character in part for character in UNSAFE_PATH_CHARACTERS
+    )
 
 
 def _replace_with_retry(source, destination):

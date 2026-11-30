@@ -137,3 +137,56 @@ def test_duplicates_queued_behind_a_load_apply_once(controller, devices, gui):
     gui.run_all()
 
     assert controller.applied == [str(devices[1])]
+
+
+#: Names another machine could send that would leave the joined laptop's
+#: device cache.
+UNSAFE_FILE_NAMES = [r"..\..\x.svg", r"C:\x.svg", "/etc/x.svg", "a/../b.svg"]
+
+
+@pytest.mark.parametrize("file_name", UNSAFE_FILE_NAMES)
+def test_unsafe_file_name_is_refused_before_any_copy(
+    controller, gui, monkeypatch, file_name
+):
+    fetched = []
+
+    class _Transfer:
+        def fetch(self, remote_path, sha256, local_path=None, on_progress=None):
+            fetched.append(remote_path)
+
+    monkeypatch.setattr(
+        device_mirror_controller, "joined_file_transfer", lambda: _Transfer()
+    )
+    message = json.dumps(
+        {
+            "origin": str(uuid.uuid4()),
+            "file_name": file_name,
+            "sha256": "0" * 64,
+            "path": f"/home/pi/devices/{file_name}",
+        }
+    )
+
+    controller.receive_device(message)
+    gui.run_all()
+
+    assert fetched == []
+    assert controller.applied == []
+
+
+@pytest.mark.parametrize(
+    "path", ["devices/x.svg", "/home/pi/../../x.svg", r"C:\devices\..\x.svg"]
+)
+def test_relative_or_climbing_path_is_refused(controller, gui, path):
+    message = json.dumps(
+        {
+            "origin": str(uuid.uuid4()),
+            "file_name": "x.svg",
+            "sha256": "0" * 64,
+            "path": path,
+        }
+    )
+
+    controller.receive_device(message)
+    gui.run_all()
+
+    assert controller.applied == []

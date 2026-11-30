@@ -9,11 +9,11 @@
 # Thanks for using Microdrop open source!
 
 # Standard library imports.
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Literal, get_args
 
 # Third-party imports.
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 # Microdrop package imports.
 from device_viewer.interfaces.base_device_viewer_layer import (
@@ -101,6 +101,7 @@ from dropbot_controller.consts import (
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
+from microdrop_utils.file_handler import is_unsafe_path_part
 
 # ---------------------------------------------------------------------------
 # Package identity
@@ -342,6 +343,31 @@ class DeviceMirrorMessage(BaseModel):
 
     # Absolute path of the file on the machine whose Redis this is.
     path: str
+
+    # Both may come from another machine and are made into paths here: a
+    # joined laptop copies the device into its cache under the path's name.
+    @field_validator("file_name")
+    @classmethod
+    def _plain_file_name(cls, file_name):
+
+        if is_unsafe_path_part(file_name):
+            raise ValueError(f"not a plain file name: {file_name!r}")
+
+        return file_name
+
+    @field_validator("path")
+    @classmethod
+    def _absolute_path_without_climbing(cls, path):
+        windows_path = PureWindowsPath(path)
+
+        if not (PurePosixPath(path).is_absolute() or windows_path.is_absolute()):
+            raise ValueError(f"not an absolute path: {path!r}")
+
+        # The Windows parse splits on both separators.
+        if "\0" in path or any(part in (".", "..") for part in windows_path.parts):
+            raise ValueError(f"climbs out of its folder: {path!r}")
+
+        return path
 
 
 class DeviceMirrorRequestMessage(BaseModel):
