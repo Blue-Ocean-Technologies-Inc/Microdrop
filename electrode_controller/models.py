@@ -36,11 +36,6 @@ class ElectrodeChannelsRequest(BaseModel):
     # Using StrictInt ensures it strictly accepts a 1D array of integers
     channels: set[StrictInt]
 
-    # Uuid of the device viewer model whose user actuation this is, so other
-    # frontends can mirror it and the sender can skip its own echo. None for
-    # protocol-driven actuation. Backends ignore it.
-    origin: str | None = None
-
     @field_validator("channels")
     @classmethod
     def validate_channel_bounds(cls, values: set[int], info: ValidationInfo):
@@ -61,14 +56,11 @@ class ElectrodeChannelsRequest(BaseModel):
 class ElectrodeStateChangePublisher(ValidatedTopicPublisher):
     validator_class = ElectrodeChannelsRequest
 
-    def publish(self, actuated_channels: set[int], *args, origin=None, **kwargs):
+    def publish(self, actuated_channels: set[int], *args, **kwargs):
         """
-        Construct payload for publisher using the actuated channels set and
-        the optional uuid of the device viewer the actuation came from.
+        Construct payload for publisher using the actuated channels set.
         """
-        super().publish(
-            {"channels": actuated_channels, "origin": origin}, *args, **kwargs
-        )
+        super().publish({"channels": actuated_channels}, *args, **kwargs)
 
 
 class ElectrodeDisableRequestPublisher(ValidatedTopicPublisher):

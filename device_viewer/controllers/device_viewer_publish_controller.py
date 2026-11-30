@@ -46,6 +46,7 @@ from ..consts import (
     LIQUID_CAPACITANCE_KEY,
     PHASE_NAVIGATION_MODE,
     STEP_PARAM_NAMES,
+    electrodes_mirror_publisher,
     volume_estimate_publisher,
 )
 from ..models.alpha import AlphaValue
@@ -273,11 +274,34 @@ class DeviceViewerPublishController(HasTraits):
                     f"channels: {self.model.electrodes.actuated_channels}"
                 )
                 electrode_state_change_publisher.publish(
-                    self.model.electrodes.actuated_channels,
-                    origin=str(self.model.uuid),
+                    self.model.electrodes.actuated_channels
                 )
 
                 return
+
+    @observe("model.electrodes.actuated_channels.items")
+    def publish_electrodes_mirror(self, event):
+        """Send every local actuation change to the other frontends' device
+        viewers, realtime mode on or off, connected or not.
+
+        Changes applied under ``_disable_state_messages`` are skipped: a
+        mirrored message (republishing it would ping-pong) or a protocol
+        step's display, which reaches every frontend on its own topic.
+        """
+        # Assigning the model or its electrodes is no actuation change; it
+        # would clear the other views with this one's start-up state.
+        if not isinstance(event, SetChangeEvent) and event.name != "actuated_channels":
+            return
+
+        if self._disable_state_messages:
+            return
+
+        electrodes_mirror_publisher.publish(
+            {
+                "origin": str(self.model.uuid),
+                "channels": sorted(self.model.electrodes.actuated_channels),
+            }
+        )
 
     @observe("model.protocol_running")
     @observe("model.free_mode")

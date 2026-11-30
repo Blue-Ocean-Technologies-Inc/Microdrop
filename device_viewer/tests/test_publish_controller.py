@@ -86,10 +86,20 @@ def electrode_publisher():
 
 
 @pytest.fixture
-def controller(model, send, electrode_publisher):
+def mirror_publisher():
+    with patch(
+        "device_viewer.controllers.device_viewer_publish_controller."
+        "electrodes_mirror_publisher"
+    ) as mock:
+        yield mock
+
+
+@pytest.fixture
+def controller(model, send, electrode_publisher, mirror_publisher):
     controller = DeviceViewerPublishController(model=model)
     send.reset_mock()
     electrode_publisher.reset_mock()
+    mirror_publisher.reset_mock()
 
     return controller
 
@@ -142,8 +152,24 @@ def test_electrode_update_published_in_free_mode(
     model.electrodes.actuated_channels = {0}
 
     electrode_publisher.publish.assert_called_once_with(
-        model.electrodes.actuated_channels, origin=str(model.uuid)
+        model.electrodes.actuated_channels
     )
+
+
+def test_electrodes_mirrored_with_realtime_off(controller, model, mirror_publisher):
+    model.electrodes.actuated_channels = {2, 0}
+
+    mirror_publisher.publish.assert_called_once_with(
+        {"origin": str(model.uuid), "channels": [0, 2]}
+    )
+
+
+def test_applied_mirror_not_mirrored_back(controller, model, mirror_publisher):
+    controller._disable_state_messages = True
+
+    model.electrodes.actuated_channels = {0}
+
+    mirror_publisher.publish.assert_not_called()
 
 
 def test_phase_navigation_echo_guard(controller, model, send):

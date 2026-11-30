@@ -26,7 +26,6 @@ import os
 
 # Third-party imports.
 import dramatiq
-from pydantic import ValidationError
 
 # Enthought library imports.
 from pyface.api import GUI
@@ -34,7 +33,6 @@ from pyface.tasks.api import TraitsDockPane
 from traits.api import HasTraits, Instance, Str, provides
 
 # Microdrop package imports.
-from electrode_controller.consts import ElectrodeChannelsRequest
 from microdrop_application.dialogs.pyface_wrapper import error
 from notifications.consts import LOG_RECORDED_EXTRA
 from pluggable_protocol_tree.models.display_state import ProtocolTreeDisplayMessage
@@ -48,6 +46,7 @@ from microdrop_utils.i_dramatiq_controller_base import IDramatiqControllerBase
 
 # Local imports.
 from ..consts import (
+    ElectrodesMirrorMessage,
     PKG_name,
     camera_controls_applied_publisher,
     camera_settings_applied_publisher,
@@ -437,60 +436,25 @@ class DeviceViewerMessageController(HasTraits):
             ),
         )
 
-    def _on_electrodes_state_change_triggered(self, message):
-        """Mirror another frontend's user actuation onto this view.
+    def _on_electrodes_mirror_triggered(self, message):
+        """Show another frontend's actuated channels on this view."""
+        mirror = ElectrodesMirrorMessage.model_validate_json(message)
 
-        Our own echo (our uuid as origin) is dropped. A request without an
-        origin is mirrored too: an older MicroDrop's clicks carry none.
-        Protocol-driven actuation carries none either, but it only happens
-        during a run or route playback, which own the view, so nothing is
-        mirrored then.
-        """
-
-        try:
-            request = ElectrodeChannelsRequest.model_validate_json(message)
-        except ValidationError as e:
-            logger.warning(f"Bad electrodes state change {message!r}: {e}")
-
+        if mirror.origin == str(self.pane.model.uuid):
             return
 
-        if request.origin == str(self.pane.model.uuid):
-            return
+        GUI.invoke_later(self._apply_mirrored_channels, set(mirror.channels))
 
-        GUI.invoke_later(self._apply_mirrored_actuation, request.channels)
-
-    def _apply_mirrored_actuation(self, channels):
-        model = self.pane.model
-
-        # Re-checked on the GUI thread: a run or playback may have started
-        # while this request was queued.
-        if model.protocol_running or model.route_execution_service_executing:
-            logger.debug("Mirrored actuation dropped: protocol or playback active")
-
-            return
-
-        known_channels = model.electrodes.channels_electrode_ids_map
-        unknown = {channel for channel in channels if channel not in known_channels}
-
-        if unknown:
-            logger.debug(f"Mirrored actuation: channels not on this device {unknown}")
-
-        mirrored = set(channels) - unknown
-
-        if model.electrodes.actuated_channels == mirrored:
-            return
-
-        # Applied like an inbound display state: never republished to the
-        # hardware or the protocol, never recorded for undo.
+    def _apply_mirrored_channels(self, channels):
+        # Under the inbound-state guard: not republished to the hardware, the
+        # protocol or the other views, and not recorded for undo.
         publish_controller = self.pane.publish_controller
         publish_controller._disable_state_messages = True
-        publish_controller._undoing = True
 
         try:
-            model.electrodes.actuated_channels = mirrored
+            self.pane.model.electrodes.actuated_channels = channels
         finally:
             publish_controller._disable_state_messages = False
-            publish_controller._undoing = False
 
     def _on_drops_detected_triggered(self, message):
         detected_channels = json.loads(message).get("detected_channels") or []

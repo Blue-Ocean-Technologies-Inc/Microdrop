@@ -11,6 +11,9 @@
 # Standard library imports.
 from pathlib import Path
 
+# Third-party imports.
+from pydantic import BaseModel
+
 # Microdrop package imports.
 from device_viewer.interfaces.base_device_viewer_layer import (
     # The layer contract (#650) is a public, versioned API for layer
@@ -94,7 +97,6 @@ from dropbot_controller.consts import (
     HALTED,
     REALTIME_MODE_UPDATED,
 )
-from electrode_controller.consts import ELECTRODES_STATE_CHANGE
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
@@ -161,6 +163,12 @@ PHASE_NAVIGATION_REQUEST = "ui/device_viewer/phase_navigation_request"
 # {"phase_index": <0-based int>, "phase_total": <int>}; total 0 = no plan.
 PHASE_NAVIGATION_STATE = "ui/device_viewer/phase_navigation_state"
 
+# Device viewer -> every other device viewer (two frontends on one backend,
+# e.g. a laptop joined to a portable): the actuated channels after each
+# local change, realtime mode on or off. Display only — hardware actuation
+# stays on the realtime-gated ELECTRODES_STATE_CHANGE.
+DEVICE_VIEWER_ELECTRODES_MIRROR = "ui/device_viewer/electrodes_mirror"
+
 # Sidebar route-executor execution params -> the selected protocol step.
 # Published by the DV commit button; consumed by the active protocol widget
 # (pluggable_protocol_tree sync controller; protocol_grid keeps its own
@@ -226,8 +234,8 @@ ACTOR_TOPIC_DICT = {
         DEVICE_VIEWER_LOAD_SVG_REQUEST,
         PHASE_NAVIGATION_MODE,
         PHASE_NAVIGATION_REQUEST,
-        # Another frontend's user actuation, mirrored onto this view.
-        ELECTRODES_STATE_CHANGE,
+        # Another frontend's actuated channels, mirrored onto this view.
+        DEVICE_VIEWER_ELECTRODES_MIRROR,
         # Note: DEVICE_VIEWER_GEOMETRY_CHANGED is published BY the DV;
         # the DV does not consume it. The pluggable_protocol_tree
         # controller subscribes via SYNC_ACTOR_TOPIC_DICT. Likewise
@@ -235,6 +243,19 @@ ACTOR_TOPIC_DICT = {
         # are only published here, for the requester to subscribe to.
     ]
 }
+
+
+# ---------------------------------------------------------------------------
+# Topic payloads
+# ---------------------------------------------------------------------------
+class ElectrodesMirrorMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_ELECTRODES_MIRROR."""
+
+    # Uuid of the publishing device viewer model, so it can skip its echo.
+    origin: str
+
+    channels: list[int]
+
 
 # ---------------------------------------------------------------------------
 # Publishers
@@ -311,6 +332,9 @@ camera_state_publisher = ValidatedTopicPublisher(
 )
 volume_estimate_publisher = ValidatedTopicPublisher(
     topic=DEVICE_VIEWER_VOLUME_ESTIMATE, validator_class=VolumeEstimateMessage
+)
+electrodes_mirror_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_ELECTRODES_MIRROR, validator_class=ElectrodesMirrorMessage
 )
 
 APP_GLOBALS_KEYS = [
