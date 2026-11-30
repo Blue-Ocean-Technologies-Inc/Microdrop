@@ -13,8 +13,10 @@
 The Pi keeps its full app and its own Redis on its 127.0.0.1. An ssh local
 forward maps a free port here onto that Redis, and this process — frontend
 only, no Redis server of its own — points every Redis client at the forward
-before any plugin module is imported. Nothing is synced to the Pi; a version
-different from this checkout's is logged, not refused. This computer's
+before any plugin module is imported. Nothing is synced to the Pi but the
+device SVGs the two GUIs load, which this computer copies either way over
+the same ssh options (:mod:`.device_transfer`); a version different from
+this checkout's is logged, not refused. This computer's
 preferences stay out of the Pi's app_globals (see
 :mod:`microdrop_utils.remote_join`).
 
@@ -72,6 +74,7 @@ from .consts import (
     LOOPBACK_HOST,
     STOP_TIMEOUT_S,
 )
+from .device_transfer import SshFileTransfer
 from .store import ConnectionStore
 
 # Logger import.
@@ -598,6 +601,12 @@ def joined_session_context(connection, store=None):
                 local_port=local_port,
                 local_version=local_version,
                 remote_version=remote_version,
+                file_transfer=SshFileTransfer(
+                    name=connection.name,
+                    destination=destination,
+                    ssh_options=options,
+                    cache_dir=store.device_cache_dir(connection),
+                ),
             )
             log_join_limits(connection.name)
 

@@ -466,6 +466,14 @@ class DeviceViewerMessageController(HasTraits):
         logger.info(f"Electrodes mirror request answered: asked by {request.origin}")
         GUI.invoke_later(self.pane.publish_controller.publish_electrodes_snapshot)
 
+    def _on_device_mirror_triggered(self, message):
+        """Load the device another frontend's user loaded."""
+        self.pane.device_mirror.receive_device(message)
+
+    def _on_device_mirror_request_triggered(self, message):
+        """Answer another frontend's device viewer with this one's device."""
+        self.pane.device_mirror.answer_request(message)
+
     def _on_drops_detected_triggered(self, message):
         detected_channels = json.loads(message).get("detected_channels") or []
 

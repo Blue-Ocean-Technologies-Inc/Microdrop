@@ -9,6 +9,7 @@
 # Thanks for using Microdrop open source!
 
 # Standard library imports.
+import hashlib
 import os
 import platform
 import subprocess
@@ -109,6 +110,11 @@ def write_atomically(path, content):
     except BaseException:
         partial_path.unlink(missing_ok=True)
         raise
+
+
+def file_sha256(path):
+    """Return the hex SHA-256 of the file at ``path``."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def _replace_with_retry(source, destination):

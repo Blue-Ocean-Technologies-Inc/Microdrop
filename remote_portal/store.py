@@ -15,6 +15,7 @@ folder of the application home::
         connections.json    the connections, with a schema version
         known_hosts         pinned host keys, OpenSSH format
         keys/<id>, <id>.pub one key pair per connection
+        devices/<id>/       device SVGs copied down from that Pi
 
 Paramiko-free: host keys arrive as their type and base64 text.
 """
@@ -37,6 +38,7 @@ from .consts import (
     CONNECTIONS_FILENAME,
     CONNECTIONS_SCHEMA_VERSION,
     DEFAULT_SSH_PORT,
+    DEVICES_DIRNAME,
     KEYS_DIRNAME,
     KNOWN_HOSTS_FILENAME,
 )
@@ -88,6 +90,11 @@ class ConnectionStore(HasTraits):
 
     def _get_keys_dir(self):
         return self.root / KEYS_DIRNAME
+
+    def device_cache_dir(self, connection):
+        """Return the folder device SVGs copied down from ``connection``'s
+        Pi are kept in."""
+        return self.root / DEVICES_DIRNAME / connection.id
 
     # --- Connections ---------------------------------------------------------
 

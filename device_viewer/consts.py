@@ -174,6 +174,16 @@ DEVICE_VIEWER_ELECTRODES_MIRROR = "ui/device_viewer/electrodes_mirror"
 # a joining laptop opens showing the portable's electrodes instead of none.
 DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST = "ui/device_viewer/electrodes_mirror_request"
 
+# Device viewer -> every other device viewer: the user loaded this device,
+# load it too. The path is on the machine whose Redis this is (a joined
+# laptop copies its file to the Pi first); a viewer on another machine
+# copies the file down before loading it.
+DEVICE_VIEWER_DEVICE_MIRROR = "ui/device_viewer/device_mirror"
+
+# A joining device viewer -> every other device viewer: send me your device.
+# Each answers with a DEVICE_MIRROR, so a joining laptop opens the Pi's.
+DEVICE_VIEWER_DEVICE_MIRROR_REQUEST = "ui/device_viewer/device_mirror_request"
+
 # Sidebar route-executor execution params -> the selected protocol step.
 # Published by the DV commit button; consumed by the active protocol widget
 # (pluggable_protocol_tree sync controller; protocol_grid keeps its own
@@ -243,6 +253,9 @@ ACTOR_TOPIC_DICT = {
         DEVICE_VIEWER_ELECTRODES_MIRROR,
         # Another frontend's device viewer asking for this one's channels.
         DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST,
+        # Another frontend's device load, and its request for this one's.
+        DEVICE_VIEWER_DEVICE_MIRROR,
+        DEVICE_VIEWER_DEVICE_MIRROR_REQUEST,
         # Note: DEVICE_VIEWER_GEOMETRY_CHANGED is published BY the DV;
         # the DV does not consume it. The pluggable_protocol_tree
         # controller subscribes via SYNC_ACTOR_TOPIC_DICT. Likewise
@@ -266,6 +279,28 @@ class ElectrodesMirrorMessage(BaseModel):
 
 class ElectrodesMirrorRequestMessage(BaseModel):
     """Payload for DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST."""
+
+    # Uuid of the asking device viewer model, so it does not answer itself.
+    origin: str
+
+
+class DeviceMirrorMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_DEVICE_MIRROR."""
+
+    # Uuid of the publishing device viewer model, so it can skip its echo.
+    origin: str
+
+    # The device file's name and the SHA-256 of its content: a viewer that
+    # already shows that content does not load it again.
+    file_name: str
+    sha256: str
+
+    # Absolute path of the file on the machine whose Redis this is.
+    path: str
+
+
+class DeviceMirrorRequestMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_DEVICE_MIRROR_REQUEST."""
 
     # Uuid of the asking device viewer model, so it does not answer itself.
     origin: str
@@ -353,6 +388,13 @@ electrodes_mirror_publisher = ValidatedTopicPublisher(
 electrodes_mirror_request_publisher = ValidatedTopicPublisher(
     topic=DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST,
     validator_class=ElectrodesMirrorRequestMessage,
+)
+device_mirror_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_DEVICE_MIRROR, validator_class=DeviceMirrorMessage
+)
+device_mirror_request_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_DEVICE_MIRROR_REQUEST,
+    validator_class=DeviceMirrorRequestMessage,
 )
 
 APP_GLOBALS_KEYS = [

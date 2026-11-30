@@ -38,6 +38,14 @@ CONNECTIONS_DIRNAME = "remote_connections"
 CONNECTIONS_FILENAME = "connections.json"
 KNOWN_HOSTS_FILENAME = "known_hosts"
 KEYS_DIRNAME = "keys"
+DEVICES_DIRNAME = "devices"
+
+#: How long one device file copy to or from a joined Pi may take.
+TRANSFER_TIMEOUT_S = 60
+
+#: Hex digits of a file's SHA-256 added to its name when another file with
+#: different content already holds that name.
+SHORT_HASH_LENGTH = 8
 
 #: Bumped when the layout of a saved connection changes incompatibly.
 CONNECTIONS_SCHEMA_VERSION = 1

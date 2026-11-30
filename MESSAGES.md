@@ -106,6 +106,8 @@ Receiving: (Via handlers)
 - PHASE_NAVIGATION_REQUEST "ui/device_viewer/phase_navigation_request"
 - DEVICE_VIEWER_ELECTRODES_MIRROR "ui/device_viewer/electrodes_mirror" (** also self-published) — another frontend's actuated channels (`ElectrodesMirrorMessage`; `origin` = that device viewer model's uuid), applied onto `actuated_channels` under `_disable_state_messages`, so nothing is republished (no hardware request, state message or mirror) and no undo step is recorded; its own echo is dropped (`_on_electrodes_mirror_triggered`)
 - DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST "ui/device_viewer/electrodes_mirror_request" (** also self-published) — another device viewer loaded a device and asks for the actuated channels (`ElectrodesMirrorRequestMessage`; `origin` = its model uuid); answered with a DEVICE_VIEWER_ELECTRODES_MIRROR snapshot of this view, its own request ignored (`_on_electrodes_mirror_request_triggered`)
+- DEVICE_VIEWER_DEVICE_MIRROR "ui/device_viewer/device_mirror" (** also self-published) — another frontend's user loaded a device (`DeviceMirrorMessage`; `origin`, `file_name`, `sha256`, `path` on the Redis host); loaded here without being sent back, skipped when this view already shows that content; see the device mirror flow below (`_on_device_mirror_triggered`)
+- DEVICE_VIEWER_DEVICE_MIRROR_REQUEST "ui/device_viewer/device_mirror_request" (** also self-published) — a joining device viewer asks for the loaded device (`DeviceMirrorRequestMessage`); answered with a DEVICE_VIEWER_DEVICE_MIRROR, its own request ignored (`_on_device_mirror_request_triggered`)
 - DEVICE_VIEWER_CAMERA_SELECT_SOURCE "ui/device_viewer/camera/select_source" (see the camera source selection flow below)
 - DEVICE_VIEWER_CAMERA_APPLY_SETTINGS "ui/device_viewer/camera/apply_settings" (a step's capture setup; see the per-step capture camera settings flow below)
 - DISABLED_CHANNELS_CHANGED "hardware/signals/disabled_channels_changed" (replaces the hardware-disabled set only; see the disabled channels flow below)
@@ -115,6 +117,8 @@ Sending: (Via publish_method)
 - ELECTRODES_STATE_CHANGE "dropbot/requests/electrodes_state_change"
 - ** DEVICE_VIEWER_ELECTRODES_MIRROR "ui/device_viewer/electrodes_mirror" (`electrodes_mirror_publisher`; every local `actuated_channels` change — click, undo/redo, clear, route playback, phase nav — whether or not realtime mode is on or a device is connected; changes applied under `_disable_state_messages` (an inbound mirror or protocol display state) are not sent); also sent as the answer to a DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST
 - ** DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST "ui/device_viewer/electrodes_mirror_request" (`electrodes_mirror_request_publisher`; each time this view loads a device, so a joining laptop starts from the portable's electrodes)
+- ** DEVICE_VIEWER_DEVICE_MIRROR "ui/device_viewer/device_mirror" (`device_mirror_publisher`; a device the user loads — Device menu, load-SVG request — never the start-up load or a mirrored one; also the answer to a DEVICE_VIEWER_DEVICE_MIRROR_REQUEST)
+- ** DEVICE_VIEWER_DEVICE_MIRROR_REQUEST "ui/device_viewer/device_mirror_request" (`device_mirror_request_publisher`; once after the start-up load, only in a joined process)
 - DETECT_DROPLETS "dropbot/requests/detect_droplets" (Find Liquid: the device's channels minus every disabled one; nothing when all are disabled)
 - START_DEVICE_MONITORING "dropbot/requests/start_device_monitoring"
 - SET_REALTIME_MODE "hardware/requests/set_realtime_mode" (T shortcut, via keyboard_shortcut_service)
@@ -500,6 +504,19 @@ The backend publishes `hardware/signals/connected` once, when it connects, so a 
 
 **Traced flow (light toggled on one GUI)**
 laptop light click → `SET_LIGHT_ON "False"` → `on_set_light_on_request` → LED to 0 → `LIGHT_FAN_STATE_UPDATED {light_on: false, fan_on: null}` → both GUIs: `light_on_reported = False`, `light_on = False` (the Pi's controller sees the change match the report and publishes nothing).
+
+### Device mirror: one device across a joined laptop and the Pi
+
+Both GUIs show the same device SVG. `DeviceMirrorController` (device_viewer) sends a user load as `DEVICE_VIEWER_DEVICE_MIRROR {origin, file_name, sha256, path}`, where `path` is always on the machine whose Redis this is (the Pi), and loads a received one through `_apply_mirrored_device` (asks first when this view has unsaved edits) with `mirror=False`, so it is never sent back. A view already showing content with that `sha256` loads nothing.
+
+Only the joined laptop moves files, through the join's `IRemoteFileTransfer` (`microdrop_utils.remote_join.joined_file_transfer()`; `remote_portal.device_transfer.SshFileTransfer`, one `ssh` per copy with the join's options), on a thread of its own. A failed copy is logged and shown in a "Device Not Mirrored" dialog on the laptop; the views then differ.
+
+- Pi → laptop: the laptop copies `path` down into `<app_home>/remote_connections/devices/<connection id>/` unless a cached file has that SHA-256 (a name taken by other content gets `-<8 hex>` added), then loads the copy.
+- Laptop → Pi: the laptop looks for a file with that SHA-256 in the Pi's device folder (`DEVICE_REPO_DIR_KEY` in app_globals, written by the Pi), uploads it there when none has it (same suffix rule), and sends the Pi-side path.
+- Join: after its start-up load, the joined laptop sends `DEVICE_VIEWER_DEVICE_MIRROR_REQUEST`; the Pi answers with its device.
+
+**Traced flow (device loaded on the laptop)**
+laptop Device > Load… `chip.svg` → `push` hashes the files in the Pi's device folder over ssh → uploads `chip.svg` there → `DEVICE_VIEWER_DEVICE_MIRROR {path: "<Pi device folder>/chip.svg"}` → laptop drops its own echo; Pi `_on_device_mirror_triggered` → file is local → loads it with `mirror=False`.
 
 ### Portable DropBot status: change-only events, poll fallback (#1051, #1082)
 

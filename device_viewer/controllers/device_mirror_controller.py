@@ -1,0 +1,238 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Mirror the loaded device between frontends sharing one Redis — a laptop
+joined to a portable DropBot and the Pi's own GUI.
+
+A device the user loads is sent as DEVICE_VIEWER_DEVICE_MIRROR; a viewer
+receiving one loads the same device without sending it back, unless it
+already shows that content. The payload's path is on the machine whose
+Redis this is, so only a joined laptop moves files, through the join's
+IRemoteFileTransfer (``microdrop_utils.remote_join``): it copies its file
+into the Pi's device folder before sending, and the Pi's file down before
+loading it. Copies run on a thread of their own; a failure is logged and
+shown to the user.
+"""
+
+# Standard library imports.
+import threading
+from pathlib import Path
+
+# Third-party imports.
+from redis.exceptions import RedisError
+
+# Enthought library imports.
+from pyface.api import GUI
+from traits.api import Callable, HasTraits, Instance
+
+# Microdrop package imports.
+from microdrop_application.dialogs.pyface_wrapper import error
+from microdrop_application.helpers import get_microdrop_redis_globals_manager
+
+# Microdrop utils imports.
+from microdrop_utils.file_handler import file_sha256
+from microdrop_utils.remote_join import (
+    RemoteFileTransferError,
+    is_joined_remote,
+    joined_file_transfer,
+)
+
+# Local imports.
+from ..consts import (
+    DEVICE_REPO_DIR_KEY,
+    DeviceMirrorMessage,
+    DeviceMirrorRequestMessage,
+    device_mirror_publisher,
+    device_mirror_request_publisher,
+)
+from ..interfaces.i_main_model import IDeviceViewMainModel
+from ..services.svg_persistence_service import SvgPersistenceService
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+app_globals = get_microdrop_redis_globals_manager()
+
+
+class DeviceMirrorController(HasTraits):
+    """Send this viewer's device loads to the other viewers and load theirs."""
+
+    #: Device view model; its uuid marks this viewer's messages.
+    model = Instance(IDeviceViewMainModel)
+
+    #: Knows which device file this viewer has loaded.
+    svg_persistence = Instance(SvgPersistenceService)
+
+    #: Loads a received device's local path into this viewer without
+    #: sending it back; called on the GUI thread.
+    apply_device = Callable()
+
+    # ---------------------------------------------------------- sending
+
+    def publish_device(self, svg_file=None):
+        """Send the device in ``svg_file`` (default: the loaded one) to the
+        other viewers; a joined laptop first copies it to the Pi."""
+        svg_file = str(svg_file or self.svg_persistence.loaded_path)
+
+        if not svg_file:
+            return
+
+        transfer = joined_file_transfer()
+
+        if transfer is not None:
+            threading.Thread(
+                target=self._push_and_publish, args=(transfer, svg_file), daemon=True
+            ).start()
+
+            return
+
+        try:
+            sha256 = file_sha256(svg_file)
+
+        except OSError as exc:
+            logger.error(f"Device mirror not sent: cannot read {svg_file}: {exc}")
+
+            return
+
+        self._publish(svg_file, sha256)
+
+    def _push_and_publish(self, transfer, svg_file):
+        """Copy ``svg_file`` into the Pi's device folder, then send the copy."""
+
+        try:
+            sha256 = file_sha256(svg_file)
+            remote_dir = app_globals.get(DEVICE_REPO_DIR_KEY)
+
+            if not remote_dir:
+                raise RemoteFileTransferError(
+                    "the portable has not said where it keeps device files yet."
+                )
+
+            remote_path = transfer.push(svg_file, sha256, remote_dir)
+
+        except (OSError, RedisError, RemoteFileTransferError) as exc:
+            self._report_failure(
+                f"Could not send {Path(svg_file).name} to the joined portable: {exc}"
+            )
+
+            return
+
+        self._publish(remote_path, sha256)
+
+    def _publish(self, path, sha256):
+        file_name = Path(path).name
+
+        logger.info(
+            f"Device mirror sent: {file_name} ({sha256[:8]}) at {path}, "
+            f"origin {self.model.uuid}"
+        )
+        device_mirror_publisher.publish(
+            {
+                "origin": str(self.model.uuid),
+                "file_name": file_name,
+                "sha256": sha256,
+                "path": str(path),
+            }
+        )
+
+    def request_device(self):
+        """Ask the other viewers for their device when this process joined
+        a portable's MicroDrop, so the laptop opens the Pi's device."""
+
+        if not is_joined_remote():
+            return
+
+        logger.info(f"Device mirror request sent: origin {self.model.uuid}")
+        device_mirror_request_publisher.publish({"origin": str(self.model.uuid)})
+
+    # -------------------------------------------------------- receiving
+
+    def receive_device(self, message):
+        """Load another viewer's device here, copying it down first on a
+        joined laptop. Called on the Dramatiq worker thread."""
+        mirror = DeviceMirrorMessage.model_validate_json(message)
+
+        if mirror.origin == str(self.model.uuid):
+            return
+
+        logger.info(
+            f"Device mirror received: {mirror.file_name} ({mirror.sha256[:8]}) at "
+            f"{mirror.path}, origin {mirror.origin}"
+        )
+
+        if mirror.sha256 == self._loaded_sha256():
+            logger.info(f"Device mirror: {mirror.file_name} is already loaded here")
+
+            return
+
+        transfer = joined_file_transfer()
+
+        if transfer is not None:
+            threading.Thread(
+                target=self._fetch_and_apply, args=(transfer, mirror), daemon=True
+            ).start()
+
+            return
+
+        if not Path(mirror.path).is_file():
+            logger.warning(
+                f"Device mirror: {mirror.path} is not on this computer; not loaded"
+            )
+
+            return
+
+        GUI.invoke_later(self.apply_device, mirror.path)
+
+    def _fetch_and_apply(self, transfer, mirror):
+        """Copy the Pi's device down, then load the local copy."""
+
+        try:
+            local_path = transfer.fetch(mirror.path, mirror.sha256)
+
+        except RemoteFileTransferError as exc:
+            self._report_failure(
+                f"Could not copy {mirror.file_name} from the joined portable: {exc}"
+            )
+
+            return
+
+        logger.info(f"Device mirror: loading {local_path} for {mirror.file_name}")
+        GUI.invoke_later(self.apply_device, str(local_path))
+
+    def answer_request(self, message):
+        """Send this viewer's device to the viewer that asked for it."""
+        request = DeviceMirrorRequestMessage.model_validate_json(message)
+
+        if request.origin == str(self.model.uuid):
+            return
+
+        logger.info(f"Device mirror request answered: asked by {request.origin}")
+        GUI.invoke_later(self.publish_device)
+
+    # ---------------------------------------------------------- helpers
+
+    def _loaded_sha256(self):
+        """Return the SHA-256 of the loaded device file, "" when none."""
+        loaded_path = self.svg_persistence.loaded_path
+
+        if not loaded_path:
+            return ""
+
+        try:
+            return file_sha256(loaded_path)
+
+        except OSError:
+            # Moved or deleted since it was loaded: whatever arrives differs.
+            return ""
+
+    def _report_failure(self, message):
+        logger.error(f"Device mirror failed: {message}")
+        GUI.invoke_later(error, None, message, title="Device Not Mirrored")

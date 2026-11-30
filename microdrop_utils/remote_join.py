@@ -15,10 +15,14 @@ Redis: it shows and drives what runs there, but never writes this
 computer's preference values into the Pi's app_globals. The launch sets the
 flag before any plugin module is imported; the places that seed
 preferences into app_globals check it.
+
+The join also hands over how files reach the joined machine
+(:class:`IRemoteFileTransfer`), so a plugin can copy one there or back
+without knowing it goes over ssh.
 """
 
 # Enthought library imports.
-from traits.api import HasTraits, Int, Str
+from traits.api import HasTraits, Instance, Int, Interface, Str
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join_keys import now_text
@@ -27,6 +31,28 @@ from microdrop_utils.remote_join_keys import now_text
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
+
+
+class RemoteFileTransferError(RuntimeError):
+    """A file could not be copied to or from the joined machine."""
+
+
+class IRemoteFileTransfer(Interface):
+    """Copies files between this computer and the machine it joined.
+
+    Both calls block for as long as the copy takes: call them off the GUI
+    thread. Both raise RemoteFileTransferError on failure.
+    """
+
+    def fetch(self, remote_path, sha256):
+        """Return a local path holding the joined machine's ``remote_path``,
+        whose content hashes to ``sha256``; copied down only when no local
+        copy has that content yet."""
+
+    def push(self, local_path, sha256, remote_dir):
+        """Return the path, in ``remote_dir`` on the joined machine, of a
+        file with ``local_path``'s content (hashing to ``sha256``); uploaded
+        only when no file there has it yet."""
 
 
 class JoinedRemote(HasTraits):
@@ -49,12 +75,23 @@ class JoinedRemote(HasTraits):
     #: When the join started, as the join lease's ``since`` reads.
     since = Str()
 
+    #: Copies files to and from the joined machine; None when the join
+    #: gave none.
+    file_transfer = Instance(IRemoteFileTransfer)
+
 
 #: The joined machine; None when this process runs on its own Redis.
 _joined_remote = None
 
 
-def set_joined_host(name, host="", local_port=0, local_version="", remote_version=""):
+def set_joined_host(
+    name,
+    host="",
+    local_port=0,
+    local_version="",
+    remote_version="",
+    file_transfer=None,
+):
     """Mark this process as joined to ``name``'s running MicroDrop."""
     global _joined_remote
 
@@ -65,6 +102,7 @@ def set_joined_host(name, host="", local_port=0, local_version="", remote_versio
         local_version=local_version,
         remote_version=remote_version,
         since=now_text(),
+        file_transfer=file_transfer,
     )
 
 
@@ -76,6 +114,12 @@ def joined_remote():
 def joined_host_name():
     """Return the joined machine's name, or "" when not joined."""
     return "" if _joined_remote is None else _joined_remote.name
+
+
+def joined_file_transfer():
+    """Return the joined machine's IRemoteFileTransfer, or None when this
+    process is not joined or the join gave none."""
+    return None if _joined_remote is None else _joined_remote.file_transfer
 
 
 def is_joined_remote():

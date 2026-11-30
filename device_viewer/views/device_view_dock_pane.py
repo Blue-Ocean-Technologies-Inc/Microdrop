@@ -93,6 +93,7 @@ from ..controllers.camera_alignment_controller import (
     CameraAlignmentWorkflowController,
 )
 from ..controllers.device_load_controller import DeviceLoadController
+from ..controllers.device_mirror_controller import DeviceMirrorController
 from ..controllers.device_viewer_message_controller import (
     DeviceViewerMessageController,
 )
@@ -212,6 +213,9 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
 
     #: Loads devices into the model, whether or not the view is built.
     device_loader = Instance(DeviceLoadController)
+
+    #: Mirrors device loads with the other frontends' device viewers.
+    device_mirror = Instance(DeviceMirrorController)
 
     #: True once ``create_contents`` has built the view; a device load
     #: rebuilds the view only then.
@@ -341,10 +345,17 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
         # controller so its inbound handlers can already reach it.
         self.publish_controller = DeviceViewerPublishController(model=self.model)
 
+        self.device_mirror = DeviceMirrorController(
+            model=self.model,
+            svg_persistence=self.svg_persistence,
+            apply_device=self._apply_mirrored_device,
+        )
+
         self.device_loader = DeviceLoadController(
             svg_persistence=self.svg_persistence,
             publish_controller=self.publish_controller,
             preferences=self.device_viewer_preferences,
+            device_mirror=self.device_mirror,
         )
 
         # Per-device saved endpoints and the combined endpoint/outline
@@ -831,12 +842,20 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
         # camera alignment saved for this camera on this device.
         self.camera_alignment_controller.device_loaded()
 
-    def _set_device_view_from_svg(self, svg_file=None):
+    def _set_device_view_from_svg(self, svg_file=None, mirror=True):
         """Load a device into the model now; rebuild the view from it only
-        once the view is built (its build shows the loaded device)."""
+        once the view is built (its build shows the loaded device). With
+        ``mirror``, the other frontends load it too."""
 
-        if self.device_loader.load(svg_file) and self.device_view_built:
+        if self.device_loader.load(svg_file, mirror=mirror) and self.device_view_built:
             self._initialize_svg_view()
+
+    def _apply_mirrored_device(self, svg_file):
+        """Load another frontend's device without sending it back, unless
+        the user keeps this one's unsaved edits."""
+
+        if self._proceed_despite_unsaved_changes():
+            self._set_device_view_from_svg(svg_file, mirror=False)
 
     # --------------------- UI initialization -----------------------
 
@@ -897,6 +916,9 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
         """Load the preferred device, publish the first state message, and
         follow zone edits — everything but the view."""
         self.device_loader.load()
+
+        # A joined laptop then switches to the Pi's device.
+        self.device_mirror.request_device()
 
         self.publish_controller.publish_model_message(event=None)
 
