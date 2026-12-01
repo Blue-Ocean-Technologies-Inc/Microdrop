@@ -7,13 +7,18 @@
 #
 # Usage: microdrop-ssh-enrollment on|off|status
 #
-#   on      PasswordAuthentication yes, reload ssh, and schedule "off" in
-#           WINDOW_S seconds on a transient systemd timer, which outlives
-#           MicroDrop. Calling it again restarts the window.
-#   off     PasswordAuthentication no, reload ssh, cancel the timer.
+#   on      Mark the window open (WINDOW_MARKER), schedule "off" in WINDOW_S
+#           seconds on a transient systemd timer, which outlives MicroDrop,
+#           then PasswordAuthentication yes and reload ssh. Calling it again
+#           restarts the window.
+#   off     PasswordAuthentication no and reload ssh, then cancel the timer
+#           and remove the marker. It never puts "yes" back: when sshd -t or
+#           the reload fails, "no" stays on disk for sshd's next start, the
+#           failure goes to the journal at crit, "off" exits non-zero and,
+#           while a window is open, runs again every RETRY_S seconds.
 #   status  Change nothing.
 #
-# Every command prints the resulting state as one line of JSON:
+# Every command that succeeds prints the resulting state as one line of JSON:
 #
 #   {"enabled": true, "remaining_s": 597}
 #
@@ -21,8 +26,8 @@
 # when no timer will turn it off (it was turned on outside this helper).
 #
 # Runs as root, through the sudoers rule installed beside it. It edits only
-# the PasswordAuthentication line of DROP_IN, validates the result with
-# "sshd -t" before reloading, and restores the file when that fails.
+# the PasswordAuthentication line of DROP_IN and validates the result with
+# "sshd -t" before reloading; "on" restores the file when that fails.
 
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -30,11 +35,19 @@ umask 022
 
 readonly SELF=/usr/local/sbin/microdrop-ssh-enrollment
 readonly DROP_IN=/etc/ssh/sshd_config.d/01-dropbot.conf
+# Neither name ends in .conf, so sshd's Include never reads them.
+readonly CANDIDATE=$DROP_IN.new
+readonly BACKUP=$DROP_IN.bak
 readonly SSH_SERVICE=ssh
 readonly WINDOW_S=600
+readonly RETRY_S=60
 readonly TIMER_UNIT=microdrop-ssh-enrollment-off
 readonly STATE_DIR=/run/microdrop-ssh-enrollment
 readonly DEADLINE_FILE=$STATE_DIR/deadline
+# Survives a reboot, unlike STATE_DIR: the boot unit closes the window only
+# while this exists, so a card set to password sign-in on purpose keeps it.
+readonly MARKER_DIR=/var/lib/microdrop-ssh-enrollment
+readonly WINDOW_MARKER=$MARKER_DIR/window-open
 readonly LOCK_TIMEOUT_S=20
 readonly TAG=microdrop-ssh-enrollment
 
@@ -69,13 +82,15 @@ effective_password_authentication() {
 
 # Write DROP_IN with its first PasswordAuthentication line set to $1, or
 # with one added before the first Match block (or at the end) when it has
-# none. Leaves every other line as it is.
+# none. Leaves every other line as it is. Each step returns on failure:
+# "off" runs it where set -e does not apply.
 write_drop_in() {
     local value=$1 candidate=$2
 
     if [[ ! -e $DROP_IN ]]; then
-        printf 'PasswordAuthentication %s\n' "$value" >"$candidate"
+        printf 'PasswordAuthentication %s\n' "$value" >"$candidate" || return 1
         chmod 0644 "$candidate"
+
         return
     fi
 
@@ -96,44 +111,51 @@ write_drop_in() {
         }
         { print }
         END { if (!done) print "PasswordAuthentication " value }
-    ' "$DROP_IN" >"$candidate"
+    ' "$DROP_IN" >"$candidate" || return 1
 
-    chown --reference="$DROP_IN" "$candidate"
+    chown --reference="$DROP_IN" "$candidate" || return 1
     chmod --reference="$DROP_IN" "$candidate"
 }
 
-set_password_authentication() {
-    local value=$1 existed=0
-    # Neither name ends in .conf, so sshd's Include never reads them.
-    local candidate=$DROP_IN.new backup=$DROP_IN.bak
+# Replace DROP_IN, in one rename, with a copy saying PasswordAuthentication $1.
+write_password_authentication() {
+    write_drop_in "$1" "$CANDIDATE" || return 1
+    mv -f "$CANDIDATE" "$DROP_IN"
+}
 
-    [[ -e $DROP_IN ]] && existed=1
-    write_drop_in "$value" "$candidate"
+# "on" fails closed: a file sshd -t rejects is put back as it was.
+open_password_sign_in() {
+    local existed=0
 
-    if ((existed)) && cmp -s "$candidate" "$DROP_IN"; then
-        rm -f "$candidate"
-        return
+    if [[ -e $DROP_IN ]]; then
+        existed=1
+        cp -p "$DROP_IN" "$BACKUP"
     fi
 
-    if ((existed)); then
-        cp -p "$DROP_IN" "$backup"
-    fi
-
-    mv -f "$candidate" "$DROP_IN"
+    write_password_authentication yes
     ensure_privsep_dir
 
     if ! sshd -t; then
         if ((existed)); then
-            mv -f "$backup" "$DROP_IN"
+            mv -f "$BACKUP" "$DROP_IN"
         else
             rm -f "$DROP_IN"
         fi
 
-        die "sshd -t rejected PasswordAuthentication $value; $DROP_IN restored"
+        die "sshd -t rejected PasswordAuthentication yes; $DROP_IN restored"
     fi
 
-    rm -f "$backup"
+    rm -f "$BACKUP"
     reload_ssh
+}
+
+# "off": "no" goes to disk whatever happens next and is never rolled back.
+# Returns non-zero when it could not be written, validated or reloaded.
+close_password_sign_in() {
+    write_password_authentication no &&
+        ensure_privsep_dir &&
+        sshd -t &&
+        reload_ssh
 }
 
 # At boot this runs before ssh.service has started: there is nothing to
@@ -145,24 +167,60 @@ reload_ssh() {
     fi
 }
 
+# Whether this run is the "off" the timer started, which systemd restarts
+# every RETRY_S seconds until it succeeds.
+running_from_timer() {
+    grep -q "/$TIMER_UNIT\.service\$" /proc/self/cgroup
+}
+
 cancel_timer() {
-    # Both fail when no window is open, which is what "off" wants anyway.
+    # These fail when no window is open, which is what "off" wants anyway.
     systemctl stop "$TIMER_UNIT.timer" 2>/dev/null || true
+
+    # A failed timer run waiting to retry; never this run itself.
+    if ! running_from_timer; then
+        systemctl stop "$TIMER_UNIT.service" 2>/dev/null || true
+    fi
+
     systemctl reset-failed "$TIMER_UNIT.timer" "$TIMER_UNIT.service" \
         2>/dev/null || true
 
     rm -f "$DEADLINE_FILE"
 }
 
+# Run "off" in $1 seconds, replacing any timer already set.
 schedule_off() {
+    local delay=$1
+
     cancel_timer
 
     systemd-run --quiet --collect --unit="$TIMER_UNIT" \
         --description="Close the MicroDrop SSH enrollment window" \
-        --on-active="$WINDOW_S" --timer-property=AccuracySec=1s \
-        "$SELF" off
+        --on-active="$delay" --timer-property=AccuracySec=1s \
+        --property=Restart=on-failure --property=RestartSec="$RETRY_S" \
+        "$SELF" off || return 1
 
-    echo $(($(uptime_s) + WINDOW_S)) >"$DEADLINE_FILE"
+    echo $(($(uptime_s) + delay)) >"$DEADLINE_FILE"
+}
+
+mark_window_open() {
+    install -d -o root -g root -m 0700 "$MARKER_DIR"
+    install -o root -g root -m 0600 /dev/null "$WINDOW_MARKER"
+}
+
+# "off" failed: say so loudly and, while a window is open, try again soon.
+# A run the timer started is restarted by systemd instead.
+fail_off() {
+    local message="could not put PasswordAuthentication no in effect; $DROP_IN says no, which sshd reads when it next starts"
+
+    logger -p auth.crit -t "$TAG" -- "$message"
+
+    if [[ -e $WINDOW_MARKER ]] && ! running_from_timer; then
+        schedule_off "$RETRY_S" ||
+            logger -p auth.crit -t "$TAG" -- "could not schedule a retry of off"
+    fi
+
+    die "$message"
 }
 
 print_status() {
@@ -196,14 +254,18 @@ main() {
 
     case $1 in
     on)
-        # The timer first: password sign-in is never on without one.
-        schedule_off
-        set_password_authentication yes
+        # The marker and the timer first: password sign-in is never on
+        # without both.
+        mark_window_open
+        schedule_off "$WINDOW_S"
+        open_password_sign_in
         logger -t "$TAG" -- "Password sign-in on for ${WINDOW_S} s"
         ;;
     off)
+        # The timer and the marker stay until "no" is in effect.
+        close_password_sign_in || fail_off
         cancel_timer
-        set_password_authentication no
+        rm -f "$WINDOW_MARKER"
         logger -t "$TAG" -- "Password sign-in off"
         ;;
     esac

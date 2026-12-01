@@ -1,6 +1,9 @@
 [Unit]
-Description=Close the MicroDrop SSH enrollment window at boot
-# Password sign-in left on by a power cut is off before sshd listens.
+Description=Close a MicroDrop SSH enrollment window left open at boot
+# Only a window "on" opened and "off" never closed (a power cut) is closed,
+# before sshd listens. A card set to password sign-in on purpose, without
+# the helper, has no marker and is left as it is.
+ConditionPathExists=/var/lib/microdrop-ssh-enrollment/window-open
 Before=ssh.service ssh.socket
 
 [Service]

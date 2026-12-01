@@ -8,7 +8,9 @@
 #   sudo bash remote_join_status/system/install.sh
 #
 # The helper is copied out of the checkout: sudo must never run a file the
-# MicroDrop user can edit.
+# MicroDrop user can edit. The checkout itself is that user's, so review
+# these files before running this as root (see README.md). It leaves sshd's
+# PasswordAuthentication as it is.
 
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -39,5 +41,18 @@ install -o root -g root -m 0644 "$HERE/$BOOT_UNIT" "/etc/systemd/system/$BOOT_UN
 systemctl daemon-reload
 systemctl enable "$BOOT_UNIT"
 
-echo "Installed $HELPER, $SUDOERS and $BOOT_UNIT. Current state:"
+echo "Installed (sha256):"
+sha256sum "$HELPER" "$SUDOERS" "/etc/systemd/system/$BOOT_UNIT"
+
+echo
+echo "Password sign-in was left as it is. Current state:"
 "$HELPER" status
+
+cat <<EOF
+
+Note: installing does not turn password sign-in on or off. If "enabled" is
+true above, it stays on until someone turns it off: the boot unit closes
+only a window MicroDrop's switch opened. To turn it off now:
+
+    sudo $HELPER off
+EOF
