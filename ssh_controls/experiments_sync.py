@@ -23,6 +23,7 @@ import re
 # Microdrop utils imports.
 from microdrop_utils.file_sync_helpers import (
     PARTIAL_TRANSFER_EXIT_CODES,
+    remote_tree_path,
     rsync_copy_tree,
 )
 from microdrop_utils.ssh_options import (
@@ -35,6 +36,12 @@ from microdrop_utils.ssh_options import (
 from .consts import SYNC_EXPERIMENTS_ERROR, SYNC_EXPERIMENTS_SUCCESS
 
 SSH_CONNECT_TIMEOUT_S = 15
+
+#: How long (s) a sync may go without data moving before rsync ends it.
+SYNC_STALL_TIMEOUT_S = 60
+
+#: rsync's exit code for a run it ended because no data moved.
+STALLED_EXIT_CODE = 30
 
 #: How much of rsync's error output an error reply quotes, and how many of
 #: the files a partial copy left out it lists.
@@ -53,6 +60,15 @@ _UNREACHABLE_PATTERN = re.compile(
     r"could not resolve hostname|network is unreachable",
     re.IGNORECASE,
 )
+
+# The sender's failure to open a path it was asked for, as rsync prints it:
+# absolute when it was given home-relative.
+_SOURCE_FAILED_PATTERN = re.compile(
+    r'(?:link_stat|change_dir) "(?P<path>[^"]*)" failed: (?P<reason>[^\n(]*)'
+)
+
+#: The resume note every reply for a run that ended early carries.
+RESUME_NOTE = "The files copied so far are kept: Sync again to resume where it stopped."
 
 
 def _classify_rsync_stderr(returncode: int, stderr_tail: str) -> tuple[str, str]:
@@ -109,6 +125,68 @@ def remote_path(request):
     return request.src.removeprefix(login)
 
 
+def sync_request_problem(request):
+    """Return why a sync ``request`` cannot be run, or None.
+
+    Its source must be on its own login, which must not start with ``-``
+    (ssh would read it as an option), in a folder the remote rsync can find
+    without a shell.
+    """
+    path = remote_path(request)
+
+    if path is None:
+        return f"{request.src} is not on {request.username}@{request.host}."
+
+    if request.username.startswith("-") or request.host.startswith("-"):
+        return f"{request.username}@{request.host} is not a valid login."
+
+    try:
+        remote_tree_path(path)
+
+    except ValueError as e:
+        return str(e)
+
+    return None
+
+
+def _missing_source_reply(request, stderr):
+    """Return the error reply when rsync could not open the source folder
+    itself, or None when its failures were files within it."""
+    path = remote_path(request)
+    tree = remote_tree_path(path).rstrip("/")
+
+    # The home folder itself is always there.
+    if tree in (".", ""):
+        return None
+
+    for match in _SOURCE_FAILED_PATTERN.finditer(stderr):
+        failed = match["path"].rstrip("/")
+
+        if failed != tree and not failed.endswith(f"/{tree}"):
+            continue
+
+        reason = match["reason"].strip()
+
+        if "no such file" in reason.lower():
+            return {
+                "title": "Remote folder not found",
+                "text": (
+                    f"The remote folder {path} doesn't exist on {request.host}. "
+                    "Check the remote experiments path and Sync again."
+                ),
+            }
+
+        return {
+            "title": "Could not open the remote folder",
+            "text": (
+                f"The remote folder {path} on {request.host} could not be "
+                f"opened: {reason}."
+            ),
+        }
+
+    return None
+
+
 def sync_command(request, known_hosts_file):
     """Return the rsync command a sync ``request`` runs from its local
     destination folder.
@@ -132,19 +210,38 @@ def sync_command(request, known_hosts_file):
     ]
 
     return rsync_copy_tree(
-        ssh_options, f"{request.username}@{request.host}", remote_path(request)
+        ssh_options,
+        f"{request.username}@{request.host}",
+        remote_path(request),
+        SYNC_STALL_TIMEOUT_S,
     )
 
 
-def sync_reply(returncode, stderr):
+def sync_reply(request, returncode, stderr):
     """Return the ``(topic, reply)`` a finished sync rsync is answered with.
 
-    Exit 0 is success whatever rsync printed. A partial copy (some files
-    unreadable or gone) is a success carrying a warning; anything else is
-    an error quoting rsync.
+    Exit 0 is success whatever rsync printed. A source folder rsync could
+    not open is an error naming it, a run rsync ended for stalling an error
+    saying so, and a partial copy (some files unreadable or gone) a success
+    carrying a warning; anything else is an error quoting rsync.
     """
     if returncode == 0:
         return SYNC_EXPERIMENTS_SUCCESS, {"message": "Sync complete."}
+
+    missing_source = _missing_source_reply(request, stderr)
+
+    if missing_source is not None:
+        return SYNC_EXPERIMENTS_ERROR, missing_source
+
+    if returncode == STALLED_EXIT_CODE:
+        return SYNC_EXPERIMENTS_ERROR, {
+            "title": "Sync stalled",
+            "text": (
+                f"No data moved for {SYNC_STALL_TIMEOUT_S} s, so the sync from "
+                f"{request.host} was stopped. Check the network connection. "
+                f"{RESUME_NOTE}"
+            ),
+        }
 
     if returncode in PARTIAL_TRANSFER_EXIT_CODES:
         problems = [

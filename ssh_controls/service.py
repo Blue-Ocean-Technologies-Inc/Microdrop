@@ -48,7 +48,12 @@ from .consts import (
     SYNC_EXPERIMENTS_STARTED,
     listener_name,
 )
-from .experiments_sync import remote_path, sync_command, sync_reply
+from .experiments_sync import (
+    RESUME_NOTE,
+    sync_command,
+    sync_reply,
+    sync_request_problem,
+)
 from .models import ExperimentsSyncRequest
 
 # Logger import.
@@ -56,10 +61,10 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-# Wall-clock budget for the entire rsync subprocess. Comfortably above the 15 s
-# SSH ConnectTimeout so a slow-but-progressing transfer is not killed, while
-# still bounding a stalled session so the UI is told within a reasonable window.
-RSYNC_TIMEOUT_S = 120
+#: How long (s) one sync may run in all, however steadily files arrive; a
+#: stalled one is ended by rsync itself much sooner. Under dramatiq's
+#: 10-minute limit on the worker, which would end it without a reply.
+RSYNC_RUN_LIMIT_S = 540
 
 # Bound for the pre-flight TCP probe. Short — we only want a quick "is the
 # SSH port open" check; the full SSH handshake budget belongs to rsync.
@@ -307,6 +312,17 @@ class SSHService(HasTraits):
         if _asked_by_another_process(model.origin, "sync"):
             return
 
+        problem = sync_request_problem(model)
+
+        if problem is not None:
+            _reply(
+                {"title": "Invalid sync request", "text": problem},
+                SYNC_EXPERIMENTS_ERROR,
+                model.origin,
+            )
+
+            return
+
         # Pre-flight: TCP-connect to the SSH port. Fails in a few seconds when
         # the host is offline / wrong IP / wrong port, instead of waiting on
         # rsync's 15s ConnectTimeout. Auth failures still surface from rsync.
@@ -324,18 +340,6 @@ class SSHService(HasTraits):
                 SYNC_EXPERIMENTS_ERROR,
                 model.origin,
             )
-            return
-
-        if remote_path(model) is None:
-            _reply(
-                {
-                    "title": "Invalid sync request",
-                    "text": f"{model.src} is not on {model.username}@{model.host}.",
-                },
-                SYNC_EXPERIMENTS_ERROR,
-                model.origin,
-            )
-
             return
 
         _reply({"message": "Sync started"}, SYNC_EXPERIMENTS_STARTED, model.origin)
@@ -361,18 +365,18 @@ class SSHService(HasTraits):
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=RSYNC_TIMEOUT_S,
+                timeout=RSYNC_RUN_LIMIT_S,
             )
 
         except subprocess.TimeoutExpired:
-            logger.error(f"Remote sync timed out after {RSYNC_TIMEOUT_S} s")
+            logger.error(f"Remote sync stopped after {RSYNC_RUN_LIMIT_S} s")
             _reply(
                 {
-                    "title": "Connection timed out",
+                    "title": "Sync stopped",
                     "text": (
-                        f"Could not reach {model.username}@{model.host}:"
-                        f"{model.port} within {RSYNC_TIMEOUT_S}s. Check that "
-                        "the host is online and the SSH port is correct."
+                        f"The sync from {model.host} was still copying after "
+                        f"{RSYNC_RUN_LIMIT_S // 60} minutes, so it was stopped. "
+                        f"{RESUME_NOTE}"
                     ),
                 },
                 SYNC_EXPERIMENTS_ERROR,
@@ -409,7 +413,7 @@ class SSHService(HasTraits):
                 f"kept in {known_hosts_file}"
             )
 
-        topic, reply = sync_reply(result.returncode, result.stderr)
+        topic, reply = sync_reply(model, result.returncode, result.stderr)
 
         if topic == SYNC_EXPERIMENTS_ERROR:
             logger.error(
