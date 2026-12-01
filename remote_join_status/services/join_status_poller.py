@@ -23,7 +23,9 @@ Stopping the poller releases a lock it still holds.
 On the portable, a lease that lapsed or changed hands takes the listener
 queue it named with it: the router stops routing to that computer, and its
 backlog is deleted rather than replayed should it come back (it re-claims
-the lease and registers its routes again).
+the lease and registers its routes again). The drop checks the lease again
+in the same script, so a computer that came back meanwhile keeps its queue;
+a drop that fails is tried again at the next poll.
 """
 
 # Standard library imports.
@@ -54,7 +56,7 @@ from microdrop_utils.remote_join_keys import (
     new_input_lock_value,
     parse_holder_value,
 )
-from microdrop_utils.session_heartbeat import drop_listener_queue
+from microdrop_utils.session_heartbeat import drop_unleased_listener_queue
 
 # Local imports.
 from ..consts import (
@@ -130,9 +132,9 @@ class JoinStatusPoller(HasTraits):
     #: Host: the listener queue the join lease named at the last read.
     _lease_queue = Str()
 
-    #: Host: drops a listener queue (broker, router data, queue);
-    #: injectable for tests.
-    drop_queue = Callable(drop_listener_queue)
+    #: Host: drops a listener queue unless the lease names it (broker,
+    #: router data, queue), returning whether it did; injectable for tests.
+    drop_queue = Callable(drop_unleased_listener_queue)
 
     #: The compare-and-set scripts, registered on the thread's client.
     _refresh_script = Any()
@@ -261,14 +263,14 @@ class JoinStatusPoller(HasTraits):
         self._warned = False
 
         if self.role == ROLE_HOST:
-            self._drop_lapsed_lease_queue(client, lease)
+            self._drop_lapsed_lease_queue(lease)
 
         snapshot.lease_value = lease
         snapshot.lock_value = lock
 
         return snapshot
 
-    def _drop_lapsed_lease_queue(self, client, lease):
+    def _drop_lapsed_lease_queue(self, lease):
         """Drop the listener queue of the computer whose lease just went."""
         queue = self._lease_queue
         self._lease_queue = parse_holder_value(lease).get(LEASE_QUEUE_FIELD, "")
@@ -276,20 +278,18 @@ class JoinStatusPoller(HasTraits):
         if not queue or queue == self._lease_queue:
             return
 
+        logger.info(f"Join lease of listener queue {queue} gone; dropping it")
+
         try:
-            # Read again: the computer may have claimed it back meanwhile.
-            current = parse_holder_value(client.get(JOIN_LEASE_KEY))
-
-            if current.get(LEASE_QUEUE_FIELD) == queue:
-                self._lease_queue = queue
-
-                return
-
-            logger.info(f"Join lease of listener queue {queue} gone; dropping it")
-            self.drop_queue(dramatiq.get_broker(), MessageRouterData(), queue)
+            dropped = self.drop_queue(dramatiq.get_broker(), MessageRouterData(), queue)
 
         except RedisError as exc:
             logger.warning(f"Could not drop listener queue {queue}: {exc}")
+            dropped = False
+
+        # Claimed back meanwhile, or still to drop: watched as the lease's.
+        if not dropped:
+            self._lease_queue = queue
 
     def _still_own_lock(self, overridden):
         """Refresh this computer's input lock; False, forgetting it, when it

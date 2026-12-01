@@ -24,7 +24,7 @@ import threading
 from collections import defaultdict
 
 # Third-party imports.
-from dramatiq.common import q_name
+from dramatiq.common import dq_name, q_name, xq_name
 from redis.exceptions import RedisError
 
 # Enthought library imports.
@@ -32,6 +32,7 @@ from traits.api import HasTraits, Instance, Int, Property, Str
 
 # Microdrop utils imports.
 from microdrop_utils.listener_queue import LISTENER_QUEUE_PREFIX
+from microdrop_utils.remote_join_keys import JOIN_LEASE_KEY, LEASE_QUEUE_FIELD
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -46,6 +47,52 @@ DRAMATIQ_ACKS_PREFIX = "__acks__."
 
 #: Suffix of the hash holding a dramatiq queue's message bodies.
 DRAMATIQ_MESSAGES_SUFFIX = ".msgs"
+
+#: Drop listener queue ARGV[1] unless the join lease (KEYS[1], JSON) names it
+#: in its field ARGV[2]: prune its pairs from the subscriber map (KEYS[2],
+#: topic -> JSON [[actor, queue], ...]) and delete its keys (KEYS[3..]).
+#: Returns the number of topics changed, or -1 when the lease names it.
+DROP_UNLEASED_QUEUE_SCRIPT = """
+local lease = redis.call('GET', KEYS[1])
+
+if lease then
+    local ok, fields = pcall(cjson.decode, lease)
+
+    if ok and type(fields) == 'table' and fields[ARGV[2]] == ARGV[1] then
+        return -1
+    end
+end
+
+local changed = 0
+local routes = redis.call('HGETALL', KEYS[2])
+
+for i = 1, #routes, 2 do
+    local subscribers = cjson.decode(routes[i + 1])
+    local kept = {}
+
+    for _, pair in ipairs(subscribers) do
+        if pair[2] ~= ARGV[1] then
+            table.insert(kept, pair)
+        end
+    end
+
+    if #kept ~= #subscribers then
+        changed = changed + 1
+
+        if #kept == 0 then
+            redis.call('HDEL', KEYS[2], routes[i])
+        else
+            redis.call('HSET', KEYS[2], routes[i], cjson.encode(kept))
+        end
+    end
+end
+
+if #KEYS > 2 then
+    redis.call('DEL', unpack(KEYS, 3))
+end
+
+return changed
+"""
 
 
 class SessionHeartbeat(HasTraits):
@@ -289,31 +336,57 @@ def sweep_dead_listener_queues(broker, router_data, own_queue):
     )
 
 
-def drop_listener_queue(broker, router_data, queue):
+def drop_unleased_listener_queue(broker, router_data, queue):
     """Withdraw ``queue``'s subscriptions and delete it, its delay and
-    dead-letter queues and every broker's ack set for it.
+    dead-letter queues and every broker's ack set for it — unless the join
+    lease names it again.
 
-    For a session known to be gone (a joined computer whose lease lapsed)
-    while its heartbeat may still be alive.
+    For a joined computer whose lease lapsed or changed hands, while its
+    heartbeat may still be alive. The lease check, the subscriber map's
+    pruning and the deletion run as one script, so a computer claiming its
+    lease back meanwhile keeps the routes it registers again.
+
+    Returns
+    -------
+    bool
+        Whether the queue was dropped; False when the lease names it.
     """
+
+    if not queue.startswith(LISTENER_QUEUE_PREFIX):
+        logger.warning(f"not dropping {queue}: not a listener queue")
+
+        return False
+
     client = broker.client
-    changed_topics = router_data.prune_dead_listener_queues({queue})
+    namespace = broker.namespace
 
-    broker.flush(queue)
-
-    # flush clears this broker's ack set only; the session's own broker
-    # left another.
-    leftover_keys = [
-        key
-        for key in client.scan_iter(match=f"{broker.namespace}:*{queue}*")
-        if listener_queue_from_dramatiq_key(key, broker.namespace) == queue
+    queue_keys = [
+        f"{namespace}:{name}{suffix}"
+        for name in (queue, dq_name(queue), xq_name(queue))
+        for suffix in ("", DRAMATIQ_MESSAGES_SUFFIX)
     ]
 
-    if leftover_keys:
-        # DEL, not UNLINK: the Windows pixi env ships Redis 3.0 (no UNLINK).
-        client.delete(*leftover_keys)
+    # Every broker's ack set too; flush clears this broker's only.
+    queue_keys += [
+        key
+        for key in client.scan_iter(match=f"{namespace}:*{queue}*")
+        if listener_queue_from_dramatiq_key(key, namespace) == queue
+    ]
+
+    drop = client.register_script(DROP_UNLEASED_QUEUE_SCRIPT)
+    changed_topics = drop(
+        keys=[JOIN_LEASE_KEY, router_data.storage_key_name, *queue_keys],
+        args=[queue, LEASE_QUEUE_FIELD],
+    )
+
+    if changed_topics < 0:
+        logger.info(f"listener queue {queue} kept: its join lease is back")
+
+        return False
 
     logger.info(
-        f"dropped listener queue {queue} and {len(changed_topics)} topic "
+        f"dropped listener queue {queue} and {changed_topics} topic "
         "subscription list(s) routed to it"
     )
+
+    return True
