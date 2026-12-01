@@ -10,6 +10,9 @@
 
 """Constants for the remote_join_status plugin."""
 
+# Standard library imports.
+from pathlib import Path
+
 # Microdrop style imports.
 from microdrop_style.colors import ACCENT_COLOR, WARNING_COLOR
 from microdrop_style.icons.icons import (
@@ -103,3 +106,6 @@ LOCK_CARD_MINIMIZE_GLYPH_PX = 32
 DETAILS_SCREEN_MARGIN_PX = 8
 
 DETAILS_TITLE = "Remote Join"
+
+#: Help > Tutorials page, built from docs/remote_join.src.html.
+REMOTE_JOIN_TUTORIAL_HTML_PATH = Path(__file__).parent / "docs" / "remote_join.html"

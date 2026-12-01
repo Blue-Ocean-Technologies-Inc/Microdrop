@@ -20,6 +20,7 @@ From `microdrop-py/src` (`QT_QPA_PLATFORM=offscreen` traces glyphs headless):
 
 ```bash
 pixi run python -m examples.tutorials.new_tutorial <plugin_package> <slug> "<Title>" --section <section>
+# (--dir docs puts the page in <plugin_package>/docs/ instead of resources/)
 # edit <plugin_package>/resources/<slug>.src.html, then
 pixi run python -m examples.tutorials.build_tutorial <plugin_package>/resources/<slug>.src.html
 pixi run python -m examples.tutorials.build_tutorial <src> --check   # is the built file current?
