@@ -155,39 +155,47 @@ class TestSyncRequestOrigin:
         assert json.loads(sent[0])["origin"] == "_asker"
 
     @pytest.fixture
-    def rsync_calls(self, monkeypatch):
+    def rsync_calls(self, tmp_path, monkeypatch):
         import ssh_controls.service as service
 
         calls = []
 
-        class FakeRsync:
-            def sync(self, **kwargs):
-                calls.append(kwargs)
+        def fake_run(command, **kwargs):
+            calls.append((command, kwargs))
 
-                return subprocess.CompletedProcess([], 0, "", "")
+            return subprocess.CompletedProcess(command, 0, "", "")
 
-        monkeypatch.setattr(service, "Rsync", FakeRsync)
+        monkeypatch.setattr(service.subprocess, "run", fake_run)
         monkeypatch.setattr(service, "_ssh_port_reachable", lambda *a: (True, ""))
         monkeypatch.setattr(service, "publish_message", lambda *a, **kw: None)
+        monkeypatch.setattr(
+            service, "known_hosts_path", lambda: tmp_path / "known_hosts"
+        )
 
         return calls
 
-    def _request(self, origin):
+    def _request(self, origin, dest):
         from ssh_controls.service import SSHService
 
-        message = ExperimentsSyncRequest(**VALID_PAYLOAD, origin=origin)
+        payload = {**VALID_PAYLOAD, "dest": str(dest)}
+        message = ExperimentsSyncRequest(**payload, origin=origin)
         SSHService._on_sync_experiments_request(None, message.model_dump_json())
 
-    def test_another_process_request_runs_no_rsync(self, rsync_calls):
-        self._request("_another_process")
+    def test_another_process_request_runs_no_rsync(self, tmp_path, rsync_calls):
+        self._request("_another_process", tmp_path / "dest")
 
         assert rsync_calls == []
 
-    def test_own_request_runs_rsync_with_its_paths(self, rsync_calls):
+    def test_own_request_runs_rsync_with_its_paths(self, tmp_path, rsync_calls):
         from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 
-        self._request(SESSION_LISTENER_QUEUE)
+        dest = tmp_path / "dest"
 
-        assert [(c["src"], c["dest"]) for c in rsync_calls] == [
-            (VALID_PAYLOAD["src"], VALID_PAYLOAD["dest"])
+        self._request(SESSION_LISTENER_QUEUE, dest)
+
+        [(command, kwargs)] = rsync_calls
+        assert command[-2:] == [
+            "dropbot@192.168.1.10:Documents/Sci-Bots/Microdrop/Experiments/",
+            ".",
         ]
+        assert kwargs["cwd"] == str(dest)

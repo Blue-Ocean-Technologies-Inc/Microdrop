@@ -33,14 +33,17 @@ from traits.api import Any, Float, HasTraits, Instance, Str
 
 # Microdrop utils imports.
 from microdrop_utils.file_handler import is_unsafe_path_part
-from microdrop_utils.file_sync_helpers import rsync_over_ssh
+from microdrop_utils.file_sync_helpers import (
+    PARTIAL_TRANSFER_EXIT_CODES,
+    PULL_PARTIAL_DIRNAME,
+    rsync_over_ssh,
+)
 from microdrop_utils.remote_join import RemoteFileTransferError
 
 # Local imports.
 from .consts import (
     CONNECT_TIMEOUT_S,
     PULL_KILL_GRACE_S,
-    PULL_PARTIAL_DIRNAME,
     PULL_RUN_LIMIT_S,
     PULL_TIMEOUT_S,
     PULL_WATCH_INTERVAL_S,
@@ -50,10 +53,6 @@ from .consts import (
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
-
-#: rsync's exit codes for a run that copied some files but not all (one
-#: missing on the Pi, or gone while copying): the rest may come later.
-PARTIAL_TRANSFER_EXIT_CODES = (23, 24)
 
 #: The length of the change code ``--itemize-changes`` starts a line with.
 ITEMIZE_CODE_LENGTH = 11

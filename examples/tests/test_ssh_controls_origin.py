@@ -135,15 +135,19 @@ class TestKeyUpload:
 
 
 class TestSyncReplies:
-    def test_own_sync_replies_carry_its_origin(self, monkeypatch, replies):
-        class FakeRsync:
-            def sync(self, **kwargs):
-                return subprocess.CompletedProcess([], 0, "", "")
-
-        monkeypatch.setattr(service, "Rsync", FakeRsync)
+    def test_own_sync_replies_carry_its_origin(self, tmp_path, monkeypatch, replies):
+        monkeypatch.setattr(
+            service.subprocess,
+            "run",
+            lambda command, **kw: subprocess.CompletedProcess(command, 0, "", ""),
+        )
         monkeypatch.setattr(service, "_ssh_port_reachable", lambda *a: (True, ""))
+        monkeypatch.setattr(
+            service, "known_hosts_path", lambda: tmp_path / "known_hosts"
+        )
 
-        message = json.dumps({**SYNC_REQUEST, "origin": SESSION_LISTENER_QUEUE})
+        request = {**SYNC_REQUEST, "dest": str(tmp_path / "dest")}
+        message = json.dumps({**request, "origin": SESSION_LISTENER_QUEUE})
         SSHService._on_sync_experiments_request(None, message)
 
         assert [(topic, reply["origin"]) for topic, reply in replies] == [

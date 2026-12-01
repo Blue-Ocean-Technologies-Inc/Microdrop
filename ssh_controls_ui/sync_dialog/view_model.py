@@ -305,7 +305,10 @@ class SyncDialogViewModel(HasTraits):
         self._timeout_timer.stop()
         self._reset_ui_state()
         text = reply.get("message", "Sync complete.")
-        self.view_signals.show_message_box.emit("info", "Sync complete", text)
+
+        # A partial copy is a success the user still has to read about.
+        level = reply.get("level", "info")
+        self.view_signals.show_message_box.emit(level, "Sync complete", text)
         self.view_signals.close_dialog.emit()
 
     def _on_sync_experiments_error_triggered(self, message):
