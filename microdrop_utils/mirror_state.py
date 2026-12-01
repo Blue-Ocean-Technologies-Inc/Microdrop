@@ -54,7 +54,17 @@ from redis import Redis
 from redis.exceptions import RedisError
 
 # Enthought library imports.
-from traits.api import Any, Callable, Dict, Float, HasTraits, Instance, List, Str
+from traits.api import (
+    Any,
+    Bool,
+    Callable,
+    Dict,
+    Float,
+    HasTraits,
+    Instance,
+    List,
+    Str,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.broker_server_helpers import redis_endpoint
@@ -198,6 +208,13 @@ class MirrorState(HasTraits):
 
     #: Field to the newest version observers were given; subscriber thread only.
     _versions = Dict(Str, Any)
+
+    #: Whether the subscriber is between a Redis error and its next resync;
+    #: subscriber thread only.
+    _redis_lost = Bool()
+
+    #: Seconds the subscriber waits before its next reconnect.
+    _retry_s = Float()
 
     #: The write script, registered at the first write.
     _write_script = Any()
@@ -348,48 +365,54 @@ class MirrorState(HasTraits):
         self._subscriber_thread.start()
 
     def _subscribe_until_stopped(self):
-        """Subscribe, resync and listen; after a Redis error wait and redo
-        all three, logging the first failure of an outage and its end."""
-        retry_s = self.retry_min_s
-        failing = False
+        """Subscribe and listen; after a Redis error wait and redo both,
+        logging the first failure of an outage and its end."""
+        self._retry_s = self.retry_min_s
 
         while not self._stop_event.is_set():
-            pubsub = self.redis_client.pubsub(ignore_subscribe_messages=True)
+            pubsub = self.redis_client.pubsub()
 
             try:
-                # Subscribed before the read, so a write after it is announced.
                 pubsub.subscribe(MIRROR_CHANGED_CHANNEL)
-                self._resync()
-
-                if failing:
-                    logger.info("mirror state subscriber reconnected")
-
-                failing = False
-                retry_s = self.retry_min_s
-
                 self._listen(pubsub)
 
             except RedisError as error:
-                if not failing:
+                if not self._redis_lost:
                     logger.warning(f"mirror state subscriber lost Redis: {error}")
 
-                failing = True
+                self._redis_lost = True
 
-                self._stop_event.wait(retry_s)
-                retry_s = min(retry_s * 2, self.retry_max_s)
+                self._stop_event.wait(self._retry_s)
+                self._retry_s = min(self._retry_s * 2, self.retry_max_s)
 
             finally:
                 pubsub.close()
 
     def _listen(self, pubsub):
+        """Resync at every subscribe confirmation, deliver announced changes,
+        and give new observers the current values once subscribed.
+
+        redis-py renews a dropped subscription by itself, without raising, and
+        only its confirmation tells; a resync after it covers what was
+        announced meanwhile. Resyncing after the confirmation, not after
+        sending SUBSCRIBE, means every later write is announced to us.
+        """
+        subscribed = False
 
         while not self._stop_event.is_set():
-            if self._fresh_observers:
+            if subscribed and self._fresh_observers:
                 self._deliver_snapshot()
 
             message = pubsub.get_message(timeout=self.poll_s)
 
-            if message is not None:
+            if message is None:
+                continue
+
+            if message["type"] == "subscribe":
+                subscribed = True
+                self._resync()
+
+            elif message["type"] == "message":
                 self._on_changed(message["data"])
 
     def _resync(self):
@@ -397,6 +420,12 @@ class MirrorState(HasTraits):
         been lost, and Redis may have restarted with versions from 1."""
         self._versions.clear()
         self._deliver_snapshot()
+
+        if self._redis_lost:
+            logger.info("mirror state subscriber reconnected")
+
+        self._redis_lost = False
+        self._retry_s = self.retry_min_s
 
     def _deliver_snapshot(self):
         """Read every field; give a changed one to all its observers and an

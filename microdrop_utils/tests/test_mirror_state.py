@@ -43,6 +43,7 @@ class _FakePubSub:
 
     def subscribe(self, channel):
         self._redis.subscribers.setdefault(channel, []).append(self)
+        self.messages.put({"type": "subscribe", "data": 1})
 
     def get_message(self, timeout=0.0):
 
@@ -52,7 +53,7 @@ class _FakePubSub:
             raise RedisConnectionError("connection dropped")
 
         try:
-            return {"data": self.messages.get(timeout=timeout)}
+            return self.messages.get(timeout=timeout)
 
         except queue.Empty:
             return None
@@ -92,7 +93,7 @@ class _FakeRedis:
     def publish(self, channel, message):
 
         for pubsub in list(self.subscribers.get(channel, [])):
-            pubsub.messages.put(message.encode())
+            pubsub.messages.put({"type": "message", "data": message.encode()})
 
     def pubsub(self, ignore_subscribe_messages=False):
         return _FakePubSub(self)
@@ -184,7 +185,7 @@ def test_skip_unchanged_writes_and_announces_nothing():
 
     assert pi.write("light", {"on": True}, skip_unchanged=True) is None
     assert pi.read_all()["light"].version == 1
-    assert pubsub.messages.qsize() == 1
+    assert pubsub.messages.qsize() == 2  # the subscribe confirmation and one write
 
 
 def test_observer_gets_current_values_then_newer_versions():
@@ -243,6 +244,33 @@ def test_reconnect_delivers_a_change_whose_notification_was_lost():
     pi.write("light", 2)
     redis.subscribers[MIRROR_CHANGED_CHANNEL] = subscribers
     redis.drop_connection.set()
+
+    assert recorder.wait_for(2)
+
+    laptop.stop()
+
+    assert recorder.calls[1] == ("light", MirrorEntry(2, "pi", 2))
+
+
+def test_silently_renewed_subscription_resyncs():
+    """redis-py renews a dropped subscription without raising; only the new
+    subscribe confirmation shows it."""
+    redis = _FakeRedis()
+    pi, laptop = _mirror(redis, "pi"), _mirror(redis, "laptop")
+    recorder = _Recorder()
+
+    pi.write("light", 1)
+    laptop.observe_fields(["light"], recorder)
+
+    assert recorder.wait_for(1)
+
+    subscribers = redis.subscribers[MIRROR_CHANGED_CHANNEL]
+    redis.subscribers[MIRROR_CHANGED_CHANNEL] = []
+    pi.write("light", 2)
+    redis.subscribers[MIRROR_CHANGED_CHANNEL] = subscribers
+
+    for pubsub in subscribers:
+        pubsub.messages.put({"type": "subscribe", "data": 1})
 
     assert recorder.wait_for(2)
 
