@@ -9,11 +9,11 @@
 # Thanks for using Microdrop open source!
 
 """The rsync pull from a joined Pi, with rsync itself stubbed: which files
-it reports here, a partial run, a failed one, and paths refused before it
-runs."""
+it reports here, a partial run, a failed one, a stopped one, and paths
+refused before it runs."""
 
 # Standard library imports.
-import subprocess
+import threading
 
 # Third-party imports.
 import pytest
@@ -37,22 +37,50 @@ cd+++++++++ exp/captures/
 RELATIVE_PATHS = ["exp/captures/a.png", "exp/captures/b png.png", "exp/gone.png"]
 
 
-def _stub_rsync(monkeypatch, returncode, stdout=ITEMIZED_OUTPUT, stderr=""):
+def _stub_rsync(
+    monkeypatch, returncode, stdout=ITEMIZED_OUTPUT, stderr="", copies=(), hangs=False
+):
+    """Replace rsync with a process that writes ``copies`` (relative paths)
+    under its working directory and exits ``returncode``; one that
+    ``hangs`` runs until terminated. Return the ``(command, kwargs)`` of
+    each start, with the ``input`` it was given."""
     calls = []
 
-    def _run(command, **kwargs):
-        calls.append((command, kwargs))
+    class _Rsync:
+        def __init__(self, command, **kwargs):
+            calls.append((command, kwargs))
+            self.cwd = kwargs["cwd"]
+            self.returncode = None
+            self.terminated = threading.Event()
 
-        return subprocess.CompletedProcess(
-            command, returncode, stdout.encode(), stderr.encode()
-        )
+        def communicate(self, input):
+            calls[-1][1]["input"] = input
 
-    monkeypatch.setattr(rsync_pull_module.subprocess, "run", _run)
+            if hangs:
+                self.terminated.wait(5)
+                self.returncode = -15
+
+                return b"", b""
+
+            for relative_path in copies:
+                (self.cwd / relative_path).write_bytes(b"copied")
+
+            self.returncode = returncode
+
+            return stdout.encode(), stderr.encode()
+
+        def terminate(self):
+            self.terminated.set()
+
+        def kill(self):
+            self.terminated.set()
+
+    monkeypatch.setattr(rsync_pull_module.subprocess, "Popen", _Rsync)
 
     return calls
 
 
-def test_itemized_files_are_the_ones_here():
+def test_itemized_files_are_the_ones_listed():
     assert pulled_files(ITEMIZED_OUTPUT) == {
         "exp/captures/a.png",
         "exp/captures/b png.png",
@@ -60,7 +88,12 @@ def test_itemized_files_are_the_ones_here():
 
 
 def test_partial_run_returns_what_it_copied(tmp_path, monkeypatch):
-    calls = _stub_rsync(monkeypatch, 23, stderr='link_stat "exp/gone.png" failed')
+    calls = _stub_rsync(
+        monkeypatch,
+        23,
+        stderr='link_stat "/home/pi/Experiments/exp/gone.png" failed',
+        copies=RELATIVE_PATHS[:2],
+    )
 
     copied = rsync_pull(
         "pi@dropbot", [], "/home/pi/Experiments", RELATIVE_PATHS, tmp_path
@@ -73,6 +106,60 @@ def test_partial_run_returns_what_it_copied(tmp_path, monkeypatch):
     assert kwargs["input"] == "\0".join(RELATIVE_PATHS).encode()
     assert command[-2:] == ["pi@dropbot:/home/pi/Experiments/", "."]
     assert (tmp_path / "exp" / "captures").is_dir()
+
+
+def test_itemized_file_counts_only_when_here_and_unnamed_in_errors(
+    tmp_path, monkeypatch
+):
+    # a.png was itemized but never landed; "b png.png" is a stale copy from
+    # before, which vanished on the Pi mid-run.
+    (tmp_path / "exp" / "captures").mkdir(parents=True)
+    (tmp_path / "exp" / "captures" / "b png.png").write_bytes(b"stale")
+    _stub_rsync(
+        monkeypatch,
+        24,
+        stderr='file has vanished: "/home/pi/Experiments/exp/captures/b png.png"',
+    )
+
+    copied = rsync_pull(
+        "pi@dropbot", [], "/home/pi/Experiments", RELATIVE_PATHS, tmp_path
+    )
+
+    assert copied == []
+
+
+def test_pull_copies_files_only_and_protects_its_arguments(tmp_path, monkeypatch):
+    calls = _stub_rsync(monkeypatch, 0, copies=RELATIVE_PATHS[:2])
+
+    rsync_pull("pi@dropbot", [], "/home/pi/My Experiments", RELATIVE_PATHS, tmp_path)
+
+    command = calls[0][0]
+    short_options = [
+        arg for arg in command if arg.startswith("-") and not arg.startswith("--")
+    ]
+
+    assert "--protect-args" in command
+    assert "--recursive" not in command
+    assert not any("r" in option for option in short_options)
+    assert command[-2] == "pi@dropbot:/home/pi/My Experiments/"
+
+
+def test_cancel_ends_a_running_pull(tmp_path, monkeypatch):
+    _stub_rsync(monkeypatch, 0, hangs=True)
+    cancel = threading.Event()
+    threading.Timer(0.1, cancel.set).start()
+
+    with pytest.raises(RemoteFileTransferError, match="stopped"):
+        rsync_pull(
+            "pi@dropbot", [], "/home/pi", RELATIVE_PATHS, tmp_path, cancel=cancel
+        )
+
+
+def test_pull_running_past_its_limit_is_ended(tmp_path, monkeypatch):
+    _stub_rsync(monkeypatch, 0, hangs=True)
+
+    with pytest.raises(RemoteFileTransferError, match="still running"):
+        rsync_pull("pi@dropbot", [], "/home/pi", RELATIVE_PATHS, tmp_path, limit_s=0.1)
 
 
 def test_failed_run_raises_rsync_last_words(tmp_path, monkeypatch):

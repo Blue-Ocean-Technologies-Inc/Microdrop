@@ -54,6 +54,14 @@ TRANSFER_STALL_CHECK_S = 1
 PULL_TIMEOUT_S = 30
 PULL_PARTIAL_DIRNAME = ".rsync-partial"
 
+#: How long (s) one pull's rsync may run in all, however steadily files
+#: arrive, and how often (s) its watchdog looks for that or a stop.
+PULL_RUN_LIMIT_S = 600
+PULL_WATCH_INTERVAL_S = 0.2
+
+#: How long (s) an ended pull's rsync has to exit before it is killed.
+PULL_KILL_GRACE_S = 2
+
 #: Hex digits of a file's SHA-256 added to its name when another file with
 #: different content already holds that name.
 SHORT_HASH_LENGTH = 8

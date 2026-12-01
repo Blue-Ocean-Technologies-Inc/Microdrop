@@ -257,10 +257,10 @@ class SshFileTransfer(HasTraits):
 
         return str(remote_path)
 
-    def pull(self, remote_root, relative_paths, local_root):
+    def pull(self, remote_root, relative_paths, local_root, cancel=None):
         """Copy each of ``relative_paths`` under the Pi's ``remote_root`` to
         the same path under ``local_root`` in one rsync run; return those
-        now here."""
+        now here. Setting ``cancel`` ends the run."""
 
         try:
             return rsync_pull(
@@ -269,6 +269,7 @@ class SshFileTransfer(HasTraits):
                 remote_root,
                 relative_paths,
                 local_root,
+                cancel=cancel,
             )
 
         except RemoteFileTransferError as exc:

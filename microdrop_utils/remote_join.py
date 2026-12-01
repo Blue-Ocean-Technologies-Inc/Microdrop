@@ -59,14 +59,16 @@ class IRemoteFileTransfer(Interface):
         file with ``local_path``'s content (hashing to ``sha256``); uploaded
         only when no file there has it yet."""
 
-    def pull(self, remote_root, relative_paths, local_root):
-        """Copy each of ``relative_paths`` (POSIX) under the joined
-        machine's ``remote_root`` to the same path under ``local_root``, in
-        one run; return the relative paths now here.
+    def pull(self, remote_root, relative_paths, local_root, cancel=None):
+        """Copy the file at each of ``relative_paths`` (POSIX) under the
+        joined machine's ``remote_root`` to the same path under
+        ``local_root``, in one run; return the relative paths now here.
 
         A file already here with the same size and modification time is
         not copied again. One the run could not copy (missing there, say)
         is left out of the result rather than raised: it may come later.
+        Setting ``cancel`` (a threading.Event) from another thread ends the
+        run, which then raises.
         """
 
 
