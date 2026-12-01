@@ -14,7 +14,12 @@
 from pydantic import BaseModel
 
 # Microdrop style imports.
-from microdrop_style.colors import ACCENT_COLOR, ERROR_COLOR, WARNING_COLOR
+from microdrop_style.colors import (
+    ACCENT_COLOR,
+    ERROR_COLOR,
+    INFO_COLOR,
+    WARNING_COLOR,
+)
 from microdrop_style.icons.icons import (
     ICON_CAST_CONNECTED,
     ICON_EXPAND_MORE,
@@ -83,10 +88,11 @@ CLIENT_RECONNECTING_GLYPH = ICON_SYNC_PROBLEM
 CLIENT_LOST_GLYPH = ICON_LINK_OFF
 
 #: Glyph colours: a join is active whenever the icon shows; amber while the
-#: portable's inputs are locked or the link is reconnecting, red once lost.
+#: portable's inputs are locked, blue while the link is reconnecting, red once
+#: lost.
 JOINED_GLYPH_COLOR = ACCENT_COLOR
 LOCKED_GLYPH_COLOR = WARNING_COLOR
-RECONNECTING_GLYPH_COLOR = WARNING_COLOR
+RECONNECTING_GLYPH_COLOR = INFO_COLOR
 LOST_GLYPH_COLOR = ERROR_COLOR
 
 #: How long (ms) the notice that the portable is unreachable stays up; the

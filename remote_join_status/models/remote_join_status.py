@@ -267,7 +267,9 @@ class RemoteJoinStatus(HasTraits):
             return ["Another computer took the portable; join it again to resume"]
 
         if self.link_state == LINK_RECONNECTING:
-            return [f"Reconnecting: {self.link_detail}"]
+            detail = f" ({self.link_detail})" if self.link_detail else ""
+
+            return [f"Reconnecting to {self.joined.name}…{detail}"]
 
         if self.link_state == LINK_LOST:
             return ["Portable unreachable; still retrying"]
