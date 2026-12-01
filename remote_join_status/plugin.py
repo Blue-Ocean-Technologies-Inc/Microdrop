@@ -16,13 +16,20 @@ from traitsui.api import UI
 # Microdrop package imports.
 from microdrop_status_bar.consts import STATUS_BAR_ICONS
 from remote_portal.preferences import saved_unlock_hold_s
+from user_help_plugin.consts import TUTORIAL_ORDER_HARDWARE, TUTORIALS, TutorialEntry
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join import joined_remote
 from microdrop_utils.system_config import is_rpi
 
 # Local imports.
-from .consts import PKG, ROLE_CLIENT, ROLE_HOST, PKG_name
+from .consts import (
+    PKG,
+    REMOTE_JOIN_TUTORIAL_HTML_PATH,
+    ROLE_CLIENT,
+    ROLE_HOST,
+    PKG_name,
+)
 from .controllers.join_status_controller import JoinStatusController
 from .controllers.new_computers_controller import NewComputersController
 from .models.remote_join_status import RemoteJoinStatus
@@ -63,6 +70,9 @@ class RemoteJoinStatusPlugin(Plugin):
 
     #: The remote-join icon while the plugin runs.
     status_bar_icons = List(contributes_to=STATUS_BAR_ICONS)
+
+    #: Help > Tutorials: how to join a portable, so listed whatever the role.
+    tutorials = List(contributes_to=TUTORIALS)
 
     #: Polls the keys into the model and runs the lock actions.
     controller = Instance(JoinStatusController)
@@ -195,3 +205,12 @@ class RemoteJoinStatusPlugin(Plugin):
         self._details_ui = show_details(
             self.controller.model, self._icon, self._details_ui
         )
+
+    def _tutorials_default(self):
+        return [
+            TutorialEntry(
+                title="Control a Portable DropBot from your computer",
+                path=REMOTE_JOIN_TUTORIAL_HTML_PATH,
+                order=TUTORIAL_ORDER_HARDWARE + 10,
+            ),
+        ]

@@ -10,7 +10,8 @@
 
 """Scaffold a new in-app tutorial and contribute it to Help > Tutorials.
 
-Creates ``<plugin>/resources/<slug>.src.html`` from ``template.src.html``,
+Creates ``<plugin>/<dir>/<slug>.src.html`` (``--dir``, default ``resources``)
+from ``template.src.html``,
 builds it, adds ``<SLUG>_TUTORIAL_HTML_PATH`` to ``<plugin>/consts.py`` and
 makes ``<plugin>/plugin.py`` contribute a ``TutorialEntry`` for it to the
 ``TUTORIALS`` extension point, placed in a learning-path ``--section`` of the
@@ -48,6 +49,8 @@ logger = get_logger(__name__)
 
 SRC_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE_PATH = Path(__file__).parent / "template.src.html"
+#: The plugin subfolder a new tutorial goes in unless ``--dir`` names another.
+DEFAULT_FOLDER = "resources"
 LINE_LENGTH = 88
 SLUG_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 TUTORIALS_DEFAULT = "    def _tutorials_default(self):\n        return [\n"
@@ -86,9 +89,9 @@ def _fit(one_line, wrapped):
     return one_line if len(one_line.rstrip("\n")) <= LINE_LENGTH else wrapped
 
 
-def write_source(plugin_dir, slug, title):
+def write_source(plugin_dir, slug, title, folder=DEFAULT_FOLDER):
     """Create the tutorial source from the template; return its path."""
-    source = plugin_dir / "resources" / f"{slug}.src.html"
+    source = plugin_dir / folder / f"{slug}.src.html"
 
     if source.exists():
         logger.info(f"{source} exists; leaving it as it is")
@@ -106,7 +109,7 @@ def write_source(plugin_dir, slug, title):
     return source
 
 
-def add_constant(consts_path, slug):
+def add_constant(consts_path, slug, folder=DEFAULT_FOLDER):
     """Add the built page's path constant to ``consts.py`` unless present."""
     name = tutorial_constant_name(slug)
     text = consts_path.read_text(encoding="utf-8")
@@ -117,11 +120,11 @@ def add_constant(consts_path, slug):
     if "from pathlib import Path" not in text:
         text = _add_imports(text, ["from pathlib import Path"], consts_path)
 
-    value = f'Path(__file__).parent / "resources" / "{slug}.html"'
+    value = f'Path(__file__).parent / "{folder}" / "{slug}.html"'
     assignment = _fit(f"{name} = {value}", f"{name} = (\n    {value}\n)")
     text = (
         text.rstrip("\n")
-        + f"\n\n#: Help > Tutorials page, built from resources/{slug}.src.html.\n"
+        + f"\n\n#: Help > Tutorials page, built from {folder}/{slug}.src.html.\n"
         + f"{assignment}\n"
     )
     consts_path.write_text(text, encoding="utf-8", newline="\n")
@@ -254,8 +257,18 @@ def _add_contribution(text, entry, plugin_path):
     return _add_imports(text, imports, plugin_path)
 
 
-def scaffold_tutorial(plugin, slug, title, root=SRC_ROOT, build=True, section=None):
+def scaffold_tutorial(
+    plugin,
+    slug,
+    title,
+    root=SRC_ROOT,
+    build=True,
+    section=None,
+    folder=DEFAULT_FOLDER,
+):
     """Create, build and contribute one tutorial; return the source path.
+
+    ``folder`` is the plugin subfolder the page goes in.
 
     Without a ``section`` the entry sets no order, and Help > Tutorials lists
     it after every built-in section.
@@ -272,12 +285,12 @@ def scaffold_tutorial(plugin, slug, title, root=SRC_ROOT, build=True, section=No
         if not (plugin_dir / required).is_file():
             raise ValueError(f"{plugin_dir / required} does not exist")
 
-    source = write_source(plugin_dir, slug, title)
+    source = write_source(plugin_dir, slug, title, folder)
 
     if build:
         build_tutorial(source)
 
-    add_constant(plugin_dir / "consts.py", slug)
+    add_constant(plugin_dir / "consts.py", slug, folder)
     contribute_to_plugin(plugin_dir / "plugin.py", slug, title, section)
 
     return source
@@ -297,9 +310,19 @@ def main(argv=None):
         help="where on the learning path Help > Tutorials lists it",
     )
     parser.add_argument("--root", type=Path, default=SRC_ROOT, help="source root")
+    parser.add_argument(
+        "--dir",
+        default=DEFAULT_FOLDER,
+        help="plugin subfolder for the page, e.g. docs (default: resources)",
+    )
     args = parser.parse_args(argv)
     scaffold_tutorial(
-        args.plugin, args.slug, args.title, root=args.root, section=args.section
+        args.plugin,
+        args.slug,
+        args.title,
+        root=args.root,
+        section=args.section,
+        folder=args.dir,
     )
 
     return 0

@@ -1,0 +1,250 @@
+<!--
+  (C) Copyright 2026-2026 Blue Ocean Technologies, Inc., Toronto, ON
+  All rights reserved.
+
+  This software is provided without warranty under the terms of the AGPL-3.0
+  license included in LICENSE and may be redistributed only under the
+  conditions described in the aforementioned license. The license is also
+  available online at https://www.gnu.org/licenses/agpl-3.0.txt
+
+  Thanks for using Microdrop open source!
+-->
+<title>Control a Portable DropBot from your computer</title>
+<nav data-contents></nav>
+
+<style>
+ol.howto { padding-left: 1.4em; max-width: 75ch; }
+ol.howto li { margin: 5px 0; }
+.table-wrap { overflow-x: auto; }
+table.small td { overflow-wrap: anywhere; }
+</style>
+
+<header data-hero>
+  <h1>Control a Portable DropBot from your computer</h1>
+  <p>Run a Portable DropBot from your laptop instead of its touchscreen. Your laptop <strong>joins</strong> the portable and
+  mirrors its MicroDrop. Both screens stay live, so you can click electrodes, edit and run protocols, and watch the portable's
+  camera from your desk.</p>
+</header>
+
+<!-- ============================================================ -->
+<section data-part id="fresh-laptop">
+<h2>1. Starting with a fresh laptop</h2>
+<p class="intro">Your computer needs its own copy of MicroDrop before it can join a portable. The MicroDrop Launcher installs
+it; you only do this once.</p>
+<ol class="howto">
+  <li>Install <strong>git</strong> if the computer does not have it. The launcher needs nothing else: it installs the rest
+  itself.</li>
+  <li>Download the launcher for your computer from the
+  <a href="https://github.com/Blue-Ocean-Technologies-Inc/microdrop-launcher/releases/latest">MicroDrop Launcher releases
+  page</a>: <code>microdrop_setup.exe</code> on Windows, the <code>.dmg</code> on an Apple Silicon Mac, or the Linux file for
+  your processor.</li>
+  <li>Run it. The first time, it asks where to install MicroDrop, downloads it there and prepares everything it needs. This
+  takes a while.</li>
+  <li>Every later run opens the launcher itself: start MicroDrop from there. It can also make a desktop shortcut for you.</li>
+</ol>
+<div class="callout">Platform notes (Linux file permissions, approving the app on first launch on a Mac) are in the
+<a href="https://github.com/Blue-Ocean-Technologies-Inc/microdrop-launcher#readme">launcher's README</a>. Once MicroDrop
+opens, carry on with <a href="#portal">Turn on the remote portal</a>.</div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="overview">
+<h2>2. What you need</h2>
+<ul class="uses">
+  <li>The portable switched on and running MicroDrop, on the <strong>same network</strong> as your computer.</li>
+  <li>MicroDrop on your computer (see <a href="#fresh-laptop">Starting with a fresh laptop</a>).</li>
+  <li>The portable's address: its name on the network, for example <code>dropbot</code>, or its IP address (see
+  <a href="#find-address">Find the portable's address</a>).</li>
+  <li><strong>For the first connection only:</strong> the portable's password, and someone at the portable to switch on
+  <span class="ui">Allow new computers to connect</span> for a few minutes. MicroDrop uses the password once, to set up a secure
+  key of its own, and never saves it.</li>
+</ul>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="portal">
+<h2>3. Turn on the remote portal</h2>
+<p class="intro">The remote portal is a small window that opens before the main app and asks where to run MicroDrop: on this
+computer, or joined to a portable.</p>
+<section data-term id="portal-on" data-where="Preferences ▸ SSH / Remote Backend">
+  <h3>Show it at startup</h3>
+  <ol class="howto">
+    <li>On your computer, open MicroDrop.</li>
+    <li>Open <span class="ui">Preferences</span> and go to the <span class="ui">SSH / Remote Backend</span> tab.</li>
+    <li>Under <span class="ui">Remote Portal</span>, tick <span class="ui">Show the remote portal at startup</span>.</li>
+    <li>Restart MicroDrop. The <strong>MicroDrop — Choose Where to Run</strong> window now opens first.</li>
+  </ol>
+  <p>The window's own <span class="ui">Show at startup</span> checkbox does the same. Untick it to go back to starting
+  MicroDrop straight away. <span class="ui">Local MicroDrop</span> runs MicroDrop on this computer as usual.</p>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="add">
+<h2>4. Add the portable</h2>
+<p class="intro">Once per portable. MicroDrop checks it is really your portable, then sets up a key so it never needs the
+password again.</p>
+<section data-term id="find-address" data-where="the portable's touchscreen">
+  <h3>Find the portable's address</h3>
+  <figure class="still">
+  <img data-media src="remote_join_media/portable-find-ip-address.webp" width="1200" height="750" alt="The portable's desktop: the Wi-Fi icon in the taskbar (1), Advanced Options (2), Connection Information… (3), and the IP Address in the Connection Information window (4)">
+  <figcaption>On the portable's touchscreen, numbered as in the list below.</figcaption>
+  </figure>
+  <ol class="howto">
+    <li>Tap the Wi-Fi icon in the taskbar.</li>
+    <li>Choose <span class="ui">Advanced Options</span>.</li>
+    <li>Choose <span class="ui">Connection Information…</span>.</li>
+    <li>Read the <span class="ui">IP Address</span>, for example <code>192.168.8.101</code>. Use it as the address when you add
+    the connection. On some networks the name <code>dropbot</code> works too.</li>
+  </ol>
+</section>
+
+<section data-term id="add-steps" data-where="MicroDrop — Choose Where to Run">
+  <h3>Add connection…</h3>
+  <ol class="howto">
+    <li><strong>At the portable:</strong> tap the <span class="ui">Remote Join</span> icon in the status bar and switch on
+    <span class="ui">Allow new computers to connect</span>. Password sign-in turns on for 10 minutes, then turns itself off.
+    The popup also shows the portable's <strong>fingerprint</strong> and its <strong>IP address</strong>. If it says
+    <em>Not set up on this portable</em>, ask your administrator.</li>
+    <li>Click <span class="ui">Add connection…</span>. The <strong>Add Portable DropBot</strong> form opens.</li>
+    <li>Enter the portable's address under <span class="ui">Host</span>, and a <span class="ui">Name</span> for its card if you
+    like. Leave the other fields as they are unless your administrator says otherwise. Click <span class="ui">Add</span>.</li>
+    <li><strong>Confirm Host Key</strong> shows the portable's <strong>fingerprint</strong>, a code that identifies that one
+    device (it starts with <code>SHA256:</code>). Check that it matches the fingerprint in the portable's popup,
+    and click <span class="ui">Yes</span> only if they match.</li>
+    <li>The first time, a <span class="ui">Password</span> field appears. Enter the portable's password and click
+    <span class="ui">Add</span> again. MicroDrop installs its own key; the password is not saved.</li>
+    <li>The portable appears as a card in the window. At the portable, switch <span class="ui">Allow new computers to
+    connect</span> off again if you are done, rather than waiting for the 10 minutes to end.</li>
+  </ol>
+  <div class="callout warn"><strong>"The Pi refused this login method":</strong> password sign-in is turned off on that
+  portable, which is its normal, secure setting. At the portable, tap the <span class="ui">Remote Join</span> icon and switch on
+  <span class="ui">Allow new computers to connect</span>, then add the connection again (see
+  <a href="#security">Security</a>). If the popup says <em>Not set up on this portable</em>, ask your administrator.</div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="join">
+<h2>5. Join</h2>
+<section data-term id="join-connect" data-where="the portable's card">
+  <h3>Connect</h3>
+  <p>Click <span class="ui">Connect</span> on the portable's card. MicroDrop opens joined to the portable. The
+  <i data-glyph="ICON_CAST_CONNECTED" data-inline></i> join icon in the status bar shows you are joined; click it for the
+  <strong>Remote Join</strong> details: which portable, since when, and the lock.</p>
+  <p>Only one computer can join a portable at a time.</p>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="while-joined">
+<h2>6. While you are joined</h2>
+<section data-term id="joined-device" data-where="Device Viewer">
+  <h3>Electrodes, device, routes and zones</h3>
+  <p>Changes on either screen show on both.</p>
+</section>
+
+<section data-term id="joined-camera" data-where="Device Viewer ▸ Camera Controls">
+  <h3>The portable's camera</h3>
+  <ul class="uses">
+    <li>Pick <span class="ui">Portable camera (<em>name</em>)</span> as the <span class="ui">Camera</span> to watch the
+    portable's camera live. <span class="ui">Stream</span> sets the picture size and frame rate it sends: <span class="ui">Low</span>,
+    <span class="ui">Default</span> or <span class="ui">High</span>.</li>
+    <li>Line the camera up with the chip on your computer with <span class="ui">Align Camera</span>, as on any DropBot. Then
+    <span class="ui">Apply to Portable</span> sends that alignment to the portable, after you confirm <em>Replace the portable's
+    camera alignment?</em>. A notice tells you whether the portable took it.</li>
+  </ul>
+</section>
+
+<section data-term id="joined-captures" data-where="Camera Controls ▸ capture and record">
+  <h3>Photos and videos</h3>
+  <p>With the portable camera picked, the portable takes the photo or video itself, at full quality. A copy arrives on your
+  computer by itself and opens like any other capture. Copies are kept in a <strong>Remote-Experiments</strong> folder, one
+  folder per portable.</p>
+</section>
+
+<section data-term id="joined-lock" data-where="join icon ▸ Remote Join">
+  <h3>Lock the portable</h3>
+  <p>Tick <span class="ui">Lock portable inputs</span> in the Remote Join details so nobody changes things on the touchscreen by
+  accident. The join icon turns amber with a <i data-glyph="ICON_LOCK" data-inline></i> lock (amber means locked). The portable's screen stays
+  visible, with a card saying who is in control.</p>
+  <p>To unlock at the portable, press and hold its <i data-glyph="ICON_LOCK_OPEN" data-inline></i> unlock button until it
+  lets go (<em>Hold to unlock</em>, 2 s unless set otherwise under <span class="ui">Input Lock</span> in the same preferences
+  tab). Your computer is told the lock was overridden.</p>
+</section>
+
+<section data-term id="joined-protocol" data-where="Pluggable Protocol Tree">
+  <h3>Protocols</h3>
+  <ul class="uses">
+    <li><strong>Portable unlocked:</strong> the portable is in charge; your computer shows its protocol read-only, with the
+    run buttons off.</li>
+    <li><strong>Portable locked by you:</strong> you edit and run the protocol from your computer, and it runs on the
+    portable.</li>
+  </ul>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="leaving">
+<h2>7. Leaving</h2>
+<p>Close MicroDrop on your computer. Your lock is released and the portable carries on as before.</p>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="troubleshooting">
+<h2>8. Troubleshooting</h2>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>You see</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td>Join icon is <strong>amber</strong></td><td>The portable's inputs are locked. Untick <span class="ui">Lock portable inputs</span> to release them.</td></tr>
+    <tr><td>Join icon is <strong>blue</strong></td><td>The connection dropped and MicroDrop is reconnecting. Nothing to do unless it turns red.</td></tr>
+    <tr><td>Join icon is <strong>red</strong></td><td>Connection lost. See <strong>Portable unreachable</strong> below.</td></tr>
+    <tr><td>Icon on the portable is <strong>teal</strong></td><td><span class="ui">Allow new computers to connect</span> is on: new computers can connect to the portable for now. It turns off by itself after 10 minutes.</td></tr>
+    <tr><td><em>Unreachable: …</em> on the card</td><td>Check the portable is on and on the same network. Try its IP address
+    instead of its name.</td></tr>
+    <tr><td><em>MicroDrop isn't running on …</em></td><td>Start MicroDrop on the portable, then click
+    <span class="ui">Connect</span> again.</td></tr>
+    <tr><td><em>… is already being mirrored by …</em></td><td>Another computer has joined. Only one can at a time: ask its user to
+    close MicroDrop.</td></tr>
+    <tr><td><strong>Portable unreachable</strong></td><td>The portable stopped answering. MicroDrop keeps retrying; once the
+    portable is back, close MicroDrop and join again from the remote portal.</td></tr>
+    <tr><td><strong>Join lease lost</strong></td><td>Another computer took over the portable while yours was away. Your window
+    no longer controls it.</td></tr>
+    <tr><td><em>Host key mismatch</em>, or <em>WARNING: this is NOT the key saved for this host earlier</em></td><td><strong>Don't
+    connect.</strong> The portable was reinstalled, or another device is pretending to be it. Check with your
+    administrator.</td></tr>
+    <tr><td>A capture didn't arrive</td><td>Wait a few seconds; copies arrive in batches. Look in
+    <strong>Remote-Experiments</strong>.</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="security">
+<h2>9. Security</h2>
+<div class="callout warn">
+  <ul class="uses">
+    <li>Your computer can join only with a key the portable trusts. The password is needed only to add a new computer.</li>
+    <li><strong>Password sign-in stays off on the portable</strong> except during the 10-minute
+    <span class="ui">Allow new computers to connect</span> window. A timer closes the window even if MicroDrop is closed, and
+    restarting the portable closes an open window. Otherwise anyone on your network who knows the password could add their own
+    computer.</li>
+    <li>Use a different password for each portable.</li>
+    <li>When someone no longer needs access, ask your administrator to remove their computer's key from the portable.
+    <span class="ui">Remove</span> on a card only forgets the connection on your own computer.</li>
+  </ul>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="glossary">
+<h2>Glossary</h2>
+<dl class="glossary">
+  <dt>Join</dt><dd>Run MicroDrop on your computer as a live mirror of a portable's MicroDrop.</dd>
+  <dt>Remote portal</dt><dd>The <strong>Choose Where to Run</strong> window that opens before MicroDrop.</dd>
+  <dt>Fingerprint</dt><dd>A code that identifies one portable, checked once when you add it.</dd>
+  <dt>Lock</dt><dd>Keeps the portable's touchscreen out of use while you control it from your computer.</dd>
+</dl>
+</section>

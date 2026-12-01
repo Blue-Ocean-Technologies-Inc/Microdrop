@@ -10,6 +10,9 @@
 
 """Constants for the remote_join_status plugin."""
 
+# Standard library imports.
+from pathlib import Path
+
 # Third-party imports.
 from pydantic import BaseModel
 
@@ -187,3 +190,6 @@ SSH_ENROLLMENT_NOT_SET_UP_HINT = "Not set up on this portable"
 
 #: The icon's colour on a portable no computer mirrors.
 IDLE_GLYPH_COLOR = GREY["lighter"]
+
+#: Help > Tutorials page, built from docs/remote_join.src.html.
+REMOTE_JOIN_TUTORIAL_HTML_PATH = Path(__file__).parent / "docs" / "remote_join.html"
