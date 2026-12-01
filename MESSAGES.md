@@ -554,6 +554,17 @@ Not topics: camera frames would back up the join's shared ssh channel. The `remo
 **Traced flow (laptop turns the portable camera on)**
 laptop selects "Portable camera (pi)", camera on → reader `SET camera_viewer {width: 640, fps: 10, quality: 70} EX 6` → Pi poll sees lease + viewer → tap `wanted` every 100 ms → `frame.toImage()` → publisher scales to 640 px, JPEG q70 → `XADD camera_frames MAXLEN 4` → laptop `XREAD` → newest entry decoded → `feed.frame` → video layer under the electrodes.
 
+### Join reconnect: the link comes back, the laptop asks again (#1237)
+
+A joined laptop's `JoinLinkSupervisor` (`remote_portal/join_link.py`) keeps the ssh forward up: when it exits, or the Pi's Redis stops answering, it restarts the forward with backoff (1, 2, 4, 8, 15 s) on the same local port, then re-claims the join lease. The link's state (`connected` / `reconnecting` / `lost`) is `JoinLink.state` on the joined remote, shown by the remote-join icon. Another computer holding the lease by then stops it for good.
+
+- `microdrop:remote_join:app_epoch` — a random token the portable's message router writes at `application:started`. A different one after an outage means the Pi restarted (its Redis keeps nothing), so this process's routes are gone; a laptop that finds none yet waits for the Pi's MicroDrop to start.
+- The join lease names the laptop's listener queue (`queue`). When it lapses or changes hands, the Pi's remote-join poller (host role) withdraws that queue's routes and deletes the queue (`drop_listener_queue`), so nothing piles up for a laptop that is gone.
+- REMOTE_JOIN_RESYNC_REQUEST "ui/remote_join/resync_request" (`remote_join_resync_request_publisher`, `RemoteJoinResyncRequestMessage`; `origin` = the laptop's SESSION_LISTENER_QUEUE, only that process acts) — published by the laptop's `remote_join_status` controller once the router restored it. The device viewer re-sends its device, electrodes, layout and (portable feed on) camera alignment mirror requests; the protocol mirror re-sends its protocol request. Portable START_DEVICE_MONITORING goes out with it, so the status, light and fan are re-sent.
+
+**Traced flow (Pi restarts while a laptop is joined)**
+Pi MicroDrop stops → ssh prints `open failed` → supervisor `reconnecting` (one warning), icon amber → Redis back, epoch absent: wait → Pi `application:started` writes a new epoch → supervisor pings, lease lapsed: `SET NX` → `relinked(True)` (one info line) → message router writes its heartbeat, flushes its listener queue, registers its routes again, fires `resubscribed` → remote-join controller publishes REMOTE_JOIN_RESYNC_REQUEST + START_DEVICE_MONITORING → each mirror asks the Pi again → Pi answers → laptop shows the Pi's state.
+
 ### Portable DropBot status: change-only events, poll fallback (#1051, #1082)
 
 MCU firmware 1.0.1.33 (dropbot-portable 1.8.0) pushes change-only status events: `DATA_REPORT 0x1205` EVT_FIELDS frames (event mask bit `0x40`), `[0x40][seq][n][n × {field id, u16}]`. Each frame carries every subscribed STATUS field that moved past its deadband (`evt_db`). All fields are resent when the subscription changes and every 5 s, and a gap in `seq` means a lost frame. The topic and payload are unchanged: `STATUS_UPDATED` keeps its keys whether a STATUS read or a merged event produced it.
