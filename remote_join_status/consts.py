@@ -11,7 +11,7 @@
 """Constants for the remote_join_status plugin."""
 
 # Microdrop style imports.
-from microdrop_style.colors import ACCENT_COLOR, WARNING_COLOR
+from microdrop_style.colors import ACCENT_COLOR, GREY, WARNING_COLOR
 from microdrop_style.icons.icons import (
     ICON_CAST_CONNECTED,
     ICON_EXPAND_MORE,
@@ -103,3 +103,41 @@ LOCK_CARD_MINIMIZE_GLYPH_PX = 32
 DETAILS_SCREEN_MARGIN_PX = 8
 
 DETAILS_TITLE = "Remote Join"
+
+# --- Allow new computers to connect (portable only) ---------------------------
+
+#: The root helper that turns SSH password sign-in on and off, installed by
+#: ``system/install.sh``, and the arguments its sudoers rule allows.
+SSH_ENROLLMENT_HELPER = "/usr/local/sbin/microdrop-ssh-enrollment"
+SSH_ENROLLMENT_ON = "on"
+SSH_ENROLLMENT_OFF = "off"
+SSH_ENROLLMENT_STATUS = "status"
+
+#: How long (s) one helper call may take; it waits up to 20 s for another.
+SSH_ENROLLMENT_TIMEOUT_S = 30
+
+#: How often (s) the helper's state is read while sign-in is on, and how
+#: often (s) the countdown is redrawn meanwhile.
+SSH_ENROLLMENT_POLL_INTERVAL_S = 10
+SSH_ENROLLMENT_TICK_S = 1
+
+#: The portable's public SSH host keys.
+SSH_HOST_KEY_GLOB = "/etc/ssh/ssh_host_*_key.pub"
+
+#: Host-key types in the order a joining computer's paramiko prefers them,
+#: so the key its Confirm Host Key dialog shows comes first.
+SSH_HOST_KEY_TYPE_ORDER = (
+    "ssh-ed25519",
+    "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521",
+    "ssh-rsa",
+)
+
+#: Why the switch is disabled before the helper's first answer, and when the
+#: helper is missing or sudo refuses it.
+SSH_ENROLLMENT_CHECKING_HINT = "Checking…"
+SSH_ENROLLMENT_NOT_SET_UP_HINT = "Not set up on this portable"
+
+#: The icon's colour on a portable no computer mirrors.
+IDLE_GLYPH_COLOR = GREY["lighter"]

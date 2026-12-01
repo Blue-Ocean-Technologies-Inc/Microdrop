@@ -11,7 +11,8 @@
 """The details dialog the remote-join icon opens when clicked.
 
 A live view, so the open dialog follows every poll. On the portable it
-says who mirrors it and whether its inputs are locked; on a joined
+says who mirrors it and whether its inputs are locked, and carries the
+"Allow new computers to connect" switch; on a joined
 computer what was joined, and it carries the "Lock portable inputs"
 toggle.
 
@@ -25,10 +26,11 @@ Runs standalone against just the model:
 
 # Enthought library imports.
 from pyface.qt import QtCore, QtGui, QtWidgets
-from traitsui.api import Handler, Item, OKButton, VGroup, View
+from traitsui.api import Handler, InstanceEditor, Item, OKButton, VGroup, View
 
 # Local imports.
 from ..consts import DETAILS_SCREEN_MARGIN_PX, DETAILS_TITLE, ROLE_HOST
+from .new_computers_view import NewComputersView
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -150,6 +152,14 @@ HostDetailsView = View(
         Item("error", label="Status", style="readonly", visible_when="error"),
         show_border=True,
         label="Mirrored from another computer",
+    ),
+    # Fixed at start: only on a portable.
+    Item(
+        "enrollment",
+        show_label=False,
+        style="custom",
+        editor=InstanceEditor(view=NewComputersView),
+        visible_when="enrollment.supported",
     ),
     title=DETAILS_TITLE,
     kind="live",

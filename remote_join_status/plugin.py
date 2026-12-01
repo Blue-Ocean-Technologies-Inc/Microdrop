@@ -19,10 +19,12 @@ from remote_portal.preferences import saved_unlock_hold_s
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join import joined_remote
+from microdrop_utils.system_config import is_rpi
 
 # Local imports.
 from .consts import PKG, ROLE_CLIENT, ROLE_HOST, PKG_name
 from .controllers.join_status_controller import JoinStatusController
+from .controllers.new_computers_controller import NewComputersController
 from .models.remote_join_status import RemoteJoinStatus
 from .views.details_view import show_details
 from .views.input_lock_overlay import InputLockOverlayPresenter
@@ -77,6 +79,9 @@ class RemoteJoinStatusPlugin(Plugin):
     #: The input-lock overlay (host only).
     _overlay = Instance(InputLockOverlayPresenter)
 
+    #: Runs the "Allow new computers to connect" switch (portable host only).
+    _new_computers = Instance(NewComputersController)
+
     def start(self):
         """Decide the role, contribute the icon and start polling."""
         joined = joined_remote()
@@ -85,7 +90,11 @@ class RemoteJoinStatusPlugin(Plugin):
         if joined is not None:
             model.joined = joined
 
+        model.enrollment.supported = model.role == ROLE_HOST and is_rpi()
         self.controller = JoinStatusController(model=model)
+
+        if model.enrollment.supported:
+            self._new_computers = NewComputersController(model=model.enrollment)
 
         self._icon, self._icon_ui = build_status_bar_icon(
             model, on_click=self._show_details
@@ -104,10 +113,18 @@ class RemoteJoinStatusPlugin(Plugin):
 
         self.controller.start()
 
+        if self._new_computers is not None:
+            self._new_computers.start()
+
     def stop(self):
         """Stop polling, releasing this computer's input lock, and withdraw
-        the icon, its dialog and the overlay (hot unload)."""
+        the icon, its dialog and the overlay (hot unload). An open window
+        for new computers closes on its own timer."""
         self.controller.stop()
+
+        if self._new_computers is not None:
+            self._new_computers.stop()
+            self._new_computers = None
 
         if self._overlay is not None:
             self._overlay.dispose()
@@ -157,6 +174,9 @@ class RemoteJoinStatusPlugin(Plugin):
         if model.role == ROLE_CLIENT:
             reason = f"joined {model.joined.name} ({model.joined.host})"
 
+        elif model.enrollment.supported:
+            reason = "not joined; shows to allow new computers to connect"
+
         else:
             reason = "not joined; shows once a computer mirrors this portable"
 
@@ -167,6 +187,11 @@ class RemoteJoinStatusPlugin(Plugin):
 
     def _show_details(self):
         """Open the details dialog at the icon, or raise the open one."""
+
+        # The switch may have been changed outside MicroDrop meanwhile.
+        if self._new_computers is not None:
+            self._new_computers.refresh()
+
         self._details_ui = show_details(
             self.controller.model, self._icon, self._details_ui
         )
