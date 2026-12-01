@@ -29,6 +29,7 @@ from microdrop_utils.remote_camera_keys import (
     portable_camera_label,
     request_for_preset,
 )
+from microdrop_utils.remote_join import JoinedRemote, joined_remote
 
 # Local imports.
 from ..consts import SOURCE_KEY, STATUS_WAITING
@@ -57,12 +58,16 @@ class RemoteCameraStreamController(HasTraits):
     #: The running reader; None while stopped.
     reader = Instance(CameraFrameReader)
 
+    #: The portable this computer joined, whose relinks the reader follows.
+    joined = Instance(JoinedRemote)
+
     def start(self):
         """Ask the portable for its camera and pull the frames."""
 
         if self.reader is not None:
             return
 
+        self.joined = joined_remote()
         self.model.status = STATUS_WAITING
         self.reader = CameraFrameReader(
             request=request_for_preset(self.model.preset),
@@ -102,6 +107,14 @@ class RemoteCameraStreamController(HasTraits):
         logger.info(
             f"Portable camera stream preset: {event.new} ({reader.request.describe()})"
         )
+
+    @observe("joined:link:relinked")
+    def _read_anew_after_a_restart(self, event):
+        """The portable's Redis was wiped, and its camera stream with it."""
+        reader = self.reader
+
+        if event.new and reader is not None:
+            reader.read_from_new_entries()
 
     def _status_changed(self, status):
         # Reader thread: the model, and the view on it, change on the GUI

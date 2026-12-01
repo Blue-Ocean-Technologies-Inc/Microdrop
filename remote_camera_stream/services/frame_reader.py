@@ -158,6 +158,12 @@ class CameraFrameReader(HasTraits):
         self._report_status(STATUS_WAITING)
         self._reset_stats()
 
+    def read_from_new_entries(self):
+        """Take only the entries added from now on: the portable's stream was
+        recreated (its MicroDrop restarted), and its new ids may sort below
+        the last one taken. Any thread may call it."""
+        self._last_id = NEW_ENTRIES_ID
+
     def run_once(self, client):
         """Refresh the request when due, then take the newest entry."""
 
