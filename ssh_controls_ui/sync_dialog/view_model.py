@@ -38,6 +38,7 @@ from ssh_controls.consts import experiments_sync_publisher
 
 # Microdrop utils imports.
 from microdrop_utils.file_sync_helpers import sanitize_host
+from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 
 # Local imports.
 from ..preferences import SSHControlPreferences
@@ -157,6 +158,7 @@ class SyncDialogViewModel(HasTraits):
                 identity_path=identity_path,
                 src=src,
                 dest=dest,
+                origin=SESSION_LISTENER_QUEUE,
             )
         except ValidationError as e:
             self._reset_ui_state()

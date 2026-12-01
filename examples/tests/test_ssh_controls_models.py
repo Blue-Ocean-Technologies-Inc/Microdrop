@@ -12,6 +12,7 @@
 
 # Standard library imports.
 import json
+import subprocess
 
 # Third-party imports.
 import pytest
@@ -128,3 +129,65 @@ class TestExperimentsSyncRequestPublisher:
                 src="s",
                 dest="d",
             )
+
+
+class TestSyncRequestOrigin:
+    """Every process on the Redis gets a sync request, a joined portable's own
+    MicroDrop included; only the asking one may run rsync with its paths."""
+
+    def test_origin_defaults_to_every_process(self):
+        assert ExperimentsSyncRequest.model_validate(VALID_PAYLOAD).origin == ""
+
+    def test_publish_carries_origin(self, monkeypatch):
+        import microdrop_utils.dramatiq_pub_sub_helpers as pub_sub
+
+        sent = []
+        monkeypatch.setattr(
+            pub_sub,
+            "publish_message",
+            lambda message, topic, **kw: sent.append(message),
+        )
+
+        ExperimentsSyncRequestPublisher(topic="sync").publish(
+            **VALID_PAYLOAD, origin="_asker"
+        )
+
+        assert json.loads(sent[0])["origin"] == "_asker"
+
+    @pytest.fixture
+    def rsync_calls(self, monkeypatch):
+        import ssh_controls.service as service
+
+        calls = []
+
+        class FakeRsync:
+            def sync(self, **kwargs):
+                calls.append(kwargs)
+
+                return subprocess.CompletedProcess([], 0, "", "")
+
+        monkeypatch.setattr(service, "Rsync", FakeRsync)
+        monkeypatch.setattr(service, "_ssh_port_reachable", lambda *a: (True, ""))
+        monkeypatch.setattr(service, "publish_message", lambda *a, **kw: None)
+
+        return calls
+
+    def _request(self, origin):
+        from ssh_controls.service import SSHService
+
+        message = ExperimentsSyncRequest(**VALID_PAYLOAD, origin=origin)
+        SSHService._on_sync_experiments_request(None, message.model_dump_json())
+
+    def test_another_process_request_runs_no_rsync(self, rsync_calls):
+        self._request("_another_process")
+
+        assert rsync_calls == []
+
+    def test_own_request_runs_rsync_with_its_paths(self, rsync_calls):
+        from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
+
+        self._request(SESSION_LISTENER_QUEUE)
+
+        assert [(c["src"], c["dest"]) for c in rsync_calls] == [
+            (VALID_PAYLOAD["src"], VALID_PAYLOAD["dest"])
+        ]

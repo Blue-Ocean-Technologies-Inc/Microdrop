@@ -30,6 +30,7 @@ from microdrop_utils.dramatiq_controller_base import (
 )
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 from microdrop_utils.file_sync_helpers import Rsync
+from microdrop_utils.listener_queue import is_other_process
 
 # Local imports.
 from .consts import (
@@ -272,6 +273,13 @@ class SSHService(HasTraits):
                 json.dumps({"title": "Invalid sync request", "text": str(e)}),
                 SYNC_EXPERIMENTS_ERROR,
             )
+            return
+
+        # Every process on the Redis gets the request, a joined portable's
+        # own MicroDrop included; only the asking one has its key and folder.
+        if is_other_process(model.origin):
+            logger.debug(f"Another process's sync request ignored: {model.src}")
+
             return
 
         # Pre-flight: TCP-connect to the SSH port. Fails in a few seconds when
