@@ -765,7 +765,10 @@ address, a user name on it and that user's password. Steps 1 and 2 are needed on
     <p>The folders are in <code>Documents\Sci-Bots\Microdrop\Remote-Experiments\</code> followed by the
     <a href="#term-device-id">Device ID</a>, for example <code>…\Remote-Experiments\dropbot_local</code>. They sit next
     to your own <code>Experiments</code> folder, never inside it. Run Sync again any time: only new and changed files
-    are copied.</p></div>
+    are copied.</p>
+    <p>A computer joined to a portable DropBot's running MicroDrop copies the portable's captures, recordings and
+    self-test results into the same folder as they are taken, named after the portable's host (the Device ID Sync
+    uses by default), so a later Sync skips them.</p></div>
   </li>
 </ol>
 </section>
@@ -831,7 +834,8 @@ backend's Experiments/ folder locally via rsync over SSH.</em></p>
   <li>The service first checks, for up to 3 seconds, that the instrument computer answers on the SSH port. If it does,
   the status becomes <em>Backend acknowledged, syncing...</em> and the copy starts.</li>
   <li>The copy is made by <a href="#term-rsync">rsync</a> over SSH, logging in with your key. It never asks for a
-  password.</li>
+  password. It checks the instrument computer's identity (its host key): the first Sync to an instrument records
+  it, unless the Remote Portal already did, and from then on a different one is refused.</li>
   <li>When it ends: <span class="ui">Sync complete</span> and the window closes, or an error message (see
   <a href="#messages">Messages</a>) and the status goes back to <em>Idle</em> so you can try again.</li>
 </ol>
@@ -1013,8 +1017,9 @@ from, the instrument computer.</figcaption>
   <p>The copying tool Sync uses, running through an SSH connection.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>rsync compares both sides and copies only files that are new or differ in size or modified time.
   It keeps folder structure and file times. It runs on this computer and, through SSH, on the instrument computer.
-  On Windows MicroDrop brings its own copy (rsync-win). On Linux and macOS this computer needs rsync installed. The
-  instrument computer always needs rsync.</p></dd>
+  On Windows MicroDrop brings its own rsync and ssh. On Linux and macOS this computer needs rsync and ssh installed.
+  The instrument computer always needs rsync. Your own SSH settings (<code>~/.ssh/config</code>, your known hosts)
+  are not used.</p></dd>
   <dt>When to use it</dt><dd><p>Every time you press Sync.</p></dd>
   <dt>How to read it</dt><dd><p>Errors from rsync itself appear as <span class="ui">rsync exit</span> plus a number, with rsync's
   own message.</p></dd>
@@ -1116,13 +1121,21 @@ preferences tab and both windows. Typing in either window changes the saved valu
     Sync again to continue.</td></tr>
     <tr><td>rsync executable not found</td><td>rsync is missing on this computer.</td><td>On Linux or macOS, install
     rsync.</td></tr>
+    <tr><td>The instrument's identity changed</td><td><em>The instrument answered with a different host key than the
+    one MicroDrop trusts for it, so nothing was copied. …</em></td><td>Expected after the instrument's system was
+    reinstalled. If so, remove its line from the trusted identities file named in the message (see
+    <a href="#storage">What is stored where</a>) and Sync again; otherwise ask whoever looks after the
+    network.</td></tr>
+    <tr><td>Could not verify the instrument's identity</td><td><em>MicroDrop could not check the instrument's host key
+    against …</em></td><td>Check that MicroDrop can write the trusted identities file, then Sync again.</td></tr>
     <tr><td>rsync exit …</td><td>rsync reported a problem; its own message follows, for example rsync missing on the
-    instrument computer, or (Linux and macOS) <em>Host key verification failed.</em></td><td>Read rsync's message.
-    <code>rsync exit 0</code> means rsync itself finished but printed a warning: check the destination folder, the
-    files are probably there.</td></tr>
+    instrument computer.</td><td>Read rsync's message.</td></tr>
     <tr><td>Unexpected error</td><td>Anything else.</td><td>Read the text; check the log.</td></tr>
     <tr><td>Still syncing</td><td>No result after 60 seconds.</td><td>See <a href="#sync-time">Slow syncs</a>.</td></tr>
     <tr><td>Sync complete</td><td><em>Sync complete.</em></td><td>Done; the window closes.</td></tr>
+    <tr><td>Sync complete (warning)</td><td><em>Sync finished, but rsync reported 2 file(s) it could not copy. …</em>,
+    with the files listed</td><td>The rest was copied. A file being written or removed on the instrument during the
+    copy is the usual cause; press Sync again later to retry it.</td></tr>
   </tbody>
 </table>
 </div>
@@ -1145,6 +1158,10 @@ preferences tab and both windows. Typing in either window changes the saved valu
     password.</td></tr>
     <tr><td>Copied experiments</td><td>This computer:
     <code>Documents\Sci-Bots\Microdrop\Remote-Experiments\&lt;Device ID&gt;\</code></td><td>Never deleted by Sync.</td></tr>
+    <tr><td>Trusted instrument identities</td><td>This computer: <code>remote_connections\known_hosts</code> in
+    MicroDrop's settings folder (on Windows <code>AppData\Roaming\Sci-Bots\Microdrop</code>)</td><td>One host key per
+    instrument, shared with the Remote Portal. Delete an instrument's line to trust a new key at the next
+    Sync.</td></tr>
     <tr><td>Password</td><td>Nowhere on disk</td><td>Kept in memory until MicroDrop closes.</td></tr>
   </tbody>
 </table>
@@ -1165,10 +1182,12 @@ preferences tab and both windows. Typing in either window changes the saved valu
   messages. Keep it on the lab network; with the default <code>127.0.0.1</code> only this computer can reach it.</li>
   <li><strong>The private key has no passphrase.</strong> Protect your user account on this computer. To withdraw
   access, remove the key's line from <code>authorized_keys</code> on the instrument computer.</li>
-  <li><strong>Sync uses only the key</strong>, never the password. On Linux and macOS it uses the system's
-  <code>ssh</code> without letting it ask questions, so, unless your SSH is set up otherwise, it refuses an instrument
-  computer it does not already know (<em>Host key verification failed.</em>). Connecting once with <code>ssh pi@dropbot.local</code> in a terminal and checking the fingerprint
-  records it.</li>
+  <li><strong>Sync uses only the key</strong>, never the password, and never asks a question. It trusts an
+  instrument computer's identity on first use: the first Sync records its host key in MicroDrop's own trusted
+  identities file (the one the Remote Portal pins its connections in), and every later Sync refuses a different key
+  (<span class="ui">The instrument's identity changed</span>). An instrument saved in the Remote Portal is checked
+  against the key pinned there. That first Sync cannot tell an impostor from the real instrument, so make it on a
+  network you trust.</li>
 </ul>
 </section>
 

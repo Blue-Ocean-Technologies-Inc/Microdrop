@@ -152,7 +152,7 @@ def test_unsafe_file_name_is_refused_before_any_copy(
     fetched = []
 
     class _Transfer:
-        def fetch(self, remote_path, sha256, local_path=None, on_progress=None):
+        def fetch(self, remote_path, sha256):
             fetched.append(remote_path)
 
     monkeypatch.setattr(

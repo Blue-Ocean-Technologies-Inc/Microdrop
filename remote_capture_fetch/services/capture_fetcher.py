@@ -8,9 +8,16 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Copy the joined portable's files here, one at a time, on a thread of
-their own: the join's one ssh link is better used by one copy at a time,
-and the queue keeps a recording's sidecars ahead of the recording."""
+"""Copy the joined portable's files here, on a thread of their own.
+
+Files announced close together are pulled as one batch, one rsync run per
+pair of folders: after each file the fetcher waits FETCH_BATCH_DEBOUNCE_S
+for more, but pulls a batch FETCH_BATCH_MAX_AGE_S after its first file at
+the latest, or once it holds FETCH_BATCH_MAX_FILES, so steady captures
+still flow. A file a run left out (not on the portable, so far) goes into
+the next batch, until FETCH_PULL_ATTEMPTS runs have missed it. Stopping
+ends the rsync under way.
+"""
 
 # Standard library imports.
 import queue
@@ -19,14 +26,18 @@ import time
 
 # Enthought library imports.
 from pyface.api import GUI
-from traits.api import Callable, Float, HasTraits, Instance, Set, Str
+from traits.api import Callable, HasTraits, Instance, Set, Str
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join import IRemoteFileTransfer, RemoteFileTransferError
 
 # Local imports.
-from ..consts import PROGRESS_INTERVAL_S
-from .mirror_paths import needs_fetch
+from ..consts import (
+    FETCH_BATCH_DEBOUNCE_S,
+    FETCH_BATCH_MAX_AGE_S,
+    FETCH_BATCH_MAX_FILES,
+    FETCH_PULL_ATTEMPTS,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -43,12 +54,9 @@ class CaptureFetcher(HasTraits):
     #: The joined portable's name, for log lines.
     portable_name = Str()
 
-    #: Called on the GUI thread: ``on_queued()`` for each job taken,
-    #: ``on_started(job)``, ``on_progress(received_bytes)`` (at most every
-    #: PROGRESS_INTERVAL_S) and ``on_finished(job, ok)``.
+    #: Called on the GUI thread: ``on_queued()`` for each job taken and
+    #: ``on_finished(job, ok)`` once it is done.
     on_queued = Callable()
-    on_started = Callable()
-    on_progress = Callable()
     on_finished = Callable()
 
     #: The jobs waiting; None ends the thread.
@@ -62,8 +70,8 @@ class CaptureFetcher(HasTraits):
     #: The copying thread while started.
     _thread = Instance(threading.Thread)
 
-    #: ``time.monotonic()`` of the last progress handed to the GUI.
-    _last_progress_at = Float()
+    #: Set by stop: ends the rsync under way.
+    _stopping = Instance(threading.Event, ())
 
     def start(self):
         self._thread = threading.Thread(
@@ -72,7 +80,8 @@ class CaptureFetcher(HasTraits):
         self._thread.start()
 
     def stop(self, timeout):
-        """End the thread after the copy under way; wait ``timeout`` s."""
+        """End the thread and the copy under way; wait ``timeout`` s."""
+        self._stopping.set()
         self._jobs.put(None)
 
         if self._thread is not None:
@@ -96,72 +105,142 @@ class CaptureFetcher(HasTraits):
         GUI.invoke_later(self.on_queued)
 
     def _run(self):
+        missed = []
 
-        while (job := self._jobs.get()) is not None:
-            GUI.invoke_later(self.on_started, job)
-            ok = self._fetch(job)
+        while (batch := self._next_batch(missed)) is not None:
+            try:
+                missed = self._pull(batch)
 
-            with self._pending_lock:
-                self._pending.discard(job.remote_path)
+            except Exception:
+                # The thread outlives any one batch, so later captures
+                # still come.
+                logger.exception(
+                    f"Remote capture fetch: a batch of {len(batch)} file(s) failed"
+                )
+                missed = []
 
-            GUI.invoke_later(self.on_finished, job, ok)
+                with self._pending_lock:
+                    unfinished = [
+                        job for job in batch if job.remote_path in self._pending
+                    ]
 
-    def _fetch(self, job):
-        """Copy ``job``'s file here unless it already is; return whether it
-        now is (a missing optional file counts as done)."""
-        name = job.describe()
+                for job in unfinished:
+                    self._finish(job, False)
 
-        try:
-            sha256 = self.transfer.remote_sha256(job.remote_path)
+    def _next_batch(self, missed):
+        """Return ``missed`` and the jobs queued next, up to a pause of
+        FETCH_BATCH_DEBOUNCE_S, FETCH_BATCH_MAX_AGE_S after the batch's
+        first job or FETCH_BATCH_MAX_FILES jobs, whichever comes first;
+        None once stopped. Without missed jobs it waits for the first one
+        as long as it takes."""
+        batch = list(missed)
 
-            if not needs_fetch(job.local_path, sha256):
-                logger.info(
-                    f"Remote capture fetch: skip {name}, already here as "
-                    f"{job.local_path}"
+        # Missed jobs alone fill it: wait before trying them again.
+        if len(batch) >= FETCH_BATCH_MAX_FILES:
+            return None if self._stopping.wait(FETCH_BATCH_DEBOUNCE_S) else batch
+
+        deadline = time.monotonic() + FETCH_BATCH_MAX_AGE_S if batch else None
+
+        while len(batch) < FETCH_BATCH_MAX_FILES:
+            timeout = None
+
+            if deadline is not None:
+                timeout = min(
+                    FETCH_BATCH_DEBOUNCE_S, max(0.0, deadline - time.monotonic())
                 )
 
-                return True
+            try:
+                job = self._jobs.get(timeout=timeout)
+
+            except queue.Empty:
+                return batch
+
+            if job is None:
+                return None
+
+            batch.append(job)
+
+            if deadline is None:
+                deadline = time.monotonic() + FETCH_BATCH_MAX_AGE_S
+
+        return batch
+
+    def _pull(self, batch):
+        """Copy ``batch`` here, one run per pair of folders; return the jobs
+        to try again with the next batch."""
+        groups = {}
+
+        for job in batch:
+            groups.setdefault((job.remote_root, job.local_root), []).append(job)
+
+        missed = []
+
+        for (remote_root, local_root), jobs in groups.items():
+            if self._stopping.is_set():
+                return []
 
             logger.info(
-                f"Remote capture fetch: start {job.remote_path} from "
-                f"{self.portable_name} to {job.local_path}"
+                f"Remote capture fetch: pulling {len(jobs)} file(s) from "
+                f"{self.portable_name}:{remote_root} to {local_root}"
             )
 
-            self._last_progress_at = 0.0
-            self.transfer.fetch(
-                job.remote_path,
-                sha256,
-                local_path=job.local_path,
-                on_progress=self._report_progress,
-            )
+            try:
+                copied = self.transfer.pull(
+                    remote_root,
+                    [job.relative_path for job in jobs],
+                    local_root,
+                    cancel=self._stopping,
+                )
 
-        except (RemoteFileTransferError, OSError) as exc:
-            return self._failed(job, exc)
+            except (RemoteFileTransferError, OSError) as exc:
+                if self._stopping.is_set():
+                    logger.info(f"Remote capture fetch: stopped ({exc})")
 
-        logger.info(f"Remote capture fetch: done {name} ({job.local_path})")
+                    return []
 
-        return True
+                for job in jobs:
+                    self._finish(job, self._failed(job, exc))
+
+                continue
+
+            for job in jobs:
+                if job.relative_path in copied:
+                    logger.info(f"Remote capture fetch: done {job.local_path}")
+                    self._finish(job, True)
+
+                    continue
+
+                job.misses += 1
+
+                if job.optional or job.misses >= FETCH_PULL_ATTEMPTS:
+                    reason = (
+                        f"not on {self.portable_name} ({job.misses} pull(s) missed it)"
+                    )
+                    self._finish(job, self._failed(job, reason))
+
+                else:
+                    missed.append(job)
+
+        return missed
+
+    def _finish(self, job, ok):
+
+        with self._pending_lock:
+            self._pending.discard(job.remote_path)
+
+        GUI.invoke_later(self.on_finished, job, ok)
 
     @staticmethod
-    def _failed(job, exc):
+    def _failed(job, reason):
         """Log a failed copy; the error record is the user's notice (the
         notifications list it). An optional file is most likely just not
         there."""
 
         if job.optional:
-            logger.info(f"Remote capture fetch: {job.describe()} not copied: {exc}")
+            logger.info(f"Remote capture fetch: {job.describe()} not copied: {reason}")
 
             return True
 
-        logger.error(f"Remote capture fetch failed for {job.describe()}: {exc}")
+        logger.error(f"Remote capture fetch failed for {job.describe()}: {reason}")
 
         return False
-
-    def _report_progress(self, received_bytes):
-        now = time.monotonic()
-
-        if now - self._last_progress_at < PROGRESS_INTERVAL_S:
-            return
-
-        self._last_progress_at = now
-        GUI.invoke_later(self.on_progress, received_bytes)
