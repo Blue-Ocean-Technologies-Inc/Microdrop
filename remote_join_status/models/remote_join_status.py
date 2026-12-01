@@ -35,17 +35,26 @@ from traits.api import (
 )
 
 # Microdrop utils imports.
-from microdrop_utils.remote_join import JoinedRemote
+from microdrop_utils.remote_join import (
+    LINK_CONNECTED,
+    LINK_LOST,
+    LINK_RECONNECTING,
+    JoinedRemote,
+)
 from microdrop_utils.remote_join_keys import RemoteJoinHolder, this_host_name
 
 # Local imports.
 from ..consts import (
     CLIENT_GLYPH,
     CLIENT_LOCKED_GLYPH,
+    CLIENT_LOST_GLYPH,
+    CLIENT_RECONNECTING_GLYPH,
     HOST_GLYPH,
     HOST_LOCKED_GLYPH,
     JOINED_GLYPH_COLOR,
     LOCKED_GLYPH_COLOR,
+    LOST_GLYPH_COLOR,
+    RECONNECTING_GLYPH_COLOR,
     ROLE_CLIENT,
     ROLE_HOST,
 )
@@ -121,6 +130,17 @@ class RemoteJoinStatus(HasTraits):
     #: Why the last poll could not read the keys; "" when it could.
     error = Str()
 
+    #: Client: the link to the portable, mirrored from ``joined.link`` on
+    #: the GUI thread.
+    link_state = Enum(LINK_CONNECTED, LINK_RECONNECTING, LINK_LOST)
+
+    #: Client: why the link went down; "" while connected.
+    link_detail = Str()
+
+    #: Client: another computer took the portable; the join will not
+    #: come back.
+    link_taken = Bool(False)
+
     #: Unix time (s) of the last snapshot; durations count to it.
     checked_at = Float()
 
@@ -132,10 +152,14 @@ class RemoteJoinStatus(HasTraits):
     inputs_locked = Property(Bool, observe="lock.present")
 
     #: Material Symbols ligature of the status-bar icon.
-    glyph = Property(Str, observe=["role", "inputs_locked", "lock_inputs"])
+    glyph = Property(
+        Str, observe=["role", "inputs_locked", "lock_inputs", "link_state"]
+    )
 
     #: CSS colour of the status-bar glyph.
-    glyph_color = Property(Str, observe=["role", "inputs_locked", "lock_inputs"])
+    glyph_color = Property(
+        Str, observe=["role", "inputs_locked", "lock_inputs", "link_state"]
+    )
 
     #: The status-bar icon's tooltip.
     tooltip = Property(
@@ -147,6 +171,9 @@ class RemoteJoinStatus(HasTraits):
             "joined.[name, host]",
             "lock_notice",
             "error",
+            "link_state",
+            "link_detail",
+            "link_taken",
         ],
     )
 
@@ -195,9 +222,21 @@ class RemoteJoinStatus(HasTraits):
         if self.role == ROLE_HOST:
             return HOST_LOCKED_GLYPH if self.inputs_locked else HOST_GLYPH
 
+        if self.link_state == LINK_RECONNECTING:
+            return CLIENT_RECONNECTING_GLYPH
+
+        if self.link_state == LINK_LOST:
+            return CLIENT_LOST_GLYPH
+
         return CLIENT_LOCKED_GLYPH if self.lock_inputs else CLIENT_GLYPH
 
     def _get_glyph_color(self):
+        if self.role == ROLE_CLIENT and self.link_state == LINK_RECONNECTING:
+            return RECONNECTING_GLYPH_COLOR
+
+        if self.role == ROLE_CLIENT and self.link_state == LINK_LOST:
+            return LOST_GLYPH_COLOR
+
         locked = self.inputs_locked if self.role == ROLE_HOST else self.lock_inputs
 
         return LOCKED_GLYPH_COLOR if locked else JOINED_GLYPH_COLOR
@@ -211,6 +250,7 @@ class RemoteJoinStatus(HasTraits):
 
         else:
             lines = [f"Joined {self.joined.name} ({self.joined.host})"]
+            lines.extend(self._link_lines())
 
             if self.lock_notice:
                 lines.append(self.lock_notice)
@@ -219,6 +259,20 @@ class RemoteJoinStatus(HasTraits):
             lines.append(f"Status unknown: {self.error}")
 
         return "\n".join(lines)
+
+    def _link_lines(self):
+        """Tooltip lines on the link to the portable while it is down."""
+
+        if self.link_taken:
+            return ["Another computer took the portable; join it again to resume"]
+
+        if self.link_state == LINK_RECONNECTING:
+            return [f"Reconnecting: {self.link_detail}"]
+
+        if self.link_state == LINK_LOST:
+            return ["Portable unreachable; still retrying"]
+
+        return []
 
     def _get_lease_text(self):
         lease = self.lease
