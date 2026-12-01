@@ -110,6 +110,11 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
             return
 
         if isinstance(self.monitor_scheduler, BackgroundScheduler):
+            # A frontend asking again (a joined one after an outage) may
+            # still show a connection that ended meanwhile.
+            if not self.portable_dropbot_connection_active and self.proxy is None:
+                self._publish_disconnected()
+
             if self.monitor_scheduler.state == STATE_RUNNING:
                 logger.info("Portable Dropbot monitoring already running.")
                 return
