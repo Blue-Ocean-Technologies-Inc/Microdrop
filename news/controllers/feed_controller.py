@@ -74,10 +74,11 @@ class LoadedFeed(NamedTuple):
 def read_feed_sources(sources):
     """Read and validate every source's posts, their pictures resolved; on
     an id in several, the first source wins, and so it does on a
-    newsletter's url (the fetched newsletters come before the feed file's),
-    the newsletter kept taking the id of the one dropped so its seen state
-    carries over. A source that fails gives nothing and a problem. Qt-free
-    and touches no shown model, so it may run on a worker thread."""
+    newsletter's url from an earlier source (the fetched newsletters come
+    before the feed file's), the newsletter kept taking the id of the one
+    dropped so its seen state carries over. A source that fails gives nothing
+    and a problem. Qt-free and touches no shown model, so it may run on a
+    worker thread."""
     messages, problems, failed = {}, [], 0
 
     # The id each newsletter url is kept under.
@@ -96,6 +97,9 @@ def read_feed_sources(sources):
         parsed = parse_feed_payload(payload)
         problems.extend(parsed.errors)
 
+        # This source's newsletters, compared against only by later sources.
+        source_newsletter_ids = {}
+
         for message in parsed.posts:
             if message.kind == NEWSLETTER_KIND and message.url in newsletter_ids:
                 _take_dropped_newsletter_id(messages, newsletter_ids, message)
@@ -103,11 +107,14 @@ def read_feed_sources(sources):
                 continue
 
             if message.kind == NEWSLETTER_KIND and message.id not in messages:
-                newsletter_ids[message.url] = message.id
+                source_newsletter_ids[message.url] = message.id
 
             messages.setdefault(
                 message.id, with_resolved_pictures(message, source.resolve_image)
             )
+
+        for url, newsletter_id in source_newsletter_ids.items():
+            newsletter_ids.setdefault(url, newsletter_id)
 
     return LoadedFeed(messages, problems, bool(sources) and failed == len(sources))
 
