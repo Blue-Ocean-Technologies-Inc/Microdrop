@@ -158,6 +158,8 @@ class TestSyncRequestOrigin:
     def rsync_calls(self, tmp_path, monkeypatch):
         import ssh_controls.service as service
 
+        from microdrop_utils import file_sync_helpers
+
         calls = []
 
         def fake_run(command, **kwargs):
@@ -165,6 +167,7 @@ class TestSyncRequestOrigin:
 
             return subprocess.CompletedProcess(command, 0, "", "")
 
+        monkeypatch.setattr(file_sync_helpers, "rsync_version", lambda rsync: (3, 2, 7))
         monkeypatch.setattr(service.subprocess, "run", fake_run)
         monkeypatch.setattr(service, "_ssh_port_reachable", lambda *a: (True, ""))
         monkeypatch.setattr(service, "publish_message", lambda *a, **kw: None)
