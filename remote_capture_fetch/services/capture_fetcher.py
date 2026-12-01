@@ -12,13 +12,17 @@
 
 Files announced close together are pulled as one batch, one rsync run per
 pair of folders: after each file the fetcher waits FETCH_BATCH_DEBOUNCE_S
-for more. A file a run left out (not on the portable, so far) goes into the
-next batch, until FETCH_PULL_ATTEMPTS runs have missed it.
+for more, but pulls a batch FETCH_BATCH_MAX_AGE_S after its first file at
+the latest, or once it holds FETCH_BATCH_MAX_FILES, so steady captures
+still flow. A file a run left out (not on the portable, so far) goes into
+the next batch, until FETCH_PULL_ATTEMPTS runs have missed it. Stopping
+ends the rsync under way.
 """
 
 # Standard library imports.
 import queue
 import threading
+import time
 
 # Enthought library imports.
 from pyface.api import GUI
@@ -28,7 +32,12 @@ from traits.api import Callable, HasTraits, Instance, Set, Str
 from microdrop_utils.remote_join import IRemoteFileTransfer, RemoteFileTransferError
 
 # Local imports.
-from ..consts import FETCH_BATCH_DEBOUNCE_S, FETCH_PULL_ATTEMPTS
+from ..consts import (
+    FETCH_BATCH_DEBOUNCE_S,
+    FETCH_BATCH_MAX_AGE_S,
+    FETCH_BATCH_MAX_FILES,
+    FETCH_PULL_ATTEMPTS,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -61,6 +70,9 @@ class CaptureFetcher(HasTraits):
     #: The copying thread while started.
     _thread = Instance(threading.Thread)
 
+    #: Set by stop: ends the rsync under way.
+    _stopping = Instance(threading.Event, ())
+
     def start(self):
         self._thread = threading.Thread(
             target=self._run, name="remote-capture-fetch", daemon=True
@@ -68,7 +80,8 @@ class CaptureFetcher(HasTraits):
         self._thread.start()
 
     def stop(self, timeout):
-        """End the thread after the copy under way; wait ``timeout`` s."""
+        """End the thread and the copy under way; wait ``timeout`` s."""
+        self._stopping.set()
         self._jobs.put(None)
 
         if self._thread is not None:
@@ -95,16 +108,47 @@ class CaptureFetcher(HasTraits):
         missed = []
 
         while (batch := self._next_batch(missed)) is not None:
-            missed = self._pull(batch)
+            try:
+                missed = self._pull(batch)
+
+            except Exception:
+                # The thread outlives any one batch, so later captures
+                # still come.
+                logger.exception(
+                    f"Remote capture fetch: a batch of {len(batch)} file(s) failed"
+                )
+                missed = []
+
+                with self._pending_lock:
+                    unfinished = [
+                        job for job in batch if job.remote_path in self._pending
+                    ]
+
+                for job in unfinished:
+                    self._finish(job, False)
 
     def _next_batch(self, missed):
         """Return ``missed`` and the jobs queued next, up to a pause of
-        FETCH_BATCH_DEBOUNCE_S; None once stopped. Without missed jobs it
-        waits for the first one as long as it takes."""
+        FETCH_BATCH_DEBOUNCE_S, FETCH_BATCH_MAX_AGE_S after the batch's
+        first job or FETCH_BATCH_MAX_FILES jobs, whichever comes first;
+        None once stopped. Without missed jobs it waits for the first one
+        as long as it takes."""
         batch = list(missed)
-        timeout = FETCH_BATCH_DEBOUNCE_S if batch else None
 
-        while True:
+        # Missed jobs alone fill it: wait before trying them again.
+        if len(batch) >= FETCH_BATCH_MAX_FILES:
+            return None if self._stopping.wait(FETCH_BATCH_DEBOUNCE_S) else batch
+
+        deadline = time.monotonic() + FETCH_BATCH_MAX_AGE_S if batch else None
+
+        while len(batch) < FETCH_BATCH_MAX_FILES:
+            timeout = None
+
+            if deadline is not None:
+                timeout = min(
+                    FETCH_BATCH_DEBOUNCE_S, max(0.0, deadline - time.monotonic())
+                )
+
             try:
                 job = self._jobs.get(timeout=timeout)
 
@@ -115,7 +159,11 @@ class CaptureFetcher(HasTraits):
                 return None
 
             batch.append(job)
-            timeout = FETCH_BATCH_DEBOUNCE_S
+
+            if deadline is None:
+                deadline = time.monotonic() + FETCH_BATCH_MAX_AGE_S
+
+        return batch
 
     def _pull(self, batch):
         """Copy ``batch`` here, one run per pair of folders; return the jobs
@@ -128,6 +176,9 @@ class CaptureFetcher(HasTraits):
         missed = []
 
         for (remote_root, local_root), jobs in groups.items():
+            if self._stopping.is_set():
+                return []
+
             logger.info(
                 f"Remote capture fetch: pulling {len(jobs)} file(s) from "
                 f"{self.portable_name}:{remote_root} to {local_root}"
@@ -135,10 +186,18 @@ class CaptureFetcher(HasTraits):
 
             try:
                 copied = self.transfer.pull(
-                    remote_root, [job.relative_path for job in jobs], local_root
+                    remote_root,
+                    [job.relative_path for job in jobs],
+                    local_root,
+                    cancel=self._stopping,
                 )
 
             except (RemoteFileTransferError, OSError) as exc:
+                if self._stopping.is_set():
+                    logger.info(f"Remote capture fetch: stopped ({exc})")
+
+                    return []
+
                 for job in jobs:
                     self._finish(job, self._failed(job, exc))
 

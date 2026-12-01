@@ -12,6 +12,7 @@
 fetcher batches, retries and dedupes their pulls."""
 
 # Standard library imports.
+import threading
 import time
 from pathlib import Path, PurePosixPath
 
@@ -22,7 +23,7 @@ import pytest
 from traits.api import Dict, HasTraits, List, provides
 
 # Microdrop utils imports.
-from microdrop_utils.remote_join import IRemoteFileTransfer
+from microdrop_utils.remote_join import IRemoteFileTransfer, RemoteFileTransferError
 
 # Local imports.
 from ..consts import FETCH_PULL_ATTEMPTS, OUTSIDE_EXPERIMENTS_DIR_NAME
@@ -98,6 +99,9 @@ def test_file_straight_in_the_experiments_folder_has_no_experiment(tmp_path):
         f"{PI_EXPERIMENTS}/{EXPERIMENT}/C:\\Windows\\evil.png",
         f"{PI_EXPERIMENTS}/{EXPERIMENT}/c:evil.png",
         "/",
+        f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/",
+        f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures",
+        f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/.",
     ],
 )
 def test_unsafe_paths_are_refused(tmp_path, remote):
@@ -117,7 +121,7 @@ class FakeTransfer(HasTraits):
 
     pulls = List()
 
-    def pull(self, remote_root, relative_paths, local_root):
+    def pull(self, remote_root, relative_paths, local_root, cancel=None):
         self.pulls.append(list(relative_paths))
         copied = []
 
@@ -229,3 +233,109 @@ def test_missing_optional_file_is_not_retried(tmp_path, no_gui):
 
     assert finished == [("step.transform.json", True)]
     assert len(transfer.pulls) == 1
+
+
+def test_steady_captures_are_pulled_before_they_pause(tmp_path, no_gui, monkeypatch):
+    # One capture every 0.05 s never leaves a 0.2 s pause, yet the first
+    # batch is pulled by its 0.3 s age limit while captures still arrive.
+    monkeypatch.setattr(capture_fetcher, "FETCH_BATCH_DEBOUNCE_S", 0.2)
+    monkeypatch.setattr(capture_fetcher, "FETCH_BATCH_MAX_AGE_S", 0.3)
+    names = [f"{index}.png" for index in range(30)]
+    transfer = FakeTransfer(
+        files={f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/{name}": b"x" for name in names}
+    )
+    fetcher = CaptureFetcher(
+        transfer=transfer,
+        portable_name="dropbot",
+        on_queued=lambda: None,
+        on_finished=lambda job, ok: None,
+    )
+    fetcher.start()
+    pulls_while_capturing = 0
+
+    for name in names:
+        fetcher.enqueue(_job(tmp_path, name))
+        time.sleep(0.05)
+        pulls_while_capturing = len(transfer.pulls)
+
+    fetcher.stop(timeout=5)
+
+    assert pulls_while_capturing >= 2
+
+
+def test_large_burst_is_pulled_in_batches_of_the_maximum(tmp_path, no_gui, monkeypatch):
+    monkeypatch.setattr(capture_fetcher, "FETCH_BATCH_MAX_FILES", 3)
+    names = [f"{index}.png" for index in range(7)]
+    transfer = FakeTransfer(
+        files={f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/{name}": b"x" for name in names}
+    )
+
+    finished = _run(transfer, [_job(tmp_path, name) for name in names])
+
+    assert [len(pull) for pull in transfer.pulls] == [3, 3, 1]
+    assert finished == [(name, True) for name in names]
+
+
+def test_unexpected_error_fails_the_batch_but_not_the_thread(tmp_path, no_gui):
+
+    class _BrokenOnceTransfer(FakeTransfer):
+        def pull(self, remote_root, relative_paths, local_root, cancel=None):
+            if not self.pulls:
+                self.pulls.append(list(relative_paths))
+
+                raise ValueError("unexpected")
+
+            return super().pull(remote_root, relative_paths, local_root, cancel)
+
+    transfer = _BrokenOnceTransfer(
+        files={f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/b.png": b"b"}
+    )
+    finished = []
+    fetcher = CaptureFetcher(
+        transfer=transfer,
+        portable_name="dropbot",
+        on_queued=lambda: None,
+        on_finished=lambda job, ok: finished.append((job.describe(), ok)),
+    )
+    fetcher.start()
+
+    for name in ("a.png", "b.png"):
+        fetcher.enqueue(_job(tmp_path, name))
+        deadline = time.monotonic() + 5
+
+        while fetcher._pending and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+    fetcher.stop(timeout=5)
+
+    assert finished == [("a.png", False), ("b.png", True)]
+
+
+def test_stop_ends_the_pull_under_way(tmp_path, no_gui):
+    started = threading.Event()
+
+    class _HangingTransfer(FakeTransfer):
+        def pull(self, remote_root, relative_paths, local_root, cancel=None):
+            started.set()
+            cancel.wait(5)
+
+            raise RemoteFileTransferError("rsync ended early: stopped")
+
+    finished = []
+    fetcher = CaptureFetcher(
+        transfer=_HangingTransfer(),
+        portable_name="dropbot",
+        on_queued=lambda: None,
+        on_finished=lambda job, ok: finished.append(ok),
+    )
+    fetcher.enqueue(_job(tmp_path, "a.png"))
+    fetcher.start()
+    started.wait(5)
+    thread = fetcher._thread
+    began = time.monotonic()
+
+    fetcher.stop(timeout=5)
+
+    assert not thread.is_alive()
+    assert time.monotonic() - began < 2
+    assert finished == []

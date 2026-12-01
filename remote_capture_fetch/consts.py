@@ -75,6 +75,11 @@ OUTSIDE_EXPERIMENTS_DIR_NAME = "from_portable"
 FETCH_BATCH_DEBOUNCE_S = 1.0
 FETCH_PULL_ATTEMPTS = 3
 
+#: A batch is pulled at the latest this long (s) after its first file was
+#: queued, or once it holds this many files, however fast more arrive.
+FETCH_BATCH_MAX_AGE_S = 3.0
+FETCH_BATCH_MAX_FILES = 50
+
 #: How long (s) the plugin's stop waits for the copy under way.
 FETCHER_STOP_TIMEOUT_S = 5
 

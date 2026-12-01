@@ -51,8 +51,8 @@ def mirror_location(remote_path, mirror_root, experiment_name):
     Raises
     ------
     ValueError
-        When ``remote_path`` is not absolute or has a part that could leave
-        ``mirror_root``.
+        When ``remote_path`` is not absolute, has a part that could leave
+        ``mirror_root``, or names a folder rather than a file.
     """
     remote = PurePosixPath(remote_path)
 
@@ -63,6 +63,11 @@ def mirror_location(remote_path, mirror_root, experiment_name):
 
     if not parts or any(is_unsafe_path_part(part) for part in parts):
         raise ValueError(f"Unsafe path from the portable: {remote_path!r}")
+
+    # Every announced capture, recording and self-test result is a file
+    # with an extension; a folder is never copied whole.
+    if remote_path.endswith(("/", "/.")) or not remote.suffix:
+        raise ValueError(f"Not a file path from the portable: {remote_path!r}")
 
     start = _experiment_start(parts, experiment_name)
 
