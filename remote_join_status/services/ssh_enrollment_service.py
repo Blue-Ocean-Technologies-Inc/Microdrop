@@ -19,7 +19,9 @@ thread.
 The thread reads the state once at start and whenever asked; while sign-in
 is on it reads it every ``SSH_ENROLLMENT_POLL_INTERVAL_S`` (and just after
 the timer is due) and ticks the countdown every ``SSH_ENROLLMENT_TICK_S``.
-While it is off it sleeps until asked: every call is a sudo log line.
+While it is off it sleeps until asked: every call is a sudo log line. A
+read that fails (a timeout, the helper erring) leaves the last known state
+standing and, while sign-in is on, is retried at the next interval.
 """
 
 # Standard library imports.
@@ -56,8 +58,22 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-#: How sudo's own refusals start, as against the helper's errors.
+#: How sudo's own lines start, as against the helper's.
 SUDO_ERROR_PREFIX = "sudo:"
+
+#: What sudo -n says when it will not run the helper for this user (in the
+#: C locale ``run_helper`` sets). Other sudo lines, such as "unable to
+#: resolve host", are warnings printed before the helper runs.
+SUDO_REFUSALS = (
+    "a password is required",
+    "a terminal is required",
+    "is not allowed to execute",
+    "is not in the sudoers file",
+    "command not found",
+)
+
+#: Why a change or read failed when the helper took too long.
+TIMEOUT_ERROR = "The portable didn't answer in time"
 
 
 def run_helper(action):
@@ -67,13 +83,40 @@ def run_helper(action):
     -------
     subprocess.CompletedProcess
         With the helper's stdout and stderr as text.
+
+    Raises
+    ------
+    subprocess.TimeoutExpired
+        When it took longer than ``SSH_ENROLLMENT_TIMEOUT_S``.
     """
-    return subprocess.run(
-        ["sudo", "-n", SSH_ENROLLMENT_HELPER, action],
-        capture_output=True,
-        text=True,
-        timeout=SSH_ENROLLMENT_TIMEOUT_S,
-        check=False,
+
+    try:
+        return subprocess.run(
+            ["sudo", "-n", SSH_ENROLLMENT_HELPER, action],
+            capture_output=True,
+            text=True,
+            timeout=SSH_ENROLLMENT_TIMEOUT_S,
+            check=False,
+            env={**os.environ, "LC_ALL": "C"},
+        )
+
+    except PermissionError as exc:
+        # On a timeout run() kills sudo, which runs as root: the kill is
+        # refused, and that hides the timeout.
+        if isinstance(exc.__context__, subprocess.TimeoutExpired):
+            raise exc.__context__ from None
+
+        raise
+
+
+def is_sudo_refusal(stderr):
+    """Whether sudo itself refused to run the helper, as against warning
+    before running it, or the helper failing."""
+
+    return any(
+        line.startswith(SUDO_ERROR_PREFIX)
+        and any(refusal in line for refusal in SUDO_REFUSALS)
+        for line in stderr.splitlines()
     )
 
 
@@ -278,12 +321,20 @@ class SshEnrollmentService(HasTraits):
         if status is None:
             status = self.call_helper(SSH_ENROLLMENT_STATUS)
 
+        status.generation = generation
+        self._answered_generation = generation
+
+        # A failed read leaves the last known state standing; while sign-in
+        # is on it is read again at the next interval.
+        if not status.state_known:
+            self._next_read_at = now + SSH_ENROLLMENT_POLL_INTERVAL_S
+
+            return status
+
         if status.enabled:
             status.host_keys = self.host_keys_reader()
             status.addresses = self.addresses_reader()
 
-        status.generation = generation
-        self._answered_generation = generation
         self._enabled = status.enabled
         self._next_read_at = now + self._read_interval(status)
 
@@ -292,7 +343,7 @@ class SshEnrollmentService(HasTraits):
     def call_helper(self, action):
         """Run the helper's ``action``; return the state it reports, or why
         it could not."""
-        status = EnrollmentStatus(checked_at=self.clock())
+        status = EnrollmentStatus(checked_at=self.clock(), state_known=False)
 
         if not os.path.isfile(self.helper_path):
             self._log_unavailable(f"{self.helper_path} is not installed")
@@ -304,10 +355,11 @@ class SshEnrollmentService(HasTraits):
 
         except subprocess.TimeoutExpired:
             status.available = True
-            status.error = (
-                f"The SSH helper did not answer within {SSH_ENROLLMENT_TIMEOUT_S} s"
+            status.error = TIMEOUT_ERROR
+            logger.error(
+                f"SSH enrollment helper {action} did not answer within "
+                f"{SSH_ENROLLMENT_TIMEOUT_S} s"
             )
-            logger.error(status.error)
 
             return status
 
@@ -318,12 +370,24 @@ class SshEnrollmentService(HasTraits):
 
         stderr = result.stderr.strip()
 
-        if result.returncode != 0 and stderr.startswith(SUDO_ERROR_PREFIX):
+        try:
+            state = parse_helper_output(result.stdout)
+
+        except (ValueError, KeyError, IndexError) as exc:
+            state, parse_error = None, exc
+
+        # sudo's warnings come before the helper's JSON: only without it can
+        # sudo have refused to run the helper at all.
+        if state is None and result.returncode != 0 and is_sudo_refusal(stderr):
             self._log_unavailable(stderr)
 
             return status
 
         status.available = True
+
+        if state is not None:
+            status.enabled, status.remaining_s = state
+            status.state_known = True
 
         if result.returncode != 0:
             status.error = (
@@ -331,15 +395,11 @@ class SshEnrollmentService(HasTraits):
             )
             logger.error(f"SSH enrollment helper {action} failed: {stderr}")
 
-            return status
-
-        try:
-            status.enabled, status.remaining_s = parse_helper_output(result.stdout)
-
-        except (ValueError, KeyError, IndexError) as exc:
+        elif state is None:
             status.error = "The SSH helper gave an unexpected answer"
             logger.error(
-                f"SSH enrollment helper {action} answered {result.stdout!r}: {exc}"
+                f"SSH enrollment helper {action} answered {result.stdout!r}: "
+                f"{parse_error}"
             )
 
         return status

@@ -38,6 +38,11 @@ class EnrollmentStatus(HasTraits):
     #: Seconds until the helper's timer turns sign-in off; None without one.
     remaining_s = Union(None, Int)
 
+    #: Whether ``enabled`` and ``remaining_s`` are the helper's answer; False
+    #: when the call failed before it answered, so the last known state
+    #: stands.
+    state_known = Bool(True)
+
     #: Monotonic time (s) of the answer; ``remaining_s`` counts from it.
     checked_at = Float()
 
@@ -115,19 +120,22 @@ class NewComputerEnrollment(HasTraits):
         return this_host_name()
 
     def apply_status(self, status):
-        """Take an answer of the helper; the switch follows it."""
+        """Take an answer of the helper; the switch follows it. One without
+        the state keeps the last known state, the countdown included."""
         self.available = status.available
         self.hint = "" if status.available else SSH_ENROLLMENT_NOT_SET_UP_HINT
         self.error = status.error
-        self.remaining_s = status.remaining_s
-        self.checked_at = status.checked_at
-        self.now = status.checked_at
-        self.host_keys = status.host_keys
-        self.addresses = status.addresses
+
+        if status.state_known:
+            self.remaining_s = status.remaining_s
+            self.checked_at = status.checked_at
+            self.now = status.checked_at
+            self.host_keys = status.host_keys
+            self.addresses = status.addresses
+            self.enabled = status.enabled
 
         # The state first: the controller acts on a switch that differs.
-        self.enabled = status.enabled
-        self.allowed = status.enabled
+        self.allowed = self.enabled
         self.busy = False
 
     # --- Property getters ----------------------------------------------------

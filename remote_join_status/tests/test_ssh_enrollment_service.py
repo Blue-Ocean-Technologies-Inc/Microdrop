@@ -21,8 +21,10 @@ import pytest
 # Microdrop package imports.
 from remote_join_status.consts import SSH_ENROLLMENT_POLL_INTERVAL_S
 from remote_join_status.services.ssh_enrollment_service import (
+    TIMEOUT_ERROR,
     host_key_fingerprint_lines,
     parse_helper_output,
+    run_helper,
 )
 
 # Local imports.
@@ -112,16 +114,71 @@ def test_helper_failure_is_an_error(service, helper):
     assert status.error == "microdrop-ssh-enrollment: sshd -t rejected"
 
 
-def test_helper_timeout_is_an_error(service):
-    def time_out(action):
-        raise subprocess.TimeoutExpired(action, 30)
+def test_sudo_warning_before_a_helper_failure_is_the_helper_failing(service, helper):
+    helper.failure = (
+        1,
+        "sudo: unable to resolve host dropbot: Name or service not known\n"
+        "microdrop-ssh-enrollment: sshd -t rejected\n",
+    )
 
+    status = service.call_helper("on")
+
+    assert status.available
+    assert status.error == "microdrop-ssh-enrollment: sshd -t rejected"
+
+
+def test_sudo_warning_beside_the_helpers_answer_is_ignored(service):
+    def answer_with_warning(action):
+        return subprocess.CompletedProcess(
+            action,
+            0,
+            '{"enabled": true, "remaining_s": 600}\n',
+            "sudo: unable to resolve host dropbot: Name or service not known\n",
+        )
+
+    service.runner = answer_with_warning
+
+    status = service.call_helper("status")
+
+    assert status.available and status.state_known and not status.error
+    assert status.enabled and status.remaining_s == 600
+
+
+def time_out(action):
+    raise subprocess.TimeoutExpired(action, 30)
+
+
+def test_helper_timeout_is_an_error(service):
     service.runner = time_out
 
     status = service.call_helper("status")
 
-    assert status.available
-    assert "did not answer" in status.error
+    assert status.available and not status.state_known
+    assert status.error == TIMEOUT_ERROR
+
+
+def test_timeout_hidden_by_a_refused_kill_is_still_a_timeout(monkeypatch):
+    def run_and_fail_to_kill_sudo(*args, **kwargs):
+        try:
+            raise subprocess.TimeoutExpired(args[0], 30)
+
+        except subprocess.TimeoutExpired:
+            raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(subprocess, "run", run_and_fail_to_kill_sudo)
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_helper("status")
+
+
+def test_other_permission_errors_are_not_timeouts(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+
+    with pytest.raises(PermissionError):
+        run_helper("status")
 
 
 # --- Polls -------------------------------------------------------------------------
@@ -178,3 +235,36 @@ def test_failed_change_reports_the_state_with_why(service, helper):
     assert helper.calls == ["on", "status"]
     assert not status.enabled
     assert status.error == "microdrop-ssh-enrollment: sshd -t rejected"
+
+
+def test_failed_read_while_on_keeps_polling_without_a_state(service, helper, clock):
+    service.request_change("on")
+    service.poll_once()
+
+    clock.now += SSH_ENROLLMENT_POLL_INTERVAL_S
+    service.runner = time_out
+    status = service.poll_once()
+
+    assert not status.state_known and status.error == TIMEOUT_ERROR
+    assert status.host_keys == []
+
+    clock.now += SSH_ENROLLMENT_POLL_INTERVAL_S - 1
+    assert service.poll_once() is None
+
+    clock.now += 1
+    service.runner = helper
+    status = service.poll_once()
+
+    assert status.state_known and status.enabled
+    assert helper.calls == ["on", "status"]
+
+
+def test_failed_off_without_a_state_says_why(service, helper):
+    service.request_change("on")
+    service.poll_once()
+
+    service.runner = time_out
+    service.request_change("off")
+    status = service.poll_once()
+
+    assert not status.state_known and status.error == TIMEOUT_ERROR

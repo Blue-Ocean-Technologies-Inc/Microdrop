@@ -66,6 +66,34 @@ def test_countdown_runs_on_ticks_and_stops_at_zero():
     assert model.countdown_text == "Turns off in 0:00"
 
 
+def test_answer_without_a_state_keeps_the_last_known_state():
+    model = NewComputerEnrollment()
+    model.apply_status(
+        EnrollmentStatus(
+            available=True,
+            enabled=True,
+            remaining_s=65,
+            checked_at=100.0,
+            host_keys=["ssh-ed25519 SHA256:abc"],
+        )
+    )
+    model.busy = True
+    model.allowed = False
+
+    model.apply_status(
+        EnrollmentStatus(
+            available=True, state_known=False, checked_at=110.0, error="Timed out"
+        )
+    )
+
+    assert model.enabled and model.allowed and not model.busy
+    assert model.error == "Timed out"
+    assert model.host_keys == ["ssh-ed25519 SHA256:abc"]
+
+    model.now = 110.0
+    assert model.countdown_text == "Turns off in 0:55"
+
+
 def test_countdown_without_a_timer():
     model = NewComputerEnrollment()
 
