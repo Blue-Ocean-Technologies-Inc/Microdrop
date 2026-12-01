@@ -105,7 +105,16 @@ add_connection_view = View(
         ),
         Item("password", visible_when="needs_password"),
         UItem("status", style="readonly"),
-        HGroup(spring, UItem("add_button", enabled_when="can_add")),
+        HGroup(
+            spring,
+            UItem(
+                "retry_keys_button",
+                visible_when="needs_password",
+                tooltip="Log in with ssh-agent's or ~/.ssh's keys again, e.g. "
+                "after ssh-add",
+            ),
+            UItem("add_button", enabled_when="can_add"),
+        ),
         enabled_when="not busy",
     ),
     title=ADD_CONNECTION_TITLE,

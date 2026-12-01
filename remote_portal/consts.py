@@ -88,6 +88,11 @@ SAVED_CONNECTION_TRAITS = (
 DEFAULT_USERNAME = "portable-dropbot-user"
 CONNECT_TIMEOUT_S = 10
 
+#: Most keys one "Add connection…" offers the Pi before asking for the
+#: password: OpenSSH's PerSourcePenalties (or fail2ban) drop a source that
+#: fails many logins, which would also lose the password step.
+MAX_KEY_ATTEMPTS = 5
+
 #: Each Pi's launcher checkout; its ``src`` says the Pi's MicroDrop version.
 DEFAULT_REMOTE_LAUNCHER = "~/Desktop/pixi-microdrop/microdrop-py"
 
