@@ -85,12 +85,12 @@ class JoinStatusController(HasTraits):
     @observe("model:joined:link:[state, detail, taken]", dispatch="ui")
     def _mirror_link(self, event):
         """Copy the supervisor's link state for the views, on the GUI
-        thread."""
+        thread. A takeover is copied before the state it brings, so the
+        state's notice knows of it."""
         link = self.model.joined.link
 
-        self.model.trait_set(
-            link_state=link.state, link_detail=link.detail, link_taken=link.taken
-        )
+        self.model.link_taken = link.taken
+        self.model.trait_set(link_state=link.state, link_detail=link.detail)
 
     @observe("model:link_state")
     def _tell_link_lost(self, event):
