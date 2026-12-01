@@ -11,6 +11,10 @@
 """Capture discovery for the image viewer: where the current experiment's
 captures live, and the ordered list of those files. Pure path logic so it
 stays hardware/Qt-free testable.
+
+On a computer joined to a portable DropBot the current experiment is the
+portable's, as copied here into Remote-Experiments (where its captures are
+fetched to); otherwise it is this computer's own.
 """
 
 # Standard library imports.
@@ -28,6 +32,9 @@ from traits.api import Any, Bool, Dict, Float, HasTraits, Set, Str
 # Microdrop package imports.
 from device_viewer.consts import CAPTURES_DIR_NAME
 from microdrop_application.helpers import get_current_experiment_directory
+
+# Microdrop utils imports.
+from microdrop_utils.remote_join import joined_mirror_root
 
 # Local imports.
 from .consts import (
@@ -48,12 +55,24 @@ class TrashUnavailableError(RuntimeError):
     Recycle Bin / Trash — and nothing is ever permanently deleted instead."""
 
 
+def current_experiment_directory():
+    """The CURRENT experiment folder: while joined to a portable, its copy
+    here under the portable's Remote-Experiments folder."""
+    experiment = get_current_experiment_directory()
+    mirror_root = joined_mirror_root()
+
+    if mirror_root is None:
+        return experiment
+
+    return mirror_root / experiment.name
+
+
 def current_captures_directory():
     """The captures folder of the CURRENT experiment (re-resolved on
     every call so experiment switches are picked up), or None when the
     experiment directory is unavailable (e.g. no Redis)."""
     try:
-        return get_current_experiment_directory() / CAPTURES_DIR_NAME
+        return current_experiment_directory() / CAPTURES_DIR_NAME
     except Exception as e:
         logger.debug(f"Experiment directory unavailable: {e}")
         return None
@@ -170,7 +189,7 @@ def _experiments_root():
     """The Experiments root — the CURRENT experiment's parent — or None
     when it is unavailable (no Redis) or missing."""
     try:
-        root = get_current_experiment_directory().parent
+        root = current_experiment_directory().parent
     except Exception as e:
         logger.debug(f"Experiments root unavailable: {e}")
         return None
@@ -182,7 +201,7 @@ def _is_current_experiment(experiment):
     """Whether ``experiment`` is the folder the app is writing into
     (False when the experiment directory is unavailable)."""
     try:
-        current = get_current_experiment_directory().resolve()
+        current = current_experiment_directory().resolve()
     except Exception as e:
         logger.debug(f"Experiment directory unavailable: {e}")
         return False

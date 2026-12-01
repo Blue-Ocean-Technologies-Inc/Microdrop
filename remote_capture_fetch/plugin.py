@@ -20,8 +20,7 @@ from microdrop_application.helpers import get_microdrop_redis_globals_manager
 from microdrop_status_bar.consts import STATUS_BAR_ICONS
 
 # Microdrop utils imports.
-from microdrop_utils.file_sync_helpers import remote_experiments_dir, sanitize_host
-from microdrop_utils.remote_join import joined_remote
+from microdrop_utils.remote_join import joined_mirror_root, joined_remote
 
 # Local imports.
 from .consts import (
@@ -98,7 +97,7 @@ class RemoteCaptureFetchPlugin(Plugin):
         self.controller = RemoteCaptureController(
             status=status,
             state=remote_capture_state,
-            mirror_root=remote_experiments_dir(sanitize_host(joined.host)),
+            mirror_root=joined_mirror_root(),
         )
 
         if joined.file_transfer is None:

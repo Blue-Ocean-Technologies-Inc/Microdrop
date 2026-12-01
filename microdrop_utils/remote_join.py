@@ -25,6 +25,7 @@ without knowing it goes over ssh.
 from traits.api import HasTraits, Instance, Int, Interface, Set, Str
 
 # Microdrop utils imports.
+from microdrop_utils.file_sync_helpers import remote_experiments_dir, sanitize_host
 from microdrop_utils.remote_join_keys import now_text
 
 # Logger import.
@@ -134,6 +135,16 @@ def joined_remote():
 def joined_host_name():
     """Return the joined machine's name, or "" when not joined."""
     return "" if _joined_remote is None else _joined_remote.name
+
+
+def joined_mirror_root():
+    """Return the folder the joined machine's experiments are copied into
+    here (``Remote-Experiments/<host>``), or None when not joined."""
+
+    if _joined_remote is None:
+        return None
+
+    return remote_experiments_dir(sanitize_host(_joined_remote.host))
 
 
 def joined_file_transfer():
