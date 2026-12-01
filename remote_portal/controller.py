@@ -267,6 +267,16 @@ class AddConnectionController(Controller):
             self._show_failure,
         )
 
+    @observe("model:retry_keys_button")
+    def _retry_keys(self, event):
+        """Log in with this computer's keys again, against the host key
+        already confirmed: the password step follows only a confirmed one."""
+        form = self.model
+        form.needs_password = False
+        form.busy = True
+
+        self._install_with_confirmed_host_key()
+
     def _confirm_host_key(self, host_key):
         from microdrop_application.dialogs.pyface_wrapper import YES, confirm
 

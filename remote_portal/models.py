@@ -174,6 +174,10 @@ class AddConnectionModel(HasTraits):
     #: step, which shows and requires the password.
     needs_password = Bool(False)
 
+    #: Leaves the password step to try this computer's keys again, e.g.
+    #: after the user added a key to ssh-agent.
+    retry_keys_button = Button("Try keys again")
+
     status = Str(ADD_CONNECTION_HINT)
     busy = Bool(False)
 
