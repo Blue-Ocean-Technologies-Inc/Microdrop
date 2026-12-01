@@ -26,7 +26,6 @@ security concern. It stays on ``SSHControlModel`` (session-only).
 
 # Standard library imports.
 import os
-import re
 
 # Third-party imports.
 from dotenv import load_dotenv
@@ -47,6 +46,7 @@ from remote_portal.preferences import (
 from microdrop_style.text_styles import preferences_group_style_sheet
 
 # Microdrop utils imports.
+from microdrop_utils.file_sync_helpers import sanitize_host
 from microdrop_utils.preferences_UI_helpers import create_item_label_group
 
 # --- .env default constants -------------------------------------------------
@@ -54,24 +54,6 @@ from microdrop_utils.preferences_UI_helpers import create_item_label_group
 _DEFAULT_KEY_NAME = "id_rsa_microdrop"
 _DEFAULT_REMOTE_EXPERIMENTS_PATH = "~/Documents/Sci-Bots/Microdrop/Experiments/"
 _DEFAULT_SSH_PORT = 22
-
-
-def _sanitize_host(host: str) -> str:
-    """Turn a hostname or IP into a filesystem-safe folder name.
-
-    Replaces dots and colons (including IPv6) with underscores, drops
-    anything else that isn't alphanumeric, underscore or hyphen.
-
-    >>> _sanitize_host("192.168.1.10")
-    '192_168_1_10'
-    >>> _sanitize_host("lab-dropbot.local")
-    'lab-dropbot_local'
-    >>> _sanitize_host("")
-    ''
-    """
-    if not host:
-        return ""
-    return re.sub(r"[^A-Za-z0-9_-]", "_", host)
 
 
 def _env_host() -> str:
@@ -123,7 +105,7 @@ class SSHControlPreferences(PreferencesHelper):
         return _DEFAULT_REMOTE_EXPERIMENTS_PATH
 
     def _device_id_default(self):
-        return _sanitize_host(self._host_default())
+        return sanitize_host(self._host_default())
 
     # --- Auto-derive device_id from host ------------------------------------
 
@@ -136,9 +118,9 @@ class SSHControlPreferences(PreferencesHelper):
         user's nickname alone.
         """
         old_host = event.old or ""
-        old_derived = _sanitize_host(old_host)
+        old_derived = sanitize_host(old_host)
         if not self.device_id or self.device_id == old_derived:
-            self.device_id = _sanitize_host(self.host)
+            self.device_id = sanitize_host(self.host)
 
 
 ssh_controls_tab = PreferencesCategory(

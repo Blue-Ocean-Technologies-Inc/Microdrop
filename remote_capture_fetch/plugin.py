@@ -20,7 +20,7 @@ from microdrop_application.helpers import get_microdrop_redis_globals_manager
 from microdrop_status_bar.consts import STATUS_BAR_ICONS
 
 # Microdrop utils imports.
-from microdrop_utils.remote_join import joined_remote
+from microdrop_utils.remote_join import joined_mirror_root, joined_remote
 
 # Local imports.
 from .consts import (
@@ -44,10 +44,11 @@ class RemoteCaptureFetchPlugin(Plugin):
 
     Only a frontend joined to a portable's running MicroDrop has a role: it
     listens for the portable's announcements, copies each file over the
-    join's file transfer into its own experiments folder (see
-    services.mirror_paths), shows a status-bar icon while copies run, and
-    announces each finished capture or recording as a local one is. Any
-    other frontend routes nothing and does nothing.
+    join's file transfer into the folder Sync Remote Experiments copies the
+    portable's experiments into (see services.mirror_paths), shows a
+    status-bar icon while copies run, and announces each finished capture
+    or recording as a local one is. Any other frontend routes nothing and
+    does nothing.
     """
 
     #: The plugin unique identifier.
@@ -94,7 +95,9 @@ class RemoteCaptureFetchPlugin(Plugin):
 
         status = FetchStatus(portable_name=joined.name)
         self.controller = RemoteCaptureController(
-            status=status, state=remote_capture_state
+            status=status,
+            state=remote_capture_state,
+            mirror_root=joined_mirror_root(),
         )
 
         if joined.file_transfer is None:
@@ -108,8 +111,6 @@ class RemoteCaptureFetchPlugin(Plugin):
                 transfer=joined.file_transfer,
                 portable_name=joined.name,
                 on_queued=status.job_queued,
-                on_started=status.job_started,
-                on_progress=status.job_progress,
                 on_finished=self.controller.job_finished,
             )
             self.fetcher.start()
@@ -123,8 +124,8 @@ class RemoteCaptureFetchPlugin(Plugin):
         self.status_bar_icons.append(self._icon)
 
         logger.info(
-            f"Remote capture fetch: copying {joined.name}'s captures into this "
-            "computer's experiments folder as they are announced"
+            f"Remote capture fetch: copying {joined.name}'s captures into "
+            f"{self.controller.mirror_root} as they are announced"
         )
 
     def stop(self):

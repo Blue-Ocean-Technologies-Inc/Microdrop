@@ -1,0 +1,3 @@
+# Mounts the drives without POSIX permissions (noacl): a file the bundled
+# rsync writes takes its folder's ACL, and ssh accepts a key whatever its ACL.
+none /cygdrive cygdrive binary,noacl,posix=0,user 0 0

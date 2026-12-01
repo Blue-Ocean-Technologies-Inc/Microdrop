@@ -20,7 +20,6 @@
   "microdrop_application/dialogs/base_message_dialog.py": 1245,
   "microdrop_application/dialogs/pyface_wrapper.py": 520,
   "microdrop_application/dialogs/test_dialogs.py": 595,
-  "microdrop_utils/file_sync_helpers.py": 556,
   "microdrop_utils/pyside_helpers.py": 887,
   "microdrop_utils/route_execution.py": 977,
   "microdrop_utils/traitsui_qt_helpers.py": 1870,

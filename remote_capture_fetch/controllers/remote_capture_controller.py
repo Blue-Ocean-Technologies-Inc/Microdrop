@@ -12,7 +12,7 @@
 
 A finished capture or recording (DEVICE_VIEWER_MEDIA_CAPTURED) or self-test
 result (SELF_TEST_RESULT) of the portable's is queued for copying here; a
-recording's sidecars go ahead of it. Once a capture or recording is
+recording's sidecars go with it. Once a capture or recording is
 complete here it is announced as a local capture is: images to the image
 viewer through ``media_capture_event_model``, and both to the camera panel
 (its Captures card) through ``remote_capture_state``. The portable's
@@ -61,7 +61,7 @@ from ..consts import (
 )
 from ..models.fetch_status import FetchJob, FetchStatus
 from ..models.remote_capture_state import RemoteCaptureState
-from ..services.mirror_paths import mirror_path
+from ..services.mirror_paths import mirror_location
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -95,8 +95,12 @@ class RemoteCaptureController(HasTraits):
     #: when the join gave no way to copy files.
     enqueue = Callable()
 
-    #: Returns this computer's current experiment folder: its name is the
-    #: portable's experiment, its parent this computer's experiments folder.
+    #: This computer's copy of the portable's experiments folder, where
+    #: Sync Remote Experiments copies them too.
+    mirror_root = Instance(Path)
+
+    #: Returns this computer's current experiment folder, named after the
+    #: portable's experiment.
     experiment_folder = Callable(get_current_experiment_directory)
 
     def traits_init(self):
@@ -142,13 +146,14 @@ class RemoteCaptureController(HasTraits):
             return
 
         if media_type == MEDIA_TYPE_VIDEO:
-            remote = PurePosixPath(path)
+            recording = PurePosixPath(job.relative_path)
 
             for suffix in RECORDING_SIDECAR_SUFFIXES:
                 self._queue(
                     FetchJob(
-                        remote_path=str(remote.with_suffix(suffix)),
-                        local_path=job.local_path.with_suffix(suffix),
+                        remote_root=job.remote_root,
+                        local_root=job.local_root,
+                        relative_path=str(recording.with_suffix(suffix)),
                         optional=True,
                     )
                 )
@@ -218,10 +223,12 @@ class RemoteCaptureController(HasTraits):
     def _job(self, remote_path, media_type, pop_up=False):
         """Return the FetchJob of a portable file, or None (logged) when it
         has no place here."""
-        experiment = self.experiment_folder()
+        experiment_name = self.experiment_folder().name
 
         try:
-            local_path = mirror_path(remote_path, experiment.parent, experiment.name)
+            remote_root, local_root, relative_path = mirror_location(
+                remote_path, self.mirror_root, experiment_name
+            )
 
         except ValueError as exc:
             logger.error(f"Remote capture fetch: not copying {remote_path}: {exc}")
@@ -229,8 +236,9 @@ class RemoteCaptureController(HasTraits):
             return None
 
         return FetchJob(
-            remote_path=remote_path,
-            local_path=local_path,
+            remote_root=remote_root,
+            local_root=local_root,
+            relative_path=relative_path,
             media_type=media_type,
             pop_up=pop_up,
         )
