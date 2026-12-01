@@ -42,6 +42,7 @@ from .consts import (
     CHIP_ON_PAD_PRESENCE_BIT,
     CHIP_ON_PAD_SEATED_MASK,
     CONNECT_TO_PORT,
+    DISCONNECTED_REANNOUNCE,
     ERROR_RAISED,
     FLUORESCENCE_LED_RAW_MAX,
     HV_STATE_HALTED_BIT,
@@ -168,6 +169,11 @@ class PortableDropbotControllerBase(RealtimeModeMixin):
             requested_method = f"on_{specific_sub_topic}_signal"
 
         elif topic == PORTABLE_DROPBOT_DISCONNECTED:
+            # A re-announce only tells the frontends; tearing down here could
+            # drop a connection that completed after it was sent.
+            if timestamped_message == DISCONNECTED_REANNOUNCE:
+                return
+
             self.portable_dropbot_connection_active = False
             requested_method = f"on_{specific_sub_topic}_signal"
 
@@ -251,6 +257,13 @@ class PortableDropbotControllerBase(RealtimeModeMixin):
 
     def _publish_disconnected(self):
         publish_message(topic=PORTABLE_DROPBOT_DISCONNECTED, message="True")
+
+    def _reannounce_disconnected(self):
+        """Tell the frontends the DropBot is disconnected without the
+        backend's own listener running its disconnect handling."""
+        publish_message(
+            topic=PORTABLE_DROPBOT_DISCONNECTED, message=DISCONNECTED_REANNOUNCE
+        )
 
     def _publish_realtime_mode(self):
         publish_message(

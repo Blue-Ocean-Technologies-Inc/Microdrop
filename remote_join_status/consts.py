@@ -10,24 +10,57 @@
 
 """Constants for the remote_join_status plugin."""
 
+# Third-party imports.
+from pydantic import BaseModel
+
 # Microdrop style imports.
-from microdrop_style.colors import ACCENT_COLOR, GREY, TEAL, WARNING_COLOR
+from microdrop_style.colors import (
+    ACCENT_COLOR,
+    ERROR_COLOR,
+    GREY,
+    INFO_COLOR,
+    TEAL,
+    WARNING_COLOR,
+)
 from microdrop_style.icons.icons import (
     ICON_CAST_CONNECTED,
     ICON_EXPAND_MORE,
+    ICON_LINK_OFF,
     ICON_LOCK,
     ICON_LOCK_OPEN,
     ICON_LOCK_PERSON,
     ICON_SCREEN_SHARE,
+    ICON_SYNC_PROBLEM,
 )
+
+# Microdrop utils imports.
+from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
 
 # This module's package.
 PKG = ".".join(__name__.split(".")[:-1])
 PKG_name = PKG.title().replace("_", " ")
 
 # The plugin reads and writes raw keys on Redis (see
-# microdrop_utils.remote_join_keys); it publishes and subscribes to no topics.
+# microdrop_utils.remote_join_keys); it subscribes to no topics.
 ACTOR_TOPIC_DICT = {}
+
+#: Published by a joined computer once its link to the portable is back and
+#: its routes are restored: each of its mirrors asks the portable for its
+#: state again. Only the publishing process acts on it.
+REMOTE_JOIN_RESYNC_REQUEST = "ui/remote_join/resync_request"
+
+
+class RemoteJoinResyncRequestMessage(BaseModel):
+    """Payload for REMOTE_JOIN_RESYNC_REQUEST."""
+
+    # SESSION_LISTENER_QUEUE of the joined process asking its mirrors.
+    origin: str
+
+
+remote_join_resync_request_publisher = ValidatedTopicPublisher(
+    topic=REMOTE_JOIN_RESYNC_REQUEST,
+    validator_class=RemoteJoinResyncRequestMessage,
+)
 
 #: Which side of a join this MicroDrop is: the portable whose Redis a
 #: computer joined, or the computer that joined it.
@@ -51,11 +84,23 @@ HOST_LOCKED_GLYPH = ICON_LOCK_PERSON
 CLIENT_GLYPH = ICON_CAST_CONNECTED
 CLIENT_LOCKED_GLYPH = ICON_LOCK
 
+#: The joined computer's glyphs while its link to the portable is down:
+#: reconnecting, then lost (no answer for longer than the join lease lives).
+CLIENT_RECONNECTING_GLYPH = ICON_SYNC_PROBLEM
+CLIENT_LOST_GLYPH = ICON_LINK_OFF
+
 #: Glyph colours: a join is active whenever the icon shows; amber while the
-#: portable's inputs are locked, teal while new computers may sign in.
+#: portable's inputs are locked, teal while new computers may sign in, blue while
+#: the link is reconnecting, red once lost.
 JOINED_GLYPH_COLOR = ACCENT_COLOR
 LOCKED_GLYPH_COLOR = WARNING_COLOR
 ENROLLMENT_GLYPH_COLOR = TEAL["light"]
+RECONNECTING_GLYPH_COLOR = INFO_COLOR
+LOST_GLYPH_COLOR = ERROR_COLOR
+
+#: How long (ms) the notice that the portable is unreachable stays up; the
+#: icon keeps saying so after it closes.
+LINK_LOST_NOTICE_MS = 15000
 
 #: How long (ms) after the bar takes the icon its placement is logged, once
 #: the bar has laid it out.

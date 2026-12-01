@@ -45,6 +45,7 @@ from ..consts import (
     CONNECT_TIMEOUT_S,
     MONITOR_INTERVAL_S,
     PORTS_UPDATED,
+    START_DEVICE_MONITORING,
     firmware_versions_publisher,
 )
 from ..interfaces.i_portable_dropbot_control_mixin_service import (
@@ -110,6 +111,11 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
             return
 
         if isinstance(self.monitor_scheduler, BackgroundScheduler):
+            # A frontend asking again (a joined one after an outage) may
+            # still show a connection that ended meanwhile.
+            if not self.portable_dropbot_connection_active and self.proxy is None:
+                self._reannounce_disconnected()
+
             if self.monitor_scheduler.state == STATE_RUNNING:
                 logger.info("Portable Dropbot monitoring already running.")
                 return
@@ -136,6 +142,19 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
         # rescue a stuck job: the connect deadline is what bounds that join.
         atexit.register(self._shutdown_monitor_scheduler)
         logger.info("Portable Dropbot monitor started.")
+
+    def _on_request_refused(self, topic, message, reason):
+        """Answer a monitoring request refused while disconnected (a joined
+        frontend resyncing) with the disconnected state, so it stops showing
+        a connection that ended while it was away."""
+
+        if (
+            topic == START_DEVICE_MONITORING
+            and not self.portable_dropbot_connection_active
+        ):
+            self._reannounce_disconnected()
+
+        super()._on_request_refused(topic, message, reason)
 
     def _resend_current_status(self):
         """Answer a frontend that joined a live connection: most signals go

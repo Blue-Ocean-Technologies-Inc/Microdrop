@@ -98,6 +98,7 @@ from dropbot_controller.consts import (
     HALTED,
     REALTIME_MODE_UPDATED,
 )
+from remote_join_status.consts import REMOTE_JOIN_RESYNC_REQUEST
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
@@ -302,6 +303,8 @@ ACTOR_TOPIC_DICT = {
         # joined laptop's request for this one's.
         DEVICE_VIEWER_LAYOUT_MIRROR,
         DEVICE_VIEWER_LAYOUT_MIRROR_REQUEST,
+        # A joined laptop's link to the portable is back: ask again.
+        REMOTE_JOIN_RESYNC_REQUEST,
         # Note: DEVICE_VIEWER_GEOMETRY_CHANGED is published BY the DV;
         # the DV does not consume it. The pluggable_protocol_tree
         # controller subscribes via SYNC_ACTOR_TOPIC_DICT. Likewise

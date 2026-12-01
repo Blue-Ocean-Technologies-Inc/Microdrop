@@ -15,12 +15,16 @@ written by the remote portal (before the application exists) and by the
 remote-join status plugin (while it runs), so they live here, outside both.
 
 - ``JOIN_LEASE_KEY`` names the one computer joined to the Pi (JSON: host,
-  user, pid, since). It expires ``JOIN_LEASE_TTL_S`` after its holder's last
-  refresh.
+  user, pid, since, and the joined process's router listener queue). It
+  expires ``JOIN_LEASE_TTL_S`` after its holder's last refresh; the Pi then
+  drops that listener queue and its routes.
 - ``INPUT_LOCK_KEY`` exists while the joined computer has locked the Pi's
   own inputs (JSON: host, since), refreshed by it while held.
 - ``INPUT_LOCK_OVERRIDDEN_KEY`` is left for a short while by the Pi when its
   user overrides the lock, so the joined computer can say why it went.
+- ``APP_EPOCH_KEY`` is set afresh by the Pi's MicroDrop once it started. Its
+  Redis keeps nothing across a restart, so a joined computer that finds
+  another epoch after an outage knows its routes went with it.
 
 Every write of a key another computer may have claimed since is a
 compare-and-set: the scripts below only touch a key still holding the
@@ -56,6 +60,12 @@ INPUT_LOCK_KEY = "microdrop:remote_join:input_lock"
 #: that the joined computer's next poll sees it.
 INPUT_LOCK_OVERRIDDEN_KEY = "microdrop:remote_join:input_lock_overridden"
 INPUT_LOCK_OVERRIDDEN_TTL_S = 15
+
+#: A random token the portable's MicroDrop writes once it started.
+APP_EPOCH_KEY = "microdrop:remote_join:app_epoch"
+
+#: The join lease's field naming the joined process's listener queue.
+LEASE_QUEUE_FIELD = "queue"
 
 #: Compare-and-expire and compare-and-delete: KEYS[1] is only touched while
 #: it still holds ARGV[1], so a value someone else set meanwhile survives.

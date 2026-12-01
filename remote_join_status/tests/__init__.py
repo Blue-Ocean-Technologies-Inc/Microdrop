@@ -7,4 +7,3 @@
 # available online at https://www.gnu.org/licenses/agpl-3.0.txt
 #
 # Thanks for using Microdrop open source!
-
