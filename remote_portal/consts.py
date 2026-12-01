@@ -91,6 +91,16 @@ LAUNCH_JOIN = "join"
 LOOPBACK_HOST = "127.0.0.1"
 JOIN_TIMEOUT_S = 15
 
+#: Seconds between attempts to bring a joined Pi back; the last repeats.
+FORWARD_BACKOFF_S = (1, 2, 4, 8, 15)
+
+#: Seconds of outage after which the link to a joined Pi counts as lost;
+#: the Pi drops this computer's join lease by then.
+LINK_LOST_AFTER_S = JOIN_LEASE_TTL_S
+
+#: The ssh forward's line for a connection the Pi refused (Redis down).
+SSH_CHANNEL_OPEN_FAILED = "open failed"
+
 #: How long the card's check waits to read the join lease off the Pi's
 #: Redis before it gives up and lets the join decide.
 LEASE_READ_TIMEOUT_S = 3

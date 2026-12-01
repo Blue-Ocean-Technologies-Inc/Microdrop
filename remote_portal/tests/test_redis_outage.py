@@ -8,47 +8,93 @@
 #
 # Thanks for using Microdrop open source!
 
-"""An outage of the joined Redis logs once, not on every retry."""
+"""A lost link's retries go to the supervisor, not to the log."""
 
 # Standard library imports.
 import logging
+import sys
+
+# Third-party imports.
+from dramatiq.errors import ActorNotFound, ConnectionClosed
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 # Local imports.
-from ..redis_outage import (
-    CONSUMER_CONNECTION_ERROR,
-    ConsumerOutageFilter,
-    RedisOutageReport,
-)
+from ..redis_outage import LinkOutageFilter, LinkOutageMuting
 
-OUTAGE_LOGGER = "remote_portal.redis_outage"
+CONSUMER_LOGGER = "dramatiq.worker.ConsumerThread(default)"
 
 
-def _record(msg, *args, level=logging.CRITICAL):
-    return logging.LogRecord("dramatiq", level, __file__, 1, msg, args, None)
+class FakeSupervisor:
+    def __init__(self, connected=True):
+        self.connected = connected
+        self.reports = []
+
+    def link_down(self, detail):
+        self.reports.append(detail)
+        self.connected = False
+
+    def is_connected(self):
+        return self.connected
 
 
-def test_an_outage_warns_once_and_logs_its_recovery(caplog):
-    outage = RedisOutageReport(name="pi", dialog_after_s=3600)
+def _record(msg, *args, name=CONSUMER_LOGGER, error=None, level=logging.CRITICAL):
+    exc_info = (type(error), error, None) if error is not None else None
 
-    with caplog.at_level(logging.INFO, logger=OUTAGE_LOGGER):
-        outage.failed("ssh: open failed")
-        outage.failed("join lease renewal: refused")
-        outage.recovered()
-        outage.recovered()
-
-    levels = [record.levelno for record in caplog.records]
-
-    assert levels == [logging.WARNING, logging.INFO]
+    return logging.LogRecord(name, level, __file__, 1, msg, args, exc_info)
 
 
-def test_consumer_connection_errors_and_restarts_are_dropped():
-    outage = RedisOutageReport(name="pi", dialog_after_s=3600)
-    log_filter = ConsumerOutageFilter(outage)
+def test_connection_errors_are_reported_and_dropped_whatever_their_text():
+    supervisor = FakeSupervisor()
+    log_filter = LinkOutageFilter(supervisor)
 
-    error = _record(f"{CONSUMER_CONNECTION_ERROR}: %s", "refused")
+    consumer_error = _record("anything: %s", ConnectionClosed(OSError("reset")))
+    traced = _record(
+        "x failed", name="some.module", error=RedisConnectionError("10054")
+    )
+
+    assert not log_filter.filter(consumer_error)
+    assert not log_filter.filter(traced)
+    assert len(supervisor.reports) == 2
+
+
+def test_consumer_restarts_are_muted_only_while_the_link_is_down():
+    supervisor = FakeSupervisor()
+    log_filter = LinkOutageFilter(supervisor)
     restart = _record("Restarting consumer in %0.2f seconds.", 3.0)
-    other = _record("Consumer encountered an unexpected error.")
 
-    assert not log_filter.filter(error)
+    assert log_filter.filter(restart)
+
+    supervisor.connected = False
+
     assert not log_filter.filter(restart)
-    assert log_filter.filter(other)
+    assert log_filter.filter(_record("other", name="some.module"))
+
+
+def test_an_undefined_actor_is_logged_once(caplog):
+    log_filter = LinkOutageFilter(FakeSupervisor())
+    record = _record("whatever %r", "ghost", error=ActorNotFound("ghost"))
+
+    with caplog.at_level(logging.WARNING, logger="remote_portal.redis_outage"):
+        assert not log_filter.filter(record)
+        assert not log_filter.filter(record)
+
+    assert len(caplog.records) == 1
+
+
+def test_uncaught_connection_errors_skip_the_traceback(monkeypatch):
+    supervisor = FakeSupervisor()
+    seen = []
+    monkeypatch.setattr(sys, "excepthook", lambda *args: seen.append(args[1]))
+
+    muting = LinkOutageMuting(supervisor)
+    muting.install()
+
+    try:
+        sys.excepthook(RedisConnectionError, RedisConnectionError("reset"), None)
+        sys.excepthook(ValueError, ValueError("bug"), None)
+
+    finally:
+        muting.detach()
+
+    assert len(supervisor.reports) == 1
+    assert [type(error) for error in seen] == [ValueError]
