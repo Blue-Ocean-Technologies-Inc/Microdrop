@@ -18,9 +18,10 @@ Adding a connection never sends a credential to an unconfirmed host:
 1. :func:`fetch_host_key` reads the Pi's host key without logging in;
 2. the user confirms its fingerprint;
 3. :func:`install_key` logs in once, accepting only that host key — with the
-   key file the user chose, else with the first key in ``~/.ssh`` the Pi
-   accepts, else with the password — then installs a new key pair named
-   after the connection and pins the host key;
+   key file the user chose, else with the first key the Pi accepts from
+   ssh-agent or ``~/.ssh`` (passphrase-protected files are skipped), else
+   with the password — then installs a new key pair named after the
+   connection and pins the host key;
 4. :func:`check_connection` proves the new key works against the pinned
    known_hosts with a RejectPolicy.
 
@@ -41,6 +42,7 @@ from pathlib import Path
 
 # Third-party imports.
 import paramiko
+from cryptography.exceptions import UnsupportedAlgorithm
 
 # Microdrop utils imports.
 from microdrop_utils import broker_server_helpers
@@ -61,8 +63,23 @@ IDENTITY_FILE_PATTERN = re.compile(
     r"^\s*IdentityFile\s*[=\s]\s*\"?([^\"#]+?)\"?\s*$", re.IGNORECASE | re.MULTILINE
 )
 
-#: What reading a private key file can raise.
-KEY_LOAD_ERRORS = (paramiko.SSHException, paramiko.UnknownKeyType, OSError, ValueError)
+#: What reading a private key file can raise. cryptography raises TypeError
+#: for an encrypted key read without its passphrase.
+KEY_LOAD_ERRORS = (
+    paramiko.SSHException,
+    paramiko.UnknownKeyType,
+    UnsupportedAlgorithm,
+    OSError,
+    TypeError,
+    ValueError,
+)
+
+#: What reading a passphrase-protected key file without the passphrase
+#: raises: paramiko's own error, or cryptography's TypeError.
+KEY_PASSPHRASE_ERRORS = (paramiko.PasswordRequiredException, TypeError)
+
+#: What reaching a running ssh-agent can raise.
+SSH_AGENT_ERRORS = (paramiko.SSHException, OSError)
 
 #: What reading a key off the Pi's Redis through the login can raise.
 REDIS_READ_ERRORS = (paramiko.SSHException, OSError, ValueError)
@@ -147,10 +164,11 @@ def load_private_key(path):
     try:
         return paramiko.PKey.from_path(path)
 
-    except paramiko.PasswordRequiredException as exc:
+    except KEY_PASSPHRASE_ERRORS as exc:
         raise RemoteSetupError(
             f"{Path(path).name} is protected by a passphrase, which the portal "
-            "cannot unlock yet: choose a key without one."
+            "cannot unlock: add it to ssh-agent and clear the key file, or "
+            "choose a key without one."
         ) from exc
 
     except KEY_LOAD_ERRORS as exc:
@@ -200,39 +218,111 @@ def _login_with_key_file(form, host_key):
         raise RemoteSetupError("The Pi rejected that key.") from exc
 
 
-def _login_with_any_ssh_key(form, host_key):
-    """Return a client logged in with the first key in ``~/.ssh`` the Pi
-    accepts, one key per connection; None when it accepts none of them."""
+def _connect_ssh_agent():
+    """Return a client of the running ssh-agent, or None when none answers."""
+
+    try:
+        return paramiko.Agent()
+
+    except SSH_AGENT_ERRORS as exc:
+        logger.debug(f"Not using ssh-agent: {exc}")
+
+        return None
+
+
+def _candidate_ssh_keys(agent, locked_key_paths):
+    """Yield ``(source, pkey)`` for every key worth trying, best first.
+
+    The agent's keys come first — they include the passphrase-protected keys
+    the user has unlocked — then the files :func:`find_ssh_private_keys`
+    finds. A file that cannot be loaded is skipped; one skipped for its
+    passphrase is appended to ``locked_key_paths``.
+    """
+
+    if agent is not None:
+        for pkey in agent.get_keys():
+            yield f"ssh-agent key {host_key_fingerprint(pkey)}", pkey
 
     for path in find_ssh_private_keys():
         try:
             pkey = paramiko.PKey.from_path(path)
 
+        except KEY_PASSPHRASE_ERRORS:
+            logger.debug(f"Skipping SSH key {path}: passphrase-protected")
+            locked_key_paths.append(path)
+            continue
+
         except KEY_LOAD_ERRORS as exc:
-            logger.info(f"Skipping SSH key {path}: {exc}")
+            logger.debug(f"Skipping SSH key {path}: {exc}")
             continue
 
-        try:
-            client = _login(form, host_key, pkey=pkey)
+        yield f"SSH key {path}", pkey
 
-        except paramiko.BadAuthenticationType as exc:
-            if "publickey" not in exc.allowed_types:
-                logger.info(f"{form.host} does not accept SSH keys")
 
-                return None
+def _login_with_any_ssh_key(form, host_key):
+    """Log in with the first key on this computer the Pi accepts, one key
+    per connection.
 
-            logger.info(f"{form.host} rejected SSH key {path}")
-            continue
+    Returns
+    -------
+    tuple
+        ``(client, locked_key_paths)``: the logged-in client, or None when
+        the Pi accepts none of the keys; and the key files skipped for
+        their passphrase.
+    """
+    agent = _connect_ssh_agent()
+    locked_key_paths = []
 
-        except paramiko.AuthenticationException:
-            logger.info(f"{form.host} rejected SSH key {path}")
-            continue
+    try:
+        for source, pkey in _candidate_ssh_keys(agent, locked_key_paths):
+            try:
+                client = _login(form, host_key, pkey=pkey)
 
-        logger.info(f"Logged in to {form.host} with SSH key {path}")
+            except paramiko.BadAuthenticationType as exc:
+                if "publickey" not in exc.allowed_types:
+                    logger.info(f"{form.host} does not accept SSH keys")
 
-        return client
+                    return None, []
 
-    return None
+                logger.info(f"{form.host} rejected {source}")
+                continue
+
+            # A host key that changed since the user confirmed it ends the add.
+            except paramiko.BadHostKeyException:
+                raise
+
+            # A refused key, or one the agent would not sign with: the next
+            # key gets a connection of its own.
+            except paramiko.SSHException as exc:
+                logger.info(f"{form.host} rejected {source}: {exc}")
+                continue
+
+            logger.info(f"Logged in to {form.host} with {source}")
+
+            return client, locked_key_paths
+
+    finally:
+        if agent is not None:
+            agent.close()
+
+    return None, locked_key_paths
+
+
+def _password_needed_message(locked_key_paths):
+    """Return why the add dialog now asks for the Pi password."""
+
+    if locked_key_paths:
+        names = ", ".join(path.name for path in locked_key_paths)
+
+        return (
+            f"Your SSH keys ({names}) are passphrase-protected. Enter the Pi "
+            "password instead, or add the key to ssh-agent and try again."
+        )
+
+    return (
+        "No key on this computer logs in to the Pi. Enter the Pi password "
+        "to generate a key and install it."
+    )
 
 
 def _login_with_password(form, host_key):
@@ -256,26 +346,24 @@ def _login_with_password(form, host_key):
 def bootstrap_login(form, host_key):
     """Log in once to install the connection's own key; return the client.
 
-    Uses the form's key file when set; otherwise every key in ``~/.ssh``
-    (until the form has switched to asking for the password), then the
-    password. Raises :class:`PasswordNeeded` when no key logs in and no
-    password is given.
+    Uses the form's key file when set; otherwise every key held by
+    ssh-agent or in ``~/.ssh`` (until the form has switched to asking for
+    the password), then the password. Raises :class:`PasswordNeeded` when no
+    key logs in and no password is given.
     """
+    locked_key_paths = []
 
     if form.key_file:
         return _login_with_key_file(form, host_key)
 
     if not form.needs_password:
-        client = _login_with_any_ssh_key(form, host_key)
+        client, locked_key_paths = _login_with_any_ssh_key(form, host_key)
 
         if client is not None:
             return client
 
     if not form.password:
-        raise PasswordNeeded(
-            "No key on this computer logs in to the Pi. Enter the Pi password "
-            "to generate a key and install it."
-        )
+        raise PasswordNeeded(_password_needed_message(locked_key_paths))
 
     return _login_with_password(form, host_key)
 
