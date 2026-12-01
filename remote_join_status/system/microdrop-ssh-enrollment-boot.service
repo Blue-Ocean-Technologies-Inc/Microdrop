@@ -1,0 +1,11 @@
+[Unit]
+Description=Close the MicroDrop SSH enrollment window at boot
+# Password sign-in left on by a power cut is off before sshd listens.
+Before=ssh.service ssh.socket
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/microdrop-ssh-enrollment off
+
+[Install]
+WantedBy=multi-user.target

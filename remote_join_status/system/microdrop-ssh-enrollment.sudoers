@@ -1,0 +1,4 @@
+# Installed as /etc/sudoers.d/microdrop-ssh-enrollment (root:root 0440) by
+# install.sh. Lets the portable's MicroDrop user open and close the SSH
+# enrollment window, with exactly these arguments and nothing else.
+portable-dropbot-user ALL=(root) NOPASSWD: /usr/local/sbin/microdrop-ssh-enrollment on, /usr/local/sbin/microdrop-ssh-enrollment off, /usr/local/sbin/microdrop-ssh-enrollment status

@@ -1,0 +1,214 @@
+#!/bin/bash
+# (C) Copyright 2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved. AGPL-3.0, see LICENSE.
+#
+# microdrop-ssh-enrollment: open or close the window in which a new computer
+# may sign in to this portable DropBot with a password, to add its key.
+#
+# Usage: microdrop-ssh-enrollment on|off|status
+#
+#   on      PasswordAuthentication yes, reload ssh, and schedule "off" in
+#           WINDOW_S seconds on a transient systemd timer, which outlives
+#           MicroDrop. Calling it again restarts the window.
+#   off     PasswordAuthentication no, reload ssh, cancel the timer.
+#   status  Change nothing.
+#
+# Every command prints the resulting state as one line of JSON:
+#
+#   {"enabled": true, "remaining_s": 597}
+#
+# "enabled" is sshd's effective PasswordAuthentication; "remaining_s" is null
+# when no timer will turn it off (it was turned on outside this helper).
+#
+# Runs as root, through the sudoers rule installed beside it. It edits only
+# the PasswordAuthentication line of DROP_IN, validates the result with
+# "sshd -t" before reloading, and restores the file when that fails.
+
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+
+readonly SELF=/usr/local/sbin/microdrop-ssh-enrollment
+readonly DROP_IN=/etc/ssh/sshd_config.d/01-dropbot.conf
+readonly SSH_SERVICE=ssh
+readonly WINDOW_S=600
+readonly TIMER_UNIT=microdrop-ssh-enrollment-off
+readonly STATE_DIR=/run/microdrop-ssh-enrollment
+readonly DEADLINE_FILE=$STATE_DIR/deadline
+readonly LOCK_TIMEOUT_S=20
+readonly TAG=microdrop-ssh-enrollment
+
+die() {
+    echo "$TAG: $*" >&2
+    exit 1
+}
+
+usage() {
+    echo "usage: $TAG on|off|status" >&2
+    exit 2
+}
+
+# Seconds since boot: the clock systemd's --on-active counts on, which an
+# NTP step after boot (the Pi has no RTC) does not move.
+uptime_s() {
+    local up _
+    read -r up _ </proc/uptime
+    echo "${up%%.*}"
+}
+
+# sshd -t and -T refuse to run without the privilege-separation directory,
+# which only exists once ssh.service has started.
+ensure_privsep_dir() {
+    mkdir -p -m 0755 /run/sshd
+}
+
+effective_password_authentication() {
+    ensure_privsep_dir
+    sshd -T | awk '$1 == "passwordauthentication" { print $2 }'
+}
+
+# Write DROP_IN with its first PasswordAuthentication line set to $1, or
+# with one added before the first Match block (or at the end) when it has
+# none. Leaves every other line as it is.
+write_drop_in() {
+    local value=$1 candidate=$2
+
+    if [[ ! -e $DROP_IN ]]; then
+        printf 'PasswordAuthentication %s\n' "$value" >"$candidate"
+        chmod 0644 "$candidate"
+        return
+    fi
+
+    awk -v value="$value" '
+        {
+            key = tolower($0)
+            sub(/^[ \t]+/, "", key)
+            sub(/[ \t=].*/, "", key)
+        }
+        !done && key == "match" {
+            print "PasswordAuthentication " value
+            done = 1
+        }
+        !done && key == "passwordauthentication" {
+            print "PasswordAuthentication " value
+            done = 1
+            next
+        }
+        { print }
+        END { if (!done) print "PasswordAuthentication " value }
+    ' "$DROP_IN" >"$candidate"
+
+    chown --reference="$DROP_IN" "$candidate"
+    chmod --reference="$DROP_IN" "$candidate"
+}
+
+set_password_authentication() {
+    local value=$1 existed=0
+    # Neither name ends in .conf, so sshd's Include never reads them.
+    local candidate=$DROP_IN.new backup=$DROP_IN.bak
+
+    [[ -e $DROP_IN ]] && existed=1
+    write_drop_in "$value" "$candidate"
+
+    if ((existed)) && cmp -s "$candidate" "$DROP_IN"; then
+        rm -f "$candidate"
+        return
+    fi
+
+    if ((existed)); then
+        cp -p "$DROP_IN" "$backup"
+    fi
+
+    mv -f "$candidate" "$DROP_IN"
+    ensure_privsep_dir
+
+    if ! sshd -t; then
+        if ((existed)); then
+            mv -f "$backup" "$DROP_IN"
+        else
+            rm -f "$DROP_IN"
+        fi
+
+        die "sshd -t rejected PasswordAuthentication $value; $DROP_IN restored"
+    fi
+
+    rm -f "$backup"
+    reload_ssh
+}
+
+# At boot this runs before ssh.service has started: there is nothing to
+# reload, and asking systemd to would wait on ssh's start job, which waits
+# on this unit.
+reload_ssh() {
+    if systemctl is-active --quiet "$SSH_SERVICE"; then
+        systemctl reload "$SSH_SERVICE"
+    fi
+}
+
+cancel_timer() {
+    # Both fail when no window is open, which is what "off" wants anyway.
+    systemctl stop "$TIMER_UNIT.timer" 2>/dev/null || true
+    systemctl reset-failed "$TIMER_UNIT.timer" "$TIMER_UNIT.service" \
+        2>/dev/null || true
+
+    rm -f "$DEADLINE_FILE"
+}
+
+schedule_off() {
+    cancel_timer
+
+    systemd-run --quiet --collect --unit="$TIMER_UNIT" \
+        --description="Close the MicroDrop SSH enrollment window" \
+        --on-active="$WINDOW_S" --timer-property=AccuracySec=1s \
+        "$SELF" off
+
+    echo $(($(uptime_s) + WINDOW_S)) >"$DEADLINE_FILE"
+}
+
+print_status() {
+    local value enabled=false remaining=null deadline now
+
+    value=$(effective_password_authentication)
+    [[ $value == yes ]] && enabled=true
+
+    if [[ $enabled == true && -r $DEADLINE_FILE ]] &&
+        systemctl is-active --quiet "$TIMER_UNIT.timer"; then
+        read -r deadline <"$DEADLINE_FILE"
+        now=$(uptime_s)
+        remaining=$((deadline > now ? deadline - now : 0))
+    fi
+
+    printf '{"enabled": %s, "remaining_s": %s}\n' "$enabled" "$remaining"
+}
+
+main() {
+    ((EUID == 0)) || die "must run as root: sudo -n $SELF on|off|status"
+    (($# == 1)) || usage
+
+    case $1 in
+    on | off | status) ;;
+    *) usage ;;
+    esac
+
+    mkdir -p -m 0700 "$STATE_DIR"
+    exec 9>"$STATE_DIR/lock"
+    flock -w "$LOCK_TIMEOUT_S" 9 || die "another run did not finish in time"
+
+    case $1 in
+    on)
+        # The timer first: password sign-in is never on without one.
+        schedule_off
+        set_password_authentication yes
+        logger -t "$TAG" -- "Password sign-in on for ${WINDOW_S} s"
+        ;;
+    off)
+        cancel_timer
+        set_password_authentication no
+        logger -t "$TAG" -- "Password sign-in off"
+        ;;
+    esac
+
+    print_status
+}
+
+main "$@"
