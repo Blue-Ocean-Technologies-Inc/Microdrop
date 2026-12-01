@@ -20,18 +20,32 @@ listener. Responsible for:
   - dispatching Dramatiq-delivered ``started`` / ``success`` / ``error``
     topics onto Qt signals the View binds to.
 """
-import json
+
+# Standard library imports.
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer, Signal, Slot
+# Third-party imports.
 from pydantic import ValidationError
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
+
+# Enthought library imports.
 from traits.api import HasTraits, Instance, Str
 
-from logger.logger_service import get_logger
+# Microdrop package imports.
 from ssh_controls.consts import experiments_sync_publisher
-from ..preferences import SSHControlPreferences, _sanitize_host
+
+# Microdrop utils imports.
+from microdrop_utils.file_sync_helpers import sanitize_host
+from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
+
+# Local imports.
+from ..preferences import SSHControlPreferences
+from ..replies import own_reply
 from .model import SyncDialogModel
+
+# Logger import.
+from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
@@ -41,23 +55,25 @@ TIMEOUT_MS = 60_000
 
 class SyncDialogViewModelSignals(QObject):
     """Qt signals the View binds to for UI updates."""
-    status_changed      = Signal(str)
-    enable_sync_button  = Signal(bool)
-    show_in_progress    = Signal(bool)          # spinner visibility
-    show_timeout_warning = Signal()             # triggers Keep-Waiting/Quit dialog
-    show_message_box    = Signal(str, str, str) # msg_type, title, text
-    close_dialog        = Signal()
+
+    status_changed = Signal(str)
+    enable_sync_button = Signal(bool)
+    show_in_progress = Signal(bool)  # spinner visibility
+    show_timeout_warning = Signal()  # triggers Keep-Waiting/Quit dialog
+    show_message_box = Signal(str, str, str)  # msg_type, title, text
+    close_dialog = Signal()
     # Device ID was auto-derived (or explicitly set via prefs observe) — the
     # View binds this to its device_id QLineEdit so @observe("host") updates
     # on the helper show up in the dialog.
-    device_id_changed   = Signal(str)
+    device_id_changed = Signal(str)
     # local_dest is a derived path (base / device_id). Emitted whenever the
     # device_id changes so the View's read-only label stays current.
-    local_dest_changed  = Signal(str)
+    local_dest_changed = Signal(str)
 
 
 class SyncDialogViewModel(HasTraits):
     """ViewModel for the Sync Remote Experiments dialog."""
+
     model = Instance(SyncDialogModel)
     prefs = Instance(SSHControlPreferences)
     view_signals = Instance(SyncDialogViewModelSignals)
@@ -104,21 +120,21 @@ class SyncDialogViewModel(HasTraits):
         """Called when the user clicks the Sync button."""
         if not all([self.prefs.host, self.prefs.username, self.prefs.port]):
             self.view_signals.show_message_box.emit(
-                "error", "Missing fields",
-                "Host, username and port are required."
+                "error", "Missing fields", "Host, username and port are required."
             )
             return
 
         # Ensure device_id is set (fallback to sanitized host)
         if not self.prefs.device_id:
-            self.prefs.device_id = _sanitize_host(self.prefs.host)
+            self.prefs.device_id = sanitize_host(self.prefs.host)
 
         identity_path = self.model.resolve_identity_path(self.prefs.key_name)
         if not Path(identity_path).exists():
             self.view_signals.show_message_box.emit(
-                "error", "SSH key missing",
+                "error",
+                "SSH key missing",
                 f"Expected {identity_path} to exist. "
-                "Generate + upload it via the SSH Key Portal first."
+                "Generate + upload it via the SSH Key Portal first.",
             )
             return
 
@@ -132,9 +148,7 @@ class SyncDialogViewModel(HasTraits):
         self.model.in_progress = True
         self.view_signals.enable_sync_button.emit(False)
         self.view_signals.show_in_progress.emit(True)
-        self.view_signals.status_changed.emit(
-            "Request sent, waiting for backend..."
-        )
+        self.view_signals.status_changed.emit("Request sent, waiting for backend...")
 
         try:
             experiments_sync_publisher.publish(
@@ -144,11 +158,14 @@ class SyncDialogViewModel(HasTraits):
                 identity_path=identity_path,
                 src=src,
                 dest=dest,
+                origin=SESSION_LISTENER_QUEUE,
             )
         except ValidationError as e:
             self._reset_ui_state()
             self.view_signals.show_message_box.emit(
-                "error", "Invalid sync request", str(e),
+                "error",
+                "Invalid sync request",
+                str(e),
             )
             return
 
@@ -265,38 +282,49 @@ class SyncDialogViewModel(HasTraits):
 
     # ---- Dramatiq-triggered handlers ------------------------------------
     def _on_sync_experiments_started_triggered(self, message):
+        if own_reply(message) is None:
+            return
+
         if not self.model.in_progress:
             logger.info("sync started received after quit; ignoring")
             return
+
         self._timeout_timer.start()
         self.view_signals.status_changed.emit("Backend acknowledged, syncing...")
 
     def _on_sync_experiments_success_triggered(self, message):
-        if not self.model.in_progress:
-            logger.info("sync success received after quit; logged only: %s", message)
+        reply = own_reply(message)
+
+        if reply is None:
             return
+
+        if not self.model.in_progress:
+            logger.info(f"sync success received after quit; logged only: {message}")
+            return
+
         self._timeout_timer.stop()
-        try:
-            payload = json.loads(message)
-            text = payload.get("message", "Sync complete.")
-        except Exception:
-            text = "Sync complete."
         self._reset_ui_state()
-        self.view_signals.show_message_box.emit("info", "Sync complete", text)
+        text = reply.get("message", "Sync complete.")
+
+        # A partial copy is a success the user still has to read about.
+        level = reply.get("level", "info")
+        self.view_signals.show_message_box.emit(level, "Sync complete", text)
         self.view_signals.close_dialog.emit()
 
     def _on_sync_experiments_error_triggered(self, message):
-        if not self.model.in_progress:
-            logger.error("sync error received after quit; logged only: %s", message)
+        reply = own_reply(message)
+
+        if reply is None:
             return
+
+        if not self.model.in_progress:
+            logger.error(f"sync error received after quit; logged only: {message}")
+            return
+
         self._timeout_timer.stop()
-        try:
-            payload = json.loads(message)
-            title = payload.get("title", "Sync failed")
-            text = payload.get("text", message)
-        except Exception:
-            title, text = "Sync failed", message
         self._reset_ui_state()
+        title = reply.get("title", "Sync failed")
+        text = reply.get("text", message)
         self.view_signals.show_message_box.emit("error", title, text)
 
     # ---- Internal helpers ------------------------------------------------

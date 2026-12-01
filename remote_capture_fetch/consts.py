@@ -12,8 +12,8 @@
 
 On a computer joined to a portable DropBot, the portable's camera captures
 and recordings, and its self-test results, are copied down as the portable
-announces them, into this computer's experiments folder at the same path
-under it as on the portable.
+announces them, into the folder Sync Remote Experiments copies that
+portable's experiments into, at the same path under it as on the portable.
 """
 
 # Microdrop package imports.
@@ -66,11 +66,19 @@ REMOTE_CAPTURE_REQUEST_PREFIX = "remote_capture_fetch."
 PORTABLE_EXPERIMENTS_DIR_NAME = "Experiments"
 
 #: The folder of a captured file outside the portable's experiments folder,
-#: in this computer's current experiment folder.
+#: in its current experiment's copy here.
 OUTSIDE_EXPERIMENTS_DIR_NAME = "from_portable"
 
-#: How often (s) at most a copy's progress reaches the status-bar tooltip.
-PROGRESS_INTERVAL_S = 0.5
+#: How long (s) the fetcher waits for more announced files before pulling
+#: them in one rsync run, and how many runs may leave a file out (missing
+#: there so far) before it counts as failed.
+FETCH_BATCH_DEBOUNCE_S = 1.0
+FETCH_PULL_ATTEMPTS = 3
+
+#: A batch is pulled at the latest this long (s) after its first file was
+#: queued, or once it holds this many files, however fast more arrive.
+FETCH_BATCH_MAX_AGE_S = 3.0
+FETCH_BATCH_MAX_FILES = 50
 
 #: How long (s) the plugin's stop waits for the copy under way.
 FETCHER_STOP_TIMEOUT_S = 5

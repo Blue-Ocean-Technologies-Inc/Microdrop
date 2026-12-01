@@ -14,14 +14,20 @@ Persisted fields (host, port, username, key_name, remote_experiments_path,
 device_id) live on ``SSHControlPreferences`` — see
 ``ssh_controls_ui/preferences.py``.
 """
+
+# Standard library imports.
 from pathlib import Path
 
-from traits.api import HasTraits, Str, Bool, Int, Directory
-from traits.etsconfig.api import ETSConfig
+# Enthought library imports.
+from traits.api import Bool, Directory, HasTraits, Int, Str
+
+# Microdrop utils imports.
+from microdrop_utils.file_sync_helpers import remote_experiments_dir
 
 
 class SyncDialogModel(HasTraits):
     """Runtime state of the Sync Remote Experiments dialog."""
+
     status = Str("Idle")
     in_progress = Bool(False)
 
@@ -35,10 +41,7 @@ class SyncDialogModel(HasTraits):
 
     def resolve_dest(self, device_id: str) -> str:
         """Build the local destination path, qualified by device_id."""
-        base = Path(ETSConfig.user_data) / "Remote-Experiments"
-        if device_id:
-            return str(base / device_id)
-        return str(base)
+        return str(remote_experiments_dir(device_id))
 
     def resolve_identity_path(self, key_name: str) -> str:
         return str(Path.home() / ".ssh" / key_name)

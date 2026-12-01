@@ -37,6 +37,7 @@ from traits.api import (
 )
 
 # Microdrop utils imports.
+from microdrop_utils.file_sync_helpers import remote_experiments_dir, sanitize_host
 from microdrop_utils.remote_join_keys import now_text
 
 # Logger import.
@@ -66,25 +67,32 @@ class IRemoteFileTransfer(Interface):
     thread. Each raises RemoteFileTransferError on failure.
     """
 
-    def remote_sha256(self, remote_path):
-        """Return the hex SHA-256 of the joined machine's ``remote_path``."""
-
-    def fetch(self, remote_path, sha256, local_path=None, on_progress=None):
+    def fetch(self, remote_path, sha256):
         """Return a local path holding the joined machine's ``remote_path``,
-        whose content hashes to ``sha256``; copied down only when no local
-        copy has that content yet.
+        whose content hashes to ``sha256``, in the transfer's own cache;
+        copied down only when no cached copy has that content yet.
 
-        The copy lands in the transfer's own cache, or at ``local_path``
-        when given. It is streamed to a hidden ``.partial`` file beside it
-        and renamed only once complete and matching ``sha256``, so a
-        partial file never sits under the real name. ``on_progress(bytes)``
-        is called, on the copying thread, with the bytes received so far.
+        It is streamed to a hidden ``.partial`` file and renamed only once
+        complete and matching ``sha256``, so a partial file never sits
+        under the real name.
         """
 
     def push(self, local_path, sha256, remote_dir):
         """Return the path, in ``remote_dir`` on the joined machine, of a
         file with ``local_path``'s content (hashing to ``sha256``); uploaded
         only when no file there has it yet."""
+
+    def pull(self, remote_root, relative_paths, local_root, cancel=None):
+        """Copy the file at each of ``relative_paths`` (POSIX) under the
+        joined machine's ``remote_root`` to the same path under
+        ``local_root``, in one run; return the relative paths now here.
+
+        A file already here with the same size and modification time is
+        not copied again. One the run could not copy (missing there, say)
+        is left out of the result rather than raised: it may come later.
+        Setting ``cancel`` (a threading.Event) from another thread ends the
+        run, which then raises.
+        """
 
 
 class JoinLink(HasTraits):
@@ -194,6 +202,16 @@ def joined_remote():
 def joined_host_name():
     """Return the joined machine's name, or "" when not joined."""
     return "" if _joined_remote is None else _joined_remote.name
+
+
+def joined_mirror_root():
+    """Return the folder the joined machine's experiments are copied into
+    here (``Remote-Experiments/<host>``), or None when not joined."""
+
+    if _joined_remote is None:
+        return None
+
+    return remote_experiments_dir(sanitize_host(_joined_remote.host))
 
 
 def joined_file_transfer():

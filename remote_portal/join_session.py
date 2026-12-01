@@ -66,6 +66,7 @@ from microdrop_utils.remote_join_keys import (
     release_input_lock_held_by,
     this_host_name,
 )
+from microdrop_utils.ssh_options import key_only_ssh_options
 
 # Local imports.
 from .consts import (
@@ -109,41 +110,8 @@ def ssh_start_error(exc):
 
 def connection_ssh_options(connection, known_hosts_path):
     """Return the ssh options that reach a saved connection with its own key,
-    accepting only the host key pinned in the portal's known_hosts.
-
-    No ssh config file is read: a ``~/.ssh/config`` entry for the same host
-    must not swap the key, user, port or host keys the portal pinned.
-    """
-    return [
-        "-F",
-        "none",
-        "-p",
-        str(connection.port),
-        "-i",
-        Path(connection.key_path).as_posix(),
-        "-o",
-        "IdentitiesOnly=yes",
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "StrictHostKeyChecking=yes",
-        "-o",
-        f"UserKnownHostsFile={ssh_option_path(known_hosts_path)}",
-        "-o",
-        "GlobalKnownHostsFile=none",
-    ]
-
-
-def ssh_option_path(path):
-    """Return ``path`` as the value of an OpenSSH ``-o Name=value`` option.
-
-    Forward slashes, since OpenSSH reads backslashes as escapes. Unquoted:
-    on Windows, quotes inside one argument reach ssh escaped and it rejects
-    them ("invalid quotes"), so only a path with spaces is quoted.
-    """
-    text = Path(path).as_posix()
-
-    return f'"{text}"' if " " in text else text
+    accepting only the host key pinned in the portal's known_hosts."""
+    return key_only_ssh_options(connection.port, connection.key_path, known_hosts_path)
 
 
 def free_local_port():

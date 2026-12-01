@@ -8,10 +8,14 @@
 #
 # Thanks for using Microdrop open source!
 
-# This module's package.
+# Standard library imports.
 import os
 
-PKG = '.'.join(__name__.split('.')[:-1])
+# Microdrop package imports.
+from ssh_controls.models import ExperimentsSyncRequestPublisher
+
+# This module's package.
+PKG = ".".join(__name__.split(".")[:-1])
 PKG_name = PKG.title().replace("_", " ")
 
 HELP_PATH = os.path.join(os.path.dirname(__file__), "help")
@@ -42,14 +46,12 @@ SSH_KEY_UPLOAD_ERROR = "ssh_service/error/ssh_key_upload_error"
 # Response topics (ssh_controls service -> frontend)
 SYNC_EXPERIMENTS_STARTED = "ssh_service/started/sync_experiments_started"
 SYNC_EXPERIMENTS_SUCCESS = "ssh_service/success/sync_experiments_success"
-SYNC_EXPERIMENTS_ERROR   = "ssh_service/error/sync_experiments_error"
+SYNC_EXPERIMENTS_ERROR = "ssh_service/error/sync_experiments_error"
 
-# Convenience publisher singleton (matches electrode_controller/consts.py style).
-# Imported here so call sites can do:
+# Convenience publisher singleton (matches electrode_controller/consts.py style),
+# so call sites can do:
 #   from ssh_controls.consts import experiments_sync_publisher
 #   experiments_sync_publisher.publish(host=..., ...)
-from ssh_controls.models import ExperimentsSyncRequestPublisher
-experiments_sync_publisher = ExperimentsSyncRequestPublisher(topic=SYNC_EXPERIMENTS_REQUEST)
-SYNC_EXCEPTIONS_TO_PASS = [
-    "Could not create directory '/home/Info/.ssh' (No such file or directory).\nFailed to add the host to the list of known hosts (/home/Info/.ssh/known_hosts).\n"
-]
+experiments_sync_publisher = ExperimentsSyncRequestPublisher(
+    topic=SYNC_EXPERIMENTS_REQUEST
+)
