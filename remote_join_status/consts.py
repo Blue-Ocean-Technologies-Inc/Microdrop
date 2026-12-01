@@ -11,7 +11,7 @@
 """Constants for the remote_join_status plugin."""
 
 # Microdrop style imports.
-from microdrop_style.colors import ACCENT_COLOR, GREY, WARNING_COLOR
+from microdrop_style.colors import ACCENT_COLOR, GREY, TEAL, WARNING_COLOR
 from microdrop_style.icons.icons import (
     ICON_CAST_CONNECTED,
     ICON_EXPAND_MORE,
@@ -52,9 +52,10 @@ CLIENT_GLYPH = ICON_CAST_CONNECTED
 CLIENT_LOCKED_GLYPH = ICON_LOCK
 
 #: Glyph colours: a join is active whenever the icon shows; amber while the
-#: portable's inputs are locked.
+#: portable's inputs are locked, teal while new computers may sign in.
 JOINED_GLYPH_COLOR = ACCENT_COLOR
 LOCKED_GLYPH_COLOR = WARNING_COLOR
+ENROLLMENT_GLYPH_COLOR = TEAL["light"]
 
 #: How long (ms) after the bar takes the icon its placement is logged, once
 #: the bar has laid it out.

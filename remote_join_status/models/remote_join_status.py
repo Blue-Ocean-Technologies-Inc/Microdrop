@@ -43,6 +43,7 @@ from microdrop_utils.remote_join_keys import RemoteJoinHolder, this_host_name
 from ..consts import (
     CLIENT_GLYPH,
     CLIENT_LOCKED_GLYPH,
+    ENROLLMENT_GLYPH_COLOR,
     HOST_GLYPH,
     HOST_LOCKED_GLYPH,
     IDLE_GLYPH_COLOR,
@@ -222,9 +223,11 @@ class RemoteJoinStatus(HasTraits):
         if locked:
             return LOCKED_GLYPH_COLOR
 
-        # A portable no computer mirrors: amber while new ones may sign in.
+        # A portable no computer mirrors: teal while new ones may sign in.
         if self.role == ROLE_HOST and not self.lease.present:
-            return LOCKED_GLYPH_COLOR if self.enrollment.enabled else IDLE_GLYPH_COLOR
+            return (
+                ENROLLMENT_GLYPH_COLOR if self.enrollment.enabled else IDLE_GLYPH_COLOR
+            )
 
         return JOINED_GLYPH_COLOR
 
@@ -237,7 +240,9 @@ class RemoteJoinStatus(HasTraits):
                 lines.append("Inputs locked")
 
             if self.enrollment.enabled:
-                lines.append("New computers may connect")
+                lines.append(
+                    f"New computers can connect — {self.enrollment.countdown_text}"
+                )
 
         else:
             lines = [f"Joined {self.joined.name} ({self.joined.host})"]

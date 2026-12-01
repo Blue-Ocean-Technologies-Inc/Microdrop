@@ -13,9 +13,9 @@ service polled by hand against a fake helper."""
 
 # Microdrop package imports.
 from remote_join_status.consts import (
+    ENROLLMENT_GLYPH_COLOR,
     IDLE_GLYPH_COLOR,
     JOINED_GLYPH_COLOR,
-    LOCKED_GLYPH_COLOR,
     ROLE_CLIENT,
     ROLE_HOST,
     SSH_ENROLLMENT_NOT_SET_UP_HINT,
@@ -90,7 +90,7 @@ def test_address_and_host_key_rows():
     assert model.host_key_text == "ssh-ed25519 SHA256:a\nssh-rsa SHA256:b"
 
 
-def test_portable_icon_shows_unmirrored_amber_while_open():
+def test_portable_icon_shows_unmirrored_teal_while_open():
     status = RemoteJoinStatus(role=ROLE_HOST)
     assert not status.visible
 
@@ -99,8 +99,8 @@ def test_portable_icon_shows_unmirrored_amber_while_open():
     assert status.glyph_color == IDLE_GLYPH_COLOR
 
     status.enrollment.enabled = True
-    assert status.glyph_color == LOCKED_GLYPH_COLOR
-    assert "New computers may connect" in status.tooltip
+    assert status.glyph_color == ENROLLMENT_GLYPH_COLOR
+    assert "New computers can connect" in status.tooltip
 
     status.lease.host = "laptop"
     assert status.glyph_color == JOINED_GLYPH_COLOR
