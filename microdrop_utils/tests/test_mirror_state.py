@@ -1,0 +1,340 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""MirrorState: versioned writes, read-all, observers fed a snapshot on every
+(re)subscribe plus newer announced versions, never their own writes, and
+blobs. Two MirrorStates on one in-memory fake Redis stand for two processes;
+the fake runs the write script's semantics in Python, not its Lua."""
+
+# Standard library imports.
+import hashlib
+import json
+import queue
+import threading
+import time
+
+# Third-party imports.
+from redis.exceptions import ConnectionError as RedisConnectionError
+
+# Microdrop utils imports.
+from microdrop_utils.mirror_state import (
+    MIRROR_CHANGED_CHANNEL,
+    MIRROR_STATE_KEY,
+    MirrorEntry,
+    MirrorState,
+    mirror_blob_key,
+)
+
+#: Seconds a test waits for the subscriber thread to deliver.
+WAIT_S = 2.0
+
+
+class _FakePubSub:
+    def __init__(self, redis):
+        self._redis = redis
+        self.messages = queue.Queue()
+
+    def subscribe(self, channel):
+        self._redis.subscribers.setdefault(channel, []).append(self)
+
+    def get_message(self, timeout=0.0):
+
+        if self._redis.drop_connection.is_set():
+            self._redis.drop_connection.clear()
+
+            raise RedisConnectionError("connection dropped")
+
+        try:
+            return {"data": self.messages.get(timeout=timeout)}
+
+        except queue.Empty:
+            return None
+
+    def close(self):
+
+        for subscribers in self._redis.subscribers.values():
+            if self in subscribers:
+                subscribers.remove(self)
+
+
+class _FakeRedis:
+    """Hashes, plain keys, pub/sub and the write script, as bytes like
+    redis-py. Set ``drop_connection`` to fail the next subscriber read."""
+
+    def __init__(self):
+        self.hashes = {}
+        self.values = {}
+        self.subscribers = {}
+        self.drop_connection = threading.Event()
+
+    def hget(self, key, field):
+        return self.hashes.get(key, {}).get(field.encode())
+
+    def hgetall(self, key):
+        return dict(self.hashes.get(key, {}))
+
+    def set(self, key, value):
+        self.values[key] = value
+
+    def get(self, key):
+        return self.values.get(key)
+
+    def delete(self, key):
+        self.values.pop(key, None)
+
+    def publish(self, channel, message):
+
+        for pubsub in list(self.subscribers.get(channel, [])):
+            pubsub.messages.put(message.encode())
+
+    def pubsub(self, ignore_subscribe_messages=False):
+        return _FakePubSub(self)
+
+    def register_script(self, script):
+
+        def write(keys, args):
+            field, _, origin_json, value_json, skip_unchanged, channel = args
+            fields = self.hashes.setdefault(keys[0], {})
+            current = fields.get(field.encode())
+            version = 0
+
+            if current is not None:
+                entry = json.loads(current)
+                version = entry["version"]
+
+                if skip_unchanged == "1" and entry["value"] == json.loads(value_json):
+                    return 0
+
+            version += 1
+            origin = json.loads(origin_json)
+
+            fields[field.encode()] = json.dumps(
+                {"version": version, "origin": origin, "value": json.loads(value_json)}
+            ).encode()
+            self.publish(
+                channel,
+                json.dumps({"field": field, "version": version, "origin": origin}),
+            )
+
+            return version
+
+        return write
+
+
+class _Recorder:
+    """An observer callback recording ``(field, entry)`` calls."""
+
+    def __init__(self):
+        self.calls = []
+        self._condition = threading.Condition()
+
+    def __call__(self, field, entry):
+
+        with self._condition:
+            self.calls.append((field, entry))
+            self._condition.notify_all()
+
+    def wait_for(self, count):
+        """Wait until ``count`` calls arrived; return whether they did."""
+
+        with self._condition:
+            return self._condition.wait_for(lambda: len(self.calls) >= count, WAIT_S)
+
+
+def _mirror(redis, origin):
+    return MirrorState(
+        redis_client=redis,
+        origin=origin,
+        dispatch=lambda callback, *args: callback(*args),
+        poll_s=0.01,
+        retry_min_s=0.01,
+        retry_max_s=0.05,
+    )
+
+
+def _settle():
+    """Give the subscriber thread time to deliver what it would."""
+    time.sleep(0.1)
+
+
+def test_write_bumps_the_version_and_read_all_returns_entries():
+    redis = _FakeRedis()
+    pi = _mirror(redis, "pi")
+
+    assert pi.write("light", {"on": True}) == 1
+    assert pi.write("light", {"on": False}) == 2
+
+    assert pi.read_all() == {"light": MirrorEntry(2, "pi", {"on": False})}
+
+
+def test_skip_unchanged_writes_and_announces_nothing():
+    redis = _FakeRedis()
+    pi = _mirror(redis, "pi")
+    pubsub = redis.pubsub()
+    pubsub.subscribe(MIRROR_CHANGED_CHANNEL)
+
+    pi.write("light", {"on": True})
+
+    assert pi.write("light", {"on": True}, skip_unchanged=True) is None
+    assert pi.read_all()["light"].version == 1
+    assert pubsub.messages.qsize() == 1
+
+
+def test_observer_gets_current_values_then_newer_versions():
+    redis = _FakeRedis()
+    pi, laptop = _mirror(redis, "pi"), _mirror(redis, "laptop")
+    recorder = _Recorder()
+
+    pi.write("light", 1)
+    pi.write("fan", 1)
+    laptop.observe_fields(["light"], recorder)
+
+    assert recorder.wait_for(1)
+
+    pi.write("light", 2)
+
+    assert recorder.wait_for(2)
+
+    laptop.stop()
+
+    assert recorder.calls == [
+        ("light", MirrorEntry(1, "pi", 1)),
+        ("light", MirrorEntry(2, "pi", 2)),
+    ]
+
+
+def test_observer_never_gets_its_own_writes():
+    redis = _FakeRedis()
+    pi, laptop = _mirror(redis, "pi"), _mirror(redis, "laptop")
+    recorder = _Recorder()
+
+    laptop.write("light", 1)
+    laptop.observe_fields(["light"], recorder)
+    laptop.write("light", 2)
+    pi.write("light", 3)
+
+    assert recorder.wait_for(1)
+
+    _settle()
+    laptop.stop()
+
+    assert recorder.calls == [("light", MirrorEntry(3, "pi", 3))]
+
+
+def test_reconnect_delivers_a_change_whose_notification_was_lost():
+    redis = _FakeRedis()
+    pi, laptop = _mirror(redis, "pi"), _mirror(redis, "laptop")
+    recorder = _Recorder()
+
+    pi.write("light", 1)
+    laptop.observe_fields(["light"], recorder)
+
+    assert recorder.wait_for(1)
+
+    # The write lands in the hash while no subscriber hears it.
+    subscribers = redis.subscribers.pop(MIRROR_CHANGED_CHANNEL)
+    pi.write("light", 2)
+    redis.subscribers[MIRROR_CHANGED_CHANNEL] = subscribers
+    redis.drop_connection.set()
+
+    assert recorder.wait_for(2)
+
+    laptop.stop()
+
+    assert recorder.calls[1] == ("light", MirrorEntry(2, "pi", 2))
+
+
+def test_late_observer_gets_current_values_without_repeating_earlier_ones():
+    redis = _FakeRedis()
+    pi, laptop = _mirror(redis, "pi"), _mirror(redis, "laptop")
+    first, second = _Recorder(), _Recorder()
+
+    pi.write("light", 1)
+    laptop.observe_fields(["light"], first)
+
+    assert first.wait_for(1)
+
+    laptop.observe_fields(["light"], second)
+
+    assert second.wait_for(1)
+
+    _settle()
+    laptop.stop()
+
+    assert len(first.calls) == 1
+    assert second.calls == [("light", MirrorEntry(1, "pi", 1))]
+
+
+def test_unobserved_callback_and_fields_get_nothing():
+    redis = _FakeRedis()
+    pi, laptop = _mirror(redis, "pi"), _mirror(redis, "laptop")
+    kept, dropped = _Recorder(), _Recorder()
+
+    laptop.observe_fields(["light"], kept)
+    laptop.observe_fields(["light"], dropped)
+    laptop.unobserve_fields(dropped)
+    pi.write("fan", 1)
+    pi.write("light", 1)
+
+    assert kept.wait_for(1)
+
+    _settle()
+    laptop.stop()
+
+    assert kept.calls == [("light", MirrorEntry(1, "pi", 1))]
+    assert dropped.calls == []
+
+
+def test_stop_ends_the_subscriber_thread():
+    laptop = _mirror(_FakeRedis(), "laptop")
+
+    laptop.observe_fields(["light"], _Recorder())
+    thread = laptop._subscriber_thread
+    laptop.stop()
+
+    assert not thread.is_alive()
+    assert laptop._subscriber_thread is None
+
+
+def test_put_and_get_blob_by_sha256():
+    redis = _FakeRedis()
+    pi = _mirror(redis, "pi")
+    data = b"<svg/>"
+
+    sha256 = pi.put_blob(data)
+
+    assert sha256 == hashlib.sha256(data).hexdigest()
+    assert pi.get_blob(sha256) == data
+    assert pi.get_blob("0" * 64) is None
+
+
+def test_replace_blob_deletes_the_old_blob_unless_it_is_the_same():
+    redis = _FakeRedis()
+    pi = _mirror(redis, "pi")
+    old_sha256 = pi.put_blob(b"<svg id='a'/>")
+
+    assert pi.replace_blob(old_sha256, b"<svg id='a'/>") == old_sha256
+    assert pi.get_blob(old_sha256) is not None
+
+    new_sha256 = pi.replace_blob(old_sha256, b"<svg id='b'/>")
+
+    assert pi.get_blob(old_sha256) is None
+    assert pi.get_blob(new_sha256) == b"<svg id='b'/>"
+    assert set(redis.values) == {mirror_blob_key(new_sha256)}
+
+
+def test_malformed_field_is_skipped_by_read_all():
+    redis = _FakeRedis()
+    pi = _mirror(redis, "pi")
+
+    pi.write("light", 1)
+    redis.hashes[MIRROR_STATE_KEY][b"broken"] = b"not json"
+
+    assert pi.read_all() == {"light": MirrorEntry(1, "pi", 1)}
