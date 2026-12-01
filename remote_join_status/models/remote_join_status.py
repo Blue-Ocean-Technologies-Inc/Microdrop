@@ -11,7 +11,8 @@
 """Qt-free state of a remote join, as this MicroDrop sees it.
 
 On the portable (``ROLE_HOST``) it says which computer mirrors it and
-whether that computer locked its inputs; on a joined computer
+whether that computer locked its inputs, and holds the "Allow new
+computers to connect" switch; on a joined computer
 (``ROLE_CLIENT``) it says what was joined and carries the "Lock portable
 inputs" toggle. No IO: the poller hands in each snapshot of the keys on
 the GUI thread.
@@ -49,8 +50,10 @@ from ..consts import (
     CLIENT_LOCKED_GLYPH,
     CLIENT_LOST_GLYPH,
     CLIENT_RECONNECTING_GLYPH,
+    ENROLLMENT_GLYPH_COLOR,
     HOST_GLYPH,
     HOST_LOCKED_GLYPH,
+    IDLE_GLYPH_COLOR,
     JOINED_GLYPH_COLOR,
     LOCKED_GLYPH_COLOR,
     LOST_GLYPH_COLOR,
@@ -58,6 +61,7 @@ from ..consts import (
     ROLE_CLIENT,
     ROLE_HOST,
 )
+from .new_computer_enrollment import NewComputerEnrollment
 
 
 def since_text(since, now):
@@ -144,9 +148,13 @@ class RemoteJoinStatus(HasTraits):
     #: Unix time (s) of the last snapshot; durations count to it.
     checked_at = Float()
 
-    #: Whether the status-bar icon shows: on the Pi only while a computer
-    #: mirrors it.
-    visible = Property(Bool, observe=["role", "lease.present"])
+    #: Host on a portable: the "Allow new computers to connect" switch.
+    enrollment = Instance(NewComputerEnrollment, ())
+
+    #: Whether the status-bar icon shows: on a portable always, so its
+    #: switch can be reached; on another host only while a computer mirrors
+    #: it.
+    visible = Property(Bool, observe=["role", "lease.present", "enrollment.supported"])
 
     #: Whether the Pi's own inputs are locked right now.
     inputs_locked = Property(Bool, observe="lock.present")
@@ -158,7 +166,15 @@ class RemoteJoinStatus(HasTraits):
 
     #: CSS colour of the status-bar glyph.
     glyph_color = Property(
-        Str, observe=["role", "inputs_locked", "lock_inputs", "link_state"]
+        Str,
+        observe=[
+            "role",
+            "inputs_locked",
+            "lock_inputs",
+            "link_state",
+            "lease.present",
+            "enrollment.enabled",
+        ],
     )
 
     #: The status-bar icon's tooltip.
@@ -166,7 +182,7 @@ class RemoteJoinStatus(HasTraits):
         Str,
         observe=[
             "role",
-            "lease.host",
+            "lease.[host, present]",
             "inputs_locked",
             "joined.[name, host]",
             "lock_notice",
@@ -174,6 +190,7 @@ class RemoteJoinStatus(HasTraits):
             "link_state",
             "link_detail",
             "link_taken",
+            "enrollment.enabled",
         ],
     )
 
@@ -213,7 +230,9 @@ class RemoteJoinStatus(HasTraits):
     # --- Property getters ----------------------------------------------------
 
     def _get_visible(self):
-        return self.role == ROLE_CLIENT or self.lease.present
+        return (
+            self.role == ROLE_CLIENT or self.lease.present or self.enrollment.supported
+        )
 
     def _get_inputs_locked(self):
         return self.lock.present
@@ -239,14 +258,29 @@ class RemoteJoinStatus(HasTraits):
 
         locked = self.inputs_locked if self.role == ROLE_HOST else self.lock_inputs
 
-        return LOCKED_GLYPH_COLOR if locked else JOINED_GLYPH_COLOR
+        if locked:
+            return LOCKED_GLYPH_COLOR
+
+        # A portable no computer mirrors: teal while new ones may sign in.
+        if self.role == ROLE_HOST and not self.lease.present:
+            return (
+                ENROLLMENT_GLYPH_COLOR if self.enrollment.enabled else IDLE_GLYPH_COLOR
+            )
+
+        return JOINED_GLYPH_COLOR
 
     def _get_tooltip(self):
         if self.role == ROLE_HOST:
-            lines = [f"Mirrored by {self.lease.host}"]
+            mirrored = self.lease.present
+            lines = [f"Mirrored by {self.lease.host}" if mirrored else "Not mirrored"]
 
             if self.inputs_locked:
                 lines.append("Inputs locked")
+
+            if self.enrollment.enabled:
+                lines.append(
+                    f"New computers can connect — {self.enrollment.countdown_text}"
+                )
 
         else:
             lines = [f"Joined {self.joined.name} ({self.joined.host})"]
