@@ -17,10 +17,19 @@ from traits.api import Bool, Instance, List, observe
 from traits.observation.api import trait
 
 # Microdrop package imports.
+from portable_dropbot_controller.consts import start_device_monitoring_publisher
 from template_status_and_controls.base_plugin import BaseStatusPlugin
+
+# Microdrop utils imports.
+from microdrop_utils.remote_join import is_joined_remote
 
 # Local imports.
 from .consts import ACTOR_TOPIC_DICT, PKG, PKG_name
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
 
 
 class PortableDropbotStatusAndControlsPlugin(BaseStatusPlugin):
@@ -139,12 +148,27 @@ class PortableDropbotStatusAndControlsPlugin(BaseStatusPlugin):
 
     @observe("application:application_initialized")
     def _on_application_initialized(self, event):
+        self._ask_joined_backend_for_connection()
+
         # Wait for the window to be created
         if self.application.active_window is None:
             self.application.on_trait_change(self._on_window_created, "active_window")
             return
 
         self._set_up_window(self.application.active_window)
+
+    @staticmethod
+    def _ask_joined_backend_for_connection():
+        """A frontend joined to a portable's running MicroDrop starts after
+        that backend announced its connection and most of its state, which
+        it sends only on a change: once all the panes' listeners are up, ask
+        it for the connection and a full status snapshot."""
+
+        if not is_joined_remote():
+            return
+
+        start_device_monitoring_publisher.publish({})
+        logger.info("joined: requested status snapshot")
 
     def _on_window_created(self, window):
         """Called when the application window is created."""

@@ -33,6 +33,13 @@ root_packages =
     portable_dropbot_self_tests
     portable_dropbot_status_and_controls
     protocol_quick_action_tools
+    remote_camera_stream
+    remote_capture_fetch
+    remote_join_status
+    # Not an Envisage plugin: the remote portal runs before the application
+    # exists, so like microdrop_utils it is a root package outside the
+    # plugin-decoupling contract below.
+    remote_portal
     rpi_battery_status
     ssh_controls
     ssh_controls_ui
@@ -77,6 +84,9 @@ modules =
     portable_dropbot_self_tests
     portable_dropbot_status_and_controls
     protocol_quick_action_tools
+    remote_camera_stream
+    remote_capture_fetch
+    remote_join_status
     rpi_battery_status
     ssh_controls
     ssh_controls_ui

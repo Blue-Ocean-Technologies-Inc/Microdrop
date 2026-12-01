@@ -46,6 +46,7 @@ from portable_dropbot_controller.consts import (
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 from microdrop_utils.preferences_UI_helpers import create_item_label_group
+from microdrop_utils.remote_join import skip_app_globals_write_when_joined
 from microdrop_utils.traitsui_qt_helpers import HoverScrollEnumEditor
 
 # Local imports.
@@ -132,6 +133,11 @@ class PortableDropbotSettingsPreferences(PreferencesHelper):
         # The preferences pane edits a copy detached from the node until
         # Apply; its unapplied edits must not reach readers.
         if self.preferences is None:
+            return
+
+        # Joined to a Pi's MicroDrop, this computer's values (saved or newly
+        # applied) stay here: the Pi's backend reads its own.
+        if skip_app_globals_write_when_joined(f"{event.name}={event.new!r}"):
             return
 
         app_globals[event.name] = event.new

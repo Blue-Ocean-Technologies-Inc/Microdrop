@@ -33,6 +33,12 @@ from traits.api import (
 # Microdrop package imports.
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
 
+# Microdrop utils imports.
+from microdrop_utils.remote_join import (
+    is_joined_remote,
+    skip_app_globals_write_when_joined,
+)
+
 # Local imports.
 from ..consts import CHANNEL_AREAS_KEY, user_disabled_channels_mirror
 from ..utils.dmf_utils import SvgUtil
@@ -149,7 +155,14 @@ class Electrodes(HasTraits):
     # ------------------- Initialization -------------------------------------------
     def traits_init(self):
         """Overwrite any user-disabled channels a previous session left in
-        app_globals, so the backends block only what this model shows."""
+        app_globals, so the backends block only what this model shows.
+        Joined to a Pi's MicroDrop, show the Pi's set instead."""
+
+        if is_joined_remote():
+            self.user_disabled_channels = user_disabled_channels_mirror.read()
+
+            return
+
         user_disabled_channels_mirror.write(self.user_disabled_channels)
 
     # -------------------Trait Property getters and setters ----------------------------
@@ -320,6 +333,10 @@ class Electrodes(HasTraits):
 
     @observe(CHANNEL_AREAS_KEY)
     def _channel_electrode_areas_scaled_map_changed(self, event):
+        # A joined Pi keeps the channel areas of its own device load.
+        if skip_app_globals_write_when_joined("this computer's channel areas"):
+            return
+
         _update_app_globals_on_trait_change_event(event)
 
     @observe("user_disabled_channels.items, svg_model")
@@ -329,4 +346,8 @@ class Electrodes(HasTraits):
         Registered at construction, so it runs before any outside observer
         of the set — the publish controller's actuation republish included.
         """
+        # A joined Pi writes its own copy, of the set the layout mirror sent.
+        if skip_app_globals_write_when_joined("this computer's disabled channels"):
+            return
+
         user_disabled_channels_mirror.write(self.user_disabled_channels)

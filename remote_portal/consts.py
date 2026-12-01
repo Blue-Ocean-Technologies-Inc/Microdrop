@@ -1,0 +1,106 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+# The join lease is shared with the remote-join status plugin; re-exported
+# here for the portal's own modules.
+
+# Microdrop utils imports.
+from microdrop_utils.remote_join_keys import JOIN_LEASE_KEY as JOIN_LEASE_KEY
+from microdrop_utils.remote_join_keys import JOIN_LEASE_TTL_S as JOIN_LEASE_TTL_S
+
+# This module's package.
+PKG = ".".join(__name__.split(".")[:-1])
+
+#: The node of the portal's preferences, kept in their own file.
+PREFERENCES_PATH = "microdrop.remote_portal"
+SHOW_AT_STARTUP_PREFERENCE_PATH = f"{PREFERENCES_PATH}.show_at_startup"
+
+#: The portal's own preferences file in the application home. Every process
+#: saves its start-time copy of preferences.ini when it stops, which would
+#: undo a toggle changed meanwhile; only the portal and its pane write this one.
+PREFERENCES_FILENAME = "remote_portal.ini"
+
+#: "1"/"0" (or true/false, yes/no) forces the portal on or off at startup,
+#: whatever the saved preference says.
+PORTAL_ENV_VAR = "MICRODROP_REMOTE_PORTAL"
+ENV_TRUE_VALUES = ("1", "true", "yes", "on")
+ENV_FALSE_VALUES = ("0", "false", "no", "off")
+
+#: The store's folder in the application home, and what it holds.
+CONNECTIONS_DIRNAME = "remote_connections"
+CONNECTIONS_FILENAME = "connections.json"
+KNOWN_HOSTS_FILENAME = "known_hosts"
+KEYS_DIRNAME = "keys"
+DEVICES_DIRNAME = "devices"
+
+#: How long one ssh call to a joined Pi may take; for a download, how long
+#: it may go without receiving anything (a large one takes what it needs).
+TRANSFER_TIMEOUT_S = 60
+
+#: How much of a download is read at a time, and how often (s) its stall
+#: watchdog looks.
+TRANSFER_CHUNK_BYTES = 256 * 1024
+TRANSFER_STALL_CHECK_S = 1
+
+#: Hex digits of a file's SHA-256 added to its name when another file with
+#: different content already holds that name.
+SHORT_HASH_LENGTH = 8
+
+#: Bumped when the layout of a saved connection changes incompatibly.
+CONNECTIONS_SCHEMA_VERSION = 1
+
+#: The RemoteConnection traits saved in connections.json. Keys an older
+#: file holds beyond these (``mode``, ``remote_pixi``) are ignored.
+SAVED_CONNECTION_TRAITS = (
+    "id",
+    "name",
+    "host",
+    "port",
+    "username",
+    "key_path",
+    "host_key_fingerprint",
+    "remote_repo_dir",
+    "last_used",
+)
+
+#: The user every portable DropBot image ships with.
+DEFAULT_USERNAME = "portable-dropbot-user"
+DEFAULT_SSH_PORT = 22
+CONNECT_TIMEOUT_S = 10
+
+#: Each Pi's launcher checkout; its ``src`` says the Pi's MicroDrop version.
+DEFAULT_REMOTE_LAUNCHER = "~/Desktop/pixi-microdrop/microdrop-py"
+
+#: How long the ssh forward gets to close before it is killed.
+STOP_TIMEOUT_S = 10
+
+#: What the portal hands back to the launch.
+LAUNCH_QUIT = "quit"
+LAUNCH_LOCAL = "local"
+LAUNCH_JOIN = "join"
+
+#: The forward's end on this computer, and how long the Pi's Redis gets to
+#: answer through it.
+LOOPBACK_HOST = "127.0.0.1"
+JOIN_TIMEOUT_S = 15
+
+#: How long the card's check waits to read the join lease off the Pi's
+#: Redis before it gives up and lets the join decide.
+LEASE_READ_TIMEOUT_S = 3
+
+PORTAL_TITLE = "MicroDrop — Choose Where to Run"
+ADD_CONNECTION_TITLE = "Add Portable DropBot"
+
+#: The add dialog's opening status line.
+ADD_CONNECTION_HINT = (
+    "A key that already logs in to the Pi (the file chosen, else the first in "
+    "~/.ssh that works) installs a new key for this connection; nothing of it "
+    "is saved."
+)

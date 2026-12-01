@@ -80,6 +80,7 @@ from ...utils.capture import ImageSaver, get_transformed_frame
 from ...utils.frame_luma import frame_centre_luma
 from ...utils.recording.factory import build_recorder
 from ..electrode_view.electrode_scene import ElectrodeScene
+from .frame_taps import CameraFrameTaps
 from .qt_camera_device import QtCameraDevice
 
 # Logger import.
@@ -113,6 +114,7 @@ class CameraControlWidget(QWidget):
         scene: ElectrodeScene,
         preferences: Preferences,
         source_providers=None,
+        frame_taps=None,
     ):
         super().__init__()
         self.model = model
@@ -140,6 +142,10 @@ class CameraControlWidget(QWidget):
         # are safe as combo userData, so providers ride a side dict).
         self.source_providers = source_providers
         self._provider_sources = {}
+        # CAMERA_FRAME_TAPS contributions, offered the preview frames; a
+        # callable, refreshed like the sources above.
+        self.frame_taps = CameraFrameTaps(tap_source=frame_taps)
+        self.frame_taps.refresh()
         self._active_feed = None
         self._feed_controls = None
         # The select_source request (dict) whose reply waits on a
@@ -168,6 +174,10 @@ class CameraControlWidget(QWidget):
             preferences=self.preferences,
             camera=self.camera_device,
             turn_camera_on=self.turn_on_camera,
+            show_recording_state=lambda active: self.record_toggle_button.setChecked(
+                active
+            ),
+            follow_portable_camera=self._follow_portable_camera,
         )
         self.capture_notifications = CaptureNotificationsController(
             camera_model=self.camera_model, main_model=model
@@ -296,7 +306,7 @@ class CameraControlWidget(QWidget):
         self.camera_toggle_button.clicked.connect(self.toggle_camera)
         self.button_align.clicked.connect(self.toggle_align_camera_mode)
         self.button_reset.clicked.connect(self.reset)
-        self.capture_image_button.clicked.connect(self.capture_button_handler)
+        self.capture_image_button.clicked.connect(self._on_capture_button)
         self.record_toggle_button.clicked.connect(self.toggle_recording)
         self.record_toggle_button.toggled.connect(self._set_record_tooltip)
         self.camera_refresh_button.clicked.connect(self.initialize_camera_list)
@@ -381,7 +391,14 @@ class CameraControlWidget(QWidget):
             )
 
         if choice in (OK, YES):
-            self.turn_off_camera() if self._feed_active() else self.turn_on_camera()
+            turn_on = not self._feed_active()
+            self.on_camera_active(turn_on)
+
+            # The press switches the portable's camera too; its camera
+            # state comes back and is followed (_follow_portable_camera).
+            if self.controller.portable_camera_selected():
+                self.controller.camera_on_portable(turn_on)
+
         else:
             # Revert the button's checked state since Qt auto-toggles it on click
             self.camera_toggle_button.setChecked(self._feed_active())
@@ -399,6 +416,18 @@ class CameraControlWidget(QWidget):
             self.turn_on_camera()
         else:
             self.turn_off_camera()
+
+    def _follow_portable_camera(self, active):
+        """Switch the portable camera's feed here on or off with that
+        camera, as its camera state says."""
+
+        if active == self._feed_active():
+            return
+
+        logger.info(f"Following the portable's camera: {'on' if active else 'off'}")
+
+        self.on_camera_active(active)
+        self.model.set_visible(video_key, self._feed_active())
 
     def _feed_active(self) -> bool:
         """True while any video source is live (QCamera or provider feed)."""
@@ -457,7 +486,7 @@ class CameraControlWidget(QWidget):
 
         # The recorder taps the QtMultimedia session, which provider feeds
         # bypass; screen captures still work (they grab the scene).
-        self.record_toggle_button.setDisabled(True)
+        self.record_toggle_button.setDisabled(self._recording_unavailable())
         self.combo_resolutions.blockSignals(True)
         self.combo_resolutions.clear()  # providers stream full resolution
         self.combo_resolutions.blockSignals(False)
@@ -528,7 +557,7 @@ class CameraControlWidget(QWidget):
 
         # Recording stays unavailable while a provider source is selected
         # (provider feeds bypass the QtMultimedia session the recorder taps).
-        self.record_toggle_button.setDisabled(self.camera_model.provider_selected)
+        self.record_toggle_button.setDisabled(self._recording_unavailable())
         # No feed, no stream: hide the video layer (a QCamera selection
         # re-shows it in on_camera_changed).
         self.video_item.setVisible(False)
@@ -541,12 +570,17 @@ class CameraControlWidget(QWidget):
     def _forward_preview_frame(self, frame):
         self.camera_device.forward_preview_frame(frame)
 
+        # Taps get a detached QImage, never the frame (see QtCameraDevice).
+        if not self.camera_device.rebuild_pending:
+            self.frame_taps.offer(frame.toImage)
+
         # A running autofocus sweep measures every frame, not the preview's.
         if self.camera_model.focus.autofocusing:
             self.controller.autofocus_frame(frame_centre_luma(frame))
 
     def _forward_preview_image(self, image):
         self.camera_device.forward_preview_image(image)
+        self.frame_taps.offer(lambda: image)
 
     def _on_feed_streaming(self, active):
         """Provider feeds own their preview state (e.g. the fluorescence
@@ -1035,6 +1069,18 @@ class CameraControlWidget(QWidget):
         self.toggle_camera()
 
     @Slot()
+    def _on_capture_button(self):
+        """The capture button: on the joined portable while its camera is
+        selected here (its full-quality frame, copied here once saved)."""
+
+        if self.controller.portable_camera_selected():
+            self.controller.capture_on_portable()
+
+            return
+
+        self.capture_button_handler()
+
+    @Slot()
     def capture_button_handler(self, capture_data=None):
 
         # Feed-aware: provider sources (ASI) have no QCamera; the screen
@@ -1295,8 +1341,25 @@ class CameraControlWidget(QWidget):
         else:
             logger.error(f"Invalid recording data: {recording_data}")
 
+    def _recording_unavailable(self):
+        """Provider feeds bypass the QtMultimedia session the recorder
+        taps; the joined portable's camera records on the portable."""
+        return (
+            self.camera_model.provider_selected
+            and not self.controller.portable_camera_selected()
+        )
+
     @Slot()
     def toggle_recording(self):
+
+        # The portable's recording state checks the button once it records.
+        if self.controller.portable_camera_selected():
+            recording = self.camera_model.recording.active
+            self.controller.record_on_portable(start=not recording)
+            self.record_toggle_button.setChecked(recording)
+
+            return
+
         if self.recorder.is_recording:
             self.video_record_stop()
         else:

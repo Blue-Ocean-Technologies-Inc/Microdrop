@@ -45,6 +45,9 @@ from traits.api import (
 # Microdrop package imports.
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
 
+# Microdrop utils imports.
+from microdrop_utils.remote_join import skip_app_globals_write_when_joined
+
 # Local imports.
 from ..consts import (
     ZONE_COLOR_CYCLE,
@@ -52,6 +55,7 @@ from ..consts import (
     ZONE_OUTLINE_GAP_CLOSING_FRACTION,
     ZONE_SELECT_MODE,
 )
+from ..utils.device_warnings import warn_once_per_device
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -296,10 +300,15 @@ class ZoneLayerManager(HasTraits):
 
     # ---------------------------------------------------------------- mutate
     def set_device(
-        self, electrode_polygons, electrode_id_to_channel_map, electrode_neighbours=None
+        self,
+        electrode_polygons,
+        electrode_id_to_channel_map,
+        electrode_neighbours=None,
+        device_path="",
     ):
         """Swap in a new device's geometry; existing regions reference stale
-        electrode ids, so they are dropped (zone types persist)."""
+        electrode ids, so they are dropped (zone types persist).
+        ``device_path`` keys the once-per-file content warnings."""
         self.regions = []
         self.selected_regions = []
         self.editing_region = None
@@ -312,9 +321,11 @@ class ZoneLayerManager(HasTraits):
         self._undo_stack = []
         self._redo_stack = []
         if self.electrode_polygons and not self.electrode_neighbours:
-            logger.warning(
+            warn_once_per_device(
+                logger,
+                device_path,
                 "Device has no electrode neighbour graph; contiguity checks "
-                "are disabled"
+                "are disabled",
             )
 
     def update_channel_map(self, electrode_id_to_channel_map):
@@ -790,6 +801,11 @@ class ZoneLayerManager(HasTraits):
     def _mirror_to_app_globals(self, event):
         if not self.globals_key:
             return
+
+        # A joined Pi keeps the zones of its own device load.
+        if skip_app_globals_write_when_joined("this computer's zones"):
+            return
+
         try:
             app_globals[self.globals_key] = self.snapshot_for_app_globals()
         except Exception:
@@ -849,6 +865,29 @@ class ZoneLayerManager(HasTraits):
     def _update_region_counts(self, event):
         for zone_type in self.zone_types:
             zone_type.region_count = self.region_count(zone_type.id)
+
+    # ------------------------------------------------------------- mirror
+    def mirror_snapshot(self):
+        """Return the zone types and regions as plain data, as another
+        device viewer applies them with ``apply_mirror_snapshot``."""
+        snapshot = self._snapshot()
+        del snapshot["active_zone_id"]
+
+        return snapshot
+
+    def apply_mirror_snapshot(self, snapshot):
+        """Show ``snapshot``'s zone types and regions in place of these,
+        with no undo entry. The active zone type stays when it still
+        exists; an interaction in progress is dropped."""
+        zone_ids = [zone_type["id"] for zone_type in snapshot["zone_types"]]
+
+        if self.active_zone_id in zone_ids:
+            active_zone_id = self.active_zone_id
+
+        else:
+            active_zone_id = zone_ids[0] if zone_ids else ""
+
+        self._restore({**snapshot, "active_zone_id": active_zone_id})
 
     # --------------------------------------------------------------- undo
     def _snapshot(self):

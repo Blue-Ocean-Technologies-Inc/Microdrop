@@ -161,6 +161,13 @@ class PluggableProtocolTreePlugin(Plugin):
         "pluggable_protocol_tree.services.device_viewer_sync.DeviceViewerSyncController"
     )
 
+    #: Mirrors the protocol to the other GUI on this Redis (a laptop joined
+    #: to a portable); built with its listener at plugin start, like sync.
+    protocol_mirror = Instance(
+        "pluggable_protocol_tree.services.protocol_mirror_controller."
+        "ProtocolMirrorController"
+    )
+
     def _preferences_panes_default(self):
         from pluggable_protocol_tree.services.preferences import (
             ProtocolPreferencesPane,
@@ -223,6 +230,7 @@ class PluggableProtocolTreePlugin(Plugin):
             columns=list(manager.columns),
             manager=manager,
             sync=self.sync,
+            protocol_mirror=self.protocol_mirror,
             quick_actions=quick_actions,
             *args,
             **kwargs,
@@ -244,10 +252,16 @@ class PluggableProtocolTreePlugin(Plugin):
 
         # Importing the module declares its module-level logging actor.
         from pluggable_protocol_tree.services.logging import listener  # noqa: F401
+        from pluggable_protocol_tree.services.protocol_mirror_controller import (
+            ProtocolMirrorController,
+        )
 
         self.sync = DeviceViewerSyncController(
             row_manager=RowManager(columns=self._assemble_columns())
         )
+
+        self.protocol_mirror = ProtocolMirrorController(manager=self.sync.row_manager)
+        self.protocol_mirror.declare_listener()
 
     def _assemble_columns(self):
         builtins = [
@@ -360,6 +374,14 @@ class PluggableProtocolTreePlugin(Plugin):
                 f"failed to contribute executor listener subscriptions "
                 f"(Redis unreachable?): {e}"
             )
+
+    def stop(self):
+        """Stop the protocol mirror's input-lock watch (hot unload, exit)."""
+
+        if self.protocol_mirror is not None:
+            self.protocol_mirror.stop()
+
+        super().stop()
 
     # --- runtime column hot load/unload ------------------------------
 

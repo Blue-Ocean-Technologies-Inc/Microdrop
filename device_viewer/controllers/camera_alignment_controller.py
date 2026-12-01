@@ -49,6 +49,7 @@ from pathlib import Path
 
 # Enthought library imports.
 from pyface.qt.QtCore import QPointF, Qt, QTimer
+from pyface.qt.QtGui import QTransform
 from traits.api import (
     Any,
     Bool,
@@ -192,6 +193,12 @@ class CameraAlignmentWorkflowController(HasTraits):
     #: ``camera_model`` until the pane hands that over.
     get_camera_label = Callable()
 
+    #: ``is_remote_camera(camera)``: whether a CameraIdentity's alignment is
+    #: kept on another computer (a joined portable's camera). Its alignment
+    #: is held in memory only: never restored from, remembered in, or
+    #: written to this computer's presets and preferences.
+    is_remote_camera = Callable()
+
     #: The camera panel's model; its camera identity changing is a camera
     #: switch. Handed over by the pane once the panel exists — the first
     #: hand-over takes charge of the live alignment.
@@ -238,6 +245,9 @@ class CameraAlignmentWorkflowController(HasTraits):
 
     #: Ticks elapsed in the running animation.
     _align_animation_step = Int()
+
+    def _is_remote_camera_default(self):
+        return lambda camera: False
 
     def _preset_store_default(self):
         return AlignmentPresetStore(endpoint_store=self.endpoint_store)
@@ -1258,6 +1268,13 @@ class CameraAlignmentWorkflowController(HasTraits):
         if not device_key or not camera.is_known:
             return
 
+        # The preferences keep the local camera's alignment, and whose it is.
+        if self.is_remote_camera(camera):
+            self._set_live_setup(camera, device_key, owned=False)
+            self._restore_live_alignment(saved_frame=True)
+
+            return
+
         owner = self._read_live_setup()
 
         if owner is None:
@@ -1324,8 +1341,16 @@ class CameraAlignmentWorkflowController(HasTraits):
             if self.model.undo_manager is not None:
                 self.model.undo_manager.active_stack.clear()
 
+        leaving_remote_camera = self.is_remote_camera(self._live_camera)
+
         self._stop_glide()
         self._set_live_setup(camera, device_key, owned=False)
+
+        # The preferences still hold the alignment from before the remote
+        # camera: nothing of the remote one stays on this camera.
+        if leaving_remote_camera:
+            self._reset_live_rects(from_preferences=True)
+
         self._restore_live_alignment(saved_frame=camera_switched)
 
     def _restore_live_alignment(self, saved_frame):
@@ -1336,6 +1361,15 @@ class CameraAlignmentWorkflowController(HasTraits):
         corners through their saved frame size (after a camera switch the
         feed still shows the previous camera's frame)."""
         camera, device_key = self._live_camera, self._live_device_key
+
+        # Another computer sends this camera's alignment (see
+        # CameraAlignmentMirrorController); until then it shows none.
+        if self.is_remote_camera(camera):
+            self._restore_pending = False
+            self._reset_live_rects(from_preferences=False)
+            self._show_setup_notice("")
+
+            return
 
         if not self.model.editable:
             self._restore_pending = True
@@ -1434,6 +1468,91 @@ class CameraAlignmentWorkflowController(HasTraits):
         finally:
             perspective.restoring = False
 
+    # ------------------------------------------------------------------ #
+    # The live alignment in camera pixels, for another frontend
+    # ------------------------------------------------------------------ #
+    def live_camera_alignment(self):
+        """Return the live alignment as ``(camera quad, frame size, scene
+        quad)``: the corners in pixels of the live frame, that frame's
+        [w, h], and where the corners land in the scene. None while it is
+        incomplete or no frame converts it to pixels."""
+        camera_quad = self._current_camera_quad()
+        scene_quad = self._live_scene_quad()
+
+        if camera_quad is None or scene_quad is None:
+            return None
+
+        return camera_quad, self._frame_size(), scene_quad
+
+    def place_camera_alignment(self, camera_quad, frame_size, scene_quad, as_restore):
+        """Put an alignment made on another frontend on the live one, in one
+        step: ``camera_quad`` (pixels of a ``frame_size`` frame) is rescaled
+        to the live frame and lands on ``scene_quad``.
+
+        ``as_restore`` places it as a restore does: off the undo stack and
+        not taken for the user's change. Otherwise it is a local edit,
+        remembered as the camera's last-used alignment.
+
+        Raises ``ValueError`` when the live feed cannot place it.
+        """
+        live_frame_size = self._frame_size()
+
+        if not valid_frame_size(live_frame_size):
+            raise ValueError("the camera shows no picture")
+
+        live_quad = camera_quad_in_frame(camera_quad, frame_size, live_frame_size)
+
+        if live_quad is None:
+            raise ValueError(
+                f"the camera picture's shape ({_size_text(live_frame_size)}) "
+                f"differs from the alignment's ({_size_text(frame_size)})"
+            )
+
+        mapping = self._item_mapping_for(live_frame_size)
+
+        if mapping is None:
+            raise ValueError("the camera view has no size")
+
+        reference_rect = [
+            QPointF(*camera_point_to_item(point, mapping)) for point in live_quad
+        ]
+        transformed_reference_rect = [QPointF(x, y) for x, y in scene_quad]
+
+        if as_restore:
+            self._set_live_rects(reference_rect, transformed_reference_rect)
+
+            return
+
+        self._stop_glide()
+
+        perspective = self.model.camera_perspective
+        perspective.reference_rect = reference_rect
+        perspective.transformed_reference_rect = transformed_reference_rect
+
+        self._remember_live_alignment()
+
+    def _reset_live_rects(self, from_preferences):
+        """Clear the live rects as a restore does (off the undo stack, not
+        the user's change), then, with ``from_preferences``, load the
+        alignment the preferences hold; unaligned without one."""
+        perspective = self.model.camera_perspective
+
+        self._stop_glide()
+
+        perspective.restoring = True
+
+        try:
+            perspective.reset_rects()
+
+            if from_preferences:
+                self.model.load_camera_perspective_from_preferences()
+
+            if not perspective.perspective_transformation_possible():
+                perspective.transformation = QTransform()
+
+        finally:
+            perspective.restoring = False
+
     def _refresh_presets_quietly(self):
         """Reread the presets for a restore, logging (not showing) a file
         that cannot be read: the alignment window reports it when opened."""
@@ -1469,7 +1588,7 @@ class CameraAlignmentWorkflowController(HasTraits):
         ``device_key``, converting the camera side to pixels of a
         ``frame_size`` frame; nothing when either is missing."""
 
-        if camera is None or not camera.is_known or not device_key:
+        if not self._kept_here(camera) or not device_key:
             return
 
         perspective = self.model.camera_perspective
@@ -1508,7 +1627,7 @@ class CameraAlignmentWorkflowController(HasTraits):
         device: Reset Camera Perspective threw it away."""
         camera, device_key = self._live_camera, self._live_device_key
 
-        if camera is None or not camera.is_known or not device_key:
+        if not self._kept_here(camera) or not device_key:
             return
 
         try:
@@ -1519,10 +1638,20 @@ class CameraAlignmentWorkflowController(HasTraits):
                 f"{device_key}: {exc}"
             )
 
+    def _kept_here(self, camera):
+        """Whether ``camera``'s alignment is kept in this computer's presets
+        and preferences: a known camera, not a remote one."""
+        return (
+            camera is not None and camera.is_known and not self.is_remote_camera(camera)
+        )
+
     def _set_live_setup(self, camera, device_key, owned):
         self._live_camera = camera
         self._live_device_key = device_key
         self._live_owned = owned
+
+        # Before the rects change for the new setup.
+        self.model.camera_perspective.persisted = not self.is_remote_camera(camera)
 
         if self._alignment_model is not None and (
             self._alignment_model.preset_table is not None
@@ -1537,8 +1666,13 @@ class CameraAlignmentWorkflowController(HasTraits):
 
     def _write_live_setup(self):
         """Persist whose the live alignment is next to it in the
-        preferences, so the next start-up knows."""
+        preferences, so the next start-up knows; not for a remote camera,
+        while the preferences keep the local camera's alignment."""
         camera = self._live_camera
+
+        if self.is_remote_camera(camera):
+            return
+
         setup = {
             "camera_id": camera.camera_id,
             "camera_label": camera.label,

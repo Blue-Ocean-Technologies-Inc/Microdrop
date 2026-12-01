@@ -45,6 +45,7 @@ from user_help_plugin.consts import TUTORIAL_ORDER_MANAGEMENT, TUTORIALS, Tutori
 
 # Microdrop utils imports.
 from microdrop_utils.environment_update import IExternalPluginsProvider
+from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 from microdrop_utils.tasks_runtime_helpers import restore_saved_task_layout
 
 # Local imports.
@@ -402,10 +403,12 @@ class PluginManagementPlugin(Plugin):
         max_retries=0: a crash escaping the internal guards must not make
         the Retries middleware re-enqueue the check (repeated channel
         fetches, duplicate dialogs) — a failed check just waits for the
-        next launch.
+        next launch. It goes on this process's own queue: another process
+        on the same Redis declares an actor of the same name, and would run
+        the check (and show the dialog) for its own installation instead.
         """
 
-        @dramatiq.actor(max_retries=0)
+        @dramatiq.actor(max_retries=0, queue_name=SESSION_LISTENER_QUEUE)
         def plugin_update_check():
             try:
                 # Read the previous launch's copy BEFORE the fetch rewrites it.

@@ -9,7 +9,11 @@
 # Thanks for using Microdrop open source!
 
 # Standard library imports.
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Literal, get_args
+
+# Third-party imports.
+from pydantic import BaseModel, field_validator
 
 # Microdrop package imports.
 from device_viewer.interfaces.base_device_viewer_layer import (
@@ -97,6 +101,7 @@ from dropbot_controller.consts import (
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
+from microdrop_utils.file_handler import is_unsafe_path_part
 
 # ---------------------------------------------------------------------------
 # Package identity
@@ -159,6 +164,61 @@ PHASE_NAVIGATION_REQUEST = "ui/device_viewer/phase_navigation_request"
 # DV -> tree: current idle-nav position. JSON payload:
 # {"phase_index": <0-based int>, "phase_total": <int>}; total 0 = no plan.
 PHASE_NAVIGATION_STATE = "ui/device_viewer/phase_navigation_state"
+
+# Device viewer -> every other device viewer (two frontends on one backend,
+# e.g. a laptop joined to a portable): the actuated channels after each
+# local change, realtime mode on or off. Display only — hardware actuation
+# stays on the realtime-gated ELECTRODES_STATE_CHANGE.
+DEVICE_VIEWER_ELECTRODES_MIRROR = "ui/device_viewer/electrodes_mirror"
+
+# A device viewer that loaded a device -> every other device viewer: send me
+# your actuated channels. Each answers with an ELECTRODES_MIRROR snapshot, so
+# a joining laptop opens showing the portable's electrodes instead of none.
+DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST = "ui/device_viewer/electrodes_mirror_request"
+
+# Device viewer -> every other device viewer: the user loaded this device,
+# load it too. The path is on the machine whose Redis this is (a joined
+# laptop copies its file to the Pi first); a viewer on another machine
+# copies the file down before loading it.
+DEVICE_VIEWER_DEVICE_MIRROR = "ui/device_viewer/device_mirror"
+
+# A joining device viewer -> every other device viewer: send me your device.
+# Each answers with a DEVICE_MIRROR, so a joining laptop opens the Pi's.
+DEVICE_VIEWER_DEVICE_MIRROR_REQUEST = "ui/device_viewer/device_mirror_request"
+
+# A portable's device viewer (not joined) -> a joined laptop: its live camera
+# alignment, after each change and on request. The laptop puts it on the
+# "Portable camera" feed only, never on its own cameras.
+DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR = "ui/device_viewer/camera_alignment_mirror"
+
+# A joined laptop starting the portable camera feed -> the portable: send me
+# your camera alignment. Answered with a CAMERA_ALIGNMENT_MIRROR.
+DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST = (
+    "ui/device_viewer/camera_alignment_mirror_request"
+)
+
+# A joined laptop -> the portable: replace your camera alignment with this
+# one. Sent only by the laptop user's confirmed "Apply to Portable"; the
+# portable applies it as a local edit and answers with a MIRROR once.
+DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH = "ui/device_viewer/camera_alignment_push"
+
+# The portable -> the laptop whose CAMERA_ALIGNMENT_PUSH it answers: whether
+# the push was applied, and why not when refused.
+DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT = (
+    "ui/device_viewer/camera_alignment_push_result"
+)
+
+# Device viewer -> every other device viewer: the whole of one layout domain
+# (routes, zones, user-disabled channels or layer opacities) once a local
+# change settles, or in answer to a LAYOUT_MIRROR_REQUEST. Applied only by a
+# viewer that shows something else and, but for the opacities, has the same
+# device loaded; never sent back.
+DEVICE_VIEWER_LAYOUT_MIRROR = "ui/device_viewer/layout_mirror"
+
+# A joined laptop that loaded a device -> the portable: send me your routes,
+# zones, disabled channels and layer opacities. Answered with one
+# LAYOUT_MIRROR per domain.
+DEVICE_VIEWER_LAYOUT_MIRROR_REQUEST = "ui/device_viewer/layout_mirror_request"
 
 # Sidebar route-executor execution params -> the selected protocol step.
 # Published by the DV commit button; consumed by the active protocol widget
@@ -225,6 +285,23 @@ ACTOR_TOPIC_DICT = {
         DEVICE_VIEWER_LOAD_SVG_REQUEST,
         PHASE_NAVIGATION_MODE,
         PHASE_NAVIGATION_REQUEST,
+        # Another frontend's actuated channels, mirrored onto this view.
+        DEVICE_VIEWER_ELECTRODES_MIRROR,
+        # Another frontend's device viewer asking for this one's channels.
+        DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST,
+        # Another frontend's device load, and its request for this one's.
+        DEVICE_VIEWER_DEVICE_MIRROR,
+        DEVICE_VIEWER_DEVICE_MIRROR_REQUEST,
+        # A portable's camera alignment, a joined laptop's request for it,
+        # and a joined laptop's confirmed replacement of it.
+        DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR,
+        DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST,
+        DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH,
+        DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT,
+        # Another frontend's routes, zones or disabled channels, and a
+        # joined laptop's request for this one's.
+        DEVICE_VIEWER_LAYOUT_MIRROR,
+        DEVICE_VIEWER_LAYOUT_MIRROR_REQUEST,
         # Note: DEVICE_VIEWER_GEOMETRY_CHANGED is published BY the DV;
         # the DV does not consume it. The pluggable_protocol_tree
         # controller subscribes via SYNC_ACTOR_TOPIC_DICT. Likewise
@@ -232,6 +309,159 @@ ACTOR_TOPIC_DICT = {
         # are only published here, for the requester to subscribe to.
     ]
 }
+
+
+# ---------------------------------------------------------------------------
+# Topic payloads
+# ---------------------------------------------------------------------------
+class ElectrodesMirrorMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_ELECTRODES_MIRROR."""
+
+    # Uuid of the publishing device viewer model, so it can skip its echo.
+    origin: str
+
+    channels: list[int]
+
+
+class ElectrodesMirrorRequestMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST."""
+
+    # Uuid of the asking device viewer model, so it does not answer itself.
+    origin: str
+
+
+class DeviceMirrorMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_DEVICE_MIRROR."""
+
+    # Uuid of the publishing device viewer model, so it can skip its echo.
+    origin: str
+
+    # The device file's name and the SHA-256 of its content: a viewer that
+    # already shows that content does not load it again.
+    file_name: str
+    sha256: str
+
+    # Absolute path of the file on the machine whose Redis this is.
+    path: str
+
+    # Both may come from another machine and are made into paths here: a
+    # joined laptop copies the device into its cache under the path's name.
+    @field_validator("file_name")
+    @classmethod
+    def _plain_file_name(cls, file_name):
+
+        if is_unsafe_path_part(file_name):
+            raise ValueError(f"not a plain file name: {file_name!r}")
+
+        return file_name
+
+    @field_validator("path")
+    @classmethod
+    def _absolute_path_without_climbing(cls, path):
+        windows_path = PureWindowsPath(path)
+
+        if not (PurePosixPath(path).is_absolute() or windows_path.is_absolute()):
+            raise ValueError(f"not an absolute path: {path!r}")
+
+        # The Windows parse splits on both separators.
+        if "\0" in path or any(part in (".", "..") for part in windows_path.parts):
+            raise ValueError(f"climbs out of its folder: {path!r}")
+
+        return path
+
+
+class DeviceMirrorRequestMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_DEVICE_MIRROR_REQUEST."""
+
+    # Uuid of the asking device viewer model, so it does not answer itself.
+    origin: str
+
+
+class CameraAlignmentMirrorMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR and _PUSH."""
+
+    # Uuid of the publishing device viewer model, so it can skip its echo.
+    origin: str
+
+    # The device the scene quad belongs to (its file stem).
+    device_key: str
+
+    # [w, h] of the frame the camera quad's pixels are in: the portable's
+    # camera frame (a laptop scales it to the stream's and back).
+    frame_size: list[float]
+
+    # The four reference corners: in camera pixels, and where they land on
+    # the device scene.
+    camera_quad: list[list[float]]
+    scene_quad: list[list[float]]
+
+
+class CameraAlignmentMirrorRequestMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST."""
+
+    # Uuid of the asking device viewer model, so it does not answer itself.
+    origin: str
+
+
+class CameraAlignmentPushResultMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT."""
+
+    # Uuid of the device viewer whose push this answers: only it shows it.
+    origin: str
+
+    accepted: bool
+
+    # Why the push was refused; "" when accepted.
+    reason: str = ""
+
+
+#: What a LAYOUT_MIRROR carries: each domain is sent whole, on its own.
+LayoutMirrorDomain = Literal["routes", "zones", "disabled_channels", "alpha"]
+LAYOUT_MIRROR_DOMAINS = get_args(LayoutMirrorDomain)
+
+#: Domains that belong to the loaded device. The layer opacities ("alpha")
+#: are a display preference, applied whatever device is loaded.
+DEVICE_LAYOUT_MIRROR_DOMAINS = ("routes", "zones", "disabled_channels")
+
+
+class LayoutMirrorMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_LAYOUT_MIRROR."""
+
+    # Uuid of the publishing device viewer model, so it can skip its echo.
+    origin: str
+
+    domain: LayoutMirrorDomain
+
+    # SHA-256 of the sender's device as the device mirror exchanged it: a
+    # viewer with another device loaded skips the message, unless its
+    # domain is device-free ("" when the sender has none loaded).
+    device_sha256: str
+
+    # SHA-256 of the snapshot's canonical JSON: a viewer already showing
+    # that content skips the message.
+    sha256: str
+
+    # The domain's revision, one past the highest the sender sent or
+    # applied, with the origin breaking ties: a viewer applies only a
+    # (revision, origin) above the one it shows, so edits made on both
+    # sides at once end the same on both.
+    revision: int = 0
+
+    # The protocol step whose routes a "routes" snapshot holds, "" for free
+    # mode: a viewer showing another step's routes, or free mode's, skips it.
+    step_id: str = ""
+
+    # The domain's whole state: route layers, zone types and regions, the
+    # sorted user-disabled channels, or each opacity row's values by key.
+    snapshot: list | dict
+
+
+class LayoutMirrorRequestMessage(BaseModel):
+    """Payload for DEVICE_VIEWER_LAYOUT_MIRROR_REQUEST."""
+
+    # Uuid of the asking device viewer model, so it does not answer itself.
+    origin: str
+
 
 # ---------------------------------------------------------------------------
 # Publishers
@@ -308,6 +538,43 @@ camera_state_publisher = ValidatedTopicPublisher(
 )
 volume_estimate_publisher = ValidatedTopicPublisher(
     topic=DEVICE_VIEWER_VOLUME_ESTIMATE, validator_class=VolumeEstimateMessage
+)
+electrodes_mirror_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_ELECTRODES_MIRROR, validator_class=ElectrodesMirrorMessage
+)
+electrodes_mirror_request_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST,
+    validator_class=ElectrodesMirrorRequestMessage,
+)
+device_mirror_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_DEVICE_MIRROR, validator_class=DeviceMirrorMessage
+)
+device_mirror_request_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_DEVICE_MIRROR_REQUEST,
+    validator_class=DeviceMirrorRequestMessage,
+)
+camera_alignment_mirror_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR,
+    validator_class=CameraAlignmentMirrorMessage,
+)
+camera_alignment_mirror_request_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR_REQUEST,
+    validator_class=CameraAlignmentMirrorRequestMessage,
+)
+camera_alignment_push_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH,
+    validator_class=CameraAlignmentMirrorMessage,
+)
+camera_alignment_push_result_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT,
+    validator_class=CameraAlignmentPushResultMessage,
+)
+layout_mirror_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_LAYOUT_MIRROR, validator_class=LayoutMirrorMessage
+)
+layout_mirror_request_publisher = ValidatedTopicPublisher(
+    topic=DEVICE_VIEWER_LAYOUT_MIRROR_REQUEST,
+    validator_class=LayoutMirrorRequestMessage,
 )
 
 APP_GLOBALS_KEYS = [
@@ -805,6 +1072,26 @@ NOTHING_CONFIRMED_MESSAGE = (
 #: onto the live frame axis by axis.
 ALIGNMENT_ASPECT_RATIO_TOLERANCE = 0.01
 
+#: Quiet period (ms) after the last alignment change before a portable
+#: sends its alignment to a joined laptop: one message per drag or glide.
+CAMERA_ALIGNMENT_MIRROR_DEBOUNCE_MS = 400
+
+#: Quiet period (ms) after the last routes, zones or disabled-channels
+#: change before its LAYOUT_MIRROR is sent: one message per drag or stroke.
+LAYOUT_MIRROR_DEBOUNCE_MS = 300
+
+#: The joined laptop's "Apply to Portable" button and its confirmation.
+APPLY_ALIGNMENT_TO_PORTABLE_LABEL = "Apply to Portable"
+APPLY_ALIGNMENT_TO_PORTABLE_TIP = (
+    "Replace the portable's camera alignment with the one shown here for its camera"
+)
+APPLY_ALIGNMENT_TO_PORTABLE_TITLE = "Apply Alignment to Portable"
+APPLY_ALIGNMENT_TO_PORTABLE_QUESTION = "Replace the portable's camera alignment?"
+
+#: The notification titles of the portable's answer to Apply to Portable.
+PUSH_ACCEPTED_TITLE_TEMPLATE = "Camera alignment applied on {name}"
+PUSH_REFUSED_TITLE_TEMPLATE = "{name} kept its camera alignment"
+
 #: Naming rule and store refusals.
 PRESET_NAME_EMPTY_MESSAGE = "Enter a name for the preset."
 PRESET_NAME_CONTROL_CHARACTERS_MESSAGE = (
@@ -965,6 +1252,17 @@ camera_edit_status_message_text = "Drag vertices to align with device outline"
 # every feed; raw (16-bit) sensor captures are the source plugin's own
 # concern (the fluorescence capture chain writes its own burst folders).
 CAMERA_SOURCES = "device_viewer.camera_sources"
+
+# Extension point: consumers of the camera panel's live frames (e.g. the
+# remote camera stream to a joined computer). Contributions are zero-arg
+# factories returning a tap object (None for none):
+#   tap.wanted        -> bool   # cheap: a frame is due now
+#   tap.offer(qimage)           # called on the GUI thread; hand it off
+# The panel asks ``wanted`` for every preview frame and converts the frame
+# to a detached full-size QImage only when a tap wants one, so a tap owns
+# its rate gate, scaling and encoding (off the GUI thread). No QVideoFrame
+# reaches a tap: one of a stopped libcamera stream must not outlive it.
+CAMERA_FRAME_TAPS = "device_viewer.camera_frame_taps"
 
 # Extension point: device viewer layers (#650). Contributions are zero-arg
 # factories returning an IDeviceViewerLayer; the pane builds and attaches

@@ -92,7 +92,12 @@ from ..controllers.calibration_reminder_controller import (
 from ..controllers.camera_alignment_controller import (
     CameraAlignmentWorkflowController,
 )
+from ..controllers.camera_alignment_mirror_controller import (
+    CameraAlignmentMirrorController,
+    is_portable_camera,
+)
 from ..controllers.device_load_controller import DeviceLoadController
+from ..controllers.device_mirror_controller import DeviceMirrorController
 from ..controllers.device_viewer_message_controller import (
     DeviceViewerMessageController,
 )
@@ -100,6 +105,7 @@ from ..controllers.device_viewer_publish_controller import (
     DeviceViewerPublishController,
 )
 from ..controllers.layer_host import LayerHost
+from ..controllers.layout_mirror_controller import LayoutMirrorController
 from ..controllers.sidebar_section_builder import SidebarSectionBuilder
 from ..controllers.zones_controller import ZonesController
 from ..default_settings import ELECTRODE_OFF, video_key
@@ -213,6 +219,12 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
     #: Loads devices into the model, whether or not the view is built.
     device_loader = Instance(DeviceLoadController)
 
+    #: Mirrors device loads with the other frontends' device viewers.
+    device_mirror = Instance(DeviceMirrorController)
+
+    #: Mirrors routes, zones and disabled channels with them.
+    layout_mirror = Instance(LayoutMirrorController)
+
     #: True once ``create_contents`` has built the view; a device load
     #: rebuilds the view only then.
     device_view_built = Bool(False)
@@ -238,6 +250,9 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
     #: Owns the camera-alignment endpoint workflow: the per-device
     #: endpoint store, the Camera Alignment dialog, and Go To Endpoint (#781).
     camera_alignment_controller = Instance(CameraAlignmentWorkflowController)
+
+    #: Shares the camera alignment between a portable and a joined laptop.
+    camera_alignment_mirror = Instance(CameraAlignmentMirrorController)
 
     #: Mounts the layers sibling plugins contribute (#650); None until
     #: ``create_contents`` builds the sidebar they join.
@@ -341,10 +356,25 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
         # controller so its inbound handlers can already reach it.
         self.publish_controller = DeviceViewerPublishController(model=self.model)
 
+        self.device_mirror = DeviceMirrorController(
+            model=self.model,
+            svg_persistence=self.svg_persistence,
+            peer_check=self.publish_controller.peer_check,
+            apply_device=self._apply_mirrored_device,
+        )
+
+        # Before the first load, so it takes that device's layout as shown.
+        self.layout_mirror = LayoutMirrorController(
+            model=self.model,
+            publish_controller=self.publish_controller,
+            device_mirror=self.device_mirror,
+        )
+
         self.device_loader = DeviceLoadController(
             svg_persistence=self.svg_persistence,
             publish_controller=self.publish_controller,
             preferences=self.device_viewer_preferences,
+            device_mirror=self.device_mirror,
         )
 
         # Per-device saved endpoints and the combined endpoint/outline
@@ -363,6 +393,10 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
                 if self.camera_control_widget is not None
                 else ""
             ),
+            is_remote_camera=is_portable_camera,
+        )
+        self.camera_alignment_mirror = CameraAlignmentMirrorController(
+            alignment=self.camera_alignment_controller
         )
 
         self._create_sidebar_builder()
@@ -830,13 +864,22 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
         # The video item now spans the new device's scene: restore the
         # camera alignment saved for this camera on this device.
         self.camera_alignment_controller.device_loaded()
+        self.camera_alignment_mirror.device_loaded()
 
-    def _set_device_view_from_svg(self, svg_file=None):
+    def _set_device_view_from_svg(self, svg_file=None, mirror=True):
         """Load a device into the model now; rebuild the view from it only
-        once the view is built (its build shows the loaded device)."""
+        once the view is built (its build shows the loaded device). With
+        ``mirror``, the other frontends load it too."""
 
-        if self.device_loader.load(svg_file) and self.device_view_built:
+        if self.device_loader.load(svg_file, mirror=mirror) and self.device_view_built:
             self._initialize_svg_view()
+
+    def _apply_mirrored_device(self, svg_file):
+        """Load another frontend's device without sending it back, unless
+        the user keeps this one's unsaved edits."""
+
+        if self._proceed_despite_unsaved_changes():
+            self._set_device_view_from_svg(svg_file, mirror=False)
 
     # --------------------- UI initialization -----------------------
 
@@ -897,6 +940,9 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
         """Load the preferred device, publish the first state message, and
         follow zone edits — everything but the view."""
         self.device_loader.load()
+
+        # A joined laptop then switches to the Pi's device.
+        self.device_mirror.request_device()
 
         self.publish_controller.publish_model_message(event=None)
 
@@ -1014,6 +1060,8 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             source_providers=self._camera_source_providers,
             on_align_camera=self.camera_alignment_controller.open_camera_alignment,
             on_go_to_endpoint=self.camera_alignment_controller.go_to_endpoint,
+            alignment_mirror=self.camera_alignment_mirror,
+            frame_taps=self._camera_frame_taps,
         )
 
     def _attach_camera_controls(self, section):
@@ -1495,32 +1543,55 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
     @observe("task:window:application:extra_plugins_loaded", post_init=True)
     def _on_extra_plugins_loaded(self, event):
         """Hot-loaded plugin groups start after the camera panel is built:
-        re-enumerate so their camera sources appear without a manual
-        refresh."""
+        re-enumerate so their camera sources and frame taps appear without
+        a manual refresh."""
         if getattr(self, "camera_control_widget", None) is not None:
             self.camera_control_widget.initialize_camera_list()
+            self.camera_control_widget.frame_taps.refresh()
 
     def _camera_source_providers(self):
         """Instantiate camera-source providers contributed by other plugins
-        (CAMERA_SOURCES extension point). A failing factory is logged and
-        skipped so a broken contribution can't take the camera panel down."""
+        (CAMERA_SOURCES extension point)."""
         from device_viewer.consts import CAMERA_SOURCES
 
-        providers = []
+        return self._contributed_camera_objects(CAMERA_SOURCES, "Camera-source")
+
+    def _camera_frame_taps(self):
+        """Instantiate camera frame taps contributed by other plugins
+        (CAMERA_FRAME_TAPS extension point)."""
+        from device_viewer.consts import CAMERA_FRAME_TAPS
+
+        return self._contributed_camera_objects(CAMERA_FRAME_TAPS, "Camera frame tap")
+
+    def _contributed_camera_objects(self, extension_point_id, kind):
+        """Call every factory contributed to ``extension_point_id``; one
+        returning None contributes nothing for now. A failing factory is
+        logged and skipped so a broken contribution can't take the camera
+        panel down."""
+        contributed = []
+
         try:
-            factories = self.task.window.application.get_extensions(CAMERA_SOURCES)
+            factories = self.task.window.application.get_extensions(extension_point_id)
         except Exception:
-            logger.warning("Camera-source extension point unavailable")
-            return providers
+            logger.warning(f"{kind} extension point unavailable")
+
+            return contributed
+
         for factory in factories:
             try:
-                providers.append(factory())
+                instance = factory()
             except Exception:
                 logger.error(
-                    f"Camera-source provider {factory!r} failed to construct; skipping",
+                    f"{kind} factory {factory!r} failed to construct; skipping",
                     exc_info=True,
                 )
-        return providers
+
+                continue
+
+            if instance is not None:
+                contributed.append(instance)
+
+        return contributed
 
     @observe("task:window:status_bar_manager")
     def _setup_app_statusbar(self, event):

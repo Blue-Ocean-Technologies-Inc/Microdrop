@@ -18,7 +18,9 @@ resolves the package + its run-dependencies. Qt-free; snapshots pyproject.toml
 # Standard library imports.
 import importlib.metadata
 import json
+import os
 import re
+import shutil
 import subprocess
 import tomllib
 from dataclasses import dataclass
@@ -88,10 +90,41 @@ class EnvDiff:
         return not self.changed and not self.added
 
 
-def _run(args, *, cwd=None):
-    proc = subprocess.run(
-        ["pixi", *args], cwd=str(cwd or WORKSPACE_DIR), capture_output=True, text=True
+def _pixi_executable():
+    """Return the pixi to run: the one on PATH, else pixi's default install.
+
+    A launch from a desktop entry or a service (the Pi's) can start without
+    ``~/.pixi/bin`` on PATH.
+
+    Raises InstallError when neither exists.
+    """
+    on_path = shutil.which("pixi")
+
+    if on_path:
+        return on_path
+
+    default = (
+        Path.home() / ".pixi" / "bin" / ("pixi.exe" if os.name == "nt" else "pixi")
     )
+
+    if default.is_file():
+        return str(default)
+
+    raise InstallError("pixi was found neither on PATH nor in ~/.pixi/bin")
+
+
+def _run(args, *, cwd=None):
+    try:
+        proc = subprocess.run(
+            [_pixi_executable(), *args],
+            cwd=str(cwd or WORKSPACE_DIR),
+            capture_output=True,
+            text=True,
+        )
+
+    except OSError as e:
+        raise InstallError(f"`pixi {' '.join(args)}` could not run: {e}") from e
+
     if proc.returncode != 0:
         raise InstallError(
             f"`pixi {' '.join(args)}` failed (exit {proc.returncode}): "

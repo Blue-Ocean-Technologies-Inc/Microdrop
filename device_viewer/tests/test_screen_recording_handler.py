@@ -28,6 +28,10 @@ def _call_handler(message):
     )
 
     controller = MagicMock()
+    # A MagicMock's answer is truthy: without this the stub would take
+    # itself for a joined laptop, whose camera panel only displays.
+    controller._camera_display_only.return_value = False
+
     with patch(
         "device_viewer.controllers.device_viewer_message_controller.logger"
     ) as mock_logger:

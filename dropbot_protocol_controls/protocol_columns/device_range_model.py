@@ -16,6 +16,9 @@ from app_globals on each use instead of fixed at construction: it follows
 whichever backend last wrote it.
 """
 
+# Third-party imports.
+from redis.exceptions import RedisError
+
 # Enthought library imports.
 from traits.api import DefaultValue, Int, Str, TraitError, Tuple
 
@@ -60,7 +63,14 @@ class DeviceRangeIntColumnModel(BaseColumnModel):
         return trait
 
     def _default_in_device_range(self):
-        low, high = self.device_range()
+        # Runs on a row's first read, which may be the tree painting it: a
+        # Redis outage must not raise into Qt.
+        try:
+            low, high = self.device_range()
+
+        except RedisError as error:
+            logger.warning(f"{self.col_name}: device range unavailable: {error}")
+            low, high = self.fallback_range
 
         return min(max(int(self.default_value), low), high)
 

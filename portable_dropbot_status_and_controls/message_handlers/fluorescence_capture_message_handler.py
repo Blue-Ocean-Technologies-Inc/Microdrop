@@ -28,9 +28,17 @@ from portable_dropbot_protocol_controls.consts import (
     PMT_CAPTURE_COLUMN_ID,
 )
 
+# Microdrop utils imports.
+from microdrop_utils.remote_join import is_joined_remote
+
 # Local imports.
 from ..models.fluorescence_capture_model import PortableDropbotFluorescenceCaptureModel
 from .capture_pane_message_handler import CapturePaneMessageHandler
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
 
 
 class PortableDropbotFluorescenceCaptureMessageHandler(CapturePaneMessageHandler):
@@ -78,6 +86,10 @@ class PortableDropbotFluorescenceCaptureMessageHandler(CapturePaneMessageHandler
     def _on_media_captured_triggered(self, body):
         """The saved file of the manual frame grab in flight; every other
         capture's file is not ours."""
+        if is_joined_remote():
+            logger.debug("Joined remote: the portable handles its media captures")
+            return
+
         captured = MediaCaptureMessageModel.model_validate_json(str(body))
         request_id = self.model.manual_capture_request_id
 

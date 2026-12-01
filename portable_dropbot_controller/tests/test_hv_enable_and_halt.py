@@ -92,7 +92,7 @@ class _Base(RealtimeModeMixin):
     def _publish_realtime_mode(self):
         self.published_realtime.append(self.realtime_mode)
 
-    def _publish_error(self, context, error):
+    def _publish_error(self, context, error, level=None):
         self.errors.append(f"{context}: {error}")
 
     def _publish_status_snapshot(self):

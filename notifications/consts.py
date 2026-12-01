@@ -301,6 +301,13 @@ class NotificationMessage(BaseModel):
     #: Spans of ``detail`` shown as links to local folders (DetailLink).
     links: list[DetailLink] = Field(default_factory=list)
 
+    #: The posting process's SESSION_LISTENER_QUEUE
+    #: (``microdrop_utils.listener_queue``) when the card is about its local
+    #: files, e.g. a capture: the drawer of any other process, such as one at
+    #: the other end of a remote join, ignores it. Empty, every drawer lists
+    #: it, e.g. an alarm.
+    origin: str = ""
+
 
 class ShowNotificationsPanelRequest(BaseModel):
     """Show the notifications pane, expanding ``section_id`` if given."""

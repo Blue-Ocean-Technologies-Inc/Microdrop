@@ -9,6 +9,7 @@
 # Thanks for using Microdrop open source!
 
 # Standard library imports.
+import hashlib
 import os
 import platform
 import subprocess
@@ -28,6 +29,15 @@ logger = get_logger(__name__)
 #: this far apart, before the error is raised.
 ATOMIC_WRITE_ATTEMPTS = 5
 ATOMIC_WRITE_RETRY_DELAY_S = 0.05
+
+#: How much of a file is read at a time while hashing it.
+HASH_CHUNK_BYTES = 1024 * 1024
+
+#: What a file or folder name from another machine must not be or hold
+#: before a path here is built from it: it would climb out of the folder it
+#: goes in, or name another folder or a drive on Windows.
+UNSAFE_PATH_PARTS = frozenset({"", ".", ".."})
+UNSAFE_PATH_CHARACTERS = ("/", "\\", ":", "\0")
 
 
 def open_html_in_browser(file_path):
@@ -90,6 +100,17 @@ def write_atomically(path, content):
     indexer holding the file on Windows) is retried briefly. On any
     failure the aside file is removed and the error raised.
     """
+    write_stream_atomically(path, [content])
+
+
+def write_stream_atomically(path, chunks, expected_sha256=None):
+    """Write the byte ``chunks`` to ``path`` as write_atomically does, so
+    a file of any size lands complete or not at all; return its SHA-256.
+
+    Content not hashing to ``expected_sha256`` (when given) never reaches
+    ``path``: ValueError is raised instead. Nothing opens a file before its
+    swap, as the aside file is hidden and ends in ``.partial``.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -97,18 +118,51 @@ def write_atomically(path, content):
         dir=path.parent, prefix=f".{path.name}.", suffix=".partial"
     )
     partial_path = Path(partial_name)
+    digest = hashlib.sha256()
 
     try:
         with os.fdopen(descriptor, "wb") as file:
-            file.write(content)
+            for chunk in chunks:
+                file.write(chunk)
+                digest.update(chunk)
+
             file.flush()
             os.fsync(file.fileno())
+
+        sha256 = digest.hexdigest()
+
+        if expected_sha256 is not None and sha256 != expected_sha256:
+            raise ValueError(
+                f"{path.name} hashes to {sha256}, not the expected {expected_sha256}"
+            )
 
         _replace_with_retry(partial_path, path)
 
     except BaseException:
         partial_path.unlink(missing_ok=True)
         raise
+
+    return sha256
+
+
+def file_sha256(path):
+    """Return the hex SHA-256 of the file at ``path``, read in chunks so a
+    large recording is never held in memory whole."""
+    digest = hashlib.sha256()
+
+    with open(path, "rb") as file:
+        while chunk := file.read(HASH_CHUNK_BYTES):
+            digest.update(chunk)
+
+    return digest.hexdigest()
+
+
+def is_unsafe_path_part(part):
+    """Whether ``part``, one file or folder name from another machine, could
+    leave the folder a path here puts it in."""
+    return part in UNSAFE_PATH_PARTS or any(
+        character in part for character in UNSAFE_PATH_CHARACTERS
+    )
 
 
 def _replace_with_retry(source, destination):

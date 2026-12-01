@@ -16,6 +16,9 @@ from pyface.qt.QtCore import QPointF
 from pyface.qt.QtGui import QTransform
 from traits.api import Bool, Event, HasTraits, Instance, List, observe
 
+# Local imports.
+from ..utils.device_warnings import warn_once_per_device
+
 # Logger import.
 from logger.logger_service import get_logger
 
@@ -48,6 +51,12 @@ class PerspectiveModel(HasTraits):
     #: device switch restores one): not a user edit, so it stays off the
     #: undo stack.
     restoring = Bool(False)
+
+    #: Whether the rects are saved to the preferences. False while the live
+    #: alignment belongs to a camera whose alignment is kept on another
+    #: computer (a joined portable's): the preferences keep the last local
+    #: camera's alignment meanwhile.
+    persisted = Bool(True)
 
     # -------------------- Methods ------------------------
     def get_closest_point(self, point: QPointF) -> Tuple[Optional[QPointF], int]:
@@ -104,9 +113,13 @@ class PerspectiveModel(HasTraits):
             src = self.default_rect
 
         else:
-            logger.warning(
+            # The calibration belongs to the camera, not to any device
+            # file, so this warns once per process.
+            warn_once_per_device(
+                logger,
+                "",
                 "Neither reference rectangle nor a fallback default rectangle "
-                "has been set: Transformation not updated"
+                "has been set: Transformation not updated",
             )
             return
 

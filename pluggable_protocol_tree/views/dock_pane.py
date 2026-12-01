@@ -51,6 +51,12 @@ from pluggable_protocol_tree.consts import (
     PHASE_NAVIGATION_MODE,
     PHASE_NAVIGATION_REQUEST,
     PKG,
+    PORTABLE_IN_CONTROL_TOOLTIP,
+    RUN_ACTION_PAUSE,
+    RUN_ACTION_START,
+    RUN_ACTION_STOP,
+    RUN_ACTION_TOGGLE_PAUSE,
+    RUN_REFUSED_NOTICE_MS,
 )
 from pluggable_protocol_tree.execution.events import PauseEvent
 from pluggable_protocol_tree.execution.exceptions import StepExecutionError
@@ -72,6 +78,9 @@ from pluggable_protocol_tree.services.logging.controller import (
 )
 from pluggable_protocol_tree.services.preferences import ProtocolPreferences
 from pluggable_protocol_tree.services.protocol_history import ProtocolHistory
+from pluggable_protocol_tree.services.protocol_mirror_controller import (
+    ProtocolMirrorController,
+)
 from pluggable_protocol_tree.services.protocol_state_tracker import (
     PluggableProtocolStateTracker,
 )
@@ -100,6 +109,7 @@ from microdrop_style.colors import DIALOG_ERROR_TEXT_COLOR
 # Microdrop utils imports.
 from microdrop_utils.decorators import attempt_func_execution_with_error_dialog
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+from microdrop_utils.remote_join import is_joined_remote
 from microdrop_utils.sticky_notes import StickyWindowManager
 
 # Logger import.
@@ -125,6 +135,11 @@ class PluggableProtocolDockPane(TraitsDockPane):
     _pane = Instance(ProtocolTreePane)
 
     sync = Instance(DeviceViewerSyncController)
+
+    #: Mirrors the protocol to the other GUI on this Redis; handed in by the
+    #: plugin, None in a standalone pane.
+    protocol_mirror = Instance(ProtocolMirrorController)
+
     sticky_manager = Instance(StickyWindowManager)
     experiment_manager = Instance(ExperimentManager)
     quick_actions = List(desc="Quick actions to mount under the tree.")
@@ -402,10 +417,12 @@ class PluggableProtocolDockPane(TraitsDockPane):
         pane.run_selected_requested.connect(self._on_run_selected)
 
         def _conditional_stop():
-            self.executor.pause()
+            if not self._forward_run(RUN_ACTION_PAUSE):
+                self.executor.pause()
+
             result = confirm(None, "Select <b>YES</b> to force finish protocol...")
 
-            if result == YES:
+            if result == YES and not self._forward_run(RUN_ACTION_STOP):
                 self.executor.stop()
 
         nb.btn_stop.clicked.connect(_conditional_stop)
@@ -416,6 +433,19 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # Legacy protocol_grid parity: the full app opens with one default
         # step when no protocol is loaded (no-op once a protocol is loaded).
         pane._seed_default_step_if_empty()
+
+        # Mirror to the other side of a join from here on; a joined laptop
+        # then fetches the portable's protocol in place of the default.
+        if self.protocol_mirror is not None:
+            self.protocol_mirror.attach(
+                self.protocol_state_tracker,
+                self.protocol_history,
+                self._tree_edit_policy,
+                self.executor,
+                self._run_requested_action,
+            )
+            self.protocol_mirror.request_protocol()
+            self._apply_remote_control_state()
 
         # Initial timeline render (structure + position).
         self._rebuild_timeline()
@@ -964,8 +994,17 @@ class PluggableProtocolDockPane(TraitsDockPane):
 
     # --- run control -------------------------------------------------
     def _publish_protocol_running(self, value: str) -> None:
+        if self._follows_remote_run():
+            return
+
         logger.info("Protocol Tree: Publishing Protocol Running")
         publish_message(topic=PROTOCOL_RUNNING, message=value)
+
+    def _follows_remote_run(self):
+        """True on a joined laptop: its run events are the portable's,
+        replayed, and the run's side effects (hardware clear, PROTOCOL_RUNNING,
+        report, end-of-run dialogs) belong to the portable."""
+        return self.protocol_mirror is not None and is_joined_remote()
 
     def _is_protocol_active(self):
         # One source of truth shared with non-view collaborators — kept in
@@ -1027,6 +1066,22 @@ class PluggableProtocolDockPane(TraitsDockPane):
 
         repeats = self._pane.status_bar.edit_repeat_protocol.value()
         self.current_run_preview_mode = preview_mode
+
+        # A joined laptop ran its own pre-flight; the portable runs the run.
+        forwarded = self._forward_run(
+            RUN_ACTION_START,
+            start_step_path=None if start_path is None else list(start_path),
+            run_paths=None if run_paths is None else [list(p) for p in run_paths],
+            repeats=repeats,
+            preview_mode=preview_mode,
+        )
+
+        if not forwarded:
+            self._execute_run(preview_mode, start_path, run_paths, repeats)
+
+    def _execute_run(self, preview_mode, start_path, run_paths, repeats):
+        """Start the executor, the pre-flight check already passed."""
+        self.current_run_preview_mode = preview_mode
         advanced_mode = is_advanced_mode()
         logger.info(
             f"Protocol run starting: {repeats} rep(s), "
@@ -1049,10 +1104,62 @@ class PluggableProtocolDockPane(TraitsDockPane):
         )
 
     def _toggle_pause(self):
+        if self._forward_run(RUN_ACTION_TOGGLE_PAUSE):
+            return
+
         if self.executor.pause_event.is_set():
             self.executor.resume()
         else:
             self.executor.pause()
+
+    def _forward_run(self, action, **params):
+        """On a joined laptop, send ``action`` to the portable instead of
+        running it here; return whether this is such a laptop."""
+
+        if not self._follows_remote_run():
+            return False
+
+        self.protocol_mirror.forward_run_action(action, **params)
+
+        return True
+
+    def _run_requested_action(self, request):
+        """Run the joined laptop's run control here, as if pressed here; a
+        start skips this side's pre-flight (the laptop ran its own)."""
+        action = request.action
+
+        if action == RUN_ACTION_START:
+            if self._start_pending or self._is_protocol_active():
+                logger.info("Laptop's run request ignored: a run is in progress")
+
+                return
+
+            logger.info(
+                "Starting the joined laptop's run; prompts during it show here, "
+                "on the portable"
+            )
+            self._execute_run(
+                request.preview_mode,
+                None
+                if request.start_step_path is None
+                else tuple(request.start_step_path),
+                None
+                if request.run_paths is None
+                else [tuple(p) for p in request.run_paths],
+                request.repeats,
+            )
+
+        elif action == RUN_ACTION_TOGGLE_PAUSE and self._is_protocol_active():
+            self._toggle_pause()
+
+        elif action == RUN_ACTION_PAUSE and self._is_protocol_active():
+            self.executor.pause()
+
+        elif action == RUN_ACTION_STOP:
+            self.executor.stop()
+
+        else:
+            logger.info(f"Laptop's run request '{action}' ignored: no run here")
 
     # --- button state machine ----------------------------------------
     def _set_idle_button_state(self):
@@ -1092,7 +1199,8 @@ class PluggableProtocolDockPane(TraitsDockPane):
             detail=detail,
         )
         # Now prompt for a run summary (error is treated like a force-stop).
-        self._run_completion_flow(RUN_OUTCOME_ERROR)
+        if not self._follows_remote_run():
+            self._run_completion_flow(RUN_OUTCOME_ERROR)
 
     @staticmethod
     def _format_error_html(exc, fallback_msg: str) -> str:
@@ -1180,6 +1288,10 @@ class PluggableProtocolDockPane(TraitsDockPane):
         self._current_row = None
         self._set_idle_button_state()
         self._pane.navigation_bar.merge_phase_controls_to_play_button()
+
+        if self._follows_remote_run():
+            return
+
         # Clear hardware actuation: independent of the DV's free-mode publish
         # below, which can race with PROTOCOL_RUNNING and leave the last step's
         # channels energized after abort/error. Sent whenever a device is
@@ -1561,6 +1673,47 @@ class PluggableProtocolDockPane(TraitsDockPane):
             ctx.advanced_mode = bool(event.new)
         self._recompute_tree_editable()
 
+    @observe(
+        "protocol_mirror:in_charge, sync:_protocol_running",
+        dispatch="ui",
+        post_init=True,
+    )
+    def _on_remote_control_changed(self, event):
+        self._apply_remote_control_state()
+
+    def _apply_remote_control_state(self):
+        """On a joined laptop: read-only, run controls off, while the portable
+        is in charge; while the laptop holds the lock, editable as the
+        portable is (locked while it runs) with its run controls forwarded."""
+
+        if self.status_controller is None or not self._follows_remote_run():
+            return
+
+        in_charge = self.protocol_mirror.in_charge
+        tooltip = "" if in_charge else PORTABLE_IN_CONTROL_TOOLTIP
+
+        self._recompute_tree_editable()
+
+        for widget in (
+            self._pane.navigation_bar.nav_container,
+            self._pane.quick_action_bar,
+        ):
+            widget.setEnabled(in_charge)
+            widget.setToolTip(tooltip)
+
+    @observe("protocol_mirror:run_refused", dispatch="ui")
+    def _on_remote_run_refused(self, event):
+        """Joined laptop: say why the portable did not run this side's Run,
+        in a notice that closes itself and leaves the window usable."""
+        information(
+            self.control,
+            event.new,
+            title="Run Not Started",
+            cancel=False,
+            modal=False,
+            timeout=RUN_REFUSED_NOTICE_MS,
+        )
+
     @observe("sync:phase_nav_mode", dispatch="ui", post_init=True)
     def _on_phase_nav_mode_changed(self, event):
         """Mode checkbox toggled anywhere (DV sidebar, this pane, force-exit
@@ -1593,21 +1746,32 @@ class PluggableProtocolDockPane(TraitsDockPane):
         )
 
     ######### Helpers ###################
-    def _recompute_tree_editable(self):
-        """Set tree editability from (running, advanced_mode). Idle: fully
-        editable. Running: cell-value editing only when Advanced Mode is on,
-        and structural edits (Add/Delete/Paste) locked regardless (#434/#471)."""
-        running = bool(self.status_controller.model.running)
+    def _tree_edit_policy(self):
+        """Return (editable, structural) from (running, advanced_mode). Idle:
+        fully editable. Running: cell-value editing only when Advanced Mode
+        is on, and structural edits (Add/Delete/Paste) locked regardless
+        (#434/#471). A joined laptop counts the portable's run as running,
+        and edits nothing while the portable is in charge."""
+
+        if self._follows_remote_run() and not self.protocol_mirror.in_charge:
+            return False, False
+
+        running = bool(self.status_controller.model.running) or (
+            is_joined_remote() and self.sync._protocol_running
+        )
         ctx = self.executor._active_proto_ctx
         advanced = (
             bool(ctx.advanced_mode)
             if ctx is not None
             else bool(self.sync.advanced_mode)
         )
-        self._pane.widget.set_editable(
-            editable=(not running) or advanced,
-            structural=not running,
-        )
+
+        return (not running) or advanced, not running
+
+    def _recompute_tree_editable(self):
+        """Set the tree's editability from ``_tree_edit_policy``."""
+        editable, structural = self._tree_edit_policy()
+        self._pane.widget.set_editable(editable=editable, structural=structural)
 
     def _column_by_id(self, col_id):
         for col in self.manager.columns:

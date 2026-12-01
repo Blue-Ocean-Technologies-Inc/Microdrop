@@ -203,7 +203,7 @@ class StatusBarPlugin(Plugin):
 
         self._lay_out_left(left_layout)
 
-        logger.info(
+        logger.debug(
             f"status bar icons changed: +{len(added)} -{len(removed)}; "
             f"{layout.count() + len(self._left_widgets)} in the bar"
         )

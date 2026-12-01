@@ -8,9 +8,6 @@
 #
 # Thanks for using Microdrop open source!
 
-# Standard library imports.
-import uuid
-
 # Third-party imports.
 import dramatiq
 from redis.exceptions import RedisError
@@ -28,10 +25,10 @@ from notifications.consts import (
 
 # Microdrop utils imports.
 from microdrop_utils.broker_server_helpers import remove_middleware_from_dramatiq_broker
-from microdrop_utils.dramatiq_pub_sub_helpers import (
-    LISTENER_QUEUE_PREFIX,
-    MessageRouterActor,
-)
+from microdrop_utils.dramatiq_pub_sub_helpers import MessageRouterActor
+from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
+from microdrop_utils.remote_join import is_joined_remote
+from microdrop_utils.remote_join_keys import JOIN_LEASE_KEY, parse_holder_value
 from microdrop_utils.session_heartbeat import (
     SessionHeartbeat,
     session_owner,
@@ -40,6 +37,7 @@ from microdrop_utils.session_heartbeat import (
 )
 
 # Local imports.
+from .actor_routes import ActorRoutesMiddleware
 from .consts import ACTOR_TOPIC_ROUTES, PKG, PKG_name
 
 # Logger import.
@@ -62,8 +60,10 @@ class MessageRouterPlugin(Plugin):
     #: sweep of a sibling process leaves it alone.
     heartbeat = Instance(SessionHeartbeat)
 
-    # Queue names must start with a letter or underscore, not a digit.
-    listener_queue = LISTENER_QUEUE_PREFIX + str(uuid.uuid4())
+    #: Holds each listener actor's routes until this process declares it.
+    routes_middleware = Instance(ActorRoutesMiddleware)
+
+    listener_queue = SESSION_LISTENER_QUEUE
 
     # This tells us that the plugin offers the 'greetings' extension point,
     # and that plugins that want to contribute to it must each provide a list
@@ -83,6 +83,12 @@ class MessageRouterPlugin(Plugin):
         return SessionHeartbeat(
             redis_client=dramatiq.get_broker().client,
             listener_queue=self.listener_queue,
+        )
+
+    def _routes_middleware_default(self):
+        return ActorRoutesMiddleware(
+            broker=dramatiq.get_broker(),
+            router_data=self.router_actor.message_router_data,
         )
 
     def start(self):
@@ -110,6 +116,8 @@ class MessageRouterPlugin(Plugin):
                 "startup sweep of dead listener queues failed; continuing without it"
             )
 
+        dramatiq.get_broker().add_middleware(self.routes_middleware)
+
         # assign topics to actors when plugin starts
         self._update_router_subscriptions(added=self.actor_topic_routing, removed=[])
 
@@ -122,7 +130,12 @@ class MessageRouterPlugin(Plugin):
         """
         self._update_router_subscriptions(added=[], removed=self.actor_topic_routing)
 
-        dramatiq.get_broker().flush(self.listener_queue)
+        broker = dramatiq.get_broker()
+
+        if self.routes_middleware in broker.middleware:
+            broker.middleware.remove(self.routes_middleware)
+
+        broker.flush(self.listener_queue)
         logger.info(f"router listener queue {self.listener_queue} dropped")
 
         self.heartbeat.stop()
@@ -134,8 +147,14 @@ class MessageRouterPlugin(Plugin):
         Checked once every plugin has started, so the notifications
         listener exists to show the warning. A sibling subscribing the same
         listener actors receives the same requests and signals as this
-        process, and competes with it for the DropBot.
+        process, and competes with it for the DropBot. A remote join shares
+        the Redis on purpose: the joined GUI never warns, and its host does
+        not warn about the computer holding its join lease.
         """
+
+        if is_joined_remote():
+            return
+
         own_actor_names = {
             actor_name
             for actor_topics_routes in self.actor_topic_routing
@@ -150,13 +169,16 @@ class MessageRouterPlugin(Plugin):
             )
             client = dramatiq.get_broker().client
             owners = [session_owner(client, queue) for queue in sorted(shared)]
+            lease = parse_holder_value(client.get(JOIN_LEASE_KEY))
         except RedisError:
             logger.exception("check for another MicroDrop instance failed")
 
             return
 
+        joined_owner = f"{lease.get('host')}:{lease.get('pid')}" if lease else None
+
         # An expired heartbeat is a crashed session, not a running one.
-        owners = [owner for owner in owners if owner is not None]
+        owners = [owner for owner in owners if owner not in (None, joined_owner)]
 
         if not owners:
             return
@@ -189,9 +211,12 @@ class MessageRouterPlugin(Plugin):
         to both — the other order would strip the freshly re-added pair.
         """
         data = self.router_actor.message_router_data
+
         for actor_topics_routes in removed:
             for actor_name, topics_list in actor_topics_routes.items():
-                for topic in topics_list:
+                routed = self.routes_middleware.remove_routes(actor_name, topics_list)
+
+                for topic in routed:
                     try:
                         data.remove_subscriber_from_topic(topic, actor_name)
                         logger.debug(f"router unsubscribed {actor_name} from {topic}")
@@ -206,10 +231,7 @@ class MessageRouterPlugin(Plugin):
 
         for actor_topics_routes in added:
             for actor_name, topics_list in actor_topics_routes.items():
-                for topic in topics_list:
-                    data.add_subscriber_to_topic(topic, actor_name)
-
-                logger.debug(f"router subscribed {actor_name} to {topics_list}")
+                self.routes_middleware.add_routes(actor_name, topics_list)
 
     @on_trait_change("actor_topic_routing_items")
     def _on_actor_topic_routing_items_changed(self, event):

@@ -11,8 +11,12 @@
 """Tests for the force column — model, factory, view dependency
 declarations, and the calibration-driven repaint handler."""
 
+# Standard library imports.
+import json
+
 # Third-party imports.
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 # Enthought library imports.
 from pyface.qt.QtCore import QObject, Signal
@@ -36,6 +40,17 @@ class _FakeRow(HasTraits):
     voltage = Int(100)
 
 
+#: CALIBRATION_DATA payload for C/A = 1.5 pF/mm^2.
+_CALIBRATION_PAYLOAD = json.dumps(
+    {"liquid_capacitance_over_area": 2.0, "filler_capacitance_over_area": 0.5}
+)
+
+
+def _wired_handler():
+    """A handler holding a model, as Column wires it."""
+    return make_force_column().handler
+
+
 class _Emitter(QObject):
     """Owns a real bound Qt signal for wiring into a handler."""
 
@@ -55,6 +70,13 @@ def patch_c_per_a(monkeypatch):
         )
 
     return _set
+
+
+@pytest.fixture(autouse=True)
+def no_calibration(patch_c_per_a):
+    """Models built without a test's own patch start uncalibrated, never
+    reaching Redis."""
+    patch_c_per_a(None)
 
 
 def test_make_force_column_returns_column_with_force_id():
@@ -142,30 +164,75 @@ def test_view_dependency_declarations_are_present():
 # ---------------------------------------------------------------------------
 
 
+def test_get_value_reads_no_app_globals_after_build(monkeypatch):
+    """Painting calls get_value for every cell: it uses the cached
+    calibration, so a Redis outage after the build cannot reach it."""
+    monkeypatch.setattr(
+        force_column, "current_full_electrode_capacitance_per_unit_area", lambda: 1.5
+    )
+    model = ForceColumnModel(col_id="force", col_name="Force (mN/m)")
+
+    def _unreachable():
+        raise RedisConnectionError("Error while reading from 127.0.0.1")
+
+    monkeypatch.setattr(
+        force_column, "current_full_electrode_capacitance_per_unit_area", _unreachable
+    )
+
+    assert model.get_value(_FakeRow(voltage=100)) == pytest.approx(
+        force_for_step(100.0, 1.5)
+    )
+
+
+def test_model_starts_uncalibrated_when_redis_is_unreachable(monkeypatch):
+    def _unreachable():
+        raise RedisConnectionError("Error while reading from 127.0.0.1")
+
+    monkeypatch.setattr(
+        force_column, "current_full_electrode_capacitance_per_unit_area", _unreachable
+    )
+
+    model = ForceColumnModel(col_id="force", col_name="Force (mN/m)")
+
+    assert model.get_value(_FakeRow(voltage=100)) is None
+
+
+def test_calibration_payload_updates_the_cached_calibration():
+    handler = _wired_handler()
+
+    handler._on_calibration_data_triggered(message=_CALIBRATION_PAYLOAD)
+
+    assert handler.model.capacitance_per_unit_area == pytest.approx(1.5)
+    assert handler.model.get_value(_FakeRow(voltage=100)) == pytest.approx(
+        force_for_step(100.0, 1.5)
+    )
+
+
 def test_calibration_trigger_emits_signal_when_wired():
-    handler = ForceColumnHandler()
+    handler = _wired_handler()
     emitter = _Emitter()
     fired = []
     emitter.sig.connect(lambda: fired.append(True))
     handler.column_changed_signal = emitter.sig
 
-    handler._on_calibration_data_triggered(message="ignored")
+    handler._on_calibration_data_triggered(message=_CALIBRATION_PAYLOAD)
 
     assert fired == [True]
 
 
 def test_calibration_trigger_defers_when_signal_not_wired():
-    handler = ForceColumnHandler()
+    handler = _wired_handler()
     assert handler.column_changed_signal is None
 
-    handler._on_calibration_data_triggered(message="ignored")
+    handler._on_calibration_data_triggered(message=_CALIBRATION_PAYLOAD)
 
     assert handler.trigger_column_change_when_wired is True
 
 
 def test_deferred_trigger_replays_when_signal_is_wired_later():
-    handler = ForceColumnHandler()
-    handler._on_calibration_data_triggered(message="ignored")  # before wiring
+    handler = _wired_handler()
+    # Before wiring:
+    handler._on_calibration_data_triggered(message=_CALIBRATION_PAYLOAD)
 
     emitter = _Emitter()
     fired = []

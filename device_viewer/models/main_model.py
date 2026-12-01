@@ -37,6 +37,7 @@ from microdrop_application.helpers import get_microdrop_redis_globals_manager
 
 # Microdrop utils imports.
 from microdrop_utils.decorators import debounce
+from microdrop_utils.remote_join import skip_app_globals_write_when_joined
 
 # Local imports.
 from ..consts import (
@@ -258,6 +259,12 @@ class DeviceViewMainModel(HasTraits):
         """Restore the last measured calibration capacitances so the sidebar
         starts at the previous session's values. Data-only, mirroring the
         camera reference-rect persistence -- no preferences-pane view."""
+
+        # The calibration observers publish to app_globals; a joined Pi keeps
+        # its own calibration.
+        if skip_app_globals_write_when_joined("this computer's calibration"):
+            return
+
         saved = self.preferences.preferences
         l_cap_pref = str(saved.get("calibration.liquid_capacitance_over_area"))
         f_cap_pref = str(saved.get("calibration.filler_capacitance_over_area"))
@@ -458,6 +465,7 @@ class DeviceViewMainModel(HasTraits):
             svg_model.polygons,
             self.electrodes.electrode_ids_channels_map,
             svg_model.neighbours,
+            device_path=svg_model.filename,
         )
         return self.zones.load_records(svg_model.zone_records)
 
@@ -621,6 +629,10 @@ class DeviceViewMainModel(HasTraits):
     def push_globals(self, event):
         logger.debug(f"push_globals: {event.name}: {event.new}")
 
+        # Paths on this computer; a joined Pi's run report reads its own.
+        if skip_app_globals_write_when_joined("the device SVG and repo paths"):
+            return
+
         if self.electrodes.svg_model:
             filename = self.electrodes.svg_model.filename
             # Full path published to globals, so consumers (e.g. the protocol
@@ -703,6 +715,10 @@ class DeviceViewMainModel(HasTraits):
 
     @observe("camera_perspective:transformation")
     def _camera_perspective_changed(self, event=None):
+
+        if not self.camera_perspective.persisted:
+            return
+
         self.preferences.preferences.set(
             "camera.reference_rect",
             qpointf_list_serialize(self.camera_perspective.reference_rect),

@@ -8,6 +8,9 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
+import logging
+
 # Third-party imports.
 from dropbot_portable.self_test import HV_ENABLE_STATUS_TEXT
 from pydantic import ValidationError
@@ -78,9 +81,16 @@ class PortableDropbotStatesSettingMixinService(HasTraits):
         self.realtime_mode = False
         self._publish_realtime_mode()
 
-        # A raised failure has already been reported by _proxy_call.
+        # A raised failure has already been reported by _proxy_call. A reply
+        # is a refusal (no device on the pads, 24 V off, ...): the user's to
+        # resolve, not a fault.
         if ok:
-            self._publish_error("HV enable", outcome)
+            refused = getattr(reply, "status", None) is not None
+            self._publish_error(
+                "HV enable",
+                outcome,
+                level=logging.WARNING if refused else logging.ERROR,
+            )
 
     def _leave_realtime_mode(self):
         """Leave realtime mode: de-energize HV, then release every electrode
@@ -252,6 +262,7 @@ class PortableDropbotStatesSettingMixinService(HasTraits):
     def on_set_light_on_request(self, message):
         self.light_on = str(message) == "True"
         self._apply_light_intensity()
+        self._publish_light_fan_state()
         logger.info(f"Portable Dropbot illumination {'on' if self.light_on else 'off'}")
 
     def on_set_rgb_light_request(self, message):

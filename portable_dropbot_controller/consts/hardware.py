@@ -11,6 +11,15 @@
 """Portable DropBot device constants: serial link, HV, lighting,
 capacitance calibration, connection monitoring and fans."""
 
+# Third-party imports.
+from pydantic import BaseModel
+
+# Microdrop utils imports.
+from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
+
+# Local imports.
+from .topics import LIGHT_FAN_STATE_UPDATED, START_DEVICE_MONITORING
+
 #: Serial defaults for the Portable Dropbot boards. The driver's
 #: connect() probes its own baud whitelist beyond this starting rate.
 DEFAULT_BAUD_RATE = 115200
@@ -123,3 +132,26 @@ FAN_BOARDS = ("signal", "motor")
 #: The board the status pane's fan toggle drives unless the Portable
 #: DropBot Settings preference says otherwise.
 DEFAULT_FAN_BOARD = "signal"
+
+
+class StartDeviceMonitoringRequest(BaseModel):
+    """START_DEVICE_MONITORING carries no data."""
+
+
+start_device_monitoring_publisher = ValidatedTopicPublisher(
+    topic=START_DEVICE_MONITORING, validator_class=StartDeviceMonitoringRequest
+)
+
+
+class LightFanStateUpdated(BaseModel):
+    """The light switch and fan state the backend applied. The fan is not
+    read back from the board: `fan_on` is None until a fan request on the
+    current connection."""
+
+    light_on: bool
+    fan_on: bool | None = None
+
+
+light_fan_state_publisher = ValidatedTopicPublisher(
+    topic=LIGHT_FAN_STATE_UPDATED, validator_class=LightFanStateUpdated
+)

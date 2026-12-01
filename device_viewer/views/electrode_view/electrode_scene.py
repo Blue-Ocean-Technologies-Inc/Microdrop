@@ -69,36 +69,57 @@ class ElectrodeScene(QGraphicsScene):
 
         return isinstance(focus_item, EditableChannelTextItem) and focus_item.editing
 
+    def _live_interaction_service(self):
+        """Return the bound interaction service, or None while there is none
+        to handle input: before the first device is shown, and while a
+        device reload builds the next service after cleaning up the old
+        one (Qt delivers events then, e.g. the mouse move a view rotate
+        synthesizes under the cursor)."""
+        service = self.interaction_service
+
+        if service is None or service.model is None:
+            return None
+
+        return service
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        service = self._live_interaction_service()
+
         # While a channel label is being edited, let the focused text item
         # consume keys instead of the global electrode key handler (which would
         # otherwise step electrodes, toggle pan on Space, etc.).
-        if self._is_editing_channel_label():
+        if service is None or self._is_editing_channel_label():
             super().keyPressEvent(event)
             return
 
-        if self.interaction_service.handle_key_press_event(event):
+        if service.handle_key_press_event(event):
             event.accept()
             return
 
         super().keyPressEvent(event)
 
     def keyReleaseEvent(self, event: QKeyEvent) -> None:
-        if self._is_editing_channel_label():
-            super().keyReleaseEvent(event)
-            return
+        service = self._live_interaction_service()
 
-        self.interaction_service.handle_key_release_event(event)
+        if service is not None and not self._is_editing_channel_label():
+            service.handle_key_release_event(event)
+
         super().keyReleaseEvent(event)
 
     def mousePressEvent(self, event):
         """Handle the start of a mouse click event."""
+        service = self._live_interaction_service()
+
+        if service is None:
+            super().mousePressEvent(event)
+            return
+
         # In channel-edit mode a click on an electrode enters inline label
         # editing. When it starts a fresh edit the press is consumed, so the
         # whole-value selection isn't cleared by caret placement; clicks inside
         # the field already being edited fall through to Qt for caret/drag.
-        started_edit = self.interaction_service.handle_channel_label_press(event)
-        self.interaction_service.handle_mouse_press_event(event)
+        started_edit = service.handle_channel_label_press(event)
+        service.handle_mouse_press_event(event)
 
         if started_edit:
             event.accept()
@@ -108,18 +129,32 @@ class ElectrodeScene(QGraphicsScene):
 
     def mouseMoveEvent(self, event):
         """Handle the dragging motion."""
-        self.interaction_service.handle_mouse_move_event(event)
+        service = self._live_interaction_service()
+
+        if service is not None:
+            service.handle_mouse_move_event(event)
+
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
         """Finalize the drag operation."""
-        self.interaction_service.handle_mouse_release_event(event)
+        service = self._live_interaction_service()
+
+        if service is not None:
+            service.handle_mouse_release_event(event)
+
         super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event):
-        if not self.interaction_service.handle_scene_wheel_event(event):
+        service = self._live_interaction_service()
+
+        if service is None or not service.handle_scene_wheel_event(event):
             super().wheelEvent(event)
 
     def contextMenuEvent(self, event: QGraphicsSceneContextMenuEvent):
-        self.interaction_service.handle_context_menu_event(event)
+        service = self._live_interaction_service()
+
+        if service is not None:
+            service.handle_context_menu_event(event)
+
         return super().contextMenuEvent(event)

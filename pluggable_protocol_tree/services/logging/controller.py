@@ -57,6 +57,9 @@ from pluggable_protocol_tree.services.logging.ingestion import LoggingIngestion
 from pluggable_protocol_tree.services.logging.persistence import LoggingPersistence
 from pluggable_protocol_tree.services.logging.reporting import LoggingReport
 
+# Microdrop utils imports.
+from microdrop_utils.remote_join import is_joined_remote
+
 # Logger import.
 from logger.logger_service import get_logger
 
@@ -318,6 +321,11 @@ class ProtocolLoggingController(HasTraits):
         ing = self._ingestion
         if ing is None:
             return
+
+        if is_joined_remote():
+            logger.debug("Joined remote: the portable logs its media captures")
+            return
+
         try:
             captures = list(app_globals.get(MEDIA_CAPTURES_KEY) or [])
         except Exception as e:  # pragma: no cover - defensive
@@ -431,6 +439,11 @@ class ProtocolLoggingController(HasTraits):
         ing = self._ingestion
         if ing is None:
             return
+
+        if is_joined_remote():
+            logger.debug("Joined remote: the portable logs its media captures")
+            return
+
         try:
             ing.log_media(MediaCaptureMessageModel.model_validate_json(message))
         except Exception as e:  # pragma: no cover - defensive

@@ -98,10 +98,15 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
     _stalled_ports = Set(Str)
 
     def on_start_device_monitoring_request(self, *args, **kwargs):
-        self._monitor_stopping = False
+        # A frontend (a joined one included) can still ask while the plugin
+        # stops: a scheduler restarted then outlives interpreter shutdown.
+        if self._monitor_stopping:
+            logger.debug("Portable Dropbot monitoring not started: stopping")
+
+            return
 
         if self.portable_dropbot_connection_active and self.proxy is not None:
-            self._publish_connected()
+            self._resend_current_status()
             return
 
         if isinstance(self.monitor_scheduler, BackgroundScheduler):
@@ -131,6 +136,26 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
         # rescue a stuck job: the connect deadline is what bounds that join.
         atexit.register(self._shutdown_monitor_scheduler)
         logger.info("Portable Dropbot monitor started.")
+
+    def _resend_current_status(self):
+        """Answer a frontend that joined a live connection: most signals go
+        out only on a change, so re-send the connection, realtime mode and
+        a full status read (signal board and motors: the chip lock, tray and
+        magnet icons) and the light and fan state for every indicator.
+        Firmware versions are left out: re-sending them would repeat the
+        outdated-firmware warning on every frontend."""
+        self._publish_connected()
+        self._publish_realtime_mode()
+        self._publish_status_snapshot()
+        self._publish_light_fan_state()
+
+        fan = "unknown" if self.fan_on is None else ("on" if self.fan_on else "off")
+        logger.info(
+            f"Portable Dropbot status re-sent on request: connected, realtime "
+            f"{'on' if self.realtime_mode else 'off'}, status and motors "
+            f"(lock, tray, magnet), light {'on' if self.light_on else 'off'}, "
+            f"fan {fan}."
+        )
 
     def cleanup(self):
         """Abandon in-flight connects and stop the port scanner before the
@@ -445,6 +470,7 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
             self._apply_actuation()
             self._apply_light_intensity()
             self._publish_connected()
+            self._publish_light_fan_state()
             firmware_versions_publisher.publish(firmware)
             # Before the first snapshot, which is the events' merge base.
             self._start_status_events(session)
@@ -521,11 +547,13 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
 
     def _forget_connection(self):
         """Per-connection state ends with the link: realtime mode ends, the
-        firmware versions become unknown, and the port use claim is dropped
-        — only once the port is closed, as the vendor worker does."""
+        firmware versions and the fan state become unknown, and the port use
+        claim is dropped — only once the port is closed, as the vendor
+        worker does."""
         self._end_realtime_mode()
         self._stop_status_events()
         self.board_firmware_versions = {}
+        self.fan_on = None
         self._connected_port = ""
         self.port_lease_guard.release()
 
@@ -545,9 +573,10 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
         if self.portable_dropbot_connection_active:
             self._publish_disconnected()
         self.portable_dropbot_connection_active = False
-        if self._user_disconnected:
+        if self._user_disconnected or self._monitor_stopping:
             # Deliberate disconnect: the scanner stays paused until
-            # the user connects/retries again.
+            # the user connects/retries again. Stopping: cleanup's own
+            # disconnect must not restart the scanner it just shut down.
             return
         if self.monitor_scheduler is not None:
             if self.monitor_scheduler.state == STATE_PAUSED:

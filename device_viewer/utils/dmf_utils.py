@@ -36,6 +36,7 @@ from traits.api import (
 
 # Microdrop package imports.
 from device_viewer.consts import ZONES_SVG_LAYER_LABEL
+from device_viewer.utils.device_warnings import warn_once_per_device
 from device_viewer.utils.dmf_utils_helpers import (
     AlgorithmError,
     PolygonNeighborFinder,
@@ -189,9 +190,11 @@ class SvgUtil(HasTraits):
                     # publish this to have a popup inform user about this
 
             if len(self.neighbours.items()) == 0:
-                logger.warning(
+                warn_once_per_device(
+                    logger,
+                    self.filename,
                     f"{self.filename} does not have extractable connection "
-                    "elements. Will auto find the connections"
+                    "elements. Will auto find the connections",
                 )
                 self.generate_connections_from_neighbouring_electrodes()
 

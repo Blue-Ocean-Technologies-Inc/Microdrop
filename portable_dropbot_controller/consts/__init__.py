@@ -177,6 +177,12 @@ from .hardware import STATUS_EVENTS_RESYNC_INTERVAL_S as STATUS_EVENTS_RESYNC_IN
 from .hardware import STATUS_EVENTS_STALE_S as STATUS_EVENTS_STALE_S
 from .hardware import STATUS_FAILURE_DISCONNECT_LIMIT as STATUS_FAILURE_DISCONNECT_LIMIT
 from .hardware import VOLTAGE_BOUNDS as VOLTAGE_BOUNDS
+from .hardware import LightFanStateUpdated as LightFanStateUpdated
+from .hardware import StartDeviceMonitoringRequest as StartDeviceMonitoringRequest
+from .hardware import light_fan_state_publisher as light_fan_state_publisher
+from .hardware import (
+    start_device_monitoring_publisher as start_device_monitoring_publisher,
+)
 from .heater import DEFAULT_TEMP_CHANNEL as DEFAULT_TEMP_CHANNEL
 from .heater import HEATER_FAILSAFE_ALARM_CODES as HEATER_FAILSAFE_ALARM_CODES
 from .heater import TEMP_CHANNEL_MAX as TEMP_CHANNEL_MAX
@@ -378,6 +384,7 @@ from .topics import HEATER_TUNE_START as HEATER_TUNE_START
 from .topics import HEATER_TUNE_VERIFY_DONE as HEATER_TUNE_VERIFY_DONE
 from .topics import HEATER_TUNE_VERIFY_START as HEATER_TUNE_VERIFY_START
 from .topics import HOME_ALL as HOME_ALL
+from .topics import LIGHT_FAN_STATE_UPDATED as LIGHT_FAN_STATE_UPDATED
 from .topics import LOCK_CHIP as LOCK_CHIP
 from .topics import MAGNET_APPLIED as MAGNET_APPLIED
 from .topics import MAGNET_ENGAGE_PRESET as MAGNET_ENGAGE_PRESET
@@ -441,6 +448,7 @@ from .topics import SET_POGO as SET_POGO
 from .topics import SET_REALTIME_MODE as SET_REALTIME_MODE
 from .topics import SET_RGB_LIGHT as SET_RGB_LIGHT
 from .topics import SET_VOLTAGE as SET_VOLTAGE
+from .topics import START_DEVICE_MONITORING as START_DEVICE_MONITORING
 from .topics import STATUS_UPDATED as STATUS_UPDATED
 from .topics import TEMP_CONTROL as TEMP_CONTROL
 from .topics import TEMP_READ_INFO as TEMP_READ_INFO

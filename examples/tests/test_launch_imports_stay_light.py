@@ -65,6 +65,9 @@ LAUNCH_MODULES = (
     "news.controllers.news_alerts",
     "news.services.seen_state",
     "news.views.feed_column",
+    # Opens before the splash when the remote portal is turned on; its SSH
+    # steps import paramiko on first use.
+    "remote_portal.startup",
 )
 
 #: Packages none of them may import. Bare ``scipy`` is not listed: pint, which
