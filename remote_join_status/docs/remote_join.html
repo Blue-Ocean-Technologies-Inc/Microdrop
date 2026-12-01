@@ -559,8 +559,9 @@ opens, carry on with <a href="#portal">Turn on the remote portal</a>.</div>
   <li>MicroDrop on your computer (see <a href="#fresh-laptop">Starting with a fresh laptop</a>).</li>
   <li>The portable's address: its name on the network, for example <code>dropbot</code>, or its IP address (see
   <a href="#find-address">Find the portable's address</a>).</li>
-  <li><strong>For the first connection only:</strong> the portable's password. MicroDrop uses it once, to set up a secure key
-  of its own, and never saves it.</li>
+  <li><strong>For the first connection only:</strong> the portable's password, and someone at the portable to switch on
+  <span class="ui">Allow new computers to connect</span> for a few minutes. MicroDrop uses the password once, to set up a secure
+  key of its own, and never saves it.</li>
 </ul>
 </section>
 
@@ -605,19 +606,25 @@ password again.</p>
 <article class="term" id="add-steps">
   <h3>Add connection… <span class="where">MicroDrop — Choose Where to Run</span></h3>
   <ol class="howto">
+    <li><strong>At the portable:</strong> tap the <span class="ui">Remote Join</span> icon in the status bar and switch on
+    <span class="ui">Allow new computers to connect</span>. Password sign-in turns on for 10 minutes, then turns itself off.
+    The popup also shows the portable's <strong>fingerprint</strong> and its <strong>IP address</strong>. If it says
+    <em>Not set up on this portable</em>, ask your administrator.</li>
     <li>Click <span class="ui">Add connection…</span>. The <strong>Add Portable DropBot</strong> form opens.</li>
     <li>Enter the portable's address under <span class="ui">Host</span>, and a <span class="ui">Name</span> for its card if you
     like. Leave the other fields as they are unless your administrator says otherwise. Click <span class="ui">Add</span>.</li>
     <li><strong>Confirm Host Key</strong> shows the portable's <strong>fingerprint</strong>, a code that identifies that one
-    device (it starts with <code>SHA256:</code>). Compare it with the fingerprint your administrator gave you for that portable,
+    device (it starts with <code>SHA256:</code>). Check that it matches the fingerprint in the portable's popup,
     and click <span class="ui">Yes</span> only if they match.</li>
     <li>The first time, a <span class="ui">Password</span> field appears. Enter the portable's password and click
     <span class="ui">Add</span> again. MicroDrop installs its own key; the password is not saved.</li>
-    <li>The portable appears as a card in the window.</li>
+    <li>The portable appears as a card in the window. At the portable, switch <span class="ui">Allow new computers to
+    connect</span> off again if you are done, rather than waiting for the 10 minutes to end.</li>
   </ol>
   <div class="callout warn"><strong>"The Pi refused this login method":</strong> password sign-in is turned off on that
-  portable, which is its normal, secure setting. Ask your administrator to turn it on briefly while you add the connection, and
-  off again afterwards (see <a href="#security">Security</a>).</div>
+  portable, which is its normal, secure setting. At the portable, tap the <span class="ui">Remote Join</span> icon and switch on
+  <span class="ui">Allow new computers to connect</span>, then add the connection again (see
+  <a href="#security">Security</a>). If the popup says <em>Not set up on this portable</em>, ask your administrator.</div>
 </article>
 </section>
 
@@ -697,7 +704,7 @@ password again.</p>
     <tr><td>Join icon is <strong>amber</strong></td><td>The portable's inputs are locked. Untick <span class="ui">Lock portable inputs</span> to release them.</td></tr>
     <tr><td>Join icon is <strong>blue</strong></td><td>The connection dropped and MicroDrop is reconnecting. Nothing to do unless it turns red.</td></tr>
     <tr><td>Join icon is <strong>red</strong></td><td>Connection lost. See <strong>Portable unreachable</strong> below.</td></tr>
-    <tr><td>Icon on the portable is <strong>teal</strong></td><td>New computers are allowed to connect to the portable for now. It turns off by itself.</td></tr>
+    <tr><td>Icon on the portable is <strong>teal</strong></td><td><span class="ui">Allow new computers to connect</span> is on: new computers can connect to the portable for now. It turns off by itself after 10 minutes.</td></tr>
     <tr><td><em>Unreachable: …</em> on the card</td><td>Check the portable is on and on the same network. Try its IP address
     instead of its name.</td></tr>
     <tr><td><em>MicroDrop isn't running on …</em></td><td>Start MicroDrop on the portable, then click
@@ -724,8 +731,10 @@ password again.</p>
 <div class="callout warn">
   <ul class="uses">
     <li>Your computer can join only with a key the portable trusts. The password is needed only to add a new computer.</li>
-    <li><strong>Keep password sign-in off on the portable</strong> except while adding a computer. Otherwise anyone on your
-    network who knows the password could add their own computer.</li>
+    <li><strong>Password sign-in stays off on the portable</strong> except during the 10-minute
+    <span class="ui">Allow new computers to connect</span> window. A timer closes the window even if MicroDrop is closed, and
+    restarting the portable closes an open window. Otherwise anyone on your network who knows the password could add their own
+    computer.</li>
     <li>Use a different password for each portable.</li>
     <li>When someone no longer needs access, ask your administrator to remove their computer's key from the portable.
     <span class="ui">Remove</span> on a card only forgets the connection on your own computer.</li>
