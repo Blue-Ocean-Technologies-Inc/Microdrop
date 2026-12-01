@@ -18,7 +18,7 @@ import threading
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 # Enthought library imports.
-from traits.api import HasTraits, Instance, List, observe
+from traits.api import HasTraits, Instance, Int, List, observe
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join import (
@@ -181,6 +181,7 @@ def test_a_blip_relinks_with_the_routes_kept(caplog):
 
     assert supervisor.link.state == LINK_CONNECTED
     assert recorder.fired == [False]
+    assert not supervisor.link.backlog_stale
     assert [record.levelno for record in caplog.records] == [logging.INFO]
 
 
@@ -299,3 +300,100 @@ def test_a_failed_renewal_starts_an_outage():
     supervisor.run_once()
 
     assert supervisor.link.state == LINK_RECONNECTING
+
+
+def test_a_long_outage_leaves_a_stale_backlog():
+    redis = FakeRedis({JOIN_LEASE_KEY: OURS, APP_EPOCH_KEY: "e1"})
+    supervisor, clock = supervising(redis)
+    recorder = relinks(supervisor)
+
+    supervisor.link_down("ssh: open failed")
+    clock.now += 11
+    supervisor.run_once()
+
+    assert recorder.fired == [False]
+    assert supervisor.link.backlog_stale
+
+
+def test_a_restarted_forward_leaves_a_stale_backlog():
+    redis = FakeRedis({JOIN_LEASE_KEY: OURS, APP_EPOCH_KEY: "e1"})
+    starts = []
+    supervisor, _ = supervising(redis, starts=starts)
+    supervisor.process.exit_code = 255
+
+    supervisor.link_down("the ssh forward exited (255)")
+    supervisor.run_once()
+    supervisor.run_once()
+
+    assert supervisor.link.state == LINK_CONNECTED
+    assert supervisor.link.backlog_stale
+
+
+def test_a_report_just_after_a_relink_is_a_straggler():
+    redis = FakeRedis({JOIN_LEASE_KEY: OURS, APP_EPOCH_KEY: "e1"})
+    supervisor, clock = supervising(redis)
+    recorder = relinks(supervisor)
+
+    supervisor.link_down("ssh: open failed")
+    supervisor.run_once()
+    clock.now += 1
+    supervisor.link_down("dramatiq consumer: refused")
+
+    assert supervisor.link.state == LINK_CONNECTED
+
+    clock.now += 5
+    supervisor.link_down("dramatiq consumer: refused")
+
+    assert supervisor.link.state == LINK_RECONNECTING
+    assert recorder.fired == [False]
+
+
+class FailingRestore(HasTraits):
+    """A router whose restore fails ``failures`` times, then succeeds."""
+
+    link = Instance(JoinLink)
+
+    failures = Int()
+
+    fired = List()
+
+    @observe("link:relinked")
+    def _restore(self, event):
+        self.fired.append((event.new, self.link.backlog_stale))
+
+        if self.failures:
+            self.failures -= 1
+            self.link.restore_failed = "router: refused"
+
+        else:
+            self.link.resubscribed = True
+
+
+def test_a_failed_restore_takes_the_link_down_until_restored():
+    redis = FakeRedis({JOIN_LEASE_KEY: OURS, APP_EPOCH_KEY: "e1"})
+    supervisor, _ = supervising(redis)
+    router = FailingRestore(link=supervisor.link, failures=2)
+
+    supervisor.link_down("ssh: open failed")
+    delays = [supervisor.run_once(), supervisor.run_once()]
+
+    assert supervisor.link.state == LINK_RECONNECTING
+    assert supervisor.link.detail == "router: refused"
+    assert delays == [1, 2]
+
+    assert supervisor.run_once() == supervisor.renew_interval_s
+    assert supervisor.link.state == LINK_CONNECTED
+    assert router.fired == [(False, False), (True, True), (True, True)]
+
+
+def test_a_failed_restore_is_not_debounced(caplog):
+    redis = FakeRedis({JOIN_LEASE_KEY: OURS, APP_EPOCH_KEY: "e2"})
+    supervisor, _ = supervising(redis)
+    router = FailingRestore(link=supervisor.link, failures=1)
+
+    with caplog.at_level(logging.WARNING, logger=SUPERVISOR_LOGGER):
+        supervisor.run_once()
+
+    assert supervisor.link.state == LINK_RECONNECTING
+    assert router.fired == [(True, True)]
+    assert len(caplog.records) == 1

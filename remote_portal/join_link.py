@@ -25,7 +25,10 @@ this process's routes; a lease that lapsed is pruned with its routes by the
 Pi too. Either way ``relinked`` carries True so the router puts them back.
 
 Each outage logs one warning and one line on recovery; the retries between
-them log nothing above debug.
+them log nothing above debug. Reports arriving just after a relink are the
+outage's stragglers and are ignored. A relink the router could not finish
+(``restore_failed``) takes the link down again, and the next relink
+restores everything.
 """
 
 # Standard library imports.
@@ -37,7 +40,18 @@ import time
 from redis.exceptions import RedisError
 
 # Enthought library imports.
-from traits.api import Any, Bool, Callable, Float, HasTraits, Instance, Int, List, Str
+from traits.api import (
+    Any,
+    Bool,
+    Callable,
+    Float,
+    HasTraits,
+    Instance,
+    Int,
+    List,
+    Str,
+    observe,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join import (
@@ -55,7 +69,9 @@ from microdrop_utils.remote_join_keys import (
 
 # Local imports.
 from .consts import (
+    BACKLOG_STALE_AFTER_S,
     FORWARD_BACKOFF_S,
+    LINK_DOWN_DEBOUNCE_S,
     LINK_LOST_AFTER_S,
     SSH_CHANNEL_OPEN_FAILED,
     STOP_TIMEOUT_S,
@@ -140,6 +156,19 @@ class JoinLinkSupervisor(HasTraits):
     #: Whether the start failure of the forward was logged this outage.
     _start_failure_logged = Bool(False)
 
+    #: Whether the forward was started again this outage.
+    _forward_restarted = Bool(False)
+
+    #: ``clock()`` until which a lost-link report is a straggler.
+    _debounce_until = Float()
+
+    #: ``_down_since`` of the outage the last relink ended.
+    _relink_outage_began = Float()
+
+    #: Whether the router could not restore after the last relink: the
+    #: next one restores everything.
+    _retry_restore = Bool(False)
+
     _client = Any()
 
     _renew_script = Any()
@@ -223,8 +252,9 @@ class JoinLinkSupervisor(HasTraits):
         """Note that a client here lost the Pi's Redis; ``detail`` says how.
 
         Any thread may call it. Only the first report of an outage is
-        logged, as its one warning. Before ``start`` the join itself waits
-        for the Pi and reports a failure.
+        logged, as its one warning; one within ``LINK_DOWN_DEBOUNCE_S`` of a
+        relink is a straggler of the outage it ended. Before ``start`` the
+        join itself waits for the Pi and reports a failure.
         """
         supervising = self._thread is not None and not self._stopping.is_set()
 
@@ -235,8 +265,14 @@ class JoinLinkSupervisor(HasTraits):
             if self.link.state != LINK_CONNECTED:
                 return
 
+            if self.clock() < self._debounce_until:
+                logger.debug(f"Late report of the last outage ignored: {detail}")
+
+                return
+
             self._down_since = self.clock()
             self._start_failure_logged = False
+            self._forward_restarted = False
             self.backoff.reset()
             self.link.detail = detail
             self._set_state(LINK_RECONNECTING)
@@ -266,11 +302,16 @@ class JoinLinkSupervisor(HasTraits):
         if self.link.state == LINK_CONNECTED:
             self._renew()
 
+        else:
+            self._reconnect()
+
+        if self.link.taken:
+            return None
+
+        if self.link.state == LINK_CONNECTED:
             return self.renew_interval_s
 
-        self._reconnect()
-
-        return None if self.link.taken else self.backoff.next_delay()
+        return self.backoff.next_delay()
 
     # --- Connected -----------------------------------------------------------
 
@@ -355,6 +396,7 @@ class JoinLinkSupervisor(HasTraits):
 
         logger.debug(f"ssh forward to {self.name} restarted")
         self.adopt(process)
+        self._forward_restarted = True
 
         # The next pass finds out whether it holds; a fresh one needs a
         # moment before it forwards.
@@ -413,10 +455,20 @@ class JoinLinkSupervisor(HasTraits):
 
     def _relinked(self, epoch, routes_lost):
         was_down = self.link.state != LINK_CONNECTED
-        outage_s = self.clock() - self._down_since
+        outage_began = self._down_since if was_down else self.clock()
+        outage_s = self.clock() - outage_began
+
+        # Routes a failed restore may have left half registered go back too.
+        routes_lost = routes_lost or self._retry_restore
+        backlog_stale = (
+            routes_lost or self._forward_restarted or outage_s > BACKLOG_STALE_AFTER_S
+        )
 
         self.epoch = epoch
-        self.backoff.reset()
+        self._retry_restore = False
+        self._forward_restarted = False
+        self._relink_outage_began = outage_began
+        self._debounce_until = self.clock() + LINK_DOWN_DEBOUNCE_S
 
         with self._lock:
             self.link.detail = ""
@@ -428,7 +480,31 @@ class JoinLinkSupervisor(HasTraits):
                 f"{'; it restarted or dropped this computer' if routes_lost else ''}"
             )
 
+        self.link.backlog_stale = backlog_stale
         self.link.relinked = routes_lost
+
+        # Only a finished restore ends the outage's backoff.
+        if self.link.state == LINK_CONNECTED:
+            self.backoff.reset()
+
+    @observe("link:restore_failed")
+    def _restore_failed(self, event):
+        """Take the link down again: the relink did not restore this
+        process. The outage goes on from where it began, with its backoff."""
+
+        with self._lock:
+            if self.link.taken or self.link.state != LINK_CONNECTED:
+                return
+
+            self._retry_restore = True
+            self._down_since = self._relink_outage_began
+            self.link.detail = event.new
+            self._set_state(LINK_RECONNECTING)
+
+        logger.warning(
+            f"{self.name}'s MicroDrop answers, but this window could not catch "
+            f"up ({event.new}); retrying"
+        )
 
     # --- Threads -------------------------------------------------------------
 

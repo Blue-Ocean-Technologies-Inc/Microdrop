@@ -175,37 +175,48 @@ class MessageRouterPlugin(Plugin):
 
     @observe("joined:link:relinked")
     def _resubscribe_after_relink(self, event):
-        """Empty this process's listener queue and, when the portable dropped
-        them, put its routes back; then say the state can be asked for.
+        """Empty this process's listener queue when its backlog is stale and,
+        when the portable dropped them, put its routes back; then say the
+        state can be asked for.
 
-        Runs on the join supervisor's thread. What queued up meanwhile is
-        stale once the state is asked for again, so it is not replayed.
+        Runs on the join supervisor's thread. A backlog stale once the state
+        is asked for again is not replayed; a short blip's is. Any failure
+        hands the link back to the supervisor, whose next relink restores
+        everything.
         """
         routes_lost = event.new
+        link = self.joined.link
         broker = dramatiq.get_broker()
 
         try:
             # Before the routes: a portable starting up sweeps the listener
             # queues without a heartbeat.
             self.heartbeat.write_key()
-            broker.flush(self.listener_queue)
 
-            if routes_lost:
-                self._update_router_subscriptions(
-                    added=self.actor_topic_routing, removed=[]
-                )
+            if link.backlog_stale:
+                broker.flush(self.listener_queue)
+
+            routed = not routes_lost or self._update_router_subscriptions(
+                added=self.actor_topic_routing, removed=[]
+            )
 
         except RedisError as error:
-            # The link went again; the next relink retries.
             logger.warning(f"router not restored after the relink: {error}")
+            link.restore_failed = f"router: {error}"
 
             return
 
-        logger.info(
-            f"router listener queue {self.listener_queue} emptied after the relink"
-            f"{'; routes registered again' if routes_lost else ''}"
-        )
-        self.joined.link.resubscribed = True
+        if not routed:
+            logger.warning("router routes not all registered again after the relink")
+            link.restore_failed = "router: routes not registered again"
+
+            return
+
+        emptied = f"; queue {self.listener_queue} emptied" if link.backlog_stale else ""
+        rerouted = "; routes registered again" if routes_lost else ""
+
+        logger.info(f"router restored after the relink{emptied}{rerouted}")
+        link.resubscribed = True
 
     @observe("application:started")
     def _warn_if_another_instance_shares_redis(self, event):
@@ -276,6 +287,11 @@ class MessageRouterPlugin(Plugin):
         Removals run first so a wholesale reassignment (old list removed,
         new list added in one event) keeps any (actor, topic) pair common
         to both — the other order would strip the freshly re-added pair.
+
+        Returns
+        -------
+        bool
+            False when an added route could not reach the subscriber map.
         """
         data = self.router_actor.message_router_data
 
@@ -296,9 +312,13 @@ class MessageRouterPlugin(Plugin):
                             f"{actor_name} not subscribed to {topic}"
                         )
 
-        for actor_topics_routes in added:
-            for actor_name, topics_list in actor_topics_routes.items():
-                self.routes_middleware.add_routes(actor_name, topics_list)
+        subscribed = [
+            self.routes_middleware.add_routes(actor_name, topics_list)
+            for actor_topics_routes in added
+            for actor_name, topics_list in actor_topics_routes.items()
+        ]
+
+        return all(subscribed)
 
     @on_trait_change("actor_topic_routing_items")
     def _on_actor_topic_routing_items_changed(self, event):

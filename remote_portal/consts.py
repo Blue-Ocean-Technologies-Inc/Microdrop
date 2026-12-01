@@ -98,6 +98,14 @@ FORWARD_BACKOFF_S = (1, 2, 4, 8, 15)
 #: the Pi drops this computer's join lease by then.
 LINK_LOST_AFTER_S = JOIN_LEASE_TTL_S
 
+#: Seconds of outage after which what queued up for this process on the Pi
+#: is dropped at the relink rather than replayed.
+BACKLOG_STALE_AFTER_S = 10
+
+#: Seconds after a relink during which a client's report of a lost link is
+#: taken as a straggler of the outage just ended; shorter than a renewal.
+LINK_DOWN_DEBOUNCE_S = 5
+
 #: The ssh forward's line for a connection the Pi refused (Redis down).
 SSH_CHANNEL_OPEN_FAILED = "open failed"
 

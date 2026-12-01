@@ -112,8 +112,18 @@ class JoinLink(HasTraits):
     #: (it restarted, or the lease lapsed).
     relinked = Event(Bool)
 
-    #: Fired once this process's listener queue was emptied and its routes
-    #: are back after a relink: the moment to ask the Pi for its state.
+    #: Set before ``relinked`` fires: whether what queued up for this
+    #: process meanwhile is too old to replay (a long outage, a restarted
+    #: forward, or its routes dropped), so the router empties its queue.
+    backlog_stale = Bool(False)
+
+    #: Fired by the router, with why, when it could not restore this
+    #: process after a relink; the supervisor takes the link down again and
+    #: the next relink restores everything.
+    restore_failed = Event(Str)
+
+    #: Fired once this process is restored after a relink (its routes are
+    #: back, its stale backlog gone): the moment to ask the Pi for its state.
     resubscribed = Event()
 
 
