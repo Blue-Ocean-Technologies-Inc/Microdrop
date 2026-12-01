@@ -16,8 +16,11 @@ portable's captures into the same folder, so neither copies them twice.
 """
 
 # Standard library imports.
+import functools
 import platform
 import re
+import shlex
+import subprocess
 from pathlib import Path
 
 # Enthought library imports.
@@ -39,6 +42,16 @@ PULL_PARTIAL_DIRNAME = ".rsync-partial"
 #: rsync's exit codes for a run that copied some files but not all (one
 #: unreadable or missing there, or gone while copying).
 PARTIAL_TRANSFER_EXIT_CODES = (23, 24)
+
+#: The first rsync with ``--protect-args``; Apple's /usr/bin/rsync is 2.6.9.
+PROTECT_ARGS_RSYNC_VERSION = (3, 0, 0)
+
+#: How long (s) ``rsync --version`` may take.
+RSYNC_VERSION_TIMEOUT_S = 10
+
+#: The home folder spellings a remote path may start with, which no shell
+#: expands once the path is protected.
+REMOTE_HOME_PREFIXES = ("~", "$HOME", "${HOME}")
 
 
 def sanitize_host(host):
@@ -91,35 +104,109 @@ def rsync_over_ssh(ssh_options):
     return [rsync, "--rsh", remote_shell]
 
 
-def remote_tree_path(remote_path):
-    """Return ``remote_path`` as rsync's ``--protect-args`` takes it.
+@functools.cache
+def rsync_version(rsync):
+    """Return the ``(major, minor, patch)`` version of the rsync executable
+    ``rsync``, or None when it cannot be run or does not say."""
 
-    Protected, it reaches the remote rsync past its shell, so a space stays
-    in the path but no shell expands ``~`` either: a home-relative path is
-    given relative instead, which the remote rsync reads from the home folder.
+    try:
+        result = subprocess.run(
+            [rsync, "--version"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=RSYNC_VERSION_TIMEOUT_S,
+        )
+
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+    match = re.search(r"version\s+(\d+)\.(\d+)\.(\d+)", result.stdout)
+
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def remote_operand(rsync, destination, path):
+    """Return the options and the operand naming ``path`` on ``destination``
+    for the rsync executable ``rsync``.
+
+    rsync 3 sends the path past the remote shell (``--protect-args``), so a
+    space stays in it. An older rsync, such as Apple's, lacks the option: the
+    path is quoted for that shell instead. An rsync whose version cannot be
+    told is taken as current; it fails the same way either way.
     """
-    if remote_path == "~":
-        return "."
 
-    return remote_path.removeprefix("~/")
+    version = rsync_version(rsync)
+
+    if version is None or version >= PROTECT_ARGS_RSYNC_VERSION:
+        return ["--protect-args"], f"{destination}:{path}"
+
+    return [], f"{destination}:{shlex.quote(path)}"
 
 
-def rsync_copy_tree(ssh_options, destination, remote_path):
+def remote_tree_path(remote_path):
+    """Return ``remote_path`` with no home folder for a shell to expand.
+
+    Protected or quoted, it reaches the remote rsync without a shell
+    expanding ``~`` or ``$HOME``: a home-relative path is given relative
+    instead, which the remote rsync reads from the home folder.
+
+    Raises
+    ------
+    ValueError
+        When the path starts with another user's home (``~user``) or another
+        shell variable, which only that shell could resolve.
+    """
+
+    for prefix in REMOTE_HOME_PREFIXES:
+        if remote_path == prefix:
+            return "."
+
+        if remote_path.startswith(f"{prefix}/"):
+            return remote_path.removeprefix(f"{prefix}/")
+
+    if remote_path.startswith(("~", "$")):
+        raise ValueError(
+            f"The remote folder {remote_path} names another user's home or a "
+            "shell variable, which MicroDrop cannot resolve: give it from "
+            "~/ or from / instead."
+        )
+
+    return remote_path
+
+
+def rsync_copy_tree(ssh_options, destination, remote_path, timeout_s):
     """Return the rsync command copying everything under ``remote_path`` on
-    ``destination`` (``user@host``) into the working directory.
+    ``destination`` (``user@host``) into the working directory, ended by
+    rsync once no data moves for ``timeout_s`` seconds (exit 30).
 
     Files and folders keep their times, and a file already here with the
     same size and time is skipped, so the captures a joined computer pulled
     are not copied again. Nothing is deleted on either side. Run it with the
     destination folder, made beforehand, as the working directory: rsync
     reads ``C:`` as a host name.
+
+    Raises
+    ------
+    ValueError
+        When ``remote_path`` starts with a home or variable no shell will
+        expand (:func:`remote_tree_path`).
     """
+    rsync_command = rsync_over_ssh(ssh_options)
+    protect_options, source = remote_operand(
+        rsync_command[0], destination, remote_tree_path(remote_path)
+    )
+
     return [
-        *rsync_over_ssh(ssh_options),
+        *rsync_command,
         "--recursive",
         "--times",
-        "--protect-args",
+        *protect_options,
         f"--partial-dir={PULL_PARTIAL_DIRNAME}",
-        f"{destination}:{remote_tree_path(remote_path)}",
+        f"--timeout={timeout_s}",
+        # Operands from here on, whatever they start with.
+        "--",
+        source,
         ".",
     ]

@@ -19,6 +19,7 @@ import threading
 import pytest
 
 # Microdrop utils imports.
+import microdrop_utils.file_sync_helpers as file_sync_helpers
 from microdrop_utils.file_sync_helpers import rsync_over_ssh
 from microdrop_utils.remote_join import RemoteFileTransferError
 
@@ -76,6 +77,8 @@ def _stub_rsync(
             self.terminated.set()
 
     monkeypatch.setattr(rsync_pull_module.subprocess, "Popen", _Rsync)
+    # Its version is asked through Popen too, which would be the stub.
+    monkeypatch.setattr(file_sync_helpers, "rsync_version", lambda rsync: (3, 2, 7))
 
     return calls
 
