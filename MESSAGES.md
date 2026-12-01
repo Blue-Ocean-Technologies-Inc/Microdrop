@@ -540,6 +540,17 @@ laptop Device > Load… `chip.svg` → `push` hashes the files in the Pi's devic
 **Traced flow (laptop applies its alignment to the portable)**
 laptop Apply to Portable → confirm → `DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH {frame_size: Pi's, camera_quad, scene_quad}` → laptop drops its own echo; Pi `apply_push` → `place_camera_alignment(as_restore=False)` (undo entry, last-used remembered, `camera.reference_rect` preferences) → `DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT {accepted: true}` → laptop notification "Camera alignment applied on pi"; then `DEVICE_VIEWER_CAMERA_ALIGNMENT_MIRROR` once → laptop finds it already in place. A refusal (another device loaded, a protocol running, a picture of another shape) sends `{accepted: false, reason}` and changes nothing.
 
+### Mirror state: latest-value UI state in a Redis hash (#1235)
+
+Not topics: `microdrop_utils/mirror_state.py` (`MirrorState`, one per process via `get_mirror_state()`) shares latest-value GUI state through plain Redis, without Dramatiq. No mirror uses it yet; the `*_MIRROR` / `*_MIRROR_REQUEST` topics above move onto it one per PR.
+
+- `microdrop:mirror:state` — a hash, one field per mirrored piece; each holds JSON `{version, origin, value}`. `write(field, value, skip_unchanged=False)` runs one Lua script: version + 1, `HSET`, then `PUBLISH` the change, atomically; with `skip_unchanged` an equal value writes and publishes nothing.
+- `microdrop:mirror:changed` — a pub/sub channel; each write publishes `{field, version, origin}`, never the value.
+- `microdrop:blob:<sha256>` — blobs too big for a field (a device SVG), referenced from a field by sha256. No TTL: `write_blob(field, data, extra=None)` puts the new blob, writes the field as `{sha256, **extra}`, and only then deletes the blob the field referenced before, so a failure part-way leaves the old blob in place.
+- `origin` defaults to `host:pid`; a frontend and a backend in one process that both write and observe pass distinct ones (`get_mirror_state(f"{host}:{pid}:backend")`). `write` blocks up to the client timeouts when Redis is unreachable and raises; callers decide whether to retry.
+- `observe_fields(fields, callback)`: one subscriber thread per process. On every (re)subscribe it reads the whole hash (`HGETALL`) and hands each observer the current values, so a notification lost while the forward was down is harmless; then each newer announced version (`HGET`). A process never gets its own writes. Callbacks run on the GUI thread (`GUI.invoke_later`). After a Redis error it resubscribes with a doubling wait (0.5–10 s).
+- Redis 3.0 commands only (the Windows environment's local Redis): no Streams, no keyspace notifications.
+
 ### Remote camera stream: the Pi's camera on a joined laptop
 
 Not topics: camera frames would back up the join's shared ssh channel. The `remote_camera_stream` plugin moves them through raw keys on the Pi's Redis (`microdrop_utils/remote_camera_keys.py`), pulled by the laptop through the existing forward.
