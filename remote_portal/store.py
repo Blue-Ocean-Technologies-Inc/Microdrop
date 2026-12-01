@@ -30,14 +30,19 @@ from traits.api import HasTraits, Instance, Property, TraitError
 from traits.etsconfig.api import ETSConfig
 
 # Microdrop utils imports.
+from microdrop_utils import ssh_options
 from microdrop_utils.application_home import configure_application_home
+from microdrop_utils.ssh_options import (
+    known_hosts_entry,
+    known_hosts_line_hosts,
+    known_hosts_lines,
+)
 
 # Local imports.
 from .consts import (
     CONNECTIONS_DIRNAME,
     CONNECTIONS_FILENAME,
     CONNECTIONS_SCHEMA_VERSION,
-    DEFAULT_SSH_PORT,
     DEVICES_DIRNAME,
     KEYS_DIRNAME,
     KNOWN_HOSTS_FILENAME,
@@ -48,14 +53,6 @@ from .models import RemoteConnection
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
-
-
-def known_hosts_entry(host, port):
-    """Return how OpenSSH and paramiko name ``host`` in a known_hosts file."""
-    if port == DEFAULT_SSH_PORT:
-        return host
-
-    return f"[{host}]:{port}"
 
 
 def write_text_atomically(path, text):
@@ -181,8 +178,8 @@ class ConnectionStore(HasTraits):
             self._write_known_hosts(
                 [
                     line
-                    for line in self._known_hosts_lines()
-                    if entry not in _hosts(line)
+                    for line in known_hosts_lines(self.known_hosts_path)
+                    if entry not in known_hosts_line_hosts(line)
                 ]
             )
 
@@ -190,40 +187,20 @@ class ConnectionStore(HasTraits):
 
     def pinned_host_key(self, host, port):
         """Return the pinned ``(key_type, key_base64)`` for a host, or None."""
-
-        entry = known_hosts_entry(host, port)
-
-        for line in self._known_hosts_lines():
-            if entry in _hosts(line):
-                key_type, key_base64 = line.split()[1:3]
-
-                return key_type, key_base64
-
-        return None
+        return ssh_options.pinned_host_key(self.known_hosts_path, host, port)
 
     def pin_host_key(self, host, port, key_type, key_base64):
         """Pin a host key, replacing any key pinned earlier for that host."""
         entry = known_hosts_entry(host, port)
         lines = [
-            line for line in self._known_hosts_lines() if entry not in _hosts(line)
+            line
+            for line in known_hosts_lines(self.known_hosts_path)
+            if entry not in known_hosts_line_hosts(line)
         ]
 
         self._write_known_hosts([*lines, f"{entry} {key_type} {key_base64}"])
-
-    def _known_hosts_lines(self):
-        if not self.known_hosts_path.exists():
-            return []
-
-        lines = self.known_hosts_path.read_text(encoding="utf-8").splitlines()
-
-        return [line for line in lines if line.strip() and not line.startswith("#")]
 
     def _write_known_hosts(self, lines):
         write_text_atomically(
             self.known_hosts_path, "".join(f"{line}\n" for line in lines)
         )
-
-
-def _hosts(known_hosts_line):
-    """Return the host names a known_hosts line is for."""
-    return known_hosts_line.split()[0].split(",")

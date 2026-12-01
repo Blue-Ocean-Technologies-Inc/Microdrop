@@ -8,12 +8,16 @@
 #
 # Thanks for using Microdrop open source!
 
-# The join lease is shared with the remote-join status plugin; re-exported
-# here for the portal's own modules.
+# The join lease is shared with the remote-join status plugin, and the
+# store's known_hosts with Sync Remote Experiments; re-exported here for the
+# portal's own modules.
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join_keys import JOIN_LEASE_KEY as JOIN_LEASE_KEY
 from microdrop_utils.remote_join_keys import JOIN_LEASE_TTL_S as JOIN_LEASE_TTL_S
+from microdrop_utils.ssh_options import CONNECTIONS_DIRNAME as CONNECTIONS_DIRNAME
+from microdrop_utils.ssh_options import DEFAULT_SSH_PORT as DEFAULT_SSH_PORT
+from microdrop_utils.ssh_options import KNOWN_HOSTS_FILENAME as KNOWN_HOSTS_FILENAME
 
 # This module's package.
 PKG = ".".join(__name__.split(".")[:-1])
@@ -33,10 +37,9 @@ PORTAL_ENV_VAR = "MICRODROP_REMOTE_PORTAL"
 ENV_TRUE_VALUES = ("1", "true", "yes", "on")
 ENV_FALSE_VALUES = ("0", "false", "no", "off")
 
-#: The store's folder in the application home, and what it holds.
-CONNECTIONS_DIRNAME = "remote_connections"
+#: What the store's folder in the application home holds besides
+#: KNOWN_HOSTS_FILENAME.
 CONNECTIONS_FILENAME = "connections.json"
-KNOWN_HOSTS_FILENAME = "known_hosts"
 KEYS_DIRNAME = "keys"
 DEVICES_DIRNAME = "devices"
 
@@ -49,10 +52,8 @@ TRANSFER_TIMEOUT_S = 60
 TRANSFER_CHUNK_BYTES = 256 * 1024
 TRANSFER_STALL_CHECK_S = 1
 
-#: How long (s) a pull's rsync may go without receiving anything, and the
-#: hidden folder an interrupted copy waits in to be resumed.
+#: How long (s) a pull's rsync may go without receiving anything.
 PULL_TIMEOUT_S = 30
-PULL_PARTIAL_DIRNAME = ".rsync-partial"
 
 #: How long (s) one pull's rsync may run in all, however steadily files
 #: arrive, and how often (s) its watchdog looks for that or a stop.
@@ -85,7 +86,6 @@ SAVED_CONNECTION_TRAITS = (
 
 #: The user every portable DropBot image ships with.
 DEFAULT_USERNAME = "portable-dropbot-user"
-DEFAULT_SSH_PORT = 22
 CONNECT_TIMEOUT_S = 10
 
 #: Each Pi's launcher checkout; its ``src`` says the Pi's MicroDrop version.
