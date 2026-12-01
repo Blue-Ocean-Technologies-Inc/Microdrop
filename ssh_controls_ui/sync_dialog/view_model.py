@@ -36,8 +36,11 @@ from traits.api import HasTraits, Instance, Str
 # Microdrop package imports.
 from ssh_controls.consts import experiments_sync_publisher
 
+# Microdrop utils imports.
+from microdrop_utils.file_sync_helpers import sanitize_host
+
 # Local imports.
-from ..preferences import SSHControlPreferences, _sanitize_host
+from ..preferences import SSHControlPreferences
 from .model import SyncDialogModel
 
 # Logger import.
@@ -122,7 +125,7 @@ class SyncDialogViewModel(HasTraits):
 
         # Ensure device_id is set (fallback to sanitized host)
         if not self.prefs.device_id:
-            self.prefs.device_id = _sanitize_host(self.prefs.host)
+            self.prefs.device_id = sanitize_host(self.prefs.host)
 
         identity_path = self.model.resolve_identity_path(self.prefs.key_name)
         if not Path(identity_path).exists():

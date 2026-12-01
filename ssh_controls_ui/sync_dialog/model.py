@@ -20,7 +20,9 @@ from pathlib import Path
 
 # Enthought library imports.
 from traits.api import Bool, Directory, HasTraits, Int, Str
-from traits.etsconfig.api import ETSConfig
+
+# Microdrop utils imports.
+from microdrop_utils.file_sync_helpers import remote_experiments_dir
 
 
 class SyncDialogModel(HasTraits):
@@ -39,10 +41,7 @@ class SyncDialogModel(HasTraits):
 
     def resolve_dest(self, device_id: str) -> str:
         """Build the local destination path, qualified by device_id."""
-        base = Path(ETSConfig.user_data) / "Remote-Experiments"
-        if device_id:
-            return str(base / device_id)
-        return str(base)
+        return str(remote_experiments_dir(device_id))
 
     def resolve_identity_path(self, key_name: str) -> str:
         return str(Path.home() / ".ssh" / key_name)

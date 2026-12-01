@@ -8,12 +8,83 @@
 #
 # Thanks for using Microdrop open source!
 
+"""rsync between this computer and a remote host over ssh.
+
+Sync Remote Experiments copies a host's experiments into
+``remote_experiments_dir``; a computer joined to a portable pulls the
+portable's captures into the same folder, so neither copies them twice.
+"""
+
 # Standard library imports.
 import os
 import platform
+import re
 import subprocess
 from pathlib import Path
 from typing import List, Optional, Union
+
+# Enthought library imports.
+from traits.etsconfig.api import ETSConfig
+
+#: The rsync bundled for Windows: Sync Remote Experiments' rsync-win.exe
+#: wrapper, and the Cygwin rsync and ssh it runs. Its ``etc/fstab`` mounts
+#: the drives without POSIX permissions, so a file rsync writes takes its
+#: folder's ACL and ssh accepts a key whatever the key file's ACL.
+RSYNC_WIN_DIR = Path(__file__).parent / "rsync-win"
+CYGWIN_DIR = RSYNC_WIN_DIR / "cygwin64"
+
+#: The folder, in the user data folder, holding one folder per remote host.
+REMOTE_EXPERIMENTS_DIRNAME = "Remote-Experiments"
+
+
+def sanitize_host(host):
+    """Turn a hostname or IP into a filesystem-safe folder name.
+
+    Replaces dots and colons (including IPv6) with underscores, drops
+    anything else that isn't alphanumeric, underscore or hyphen.
+
+    >>> sanitize_host("192.168.1.10")
+    '192_168_1_10'
+    >>> sanitize_host("lab-dropbot.local")
+    'lab-dropbot_local'
+    >>> sanitize_host("")
+    ''
+    """
+    return re.sub(r"[^A-Za-z0-9_-]", "_", host)
+
+
+def remote_experiments_dir(device_id):
+    """Return the folder a remote host's experiments are copied into.
+
+    ``device_id`` names the host's folder (``sanitize_host`` of its address
+    unless the user chose another); "" returns the folder of all hosts.
+    """
+    return Path(ETSConfig.user_data) / REMOTE_EXPERIMENTS_DIRNAME / device_id
+
+
+def rsync_over_ssh(ssh_options):
+    """Return the start of an rsync command line whose remote shell is ssh
+    with ``ssh_options``.
+
+    On Windows it is the bundled Cygwin rsync with its own ssh: Cygwin rsync
+    cannot run Windows OpenSSH as its remote shell. Paths in ``ssh_options``
+    may be Windows paths with forward slashes, but local paths given to
+    rsync itself must be relative: rsync reads ``C:`` as a host name.
+    """
+
+    if platform.system() == "Windows":
+        rsync, ssh = str(CYGWIN_DIR / "rsync.exe"), (CYGWIN_DIR / "ssh.exe").as_posix()
+
+    else:
+        rsync, ssh = "rsync", "ssh"
+
+    # rsync splits its remote shell on spaces, keeping a single-quoted word
+    # whole; a quote inside one is doubled.
+    remote_shell = " ".join(
+        "'" + arg.replace("'", "''") + "'" for arg in (ssh, *ssh_options)
+    )
+
+    return [rsync, "--rsh", remote_shell]
 
 
 class _RsyncWin:
@@ -365,9 +436,7 @@ class Rsync:
         self.os_type = platform.system()
         if self.os_type == "Windows":
             if windows_executable_path is None:
-                windows_executable_path = (
-                    Path(__file__).parent / "rsync-win" / "rsync-win.exe"
-                )
+                windows_executable_path = RSYNC_WIN_DIR / "rsync-win.exe"
             self._wrapper = _RsyncWin(executable_path=str(windows_executable_path))
             print("Running on Windows, using rsync-win.exe wrapper.")
         else:

@@ -14,18 +14,18 @@ import unittest
 from unittest.mock import patch
 
 # Microdrop package imports.
-from ssh_controls_ui.preferences import (
-    SSHControlPreferences,
-    _sanitize_host,
-)
+from ssh_controls_ui.preferences import SSHControlPreferences
+
+# Microdrop utils imports.
+from microdrop_utils.file_sync_helpers import sanitize_host
 
 
 class TestSSHControlPreferences(unittest.TestCase):
-    def test_sanitize_host(self):
-        self.assertEqual(_sanitize_host("192.168.1.10"), "192_168_1_10")
-        self.assertEqual(_sanitize_host("my-host.local"), "my-host_local")
-        self.assertEqual(_sanitize_host("::1"), "__1")
-        self.assertEqual(_sanitize_host(""), "")
+    def testsanitize_host(self):
+        self.assertEqual(sanitize_host("192.168.1.10"), "192_168_1_10")
+        self.assertEqual(sanitize_host("my-host.local"), "my-host_local")
+        self.assertEqual(sanitize_host("::1"), "__1")
+        self.assertEqual(sanitize_host(""), "")
 
     @patch.dict(
         os.environ,
