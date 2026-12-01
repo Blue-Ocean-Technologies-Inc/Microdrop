@@ -168,7 +168,7 @@ def test_the_shipped_files_validate():
         (folder / "example_posts_invalid.json").read_text("utf-8")
     )
 
-    assert (len(feed.posts), feed.errors) == (5, [])
+    assert (len(feed.posts), feed.errors) == (7, [])
     assert {post.kind for post in feed.posts} == {
         "newsletter",
         "product",
