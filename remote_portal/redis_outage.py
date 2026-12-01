@@ -16,9 +16,12 @@ seconds, and a caller that does not expect the error lets it escape with a
 full traceback. All of it goes to the join's link supervisor instead, which
 logs one warning when the link goes and one line when it is back.
 
-What is muted is told by its exception type, never by log text: a
-connection error is reported to the supervisor and dropped, and while the
-link is down the consumers' restart lines are dropped too.
+What is muted is told by its exception type: a connection error is
+reported to the supervisor and dropped. The one exception is the
+consumers' restart line, which carries no error; it is dropped while the
+link is down. Errors redis raises as connection errors that a working link
+also raises (a refused login, a Redis still loading, a full pool) are
+logged as usual.
 """
 
 # Standard library imports.
@@ -29,6 +32,7 @@ import threading
 # Third-party imports.
 from dramatiq import Middleware
 from dramatiq.errors import ActorNotFound, BrokerConnectionError
+from redis.exceptions import AuthenticationError, BusyLoadingError, MaxConnectionsError
 from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
@@ -40,8 +44,14 @@ logger = get_logger(__name__)
 #: The errors a lost link to the Pi's Redis raises in a client here.
 LINK_ERRORS = (BrokerConnectionError, RedisConnectionError, RedisTimeoutError)
 
+#: Connection errors by type that a link which is up raises too.
+NOT_LINK_ERRORS = (AuthenticationError, BusyLoadingError, MaxConnectionsError)
+
 #: dramatiq's consumer loggers, one per queue (``ConsumerThread(<queue>)``).
 CONSUMER_LOGGER_PREFIX = "dramatiq.worker.ConsumerThread"
+
+#: The format string of a dramatiq consumer's restart line.
+CONSUMER_RESTART_MSG = "Restarting consumer in %0.2f seconds."
 
 #: The logger traits reports a failed notification handler on.
 TRAITS_LOGGER = "traits"
@@ -53,6 +63,21 @@ def record_errors(record):
     args = record.args if isinstance(record.args, tuple) else ()
 
     return errors + [arg for arg in args if isinstance(arg, BaseException)]
+
+
+def is_link_error(error):
+    """Return whether ``error`` says the link to the Pi's Redis is lost.
+
+    dramatiq wraps the redis error a consumer hit in its first argument.
+    """
+
+    if not isinstance(error, LINK_ERRORS):
+        return False
+
+    wrapped = error.args[0] if error.args else None
+    cause = wrapped if isinstance(wrapped, BaseException) else error
+
+    return not isinstance(cause, NOT_LINK_ERRORS)
 
 
 class LinkOutageFilter(logging.Filter):
@@ -70,7 +95,7 @@ class LinkOutageFilter(logging.Filter):
 
     def filter(self, record):
         errors = record_errors(record)
-        link_error = next((e for e in errors if isinstance(e, LINK_ERRORS)), None)
+        link_error = next((error for error in errors if is_link_error(error)), None)
 
         if link_error is not None:
             self.supervisor.link_down(f"{record.name}: {link_error}")
@@ -83,9 +108,12 @@ class LinkOutageFilter(logging.Filter):
             return False
 
         # A consumer restarting after the outage's connection error.
-        from_consumer = record.name.startswith(CONSUMER_LOGGER_PREFIX)
+        restarting = (
+            record.name.startswith(CONSUMER_LOGGER_PREFIX)
+            and record.msg == CONSUMER_RESTART_MSG
+        )
 
-        return not (from_consumer and not self.supervisor.is_connected())
+        return not restarting or self.supervisor.is_connected()
 
     def _log_undefined_actor(self, record):
         actor_name = record.args[0] if record.args else "?"
@@ -155,7 +183,7 @@ class LinkOutageMuting(Middleware):
     def _excepthook(self, exc_type, exc_value, exc_traceback):
         """Qt slots and timers that run again on every retry land here."""
 
-        if isinstance(exc_value, LINK_ERRORS):
+        if is_link_error(exc_value):
             self.supervisor.link_down(f"uncaught: {exc_value}")
             logger.debug(f"Uncaught while the Pi is unreachable: {exc_value!r}")
 
@@ -166,7 +194,7 @@ class LinkOutageMuting(Middleware):
     def _threading_excepthook(self, args):
         """A thread ends only once: say which one, without the traceback."""
 
-        if isinstance(args.exc_value, LINK_ERRORS):
+        if is_link_error(args.exc_value):
             thread_name = args.thread.name if args.thread else "a thread"
 
             self.supervisor.link_down(f"{thread_name}: {args.exc_value}")

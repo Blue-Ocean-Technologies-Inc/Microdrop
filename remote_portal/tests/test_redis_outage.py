@@ -16,6 +16,7 @@ import sys
 
 # Third-party imports.
 from dramatiq.errors import ActorNotFound, ConnectionClosed
+from redis.exceptions import AuthenticationError, BusyLoadingError
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 # Local imports.
@@ -68,6 +69,21 @@ def test_consumer_restarts_are_muted_only_while_the_link_is_down():
 
     assert not log_filter.filter(restart)
     assert log_filter.filter(_record("other", name="some.module"))
+    assert log_filter.filter(_record("Consumer encountered an unexpected error."))
+
+
+def test_errors_a_working_link_raises_too_are_logged():
+    supervisor = FakeSupervisor()
+    log_filter = LinkOutageFilter(supervisor)
+
+    refused_login = _record(
+        "x failed", name="some.module", error=AuthenticationError("bad password")
+    )
+    loading = _record("anything: %s", ConnectionClosed(BusyLoadingError("loading")))
+
+    assert log_filter.filter(refused_login)
+    assert log_filter.filter(loading)
+    assert supervisor.reports == []
 
 
 def test_an_undefined_actor_is_logged_once(caplog):
