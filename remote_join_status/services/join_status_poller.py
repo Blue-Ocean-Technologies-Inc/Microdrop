@@ -19,6 +19,13 @@ While this computer holds the input lock, each poll also refreshes it with
 a compare-and-expire against its own value, on the join lease's cadence; a
 refresh that finds the lock gone or overridden reports that once and stops.
 Stopping the poller releases a lock it still holds.
+
+On the portable, a lease that lapsed or changed hands takes the listener
+queue it named with it: the router stops routing to that computer, and its
+backlog is deleted rather than replayed should it come back (it re-claims
+the lease and registers its routes again). The drop checks the lease again
+in the same script, so a computer that came back meanwhile keeps its queue;
+a drop that fails is tried again at the next poll.
 """
 
 # Standard library imports.
@@ -26,6 +33,7 @@ import queue
 import threading
 
 # Third-party imports.
+import dramatiq
 from redis import Redis
 from redis.exceptions import RedisError
 
@@ -35,6 +43,7 @@ from traits.api import Any, Bool, Callable, Enum, Float, HasTraits, Instance, In
 
 # Microdrop utils imports.
 from microdrop_utils.broker_server_helpers import redis_endpoint
+from microdrop_utils.dramatiq_pub_sub_helpers import MessageRouterData
 from microdrop_utils.remote_join_keys import (
     COMPARE_AND_DELETE_SCRIPT,
     COMPARE_AND_EXPIRE_SCRIPT,
@@ -43,8 +52,11 @@ from microdrop_utils.remote_join_keys import (
     INPUT_LOCK_OVERRIDDEN_TTL_S,
     JOIN_LEASE_KEY,
     JOIN_LEASE_TTL_S,
+    LEASE_QUEUE_FIELD,
     new_input_lock_value,
+    parse_holder_value,
 )
+from microdrop_utils.session_heartbeat import drop_unleased_listener_queue
 
 # Local imports.
 from ..consts import (
@@ -116,6 +128,13 @@ class JoinStatusPoller(HasTraits):
 
     #: Whether a failed read was logged since the last good one.
     _warned = Bool(False)
+
+    #: Host: the listener queue the join lease named at the last read.
+    _lease_queue = Str()
+
+    #: Host: drops a listener queue unless the lease names it (broker,
+    #: router data, queue), returning whether it did; injectable for tests.
+    drop_queue = Callable(drop_unleased_listener_queue)
 
     #: The compare-and-set scripts, registered on the thread's client.
     _refresh_script = Any()
@@ -242,10 +261,35 @@ class JoinStatusPoller(HasTraits):
             logger.info("The remote-join keys are readable again")
 
         self._warned = False
+
+        if self.role == ROLE_HOST:
+            self._drop_lapsed_lease_queue(lease)
+
         snapshot.lease_value = lease
         snapshot.lock_value = lock
 
         return snapshot
+
+    def _drop_lapsed_lease_queue(self, lease):
+        """Drop the listener queue of the computer whose lease just went."""
+        queue = self._lease_queue
+        self._lease_queue = parse_holder_value(lease).get(LEASE_QUEUE_FIELD, "")
+
+        if not queue or queue == self._lease_queue:
+            return
+
+        logger.info(f"Join lease of listener queue {queue} gone; dropping it")
+
+        try:
+            dropped = self.drop_queue(dramatiq.get_broker(), MessageRouterData(), queue)
+
+        except RedisError as exc:
+            logger.warning(f"Could not drop listener queue {queue}: {exc}")
+            dropped = False
+
+        # Claimed back meanwhile, or still to drop: watched as the lease's.
+        if not dropped:
+            self._lease_queue = queue
 
     def _still_own_lock(self, overridden):
         """Refresh this computer's input lock; False, forgetting it, when it

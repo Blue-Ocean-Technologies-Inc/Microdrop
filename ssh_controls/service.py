@@ -10,10 +10,10 @@
 
 # Standard library imports.
 import json
-import re
 import socket
 import subprocess
 import warnings
+from pathlib import Path
 
 # Third-party imports.
 import dramatiq
@@ -29,7 +29,13 @@ from microdrop_utils.dramatiq_controller_base import (
     generate_class_method_dramatiq_listener_actor,
 )
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
-from microdrop_utils.file_sync_helpers import Rsync
+from microdrop_utils.listener_queue import is_other_process
+from microdrop_utils.ssh_options import (
+    HOST_KEY_TRUSTED_ON_FIRST_USE,
+    host_key_checking,
+    known_hosts_path,
+    pinned_host_key,
+)
 
 # Local imports.
 from .consts import (
@@ -38,11 +44,15 @@ from .consts import (
     SSH_KEYGEN_ERROR,
     SSH_KEYGEN_SUCCESS,
     SSH_KEYGEN_WARNING,
-    SYNC_EXCEPTIONS_TO_PASS,
     SYNC_EXPERIMENTS_ERROR,
     SYNC_EXPERIMENTS_STARTED,
-    SYNC_EXPERIMENTS_SUCCESS,
     listener_name,
+)
+from .experiments_sync import (
+    RESUME_NOTE,
+    sync_command,
+    sync_reply,
+    sync_request_problem,
 )
 from .models import ExperimentsSyncRequest
 
@@ -51,43 +61,10 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-# Wall-clock budget for the entire rsync subprocess. Comfortably above the 15 s
-# SSH ConnectTimeout so a slow-but-progressing transfer is not killed, while
-# still bounding a stalled session so the UI is told within a reasonable window.
-RSYNC_TIMEOUT_S = 120
-
-# rsync exit code 255 == SSH transport failure. The patterns below classify the
-# stderr tail into a user-actionable title.
-_AUTH_FAIL_PATTERN = re.compile(r"permission denied", re.IGNORECASE)
-_UNREACHABLE_PATTERN = re.compile(
-    r"connection timed out|connection refused|no route to host|"
-    r"could not resolve hostname|network is unreachable",
-    re.IGNORECASE,
-)
-
-
-def _classify_rsync_stderr(returncode: int, stderr_tail: str) -> tuple[str, str]:
-    """Map an rsync failure into a user-facing (title, text) pair.
-
-    The frontend's error dialog renders the title prominently and the text
-    below it, so the title is what the user reads first.
-    """
-    if _AUTH_FAIL_PATTERN.search(stderr_tail):
-        return (
-            "SSH authentication failed",
-            "The remote host rejected the SSH key. Re-upload your public "
-            "key via the SSH Key Portal, or verify the Key Name preference "
-            "matches a key the remote host trusts.\n\n" + stderr_tail,
-        )
-    if _UNREACHABLE_PATTERN.search(stderr_tail):
-        return (
-            "Could not reach remote host",
-            "The remote host did not accept the SSH connection. Check that "
-            "the host is online, the IP/hostname is correct, and the SSH "
-            "port is reachable.\n\n" + stderr_tail,
-        )
-    return (f"rsync exit {returncode}", stderr_tail)
-
+#: How long (s) one sync may run in all, however steadily files arrive; a
+#: stalled one is ended by rsync itself much sooner. Under dramatiq's
+#: 10-minute limit on the worker, which would end it without a reply.
+RSYNC_RUN_LIMIT_S = 540
 
 # Bound for the pre-flight TCP probe. Short — we only want a quick "is the
 # SSH port open" check; the full SSH handshake budget belongs to rsync.
@@ -119,6 +96,27 @@ def _ssh_port_reachable(
         return False, f"{host}:{port} refused or unreachable: {e}"
 
 
+def _asked_by_another_process(origin, request):
+    """Return True, logging it, when ``origin`` names another process.
+
+    Every process on the Redis gets the ssh requests, a joined portable's own
+    MicroDrop included; only the asking one has the key, folder and password
+    a request names.
+    """
+    if is_other_process(origin):
+        logger.debug(f"Another process's {request} request ignored")
+
+        return True
+
+    return False
+
+
+def _reply(reply, topic, origin):
+    """Publish the dict ``reply`` on ``topic`` to the asking process
+    ``origin``, whose dialogs alone act on it."""
+    publish_message(json.dumps({**reply, "origin": origin}), topic)
+
+
 @provides(IDramatiqControllerBase)
 class SSHService(HasTraits):
     ###################################################################################
@@ -144,6 +142,11 @@ class SSHService(HasTraits):
         from microdrop_utils import paramiko_helpers
 
         message_data = json.loads(message)
+        origin = message_data.get("origin", "")
+
+        if _asked_by_another_process(origin, "key generation"):
+            return
+
         key_name = message_data.get("key_name")
         ssh_dir = message_data.get("ssh_dir")
 
@@ -161,14 +164,14 @@ class SSHService(HasTraits):
                 output["priv_key_path"] = priv_key_path
                 output["pub_key_path"] = pub_key_path
 
-                publish_message(json.dumps(output), SSH_KEYGEN_SUCCESS)
+                _reply(output, SSH_KEYGEN_SUCCESS, origin)
 
                 if captured_warnings:
                     message = {
                         "title": "User Warning",
                         "text": str(captured_warnings[0].message),
                     }
-                    publish_message(json.dumps(message), SSH_KEYGEN_WARNING)
+                    _reply(message, SSH_KEYGEN_WARNING, origin)
 
         except FileNotFoundError as e:
             err_title = (
@@ -191,7 +194,7 @@ class SSHService(HasTraits):
         finally:
             if err_msg:
                 message = {"title": err_title, "text": err_msg}
-                publish_message(json.dumps(message), SSH_KEYGEN_ERROR)
+                _reply(message, SSH_KEYGEN_ERROR, origin)
 
     def _on_key_upload_request(self, config):
         """
@@ -203,17 +206,28 @@ class SSHService(HasTraits):
         from microdrop_utils import paramiko_helpers
 
         config = json.loads(config)
+        origin = config.get("origin", "")
+
+        if _asked_by_another_process(origin, "key upload"):
+            return
+
         pub_key = config.get("generated_pub_key")
         if not pub_key:
-            publish_message(
-                "No key has been generated or read yet.", SSH_KEY_UPLOAD_ERROR
+            _reply(
+                {"text": "No key has been generated or read yet."},
+                SSH_KEY_UPLOAD_ERROR,
+                origin,
             )
             return
 
         if not all(
             [config["host"], config["port"], config["username"], config["password"]]
         ):
-            publish_message("All connection fields are required.", SSH_KEY_UPLOAD_ERROR)
+            _reply(
+                {"text": "All connection fields are required."},
+                SSH_KEY_UPLOAD_ERROR,
+                origin,
+            )
             return
 
         ssh_client = None
@@ -230,26 +244,46 @@ class SSHService(HasTraits):
             exit_status = paramiko_helpers.upload_public_key(ssh_client, pub_key)
 
             if exit_status == 0:
-                publish_message(
-                    f"Public key authorized on {config['host']}.\n"
-                    "You can now try connecting with your private key.",
+                _reply(
+                    {
+                        "text": (
+                            f"Public key authorized on {config['host']}.\n"
+                            "You can now try connecting with your private key."
+                        )
+                    },
                     SSH_KEY_UPLOAD_SUCCESS,
+                    origin,
                 )
             else:
-                publish_message(
-                    "The server failed to add the key. Check permissions or see "
-                    "server logs.",
+                _reply(
+                    {
+                        "text": (
+                            "The server failed to add the key. Check permissions "
+                            "or see server logs."
+                        )
+                    },
                     SSH_KEY_UPLOAD_ERROR,
+                    origin,
                 )
 
         except AuthenticationException:
-            publish_message(
-                "Authentication Failed. Please check your username and password.",
+            _reply(
+                {
+                    "text": (
+                        "Authentication Failed. Please check your username and "
+                        "password."
+                    )
+                },
                 SSH_KEY_UPLOAD_ERROR,
+                origin,
             )
 
         except Exception as e:
-            publish_message(f"An unexpected error occurred: {e}", SSH_KEY_UPLOAD_ERROR)
+            _reply(
+                {"text": f"An unexpected error occurred: {e}"},
+                SSH_KEY_UPLOAD_ERROR,
+                origin,
+            )
 
         finally:
             if ssh_client:
@@ -268,10 +302,25 @@ class SSHService(HasTraits):
             model = ExperimentsSyncRequest.model_validate_json(message)
         except ValidationError as e:
             logger.error(e, exc_info=True)
-            publish_message(
-                json.dumps({"title": "Invalid sync request", "text": str(e)}),
+            _reply(
+                {"title": "Invalid sync request", "text": str(e)},
                 SYNC_EXPERIMENTS_ERROR,
+                "",
             )
+            return
+
+        if _asked_by_another_process(model.origin, "sync"):
+            return
+
+        problem = sync_request_problem(model)
+
+        if problem is not None:
+            _reply(
+                {"title": "Invalid sync request", "text": problem},
+                SYNC_EXPERIMENTS_ERROR,
+                model.origin,
+            )
+
             return
 
         # Pre-flight: TCP-connect to the SSH port. Fails in a few seconds when
@@ -280,85 +329,101 @@ class SSHService(HasTraits):
         reachable, reach_err = _ssh_port_reachable(model.host, model.port)
         if not reachable:
             logger.error(
-                "SSH host %s:%s unreachable before sync: %s",
-                model.host,
-                model.port,
-                reach_err,
+                f"SSH host {model.host}:{model.port} unreachable before sync: "
+                f"{reach_err}"
             )
-            publish_message(
-                json.dumps(
-                    {
-                        "title": "Could not reach remote host",
-                        "text": reach_err,
-                    }
-                ),
+            _reply(
+                {
+                    "title": "Could not reach remote host",
+                    "text": reach_err,
+                },
                 SYNC_EXPERIMENTS_ERROR,
+                model.origin,
             )
             return
 
-        publish_message(
-            json.dumps({"message": "Sync started"}),
-            SYNC_EXPERIMENTS_STARTED,
+        _reply({"message": "Sync started"}, SYNC_EXPERIMENTS_STARTED, model.origin)
+
+        known_hosts_file = known_hosts_path()
+        trusting_on_first_use = (
+            host_key_checking(known_hosts_file, model.host, model.port)
+            == HOST_KEY_TRUSTED_ON_FIRST_USE
         )
 
         try:
-            result = Rsync().sync(
-                src=model.src,
-                dest=model.dest,
-                identity=model.identity_path,
-                ssh_port=model.port,
-                archive=True,
-                partial=True,
-                verbose=True,
+            # Made here rather than by rsync or ssh: Cygwin would give the
+            # folders POSIX permissions, and ssh makes no folder for a
+            # known_hosts outside ~/.ssh.
+            known_hosts_file.parent.mkdir(parents=True, exist_ok=True)
+            Path(model.dest).mkdir(parents=True, exist_ok=True)
+
+            result = subprocess.run(
+                sync_command(model, known_hosts_file),
+                cwd=model.dest,
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
-                check=False,
-                timeout=RSYNC_TIMEOUT_S,
-            )
-            if result.returncode != 0 or result.stderr:
-                tail = (result.stderr or "")[-500:]
-                logger.error(f"Rsync Exit: {result.returncode}; {tail}")
-
-                if tail not in SYNC_EXCEPTIONS_TO_PASS:
-                    title, text = _classify_rsync_stderr(result.returncode, tail)
-                    publish_message(
-                        json.dumps({"title": title, "text": text}),
-                        SYNC_EXPERIMENTS_ERROR,
-                    )
-                    return
-
-                else:
-                    logger.warning(f"This Exception is set to be ignored: {tail}")
-
-            logger.info("Sync succeeded")
-            publish_message(
-                json.dumps({"message": "Sync complete."}),
-                SYNC_EXPERIMENTS_SUCCESS,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=RSYNC_RUN_LIMIT_S,
             )
 
         except subprocess.TimeoutExpired:
-            logger.error("Remote sync timed out after %s s", RSYNC_TIMEOUT_S)
-            publish_message(
-                json.dumps(
-                    {
-                        "title": "Connection timed out",
-                        "text": (
-                            f"Could not reach {model.username}@{model.host}:"
-                            f"{model.port} within {RSYNC_TIMEOUT_S}s. Check that "
-                            "the host is online and the SSH port is correct."
-                        ),
-                    }
-                ),
+            logger.error(f"Remote sync stopped after {RSYNC_RUN_LIMIT_S} s")
+            _reply(
+                {
+                    "title": "Sync stopped",
+                    "text": (
+                        f"The sync from {model.host} was still copying after "
+                        f"{RSYNC_RUN_LIMIT_S // 60} minutes, so it was stopped. "
+                        f"{RESUME_NOTE}"
+                    ),
+                },
                 SYNC_EXPERIMENTS_ERROR,
+                model.origin,
             )
+
+            return
+
         except FileNotFoundError as e:
             logger.error(e, exc_info=True)
-            publish_message(
-                json.dumps({"title": "rsync executable not found", "text": str(e)}),
+            _reply(
+                {"title": "rsync executable not found", "text": str(e)},
                 SYNC_EXPERIMENTS_ERROR,
+                model.origin,
             )
+
+            return
+
         except Exception as e:
-            logger.error("Remote sync failed")
-            publish_message(
-                json.dumps({"title": "Unexpected error", "text": str(e)}),
+            logger.error(f"Remote sync failed: {e}", exc_info=True)
+            _reply(
+                {"title": "Unexpected error", "text": str(e)},
                 SYNC_EXPERIMENTS_ERROR,
+                model.origin,
             )
+
+            return
+
+        if trusting_on_first_use and pinned_host_key(
+            known_hosts_file, model.host, model.port
+        ):
+            logger.info(
+                f"Trusted {model.host}:{model.port}'s host key on first use; "
+                f"kept in {known_hosts_file}"
+            )
+
+        topic, reply = sync_reply(model, result.returncode, result.stderr)
+
+        if topic == SYNC_EXPERIMENTS_ERROR:
+            logger.error(
+                f"Remote sync failed (rsync exit {result.returncode}): {reply}"
+            )
+
+        elif reply.get("level") == "warning":
+            logger.warning(f"Remote sync partly done: {reply['message']}")
+
+        else:
+            logger.info(f"Synced {model.src} into {model.dest}")
+
+        _reply(reply, topic, model.origin)

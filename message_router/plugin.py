@@ -8,6 +8,9 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
+import uuid
+
 # Third-party imports.
 import dramatiq
 from redis.exceptions import RedisError
@@ -27,8 +30,12 @@ from notifications.consts import (
 from microdrop_utils.broker_server_helpers import remove_middleware_from_dramatiq_broker
 from microdrop_utils.dramatiq_pub_sub_helpers import MessageRouterActor
 from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
-from microdrop_utils.remote_join import is_joined_remote
-from microdrop_utils.remote_join_keys import JOIN_LEASE_KEY, parse_holder_value
+from microdrop_utils.remote_join import JoinedRemote, is_joined_remote, joined_remote
+from microdrop_utils.remote_join_keys import (
+    APP_EPOCH_KEY,
+    JOIN_LEASE_KEY,
+    parse_holder_value,
+)
 from microdrop_utils.session_heartbeat import (
     SessionHeartbeat,
     session_owner,
@@ -65,6 +72,9 @@ class MessageRouterPlugin(Plugin):
 
     listener_queue = SESSION_LISTENER_QUEUE
 
+    #: The portable this process joined; None on its own Redis.
+    joined = Instance(JoinedRemote)
+
     # This tells us that the plugin offers the 'greetings' extension point,
     # and that plugins that want to contribute to it must each provide a list
     # of strings (Str).
@@ -92,6 +102,8 @@ class MessageRouterPlugin(Plugin):
         )
 
     def start(self):
+        self.joined = joined_remote()
+
         # Wire the registry's extension-point listeners to this plugin's
         # traits so the handlers below fire when contributions change at
         # runtime. Opt-in (envisage never calls it for you), and only
@@ -139,6 +151,72 @@ class MessageRouterPlugin(Plugin):
         logger.info(f"router listener queue {self.listener_queue} dropped")
 
         self.heartbeat.stop()
+
+    @observe("application:started")
+    def _set_app_epoch(self, event):
+        """Mark this MicroDrop's start for a computer joined to it: its Redis
+        keeps nothing across a restart, so a new epoch tells that computer
+        its routes are gone."""
+
+        if is_joined_remote():
+            return
+
+        epoch = uuid.uuid4().hex
+
+        try:
+            dramatiq.get_broker().client.set(APP_EPOCH_KEY, epoch)
+
+        except RedisError as error:
+            logger.warning(f"app epoch not set: {error}")
+
+            return
+
+        logger.info(f"app epoch set: {epoch}")
+
+    @observe("joined:link:relinked")
+    def _resubscribe_after_relink(self, event):
+        """Empty this process's listener queue when its backlog is stale and,
+        when the portable dropped them, put its routes back; then say the
+        state can be asked for.
+
+        Runs on the join supervisor's thread. A backlog stale once the state
+        is asked for again is not replayed; a short blip's is. Any failure
+        hands the link back to the supervisor, whose next relink restores
+        everything.
+        """
+        routes_lost = event.new
+        link = self.joined.link
+        broker = dramatiq.get_broker()
+
+        try:
+            # Before the routes: a portable starting up sweeps the listener
+            # queues without a heartbeat.
+            self.heartbeat.write_key()
+
+            if link.backlog_stale:
+                broker.flush(self.listener_queue)
+
+            routed = not routes_lost or self._update_router_subscriptions(
+                added=self.actor_topic_routing, removed=[]
+            )
+
+        except RedisError as error:
+            logger.warning(f"router not restored after the relink: {error}")
+            link.restore_failed = f"router: {error}"
+
+            return
+
+        if not routed:
+            logger.warning("router routes not all registered again after the relink")
+            link.restore_failed = "router: routes not registered again"
+
+            return
+
+        emptied = f"; queue {self.listener_queue} emptied" if link.backlog_stale else ""
+        rerouted = "; routes registered again" if routes_lost else ""
+
+        logger.info(f"router restored after the relink{emptied}{rerouted}")
+        link.resubscribed = True
 
     @observe("application:started")
     def _warn_if_another_instance_shares_redis(self, event):
@@ -209,6 +287,11 @@ class MessageRouterPlugin(Plugin):
         Removals run first so a wholesale reassignment (old list removed,
         new list added in one event) keeps any (actor, topic) pair common
         to both — the other order would strip the freshly re-added pair.
+
+        Returns
+        -------
+        bool
+            False when an added route could not reach the subscriber map.
         """
         data = self.router_actor.message_router_data
 
@@ -229,9 +312,13 @@ class MessageRouterPlugin(Plugin):
                             f"{actor_name} not subscribed to {topic}"
                         )
 
-        for actor_topics_routes in added:
-            for actor_name, topics_list in actor_topics_routes.items():
-                self.routes_middleware.add_routes(actor_name, topics_list)
+        subscribed = [
+            self.routes_middleware.add_routes(actor_name, topics_list)
+            for actor_topics_routes in added
+            for actor_name, topics_list in actor_topics_routes.items()
+        ]
+
+        return all(subscribed)
 
     @on_trait_change("actor_topic_routing_items")
     def _on_actor_topic_routing_items_changed(self, event):

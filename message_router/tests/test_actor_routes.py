@@ -13,6 +13,9 @@
 # Standard library imports.
 from types import SimpleNamespace
 
+# Third-party imports.
+from redis.exceptions import ConnectionError as RedisConnectionError
+
 # Local imports.
 from ..actor_routes import ActorRoutesMiddleware
 
@@ -20,8 +23,12 @@ from ..actor_routes import ActorRoutesMiddleware
 class _RouterData:
     def __init__(self):
         self.pairs = []
+        self.down = False
 
     def add_subscriber_to_topic(self, topic, actor_name):
+        if self.down:
+            raise RedisConnectionError("refused")
+
         if (topic, actor_name) not in self.pairs:
             self.pairs.append((topic, actor_name))
 
@@ -78,3 +85,15 @@ def test_removing_routed_topics_returns_them():
     middleware.add_routes("pane_listener", ["a/b"])
 
     assert middleware.remove_routes("pane_listener", ["a/b"]) == ["a/b"]
+
+
+def test_a_failed_subscribe_is_reported():
+    middleware = _middleware("pane_listener")
+    middleware.router_data.down = True
+
+    assert not middleware.add_routes("pane_listener", ["a/b"])
+
+    middleware.router_data.down = False
+
+    assert middleware.add_routes("pane_listener", ["a/b"])
+    assert middleware.add_routes("not_declared_yet", ["a/c"])

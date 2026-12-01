@@ -33,14 +33,18 @@ from traits.api import Any, Float, HasTraits, Instance, Str
 
 # Microdrop utils imports.
 from microdrop_utils.file_handler import is_unsafe_path_part
-from microdrop_utils.file_sync_helpers import rsync_over_ssh
+from microdrop_utils.file_sync_helpers import (
+    PARTIAL_TRANSFER_EXIT_CODES,
+    PULL_PARTIAL_DIRNAME,
+    remote_operand,
+    rsync_over_ssh,
+)
 from microdrop_utils.remote_join import RemoteFileTransferError
 
 # Local imports.
 from .consts import (
     CONNECT_TIMEOUT_S,
     PULL_KILL_GRACE_S,
-    PULL_PARTIAL_DIRNAME,
     PULL_RUN_LIMIT_S,
     PULL_TIMEOUT_S,
     PULL_WATCH_INTERVAL_S,
@@ -50,10 +54,6 @@ from .consts import (
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
-
-#: rsync's exit codes for a run that copied some files but not all (one
-#: missing on the Pi, or gone while copying): the rest may come later.
-PARTIAL_TRANSFER_EXIT_CODES = (23, 24)
 
 #: The length of the change code ``--itemize-changes`` starts a line with.
 ITEMIZE_CODE_LENGTH = 11
@@ -216,12 +216,17 @@ def rsync_pull(
     for relative_path in relative_paths:
         (local_root / relative_path).parent.mkdir(parents=True, exist_ok=True)
 
+    rsync_command = rsync_over_ssh(
+        [*ssh_options, "-o", f"ConnectTimeout={CONNECT_TIMEOUT_S}"]
+    )
+    protect_options, source = remote_operand(
+        rsync_command[0], destination, f"{PurePosixPath(remote_root)}/"
+    )
+
     # No --recursive: a folder in the list is made, never walked.
-    # --protect-args sends the remote root past the Pi's shell, which would
-    # split it at a space.
     command = [
-        *rsync_over_ssh([*ssh_options, "-o", f"ConnectTimeout={CONNECT_TIMEOUT_S}"]),
-        "--protect-args",
+        *rsync_command,
+        *protect_options,
         "--times",
         f"--partial-dir={PULL_PARTIAL_DIRNAME}",
         f"--timeout={PULL_TIMEOUT_S}",
@@ -230,7 +235,8 @@ def rsync_pull(
         "--itemize-changes",
         "--itemize-changes",
         "--8-bit-output",
-        f"{destination}:{PurePosixPath(remote_root)}/",
+        "--",
+        source,
         # Relative to the working directory: rsync reads "C:" as a host.
         ".",
     ]

@@ -22,7 +22,6 @@ listener. Responsible for:
 """
 
 # Standard library imports.
-import json
 import os
 from pathlib import Path
 
@@ -38,9 +37,11 @@ from ssh_controls.consts import experiments_sync_publisher
 
 # Microdrop utils imports.
 from microdrop_utils.file_sync_helpers import sanitize_host
+from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 
 # Local imports.
 from ..preferences import SSHControlPreferences
+from ..replies import own_reply
 from .model import SyncDialogModel
 
 # Logger import.
@@ -157,6 +158,7 @@ class SyncDialogViewModel(HasTraits):
                 identity_path=identity_path,
                 src=src,
                 dest=dest,
+                origin=SESSION_LISTENER_QUEUE,
             )
         except ValidationError as e:
             self._reset_ui_state()
@@ -280,38 +282,49 @@ class SyncDialogViewModel(HasTraits):
 
     # ---- Dramatiq-triggered handlers ------------------------------------
     def _on_sync_experiments_started_triggered(self, message):
+        if own_reply(message) is None:
+            return
+
         if not self.model.in_progress:
             logger.info("sync started received after quit; ignoring")
             return
+
         self._timeout_timer.start()
         self.view_signals.status_changed.emit("Backend acknowledged, syncing...")
 
     def _on_sync_experiments_success_triggered(self, message):
-        if not self.model.in_progress:
-            logger.info("sync success received after quit; logged only: %s", message)
+        reply = own_reply(message)
+
+        if reply is None:
             return
+
+        if not self.model.in_progress:
+            logger.info(f"sync success received after quit; logged only: {message}")
+            return
+
         self._timeout_timer.stop()
-        try:
-            payload = json.loads(message)
-            text = payload.get("message", "Sync complete.")
-        except Exception:
-            text = "Sync complete."
         self._reset_ui_state()
-        self.view_signals.show_message_box.emit("info", "Sync complete", text)
+        text = reply.get("message", "Sync complete.")
+
+        # A partial copy is a success the user still has to read about.
+        level = reply.get("level", "info")
+        self.view_signals.show_message_box.emit(level, "Sync complete", text)
         self.view_signals.close_dialog.emit()
 
     def _on_sync_experiments_error_triggered(self, message):
-        if not self.model.in_progress:
-            logger.error("sync error received after quit; logged only: %s", message)
+        reply = own_reply(message)
+
+        if reply is None:
             return
+
+        if not self.model.in_progress:
+            logger.error(f"sync error received after quit; logged only: {message}")
+            return
+
         self._timeout_timer.stop()
-        try:
-            payload = json.loads(message)
-            title = payload.get("title", "Sync failed")
-            text = payload.get("text", message)
-        except Exception:
-            title, text = "Sync failed", message
         self._reset_ui_state()
+        title = reply.get("title", "Sync failed")
+        text = reply.get("text", message)
         self.view_signals.show_message_box.emit("error", title, text)
 
     # ---- Internal helpers ------------------------------------------------

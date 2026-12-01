@@ -13,24 +13,57 @@
 # Standard library imports.
 from pathlib import Path
 
+# Third-party imports.
+from pydantic import BaseModel
+
 # Microdrop style imports.
-from microdrop_style.colors import ACCENT_COLOR, WARNING_COLOR
+from microdrop_style.colors import (
+    ACCENT_COLOR,
+    ERROR_COLOR,
+    GREY,
+    INFO_COLOR,
+    TEAL,
+    WARNING_COLOR,
+)
 from microdrop_style.icons.icons import (
     ICON_CAST_CONNECTED,
     ICON_EXPAND_MORE,
+    ICON_LINK_OFF,
     ICON_LOCK,
     ICON_LOCK_OPEN,
     ICON_LOCK_PERSON,
     ICON_SCREEN_SHARE,
+    ICON_SYNC_PROBLEM,
 )
+
+# Microdrop utils imports.
+from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
 
 # This module's package.
 PKG = ".".join(__name__.split(".")[:-1])
 PKG_name = PKG.title().replace("_", " ")
 
 # The plugin reads and writes raw keys on Redis (see
-# microdrop_utils.remote_join_keys); it publishes and subscribes to no topics.
+# microdrop_utils.remote_join_keys); it subscribes to no topics.
 ACTOR_TOPIC_DICT = {}
+
+#: Published by a joined computer once its link to the portable is back and
+#: its routes are restored: each of its mirrors asks the portable for its
+#: state again. Only the publishing process acts on it.
+REMOTE_JOIN_RESYNC_REQUEST = "ui/remote_join/resync_request"
+
+
+class RemoteJoinResyncRequestMessage(BaseModel):
+    """Payload for REMOTE_JOIN_RESYNC_REQUEST."""
+
+    # SESSION_LISTENER_QUEUE of the joined process asking its mirrors.
+    origin: str
+
+
+remote_join_resync_request_publisher = ValidatedTopicPublisher(
+    topic=REMOTE_JOIN_RESYNC_REQUEST,
+    validator_class=RemoteJoinResyncRequestMessage,
+)
 
 #: Which side of a join this MicroDrop is: the portable whose Redis a
 #: computer joined, or the computer that joined it.
@@ -54,10 +87,23 @@ HOST_LOCKED_GLYPH = ICON_LOCK_PERSON
 CLIENT_GLYPH = ICON_CAST_CONNECTED
 CLIENT_LOCKED_GLYPH = ICON_LOCK
 
+#: The joined computer's glyphs while its link to the portable is down:
+#: reconnecting, then lost (no answer for longer than the join lease lives).
+CLIENT_RECONNECTING_GLYPH = ICON_SYNC_PROBLEM
+CLIENT_LOST_GLYPH = ICON_LINK_OFF
+
 #: Glyph colours: a join is active whenever the icon shows; amber while the
-#: portable's inputs are locked.
+#: portable's inputs are locked, teal while new computers may sign in, blue while
+#: the link is reconnecting, red once lost.
 JOINED_GLYPH_COLOR = ACCENT_COLOR
 LOCKED_GLYPH_COLOR = WARNING_COLOR
+ENROLLMENT_GLYPH_COLOR = TEAL["light"]
+RECONNECTING_GLYPH_COLOR = INFO_COLOR
+LOST_GLYPH_COLOR = ERROR_COLOR
+
+#: How long (ms) the notice that the portable is unreachable stays up; the
+#: icon keeps saying so after it closes.
+LINK_LOST_NOTICE_MS = 15000
 
 #: How long (ms) after the bar takes the icon its placement is logged, once
 #: the bar has laid it out.
@@ -106,6 +152,44 @@ LOCK_CARD_MINIMIZE_GLYPH_PX = 32
 DETAILS_SCREEN_MARGIN_PX = 8
 
 DETAILS_TITLE = "Remote Join"
+
+# --- Allow new computers to connect (portable only) ---------------------------
+
+#: The root helper that turns SSH password sign-in on and off, installed by
+#: ``system/install.sh``, and the arguments its sudoers rule allows.
+SSH_ENROLLMENT_HELPER = "/usr/local/sbin/microdrop-ssh-enrollment"
+SSH_ENROLLMENT_ON = "on"
+SSH_ENROLLMENT_OFF = "off"
+SSH_ENROLLMENT_STATUS = "status"
+
+#: How long (s) one helper call may take; it waits up to 20 s for another.
+SSH_ENROLLMENT_TIMEOUT_S = 30
+
+#: How often (s) the helper's state is read while sign-in is on, and how
+#: often (s) the countdown is redrawn meanwhile.
+SSH_ENROLLMENT_POLL_INTERVAL_S = 10
+SSH_ENROLLMENT_TICK_S = 1
+
+#: The portable's public SSH host keys.
+SSH_HOST_KEY_GLOB = "/etc/ssh/ssh_host_*_key.pub"
+
+#: Host-key types in the order a joining computer's paramiko prefers them,
+#: so the key its Confirm Host Key dialog shows comes first.
+SSH_HOST_KEY_TYPE_ORDER = (
+    "ssh-ed25519",
+    "ecdsa-sha2-nistp256",
+    "ecdsa-sha2-nistp384",
+    "ecdsa-sha2-nistp521",
+    "ssh-rsa",
+)
+
+#: Why the switch is disabled before the helper's first answer, and when the
+#: helper is missing or sudo refuses it.
+SSH_ENROLLMENT_CHECKING_HINT = "Checking…"
+SSH_ENROLLMENT_NOT_SET_UP_HINT = "Not set up on this portable"
+
+#: The icon's colour on a portable no computer mirrors.
+IDLE_GLYPH_COLOR = GREY["lighter"]
 
 #: Help > Tutorials page, built from docs/remote_join.src.html.
 REMOTE_JOIN_TUTORIAL_HTML_PATH = Path(__file__).parent / "docs" / "remote_join.html"

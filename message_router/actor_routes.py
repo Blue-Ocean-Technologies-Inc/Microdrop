@@ -48,17 +48,23 @@ class ActorRoutesMiddleware(Middleware):
 
     def add_routes(self, actor_name, topics):
         """Subscribe ``actor_name`` to ``topics`` now if it is declared,
-        otherwise as soon as it is."""
+        otherwise as soon as it is.
+
+        Returns
+        -------
+        bool
+            False when the subscriber map could not be written.
+        """
 
         with self._lock:
             if actor_name in self.broker.actors:
-                self._subscribe(actor_name, topics)
-
-                return
+                return self._subscribe(actor_name, topics)
 
             self._pending[actor_name].extend(topics)
 
         logger.debug(f"router routes for {actor_name} wait for its actor: {topics}")
+
+        return True
 
     def remove_routes(self, actor_name, topics):
         """Forget the pending ones of ``topics``.
@@ -94,6 +100,8 @@ class ActorRoutesMiddleware(Middleware):
                 self._subscribe(actor.actor_name, topics)
 
     def _subscribe(self, actor_name, topics):
+        """Return whether every one of ``topics`` reached the map."""
+
         try:
             for topic in topics:
                 self.router_data.add_subscriber_to_topic(topic, actor_name)
@@ -101,6 +109,8 @@ class ActorRoutesMiddleware(Middleware):
         except RedisError as error:
             logger.error(f"router could not subscribe {actor_name}: {error}")
 
-            return
+            return False
 
         logger.debug(f"router subscribed {actor_name} to {topics}")
+
+        return True
