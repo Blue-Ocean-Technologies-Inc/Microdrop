@@ -78,7 +78,7 @@ class SessionHeartbeat(HasTraits):
 
     def start(self):
         """Write the key now, then keep refreshing it until ``stop``."""
-        self._write_key()
+        self.write_key()
 
         self._stop_event = threading.Event()
         self._refresh_thread = threading.Thread(
@@ -104,7 +104,8 @@ class SessionHeartbeat(HasTraits):
 
         logger.debug(f"session heartbeat stopped: {self.key}")
 
-    def _write_key(self):
+    def write_key(self):
+        """Write the key now, restarting its time to live."""
         owner = f"{socket.gethostname()}:{os.getpid()}"
         self.redis_client.set(self.key, owner, ex=self.ttl_s)
 
@@ -115,7 +116,7 @@ class SessionHeartbeat(HasTraits):
 
         while not self._stop_event.wait(self.refresh_s):
             try:
-                self._write_key()
+                self.write_key()
 
             except RedisError as error:
                 # A missed refresh is survivable while the key's TTL lasts.
@@ -285,4 +286,34 @@ def sweep_dead_listener_queues(broker, router_data, own_queue):
     logger.info(
         f"swept {len(dead_queues)} dead listener queue(s) and pruned "
         f"{len(changed_topics)} topic subscription list(s) left by crashed sessions"
+    )
+
+
+def drop_listener_queue(broker, router_data, queue):
+    """Withdraw ``queue``'s subscriptions and delete it, its delay and
+    dead-letter queues and every broker's ack set for it.
+
+    For a session known to be gone (a joined computer whose lease lapsed)
+    while its heartbeat may still be alive.
+    """
+    client = broker.client
+    changed_topics = router_data.prune_dead_listener_queues({queue})
+
+    broker.flush(queue)
+
+    # flush clears this broker's ack set only; the session's own broker
+    # left another.
+    leftover_keys = [
+        key
+        for key in client.scan_iter(match=f"{broker.namespace}:*{queue}*")
+        if listener_queue_from_dramatiq_key(key, broker.namespace) == queue
+    ]
+
+    if leftover_keys:
+        # DEL, not UNLINK: the Windows pixi env ships Redis 3.0 (no UNLINK).
+        client.delete(*leftover_keys)
+
+    logger.info(
+        f"dropped listener queue {queue} and {len(changed_topics)} topic "
+        "subscription list(s) routed to it"
     )

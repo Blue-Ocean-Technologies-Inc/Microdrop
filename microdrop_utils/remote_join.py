@@ -18,11 +18,23 @@ preferences into app_globals check it.
 
 The join also hands over how files reach the joined machine
 (:class:`IRemoteFileTransfer`), so a plugin can copy one there or back
-without knowing it goes over ssh.
+without knowing it goes over ssh, and the state of the link to it
+(:class:`JoinLink`), which the join keeps up while the app runs.
 """
 
 # Enthought library imports.
-from traits.api import HasTraits, Instance, Int, Interface, Set, Str
+from traits.api import (
+    Bool,
+    Enum,
+    Event,
+    Float,
+    HasTraits,
+    Instance,
+    Int,
+    Interface,
+    Set,
+    Str,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join_keys import now_text
@@ -31,6 +43,16 @@ from microdrop_utils.remote_join_keys import now_text
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
+
+#: The joined Pi's Redis answers through the forward.
+LINK_CONNECTED = "connected"
+
+#: It stopped answering; the join is being brought back.
+LINK_RECONNECTING = "reconnecting"
+
+#: It has not answered for longer than the join lease lives, or another
+#: computer took the Pi meanwhile.
+LINK_LOST = "lost"
 
 
 class RemoteFileTransferError(RuntimeError):
@@ -65,6 +87,36 @@ class IRemoteFileTransfer(Interface):
         only when no file there has it yet."""
 
 
+class JoinLink(HasTraits):
+    """The link to the joined Pi's Redis, as the join's supervisor sees it.
+
+    The supervisor sets it from its own threads, so an observer touching Qt
+    must dispatch to the GUI thread.
+    """
+
+    #: Whether the Pi's Redis answers.
+    state = Enum(LINK_CONNECTED, LINK_RECONNECTING, LINK_LOST)
+
+    #: ``time.time()`` when the link last changed state.
+    since = Float()
+
+    #: Why the link went down; "" while connected.
+    detail = Str()
+
+    #: Whether the Pi's user cannot get this computer back: another one
+    #: holds its join lease. The supervisor stops for good.
+    taken = Bool(False)
+
+    #: Fired once the link is back and the join lease is this computer's
+    #: again, with True when the Pi dropped this process's routes meanwhile
+    #: (it restarted, or the lease lapsed).
+    relinked = Event(Bool)
+
+    #: Fired once this process's listener queue was emptied and its routes
+    #: are back after a relink: the moment to ask the Pi for its state.
+    resubscribed = Event()
+
+
 class JoinedRemote(HasTraits):
     """The portable DropBot this process joined, as the join recorded it."""
 
@@ -89,6 +141,9 @@ class JoinedRemote(HasTraits):
     #: gave none.
     file_transfer = Instance(IRemoteFileTransfer)
 
+    #: The link to the Pi, kept up by the join.
+    link = Instance(JoinLink, ())
+
     #: The app_globals writes already logged as skipped.
     skipped_writes = Set(Str)
 
@@ -104,6 +159,7 @@ def set_joined_host(
     local_version="",
     remote_version="",
     file_transfer=None,
+    link=None,
 ):
     """Mark this process as joined to ``name``'s running MicroDrop."""
     global _joined_remote
@@ -116,6 +172,7 @@ def set_joined_host(
         remote_version=remote_version,
         since=now_text(),
         file_transfer=file_transfer,
+        link=link or JoinLink(),
     )
 
 
