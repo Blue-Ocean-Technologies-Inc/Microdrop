@@ -57,6 +57,7 @@ from pluggable_protocol_tree.models.report_contributions import (
     ProtocolLoggingDataContributionPublisher,
     ProtocolLoggingMetadataContributionPublisher,
 )
+from remote_join_status.consts import REMOTE_JOIN_RESYNC_REQUEST
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
@@ -467,6 +468,8 @@ ACTOR_TOPIC_DICT = {
         PROTOCOL_TREE_RUN_REQUEST,
         PROTOCOL_TREE_RUN_STATE,
         PROTOCOL_TREE_RUN_REFUSED,
+        # A joined laptop's link to the portable is back: ask again.
+        REMOTE_JOIN_RESYNC_REQUEST,
     ],
 }
 

@@ -109,11 +109,16 @@ from pluggable_protocol_tree.services.protocol_history import (
 from pluggable_protocol_tree.services.protocol_state_tracker import (
     PluggableProtocolStateTracker,
 )
+from remote_join_status.consts import (
+    REMOTE_JOIN_RESYNC_REQUEST,
+    RemoteJoinResyncRequestMessage,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_controller_base import (
     generate_class_method_dramatiq_listener_actor,
 )
+from microdrop_utils.listener_queue import is_other_process
 from microdrop_utils.remote_join import is_joined_remote
 from microdrop_utils.remote_join_keys import this_host_name
 from microdrop_utils.system_config import is_rpi
@@ -300,6 +305,9 @@ class ProtocolMirrorController(HasTraits):
         elif topic == PROTOCOL_TREE_RUN_REFUSED:
             self.receive_run_refusal(message)
 
+        elif topic == REMOTE_JOIN_RESYNC_REQUEST:
+            self.receive_resync_request(message)
+
     def _sender_holds_lock(self, host):
         """Portable side: whether ``host`` holds the input lock now (a fresh
         read, so a lock just overridden on the touchscreen counts)."""
@@ -405,6 +413,14 @@ class ProtocolMirrorController(HasTraits):
                 "answer_to": answer_to,
             }
         )
+
+    def receive_resync_request(self, message):
+        """Ask the portable for its protocol again once this joined laptop's
+        link to it is back."""
+        request = RemoteJoinResyncRequestMessage.model_validate_json(message)
+
+        if not is_other_process(request.origin):
+            self.request_protocol()
 
     def request_protocol(self):
         """Ask the portable for its protocol when this process joined it."""
