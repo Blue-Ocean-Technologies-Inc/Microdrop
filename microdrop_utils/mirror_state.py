@@ -24,7 +24,7 @@ Keys
   channel; each write publishes ``{"field", "version", "origin"}`` on it.
 - ``microdrop:blob:<sha256>`` — a binary blob too big for a field (a
   device SVG), referenced from a field by its sha256. No TTL: the writer
-  that replaces a blob deletes it.
+  that replaces a blob deletes it, after the field no longer references it.
 
 Guarantees
 ----------
@@ -37,8 +37,22 @@ Guarantees
   version announced on the channel. A notification lost in between is
   therefore harmless, but an observer may skip intermediate versions.
 - An observer never gets the values its own process wrote.
+- A blob is replaced in three steps (``write_blob``): put the new blob,
+  write the field referencing it, then delete the old blob. A failure
+  between the steps leaves the old blob in place (at worst the new one is
+  orphaned), never a field pointing at a deleted blob.
 - Only Redis 3.0 commands (HGET, HSET, HGETALL, PUBLISH, SUBSCRIBE,
   EVALSHA/EVAL, GET, SET, DEL): the Windows environment ships Redis 3.0.
+
+Origins and failures
+--------------------
+- ``origin`` defaults to ``host:pid``. A frontend and a backend living in
+  one process share that default, so if both write and observe they must
+  pass distinct origins, e.g. ``get_mirror_state(f"{host}:{pid}:backend")``,
+  or each would drop the other's writes as its own.
+- ``write`` and the blob calls run on the caller's thread: when Redis is
+  unreachable they block up to the client timeouts (``MIRROR_REDIS_TIMEOUT_S``)
+  and raise ``RedisError``. Callers decide whether to retry.
 """
 
 # Standard library imports.
@@ -219,7 +233,10 @@ class MirrorState(HasTraits):
     #: The write script, registered at the first write.
     _write_script = Any()
 
-    #: Set to stop the subscriber thread.
+    #: Serializes starting and stopping the subscriber thread.
+    _subscriber_lock = Any(factory=threading.Lock)
+
+    #: Set to stop the current subscriber thread (each thread gets its own).
     _stop_event = Instance(threading.Event)
 
     #: The subscriber thread, while it runs.
@@ -302,18 +319,42 @@ class MirrorState(HasTraits):
         """
         return self.redis_client.get(mirror_blob_key(sha256))
 
-    def replace_blob(self, old_sha256, data):
-        """Store ``data`` in place of the blob ``old_sha256`` (or none).
+    def write_blob(self, field, data, extra=None):
+        """Store ``data`` as a blob and make ``field`` reference it.
 
-        The old blob is deleted unless it holds the same bytes. A blob has
+        The field's value becomes ``{"sha256": <digest>, **extra}``. The
+        blob the field referenced before is deleted last, so a failure
+        before the field is written leaves the old blob intact. A blob has
         one owning field, so only that field's writer may replace it.
+
+        Returns
+        -------
+        str
+            The new blob's sha256 hex digest.
         """
+        old_entry = self._read_entry(field)
+        old_sha256 = None
+
+        if old_entry is not None and isinstance(old_entry.value, dict):
+            old_sha256 = old_entry.value.get("sha256")
+
         sha256 = self.put_blob(data)
+
+        self.write(field, {"sha256": sha256, **(extra or {})})
 
         if old_sha256 and old_sha256 != sha256:
             self.redis_client.delete(mirror_blob_key(old_sha256))
 
         return sha256
+
+    def _read_entry(self, field):
+        """Return ``field``'s current ``MirrorEntry``, ``None`` if absent."""
+        raw_entry = self.redis_client.hget(MIRROR_STATE_KEY, field)
+
+        if raw_entry is None:
+            return None
+
+        return _parse_entry(field, raw_entry)
 
     # ------------------------------------------------------------------
     # Observing
@@ -331,8 +372,7 @@ class MirrorState(HasTraits):
             self._observers.append(observer)
             self._fresh_observers.append(observer)
 
-        if self._subscriber_thread is None:
-            self._start_subscriber()
+        self._ensure_subscriber()
 
     def unobserve_fields(self, callback):
         """Stop calling ``callback``; an equal bound method matches too."""
@@ -344,37 +384,80 @@ class MirrorState(HasTraits):
             ]
 
     def stop(self):
-        """Stop the subscriber thread; a later ``observe_fields`` starts it again."""
+        """Stop the subscriber thread; a later ``observe_fields`` starts it again.
 
-        if self._subscriber_thread is None:
-            return
+        If the thread outlives the join (blocked in a Redis call) it is kept,
+        so ``observe_fields`` never starts a second one beside it.
+        """
 
-        self._stop_event.set()
-        self._subscriber_thread.join(timeout=self.poll_s + MIRROR_REDIS_TIMEOUT_S + 1)
-        self._subscriber_thread = None
+        with self._subscriber_lock:
+            thread = self._subscriber_thread
+
+            if thread is None:
+                return
+
+            self._stop_event.set()
+            thread.join(timeout=self._join_timeout_s())
+
+            if thread.is_alive():
+                logger.warning("mirror state subscriber did not stop in time")
+
+                return
+
+            self._subscriber_thread = None
 
         logger.debug("mirror state subscriber stopped")
 
-    def _start_subscriber(self):
-        self._stop_event = threading.Event()
-        self._subscriber_thread = threading.Thread(
-            target=self._subscribe_until_stopped,
-            name="mirror-state-subscriber",
-            daemon=True,
-        )
-        self._subscriber_thread.start()
+    def _join_timeout_s(self):
+        return self.poll_s + MIRROR_REDIS_TIMEOUT_S + 1
 
-    def _subscribe_until_stopped(self):
+    def _ensure_subscriber(self):
+        """Start the subscriber unless one is alive; a stopping one that
+        outlasts a further join is reused, its stop request withdrawn."""
+
+        with self._subscriber_lock:
+            thread = self._subscriber_thread
+
+            if thread is not None and thread.is_alive():
+                if not self._stop_event.is_set():
+                    return
+
+                thread.join(timeout=self._join_timeout_s())
+
+                if thread.is_alive():
+                    logger.warning(
+                        "mirror state subscriber is still stopping; reusing it"
+                    )
+                    self._stop_event.clear()
+
+                    return
+
+            stop_event = threading.Event()
+            self._stop_event = stop_event
+            self._subscriber_thread = threading.Thread(
+                target=self._subscribe_until_stopped,
+                args=(stop_event,),
+                name="mirror-state-subscriber",
+                daemon=True,
+            )
+            self._subscriber_thread.start()
+
+    def _subscribe_until_stopped(self, stop_event):
         """Subscribe and listen; after a Redis error wait and redo both,
-        logging the first failure of an outage and its end."""
+        logging the first failure of an outage and its end.
+
+        ``stop_event`` is this thread's own, so a later thread's event is
+        never what it reads.
+        """
         self._retry_s = self.retry_min_s
 
-        while not self._stop_event.is_set():
-            pubsub = self.redis_client.pubsub()
+        while not stop_event.is_set():
+            pubsub = None
 
             try:
+                pubsub = self.redis_client.pubsub()
                 pubsub.subscribe(MIRROR_CHANGED_CHANNEL)
-                self._listen(pubsub)
+                self._listen(pubsub, stop_event)
 
             except RedisError as error:
                 if not self._redis_lost:
@@ -382,13 +465,14 @@ class MirrorState(HasTraits):
 
                 self._redis_lost = True
 
-                self._stop_event.wait(self._retry_s)
+                stop_event.wait(self._retry_s)
                 self._retry_s = min(self._retry_s * 2, self.retry_max_s)
 
             finally:
-                pubsub.close()
+                if pubsub is not None:
+                    pubsub.close()
 
-    def _listen(self, pubsub):
+    def _listen(self, pubsub, stop_event):
         """Resync at every subscribe confirmation, deliver announced changes,
         and give new observers the current values once subscribed.
 
@@ -396,24 +480,37 @@ class MirrorState(HasTraits):
         only its confirmation tells; a resync after it covers what was
         announced meanwhile. Resyncing after the confirmation, not after
         sending SUBSCRIBE, means every later write is announced to us.
+
+        Anything but ``RedisError`` raised while handling one message is
+        logged and that message skipped: one bad announcement or callback
+        must not end the thread.
         """
         subscribed = False
 
-        while not self._stop_event.is_set():
-            if subscribed and self._fresh_observers:
-                self._deliver_snapshot()
+        while not stop_event.is_set():
+            message = None
 
-            message = pubsub.get_message(timeout=self.poll_s)
+            try:
+                if subscribed and self._fresh_observers:
+                    self._deliver_snapshot()
 
-            if message is None:
-                continue
+                message = pubsub.get_message(timeout=self.poll_s)
 
-            if message["type"] == "subscribe":
-                subscribed = True
-                self._resync()
+                if message is None:
+                    continue
 
-            elif message["type"] == "message":
-                self._on_changed(message["data"])
+                if message["type"] == "subscribe":
+                    subscribed = True
+                    self._resync()
+
+                elif message["type"] == "message":
+                    self._on_changed(message["data"])
+
+            except RedisError:
+                raise
+
+            except Exception:
+                logger.exception(f"mirror state dropped a message: {message!r}")
 
     def _resync(self):
         """Give every observer every current value: notifications may have
@@ -455,6 +552,9 @@ class MirrorState(HasTraits):
             field = change["field"]
             version = change["version"]
             origin = change["origin"]
+
+            if not isinstance(field, str) or not isinstance(version, int):
+                raise TypeError(f"bad field or version in {change!r}")
 
         except (ValueError, TypeError, KeyError) as error:
             logger.warning(f"mirror state change is malformed: {error}")
@@ -499,12 +599,24 @@ class MirrorState(HasTraits):
 _process_mirror_state = None
 
 
-def get_mirror_state():
+def get_mirror_state(origin=None):
     """Return this process's ``MirrorState``, shared so that one subscriber
-    thread serves all of its observers."""
+    thread serves all of its observers.
+
+    ``origin`` (default ``host:pid``) is taken by the first call; a later
+    call naming a different one raises ``ValueError``, since the process
+    holds one ``MirrorState``.
+    """
     global _process_mirror_state
 
     if _process_mirror_state is None:
-        _process_mirror_state = MirrorState()
+        _process_mirror_state = (
+            MirrorState() if origin is None else MirrorState(origin=origin)
+        )
+
+    elif origin is not None and origin != _process_mirror_state.origin:
+        raise ValueError(
+            f"mirror state already made with origin {_process_mirror_state.origin!r}"
+        )
 
     return _process_mirror_state

@@ -21,6 +21,7 @@ import threading
 import time
 
 # Third-party imports.
+import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 # Microdrop utils imports.
@@ -29,6 +30,7 @@ from microdrop_utils.mirror_state import (
     MIRROR_STATE_KEY,
     MirrorEntry,
     MirrorState,
+    get_mirror_state,
     mirror_blob_key,
 )
 
@@ -46,6 +48,9 @@ class _FakePubSub:
         self.messages.put({"type": "subscribe", "data": 1})
 
     def get_message(self, timeout=0.0):
+
+        if self._redis.block_reads.is_set():
+            self._redis.release.wait(WAIT_S)
 
         if self._redis.drop_connection.is_set():
             self._redis.drop_connection.clear()
@@ -67,13 +72,20 @@ class _FakePubSub:
 
 class _FakeRedis:
     """Hashes, plain keys, pub/sub and the write script, as bytes like
-    redis-py. Set ``drop_connection`` to fail the next subscriber read."""
+    redis-py. Set ``drop_connection`` to fail the next subscriber read,
+    ``block_reads`` to hang subscriber reads until ``release`` is set, and
+    ``fail_writes`` to make the write script raise. ``events`` logs blob
+    puts and deletes and field writes in order."""
 
     def __init__(self):
         self.hashes = {}
         self.values = {}
         self.subscribers = {}
         self.drop_connection = threading.Event()
+        self.block_reads = threading.Event()
+        self.release = threading.Event()
+        self.fail_writes = False
+        self.events = []
 
     def hget(self, key, field):
         return self.hashes.get(key, {}).get(field.encode())
@@ -82,12 +94,14 @@ class _FakeRedis:
         return dict(self.hashes.get(key, {}))
 
     def set(self, key, value):
+        self.events.append(("put", key))
         self.values[key] = value
 
     def get(self, key):
         return self.values.get(key)
 
     def delete(self, key):
+        self.events.append(("delete", key))
         self.values.pop(key, None)
 
     def publish(self, channel, message):
@@ -102,6 +116,11 @@ class _FakeRedis:
 
         def write(keys, args):
             field, _, origin_json, value_json, skip_unchanged, channel = args
+
+            if self.fail_writes:
+                raise RedisConnectionError("write failed")
+
+            self.events.append(("write", field))
             fields = self.hashes.setdefault(keys[0], {})
             current = fields.get(field.encode())
             version = 0
@@ -343,19 +362,49 @@ def test_put_and_get_blob_by_sha256():
     assert pi.get_blob("0" * 64) is None
 
 
-def test_replace_blob_deletes_the_old_blob_unless_it_is_the_same():
+def test_write_blob_deletes_the_old_blob_only_after_the_field_write():
     redis = _FakeRedis()
     pi = _mirror(redis, "pi")
-    old_sha256 = pi.put_blob(b"<svg id='a'/>")
 
-    assert pi.replace_blob(old_sha256, b"<svg id='a'/>") == old_sha256
-    assert pi.get_blob(old_sha256) is not None
+    old_sha256 = pi.write_blob("device", b"<svg id='a'/>", extra={"name": "a.svg"})
 
-    new_sha256 = pi.replace_blob(old_sha256, b"<svg id='b'/>")
+    assert pi.read_all()["device"].value == {"sha256": old_sha256, "name": "a.svg"}
 
+    redis.events.clear()
+    new_sha256 = pi.write_blob("device", b"<svg id='b'/>")
+
+    assert redis.events == [
+        ("put", mirror_blob_key(new_sha256)),
+        ("write", "device"),
+        ("delete", mirror_blob_key(old_sha256)),
+    ]
     assert pi.get_blob(old_sha256) is None
     assert pi.get_blob(new_sha256) == b"<svg id='b'/>"
+    assert pi.read_all()["device"].value == {"sha256": new_sha256}
     assert set(redis.values) == {mirror_blob_key(new_sha256)}
+
+
+def test_write_blob_of_the_same_bytes_keeps_the_blob():
+    redis = _FakeRedis()
+    pi = _mirror(redis, "pi")
+    sha256 = pi.write_blob("device", b"<svg/>")
+
+    assert pi.write_blob("device", b"<svg/>") == sha256
+    assert pi.get_blob(sha256) == b"<svg/>"
+
+
+def test_failed_field_write_leaves_the_old_blob_intact():
+    redis = _FakeRedis()
+    pi = _mirror(redis, "pi")
+    old_sha256 = pi.write_blob("device", b"<svg id='a'/>")
+
+    redis.fail_writes = True
+
+    with pytest.raises(RedisConnectionError):
+        pi.write_blob("device", b"<svg id='b'/>")
+
+    assert pi.get_blob(old_sha256) == b"<svg id='a'/>"
+    assert pi.read_all()["device"].value == {"sha256": old_sha256}
 
 
 def test_malformed_field_is_skipped_by_read_all():
@@ -366,3 +415,127 @@ def test_malformed_field_is_skipped_by_read_all():
     redis.hashes[MIRROR_STATE_KEY][b"broken"] = b"not json"
 
     assert pi.read_all() == {"light": MirrorEntry(1, "pi", 1)}
+
+
+def test_malformed_announcements_are_skipped_and_the_next_one_delivered():
+    redis = _FakeRedis()
+    pi, laptop = _mirror(redis, "pi"), _mirror(redis, "laptop")
+    recorder = _Recorder()
+
+    pi.write("light", 1)
+    laptop.observe_fields(["light"], recorder)
+
+    assert recorder.wait_for(1)
+
+    for payload in (
+        "not json",
+        '{"field": ["light"], "version": 5, "origin": "pi"}',
+        '{"field": "light", "version": "five", "origin": "pi"}',
+        '{"version": 5, "origin": "pi"}',
+    ):
+        redis.publish(MIRROR_CHANGED_CHANNEL, payload)
+
+    pi.write("light", 2)
+
+    assert recorder.wait_for(2)
+
+    laptop.stop()
+
+    assert recorder.calls[1] == ("light", MirrorEntry(2, "pi", 2))
+
+
+def test_raising_observer_does_not_end_the_subscriber_thread():
+    redis = _FakeRedis()
+    pi, laptop = _mirror(redis, "pi"), _mirror(redis, "laptop")
+    recorder = _Recorder()
+
+    def flaky(field, entry):
+
+        if entry.version == 1:
+            raise RuntimeError("observer bug")
+
+        recorder(field, entry)
+
+    pi.write("light", 1)
+    laptop.observe_fields(["light"], flaky)
+    thread = laptop._subscriber_thread
+
+    _settle()
+    pi.write("light", 2)
+
+    assert recorder.wait_for(1)
+    assert thread.is_alive()
+
+    laptop.stop()
+
+
+def test_stop_that_times_out_keeps_the_thread_and_observe_does_not_duplicate_it(
+    monkeypatch,
+):
+    redis = _FakeRedis()
+    pi, laptop = _mirror(redis, "pi"), _mirror(redis, "laptop")
+    recorder = _Recorder()
+    monkeypatch.setattr(laptop, "_join_timeout_s", lambda: 0.05, raising=False)
+
+    pi.write("light", 1)
+    laptop.observe_fields(["light"], recorder)
+
+    assert recorder.wait_for(1)
+
+    thread = laptop._subscriber_thread
+    redis.block_reads.set()
+    _settle()
+
+    laptop.stop()
+
+    assert thread.is_alive()
+    assert laptop._subscriber_thread is thread
+
+    laptop.observe_fields(["light"], recorder)
+
+    assert laptop._subscriber_thread is thread
+
+    redis.block_reads.clear()
+    redis.release.set()
+    pi.write("light", 2)
+
+    assert recorder.wait_for(3)
+
+    subscribers = [
+        t for t in threading.enumerate() if t.name == "mirror-state-subscriber"
+    ]
+
+    assert subscribers.count(thread) == 1
+    assert len([t for t in subscribers if t.is_alive()]) == 1
+
+    laptop.stop()
+
+    assert not thread.is_alive()
+
+
+def test_restart_after_stop_uses_a_fresh_stop_event():
+    laptop = _mirror(_FakeRedis(), "laptop")
+
+    laptop.observe_fields(["light"], _Recorder())
+    first_event, first_thread = laptop._stop_event, laptop._subscriber_thread
+    laptop.stop()
+    laptop.observe_fields(["light"], _Recorder())
+
+    assert laptop._stop_event is not first_event
+    assert first_event.is_set()
+    assert not first_thread.is_alive()
+    assert laptop._subscriber_thread.is_alive()
+
+    laptop.stop()
+
+
+def test_get_mirror_state_takes_an_explicit_origin(monkeypatch):
+    monkeypatch.setattr("microdrop_utils.mirror_state._process_mirror_state", None)
+
+    mirror = get_mirror_state("host:1:backend")
+
+    assert mirror.origin == "host:1:backend"
+    assert get_mirror_state() is mirror
+
+    with pytest.raises(ValueError):
+        get_mirror_state("host:1:frontend")

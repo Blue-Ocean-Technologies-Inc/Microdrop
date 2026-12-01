@@ -546,7 +546,8 @@ Not topics: `microdrop_utils/mirror_state.py` (`MirrorState`, one per process vi
 
 - `microdrop:mirror:state` — a hash, one field per mirrored piece; each holds JSON `{version, origin, value}`. `write(field, value, skip_unchanged=False)` runs one Lua script: version + 1, `HSET`, then `PUBLISH` the change, atomically; with `skip_unchanged` an equal value writes and publishes nothing.
 - `microdrop:mirror:changed` — a pub/sub channel; each write publishes `{field, version, origin}`, never the value.
-- `microdrop:blob:<sha256>` — blobs too big for a field (a device SVG), referenced from a field by sha256. No TTL: `replace_blob(old_sha256, data)` deletes the blob it replaces.
+- `microdrop:blob:<sha256>` — blobs too big for a field (a device SVG), referenced from a field by sha256. No TTL: `write_blob(field, data, extra=None)` puts the new blob, writes the field as `{sha256, **extra}`, and only then deletes the blob the field referenced before, so a failure part-way leaves the old blob in place.
+- `origin` defaults to `host:pid`; a frontend and a backend in one process that both write and observe pass distinct ones (`get_mirror_state(f"{host}:{pid}:backend")`). `write` blocks up to the client timeouts when Redis is unreachable and raises; callers decide whether to retry.
 - `observe_fields(fields, callback)`: one subscriber thread per process. On every (re)subscribe it reads the whole hash (`HGETALL`) and hands each observer the current values, so a notification lost while the forward was down is harmless; then each newer announced version (`HGET`). A process never gets its own writes. Callbacks run on the GUI thread (`GUI.invoke_later`). After a Redis error it resubscribes with a doubling wait (0.5–10 s).
 - Redis 3.0 commands only (the Windows environment's local Redis): no Streams, no keyspace notifications.
 

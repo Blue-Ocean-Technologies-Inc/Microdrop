@@ -252,14 +252,16 @@ def test_put_and_get_blob_by_sha256(make_mirror):
     assert pi.get_blob("0" * 64) is None
 
 
-def test_replace_blob_deletes_the_old_blob_unless_it_is_the_same(make_mirror):
+def test_write_blob_replaces_the_blob_and_deletes_the_old_one_last(make_mirror):
     pi = make_mirror("pi")
-    old_sha256 = pi.put_blob(b"<svg id='a'/>")
 
-    assert pi.replace_blob(old_sha256, b"<svg id='a'/>") == old_sha256
+    old_sha256 = pi.write_blob("device", b"<svg id='a'/>", extra={"name": "a.svg"})
+
+    assert pi.write_blob("device", b"<svg id='a'/>") == old_sha256
     assert pi.get_blob(old_sha256) is not None
 
-    new_sha256 = pi.replace_blob(old_sha256, b"<svg id='b'/>")
+    new_sha256 = pi.write_blob("device", b"<svg id='b'/>")
 
     assert pi.get_blob(old_sha256) is None
     assert pi.get_blob(new_sha256) == b"<svg id='b'/>"
+    assert pi.read_all()["device"].value == {"sha256": new_sha256}
