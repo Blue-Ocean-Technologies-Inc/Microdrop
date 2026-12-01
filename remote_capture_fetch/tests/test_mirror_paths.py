@@ -8,75 +8,86 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Where a portable's files land on the joined computer, and when one
-already there is not copied again."""
+"""Where a portable's files land on the joined computer, and how the
+fetcher batches, retries and dedupes their pulls."""
 
 # Standard library imports.
-import hashlib
-from pathlib import Path
+import time
+from pathlib import Path, PurePosixPath
 
 # Third-party imports.
 import pytest
 
 # Enthought library imports.
-from traits.api import HasTraits, List, provides
+from traits.api import Dict, HasTraits, List, provides
 
 # Microdrop utils imports.
-from microdrop_utils.file_handler import write_stream_atomically
 from microdrop_utils.remote_join import IRemoteFileTransfer
 
 # Local imports.
-from ..consts import OUTSIDE_EXPERIMENTS_DIR_NAME
+from ..consts import FETCH_PULL_ATTEMPTS, OUTSIDE_EXPERIMENTS_DIR_NAME
 from ..models.fetch_status import FetchJob
 from ..services import capture_fetcher
 from ..services.capture_fetcher import CaptureFetcher
-from ..services.mirror_paths import mirror_path, needs_fetch
+from ..services.mirror_paths import mirror_location
 
 PI_EXPERIMENTS = "/home/portable-dropbot-user/Documents/Sci-Bots/Microdrop/Experiments"
 EXPERIMENT = "2026_11_30-15_00_00"
 
 
-def _sha256(content):
-    return hashlib.sha256(content).hexdigest()
-
-
-# --------------------------------------------------------------- mirror_path
+# ------------------------------------------------------------ mirror_location
 
 
 def test_capture_of_the_current_experiment_keeps_its_path(tmp_path):
     remote = f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/free_mode_1.png"
 
-    local = mirror_path(remote, tmp_path, EXPERIMENT)
+    location = mirror_location(remote, tmp_path, EXPERIMENT)
 
-    assert local == tmp_path / EXPERIMENT / "captures" / "free_mode_1.png"
+    assert location == (
+        PI_EXPERIMENTS,
+        tmp_path,
+        f"{EXPERIMENT}/captures/free_mode_1.png",
+    )
 
 
 def test_current_experiment_found_under_a_custom_experiments_folder(tmp_path):
     remote = f"/data/runs/{EXPERIMENT}/recordings/step_3.mp4"
 
-    local = mirror_path(remote, tmp_path, EXPERIMENT)
+    location = mirror_location(remote, tmp_path, EXPERIMENT)
 
-    assert local == tmp_path / EXPERIMENT / "recordings" / "step_3.mp4"
+    assert location == ("/data/runs", tmp_path, f"{EXPERIMENT}/recordings/step_3.mp4")
 
 
 def test_earlier_experiment_kept_under_its_own_name(tmp_path):
     remote = f"{PI_EXPERIMENTS}/2026_11_29-09_00_00/self_tests/result.json"
 
-    local = mirror_path(remote, tmp_path, EXPERIMENT)
+    location = mirror_location(remote, tmp_path, EXPERIMENT)
 
-    assert local == tmp_path / "2026_11_29-09_00_00" / "self_tests" / "result.json"
+    assert location == (
+        PI_EXPERIMENTS,
+        tmp_path,
+        "2026_11_29-09_00_00/self_tests/result.json",
+    )
 
 
 def test_file_outside_the_experiments_goes_to_the_current_experiment(tmp_path):
-    local = mirror_path("/tmp/elsewhere/burst.png", tmp_path, EXPERIMENT)
+    location = mirror_location("/tmp/elsewhere/burst.png", tmp_path, EXPERIMENT)
 
-    assert local == tmp_path / EXPERIMENT / OUTSIDE_EXPERIMENTS_DIR_NAME / "burst.png"
+    assert location == (
+        "/tmp/elsewhere",
+        tmp_path / EXPERIMENT / OUTSIDE_EXPERIMENTS_DIR_NAME,
+        "burst.png",
+    )
 
 
 def test_file_straight_in_the_experiments_folder_has_no_experiment(tmp_path):
-    local = mirror_path(f"{PI_EXPERIMENTS}/stray.png", tmp_path, "")
+    location = mirror_location(f"{PI_EXPERIMENTS}/stray.png", tmp_path, "")
 
-    assert local == tmp_path / OUTSIDE_EXPERIMENTS_DIR_NAME / "stray.png"
+    assert location == (
+        PI_EXPERIMENTS,
+        tmp_path / OUTSIDE_EXPERIMENTS_DIR_NAME,
+        "stray.png",
+    )
 
 
 @pytest.mark.parametrize(
@@ -92,40 +103,37 @@ def test_file_straight_in_the_experiments_folder_has_no_experiment(tmp_path):
 def test_unsafe_paths_are_refused(tmp_path, remote):
 
     with pytest.raises(ValueError):
-        mirror_path(remote, tmp_path, EXPERIMENT)
+        mirror_location(remote, tmp_path, EXPERIMENT)
 
 
-# ------------------------------------------------------------- dedupe
-
-
-def test_needs_fetch_when_missing_or_different(tmp_path):
-    path = tmp_path / "capture.png"
-
-    assert needs_fetch(path, _sha256(b"new"))
-
-    path.write_bytes(b"old")
-
-    assert needs_fetch(path, _sha256(b"new"))
-    assert not needs_fetch(path, _sha256(b"old"))
+# ---------------------------------------------------------------- fetcher
 
 
 @provides(IRemoteFileTransfer)
 class FakeTransfer(HasTraits):
-    """Serves ``files`` ({remote path: bytes}); records the fetches."""
+    """Serves ``files`` ({remote path: bytes}); records each pull's paths."""
 
-    files = List()
+    files = Dict()
 
-    fetched = List()
+    pulls = List()
 
-    def remote_sha256(self, remote_path):
-        return _sha256(dict(self.files)[remote_path])
+    def pull(self, remote_root, relative_paths, local_root):
+        self.pulls.append(list(relative_paths))
+        copied = []
 
-    def fetch(self, remote_path, sha256, local_path=None, on_progress=None):
-        self.fetched.append(remote_path)
-        content = dict(self.files)[remote_path]
-        write_stream_atomically(local_path, [content], expected_sha256=sha256)
+        for relative_path in relative_paths:
+            remote = str(PurePosixPath(remote_root, relative_path))
 
-        return Path(local_path)
+            if remote in self.files:
+                local = Path(local_root) / relative_path
+                local.parent.mkdir(parents=True, exist_ok=True)
+                local.write_bytes(self.files[remote])
+                copied.append(relative_path)
+
+        return copied
+
+    def fetch(self, remote_path, sha256):
+        raise NotImplementedError
 
     def push(self, local_path, sha256, remote_dir):
         raise NotImplementedError
@@ -133,7 +141,7 @@ class FakeTransfer(HasTraits):
 
 @pytest.fixture
 def no_gui(monkeypatch):
-    """Run the fetcher's GUI hand-offs inline."""
+    """Run the fetcher's GUI hand-offs inline, without a batching pause."""
 
     class _InlineGui:
         @staticmethod
@@ -141,63 +149,83 @@ def no_gui(monkeypatch):
             callable_(*args)
 
     monkeypatch.setattr(capture_fetcher, "GUI", _InlineGui)
+    monkeypatch.setattr(capture_fetcher, "FETCH_BATCH_DEBOUNCE_S", 0.01)
 
 
-def _fetcher(transfer, finished):
-    return CaptureFetcher(
-        transfer=transfer,
-        portable_name="dropbot",
-        on_queued=lambda: None,
-        on_started=lambda job: None,
-        on_progress=lambda received: None,
-        on_finished=lambda job, ok: finished.append((job.local_path.name, ok)),
+def _job(tmp_path, name, optional=False):
+    return FetchJob(
+        remote_root=PI_EXPERIMENTS,
+        local_root=tmp_path,
+        relative_path=f"{EXPERIMENT}/captures/{name}",
+        optional=optional,
     )
 
 
-def test_file_already_here_is_not_copied_again(tmp_path, no_gui):
-    remote = f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/a.png"
-    local = tmp_path / "a.png"
-    local.write_bytes(b"pixels")
-    transfer = FakeTransfer(files=[(remote, b"pixels")])
+def _run(transfer, jobs):
+    """Queue ``jobs`` before the fetcher starts, so they make one batch;
+    return the finished ``(name, ok)`` pairs."""
     finished = []
-    fetcher = _fetcher(transfer, finished)
+    fetcher = CaptureFetcher(
+        transfer=transfer,
+        portable_name="dropbot",
+        on_queued=lambda: None,
+        on_finished=lambda job, ok: finished.append((job.describe(), ok)),
+    )
 
-    assert fetcher._fetch(FetchJob(remote_path=remote, local_path=local))
-    assert transfer.fetched == []
+    for job in jobs:
+        fetcher.enqueue(job)
+
+    fetcher.start()
+    deadline = time.monotonic() + 5
+
+    while fetcher._pending and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+    # Joins the thread, so the last job's on_finished has run.
+    fetcher.stop(timeout=5)
+
+    return finished
 
 
-def test_changed_file_is_copied_over(tmp_path, no_gui):
-    remote = f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/a.png"
-    local = tmp_path / "a.png"
-    local.write_bytes(b"stale")
-    transfer = FakeTransfer(files=[(remote, b"pixels")])
-    fetcher = _fetcher(transfer, [])
+def test_files_announced_together_are_pulled_in_one_run(tmp_path, no_gui):
+    transfer = FakeTransfer(
+        files={
+            f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/a.png": b"a",
+            f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/b.png": b"b",
+        }
+    )
 
-    assert fetcher._fetch(FetchJob(remote_path=remote, local_path=local))
-    assert transfer.fetched == [remote]
-    assert local.read_bytes() == b"pixels"
+    finished = _run(transfer, [_job(tmp_path, "a.png"), _job(tmp_path, "b.png")])
+
+    assert finished == [("a.png", True), ("b.png", True)]
+    assert len(transfer.pulls) == 1
+    assert (tmp_path / EXPERIMENT / "captures" / "b.png").read_bytes() == b"b"
 
 
 def test_file_announced_twice_is_queued_once(tmp_path, no_gui):
-    remote = f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/a.png"
-    transfer = FakeTransfer(files=[(remote, b"pixels")])
-    finished = []
-    fetcher = _fetcher(transfer, finished)
-    job = FetchJob(remote_path=remote, local_path=tmp_path / "a.png")
+    transfer = FakeTransfer(
+        files={f"{PI_EXPERIMENTS}/{EXPERIMENT}/captures/a.png": b"a"}
+    )
 
-    fetcher.enqueue(job)
-    fetcher.enqueue(FetchJob(remote_path=remote, local_path=tmp_path / "a.png"))
-    fetcher.start()
-    fetcher.stop(timeout=5)
+    finished = _run(transfer, [_job(tmp_path, "a.png"), _job(tmp_path, "a.png")])
 
     assert finished == [("a.png", True)]
-    assert transfer.fetched == [remote]
+    assert transfer.pulls == [[f"{EXPERIMENT}/captures/a.png"]]
 
 
-def test_streamed_copy_with_the_wrong_content_leaves_nothing(tmp_path):
-    path = tmp_path / "video.mp4"
+def test_missing_file_is_retried_then_failed(tmp_path, no_gui):
+    transfer = FakeTransfer()
 
-    with pytest.raises(ValueError):
-        write_stream_atomically(path, [b"half", b" file"], _sha256(b"whole file"))
+    finished = _run(transfer, [_job(tmp_path, "late.png")])
 
-    assert list(tmp_path.iterdir()) == []
+    assert finished == [("late.png", False)]
+    assert len(transfer.pulls) == FETCH_PULL_ATTEMPTS
+
+
+def test_missing_optional_file_is_not_retried(tmp_path, no_gui):
+    transfer = FakeTransfer()
+
+    finished = _run(transfer, [_job(tmp_path, "step.transform.json", True)])
+
+    assert finished == [("step.transform.json", True)]
+    assert len(transfer.pulls) == 1

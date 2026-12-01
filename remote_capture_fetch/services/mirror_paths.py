@@ -10,49 +10,49 @@
 
 """Where a portable's file goes on the computer joined to it.
 
-The joined computer's current experiment folder already has the
-portable's experiment name (it reads the portable's app_globals), so its
-viewers look in ``<this computer's experiments folder>/<that name>``. A
-file the portable announces lands at the same path under this computer's
-experiments folder as it has under the portable's, where those viewers find
-it as they find a local capture.
+Into the folder Sync Remote Experiments copies that portable's experiments
+into (``Remote-Experiments/<host>``), at the path it has there from its
+experiment folder on, so a later Sync finds it already copied. A file
+outside the portable's experiments goes to
+``<experiment>/OUTSIDE_EXPERIMENTS_DIR_NAME`` there.
 """
 
 # Standard library imports.
 from pathlib import Path, PurePosixPath
 
 # Microdrop utils imports.
-from microdrop_utils.file_handler import file_sha256, is_unsafe_path_part
+from microdrop_utils.file_handler import is_unsafe_path_part
 
 # Local imports.
 from ..consts import OUTSIDE_EXPERIMENTS_DIR_NAME, PORTABLE_EXPERIMENTS_DIR_NAME
 
 
-def mirror_path(remote_path, experiments_root, experiment_name):
-    """Return where the portable's ``remote_path`` goes here.
+def mirror_location(remote_path, mirror_root, experiment_name):
+    """Return where the portable's ``remote_path`` is copied from and to.
 
     Parameters
     ----------
     remote_path : str
         The file's absolute POSIX path on the portable.
-    experiments_root : Path
-        This computer's experiments folder.
+    mirror_root : Path
+        This computer's copy of the portable's experiments folder.
     experiment_name : str
         The portable's current experiment folder name ("" unknown).
 
     Returns
     -------
-    Path
-        Under ``experiments_root``: the file's path from its experiment
-        folder on, when that folder is the current experiment or sits in
-        the portable's experiments folder; else
-        ``<experiment_name>/OUTSIDE_EXPERIMENTS_DIR_NAME/<file name>``.
+    tuple of (str, Path, str)
+        The folder on the portable and the one here that the file sits
+        under, and its POSIX path under each: from its experiment folder on
+        when that folder is the current experiment or sits in the
+        portable's experiments folder; else just its name, here under
+        ``<experiment_name>/OUTSIDE_EXPERIMENTS_DIR_NAME``.
 
     Raises
     ------
     ValueError
         When ``remote_path`` is not absolute or has a part that could leave
-        ``experiments_root``.
+        ``mirror_root``.
     """
     remote = PurePosixPath(remote_path)
 
@@ -64,37 +64,34 @@ def mirror_path(remote_path, experiments_root, experiment_name):
     if not parts or any(is_unsafe_path_part(part) for part in parts):
         raise ValueError(f"Unsafe path from the portable: {remote_path!r}")
 
-    return Path(experiments_root).joinpath(
-        *_parts_under_experiments(parts, experiment_name)
-    )
+    start = _experiment_start(parts, experiment_name)
+
+    if start is not None:
+        remote_root = PurePosixPath(remote.root, *parts[:start])
+
+        return str(remote_root), Path(mirror_root), "/".join(parts[start:])
+
+    outside = Path(mirror_root).joinpath(experiment_name, OUTSIDE_EXPERIMENTS_DIR_NAME)
+
+    return str(remote.parent), outside, remote.name
 
 
-def needs_fetch(local_path, sha256):
-    """Whether ``local_path`` lacks the content hashing to ``sha256``: no
-    file there, or another content. Raises OSError when it cannot be read."""
-    local_path = Path(local_path)
-
-    return not (local_path.is_file() and file_sha256(local_path) == sha256)
-
-
-def _parts_under_experiments(parts, experiment_name):
-    """Return the parts of a portable path (no root) from its experiment
-    folder on."""
+def _experiment_start(parts, experiment_name):
+    """Return the index of a portable path's experiment folder among its
+    parts (no root); None when it is in no experiment."""
     folders = parts[:-1]
 
     if experiment_name and experiment_name in folders:
-        return parts[_last_index(folders, experiment_name) :]
+        return _last_index(folders, experiment_name)
 
     if PORTABLE_EXPERIMENTS_DIR_NAME in folders:
         start = _last_index(folders, PORTABLE_EXPERIMENTS_DIR_NAME) + 1
 
         # A file straight in the experiments folder has no experiment.
         if start < len(folders):
-            return parts[start:]
+            return start
 
-    outside = (OUTSIDE_EXPERIMENTS_DIR_NAME, parts[-1])
-
-    return (experiment_name, *outside) if experiment_name else outside
+    return None
 
 
 def _last_index(items, item):

@@ -18,13 +18,13 @@ never copied twice; a name already taken by other content gets a short
 hash of the new content added.
 
 Downloads land in the store's per-connection cache
-(``remote_connections/devices/<id>/``) or where the caller names; they are
-streamed to a hidden ``.partial`` file and renamed once complete. Uploads
-land in the folder the caller names on the Pi.
+(``remote_connections/devices/<id>/``); they are streamed to a hidden
+``.partial`` file and renamed once complete. Uploads land in the folder the
+caller names on the Pi. Batches of the Pi's files are pulled with rsync
+instead (:mod:`.rsync_pull`).
 """
 
 # Standard library imports.
-import re
 import shlex
 import subprocess
 import threading
@@ -50,6 +50,7 @@ from .consts import (
     TRANSFER_STALL_CHECK_S,
     TRANSFER_TIMEOUT_S,
 )
+from .rsync_pull import rsync_pull
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -62,9 +63,6 @@ REMOTE_HASHES_SCRIPT = (
     'cd -- "$1" 2>/dev/null || exit 0; '
     "find . -maxdepth 1 -type f ! -name '.*' -exec sha256sum -- {} +"
 )
-
-#: A hex SHA-256, as sha256sum prints it.
-SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 
 
 def free_name(file_name, sha256, taken_names):
@@ -177,32 +175,11 @@ class SshFileTransfer(HasTraits):
 
     # ------------------------------------------------ IRemoteFileTransfer
 
-    def remote_sha256(self, remote_path):
-        """Return the hex SHA-256 of the Pi's ``remote_path``."""
+    def fetch(self, remote_path, sha256):
+        """Return a copy of the Pi's ``remote_path``, hashing to ``sha256``,
+        in the cache, copying it down only when no such copy is there yet."""
         file_name = PurePosixPath(remote_path).name
-        output = self._run_ssh(
-            f"sha256sum -- {shlex.quote(str(remote_path))}",
-            f"hash {file_name} on {self.name}",
-        )
-        fields = output.decode(errors="replace").split(maxsplit=1)
-
-        if not fields or not SHA256_PATTERN.fullmatch(fields[0]):
-            raise RemoteFileTransferError(
-                f"Could not hash {file_name} on {self.name}: unexpected answer."
-            )
-
-        return fields[0]
-
-    def fetch(self, remote_path, sha256, local_path=None, on_progress=None):
-        """Return a local copy of the Pi's ``remote_path``, hashing to
-        ``sha256``, at ``local_path`` or in the cache, copying it down only
-        when no such copy is there yet."""
-        file_name = PurePosixPath(remote_path).name
-
-        if local_path is None:
-            local_path = self._cache_path(file_name, sha256)
-
-        local_path = Path(local_path)
+        local_path = self._cache_path(file_name, sha256)
 
         if self._holds(local_path, sha256):
             logger.info(
@@ -216,7 +193,7 @@ class SshFileTransfer(HasTraits):
             f"Device transfer: copying {remote_path} from {self.name} to {local_path}"
         )
 
-        self._download(remote_path, sha256, local_path, on_progress)
+        self._download(remote_path, sha256, local_path)
 
         logger.info(
             f"Device transfer: copied {remote_path} from {self.name} to {local_path}"
@@ -280,6 +257,25 @@ class SshFileTransfer(HasTraits):
 
         return str(remote_path)
 
+    def pull(self, remote_root, relative_paths, local_root):
+        """Copy each of ``relative_paths`` under the Pi's ``remote_root`` to
+        the same path under ``local_root`` in one rsync run; return those
+        now here."""
+
+        try:
+            return rsync_pull(
+                self.destination,
+                self.ssh_options,
+                remote_root,
+                relative_paths,
+                local_root,
+            )
+
+        except RemoteFileTransferError as exc:
+            raise RemoteFileTransferError(
+                f"Could not copy from {self.name}: {exc}"
+            ) from exc
+
     # ------------------------------------------------------------ helpers
 
     def _cache_path(self, file_name, sha256):
@@ -340,7 +336,7 @@ class SshFileTransfer(HasTraits):
                 f"Could not read the device cache {self.cache_dir}: {exc}"
             ) from exc
 
-    def _download(self, remote_path, sha256, local_path, on_progress):
+    def _download(self, remote_path, sha256, local_path):
         """Stream the Pi's ``remote_path`` into ``local_path``, which only
         takes the content once it is complete and hashes to ``sha256``."""
         file_name = PurePosixPath(remote_path).name
@@ -365,7 +361,7 @@ class SshFileTransfer(HasTraits):
         try:
             write_stream_atomically(
                 local_path,
-                self._received_chunks(process, watchdog, what, on_progress),
+                self._received_chunks(process, watchdog, what),
                 expected_sha256=sha256,
             )
 
@@ -391,17 +387,12 @@ class SshFileTransfer(HasTraits):
             process.stderr.close()
 
     @staticmethod
-    def _received_chunks(process, watchdog, what, on_progress):
+    def _received_chunks(process, watchdog, what):
         """Yield ssh's output as it arrives; raise RemoteFileTransferError,
         once it ends, when the copy failed or stalled."""
-        received = 0
 
         while chunk := process.stdout.read1(TRANSFER_CHUNK_BYTES):
             watchdog.feed()
-            received += len(chunk)
-
-            if on_progress is not None:
-                on_progress(received)
 
             yield chunk
 

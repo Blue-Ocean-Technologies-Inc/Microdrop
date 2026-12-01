@@ -8,11 +8,11 @@
 #
 # Thanks for using Microdrop open source!
 
-"""The copies from the joined portable: one queued file, and the progress
+"""The copies from the joined portable: one queued file, and the counts
 the status-bar icon shows."""
 
 # Standard library imports.
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 # Enthought library imports.
 from traits.api import Bool, HasTraits, Instance, Int, Property, Str
@@ -20,18 +20,19 @@ from traits.api import Bool, HasTraits, Instance, Int, Property, Str
 # Local imports.
 from ..consts import FETCHING_GLYPH, FETCHING_GLYPH_COLOR
 
-#: Bytes in a megabyte, for the tooltip.
-BYTES_PER_MB = 1024 * 1024
-
 
 class FetchJob(HasTraits):
     """One file of the portable's to copy here."""
 
-    #: The file's absolute path on the portable.
-    remote_path = Str()
+    #: The folder on the portable and the one here that the file sits
+    #: under, at ``relative_path`` (POSIX) in each.
+    remote_root = Str()
+    local_root = Instance(Path)
+    relative_path = Str()
 
-    #: Where its copy goes here.
-    local_path = Instance(Path)
+    #: The file's absolute path on the portable, and its copy's here.
+    remote_path = Property(Str, observe=["remote_root", "relative_path"])
+    local_path = Property(Instance(Path), observe=["local_root", "relative_path"])
 
     #: What it is (consts.MEDIA_TYPE_*); empty for a file copied only to
     #: go with the next one (a recording's sidecars).
@@ -43,9 +44,18 @@ class FetchJob(HasTraits):
     #: Copied if there, best effort: missing is no failure to report.
     optional = Bool()
 
+    #: Pulls that left this file out so far.
+    misses = Int()
+
+    def _get_remote_path(self):
+        return str(PurePosixPath(self.remote_root, self.relative_path))
+
+    def _get_local_path(self):
+        return self.local_root / self.relative_path
+
     def describe(self):
-        """Return the file's name, for log lines and the tooltip."""
-        return self.local_path.name
+        """Return the file's name, for log lines."""
+        return PurePosixPath(self.relative_path).name
 
 
 class FetchStatus(HasTraits):
@@ -61,10 +71,6 @@ class FetchStatus(HasTraits):
     done = Int()
     failed = Int()
 
-    #: The file being copied, and the bytes of it received so far.
-    current_name = Str()
-    received_bytes = Int()
-
     #: Shown while any copy is waiting or under way.
     visible = Property(Bool, observe="queued")
 
@@ -72,18 +78,8 @@ class FetchStatus(HasTraits):
     glyph = Str(FETCHING_GLYPH)
     glyph_color = Str(FETCHING_GLYPH_COLOR)
 
-    #: Count and progress, on hover.
-    tooltip = Property(
-        Str,
-        observe=[
-            "portable_name",
-            "queued",
-            "done",
-            "failed",
-            "current_name",
-            "received_bytes",
-        ],
-    )
+    #: The counts, on hover.
+    tooltip = Property(Str, observe=["portable_name", "queued", "done", "failed"])
 
     def _get_visible(self):
         return self.queued > 0
@@ -97,21 +93,10 @@ class FetchStatus(HasTraits):
         if self.failed:
             lines.append(f"{self.failed} failed (see the notifications)")
 
-        if self.current_name:
-            received_mb = self.received_bytes / BYTES_PER_MB
-            lines.append(f"{self.current_name}: {received_mb:.1f} MB received")
-
         return "\n".join(lines)
 
     def job_queued(self):
         self.queued += 1
-
-    def job_started(self, job):
-        self.current_name = job.describe()
-        self.received_bytes = 0
-
-    def job_progress(self, received_bytes):
-        self.received_bytes = received_bytes
 
     def job_finished(self, ok):
         """Count a finished job; an emptied queue starts the counts over."""
@@ -122,8 +107,6 @@ class FetchStatus(HasTraits):
         else:
             self.failed += 1
 
-        self.current_name = ""
-        self.received_bytes = 0
         self.queued = max(self.queued - 1, 0)
 
         if not self.queued:

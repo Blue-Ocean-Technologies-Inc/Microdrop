@@ -49,6 +49,11 @@ TRANSFER_TIMEOUT_S = 60
 TRANSFER_CHUNK_BYTES = 256 * 1024
 TRANSFER_STALL_CHECK_S = 1
 
+#: How long (s) a pull's rsync may go without receiving anything, and the
+#: hidden folder an interrupted copy waits in to be resumed.
+PULL_TIMEOUT_S = 30
+PULL_PARTIAL_DIRNAME = ".rsync-partial"
+
 #: Hex digits of a file's SHA-256 added to its name when another file with
 #: different content already holds that name.
 SHORT_HASH_LENGTH = 8
