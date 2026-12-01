@@ -8,6 +8,9 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
+import uuid
+
 # Third-party imports.
 import dramatiq
 from redis.exceptions import RedisError
@@ -27,8 +30,12 @@ from notifications.consts import (
 from microdrop_utils.broker_server_helpers import remove_middleware_from_dramatiq_broker
 from microdrop_utils.dramatiq_pub_sub_helpers import MessageRouterActor
 from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
-from microdrop_utils.remote_join import is_joined_remote
-from microdrop_utils.remote_join_keys import JOIN_LEASE_KEY, parse_holder_value
+from microdrop_utils.remote_join import JoinedRemote, is_joined_remote, joined_remote
+from microdrop_utils.remote_join_keys import (
+    APP_EPOCH_KEY,
+    JOIN_LEASE_KEY,
+    parse_holder_value,
+)
 from microdrop_utils.session_heartbeat import (
     SessionHeartbeat,
     session_owner,
@@ -65,6 +72,9 @@ class MessageRouterPlugin(Plugin):
 
     listener_queue = SESSION_LISTENER_QUEUE
 
+    #: The portable this process joined; None on its own Redis.
+    joined = Instance(JoinedRemote)
+
     # This tells us that the plugin offers the 'greetings' extension point,
     # and that plugins that want to contribute to it must each provide a list
     # of strings (Str).
@@ -92,6 +102,8 @@ class MessageRouterPlugin(Plugin):
         )
 
     def start(self):
+        self.joined = joined_remote()
+
         # Wire the registry's extension-point listeners to this plugin's
         # traits so the handlers below fire when contributions change at
         # runtime. Opt-in (envisage never calls it for you), and only
@@ -139,6 +151,61 @@ class MessageRouterPlugin(Plugin):
         logger.info(f"router listener queue {self.listener_queue} dropped")
 
         self.heartbeat.stop()
+
+    @observe("application:started")
+    def _set_app_epoch(self, event):
+        """Mark this MicroDrop's start for a computer joined to it: its Redis
+        keeps nothing across a restart, so a new epoch tells that computer
+        its routes are gone."""
+
+        if is_joined_remote():
+            return
+
+        epoch = uuid.uuid4().hex
+
+        try:
+            dramatiq.get_broker().client.set(APP_EPOCH_KEY, epoch)
+
+        except RedisError as error:
+            logger.warning(f"app epoch not set: {error}")
+
+            return
+
+        logger.info(f"app epoch set: {epoch}")
+
+    @observe("joined:link:relinked")
+    def _resubscribe_after_relink(self, event):
+        """Empty this process's listener queue and, when the portable dropped
+        them, put its routes back; then say the state can be asked for.
+
+        Runs on the join supervisor's thread. What queued up meanwhile is
+        stale once the state is asked for again, so it is not replayed.
+        """
+        routes_lost = event.new
+        broker = dramatiq.get_broker()
+
+        try:
+            # Before the routes: a portable starting up sweeps the listener
+            # queues without a heartbeat.
+            self.heartbeat.write_key()
+            broker.flush(self.listener_queue)
+
+            if routes_lost:
+                self._update_router_subscriptions(
+                    added=self.actor_topic_routing, removed=[]
+                )
+
+        except RedisError as error:
+            # The link went again; the next relink retries.
+            logger.warning(f"router not restored after the relink: {error}")
+
+            return
+
+        logger.info(
+            f"router listener queue {self.listener_queue} emptied after the relink"
+            f"{'; routes registered again' if routes_lost else ''}"
+        )
+        self.joined.link.resubscribed = True
 
     @observe("application:started")
     def _warn_if_another_instance_shares_redis(self, event):
