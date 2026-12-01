@@ -20,18 +20,28 @@ listener. Responsible for:
   - dispatching Dramatiq-delivered ``started`` / ``success`` / ``error``
     topics onto Qt signals the View binds to.
 """
+
+# Standard library imports.
 import json
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer, Signal, Slot
+# Third-party imports.
 from pydantic import ValidationError
+from PySide6.QtCore import QObject, QTimer, Signal, Slot
+
+# Enthought library imports.
 from traits.api import HasTraits, Instance, Str
 
-from logger.logger_service import get_logger
+# Microdrop package imports.
 from ssh_controls.consts import experiments_sync_publisher
+
+# Local imports.
 from ..preferences import SSHControlPreferences, _sanitize_host
 from .model import SyncDialogModel
+
+# Logger import.
+from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
@@ -41,23 +51,25 @@ TIMEOUT_MS = 60_000
 
 class SyncDialogViewModelSignals(QObject):
     """Qt signals the View binds to for UI updates."""
-    status_changed      = Signal(str)
-    enable_sync_button  = Signal(bool)
-    show_in_progress    = Signal(bool)          # spinner visibility
-    show_timeout_warning = Signal()             # triggers Keep-Waiting/Quit dialog
-    show_message_box    = Signal(str, str, str) # msg_type, title, text
-    close_dialog        = Signal()
+
+    status_changed = Signal(str)
+    enable_sync_button = Signal(bool)
+    show_in_progress = Signal(bool)  # spinner visibility
+    show_timeout_warning = Signal()  # triggers Keep-Waiting/Quit dialog
+    show_message_box = Signal(str, str, str)  # msg_type, title, text
+    close_dialog = Signal()
     # Device ID was auto-derived (or explicitly set via prefs observe) — the
     # View binds this to its device_id QLineEdit so @observe("host") updates
     # on the helper show up in the dialog.
-    device_id_changed   = Signal(str)
+    device_id_changed = Signal(str)
     # local_dest is a derived path (base / device_id). Emitted whenever the
     # device_id changes so the View's read-only label stays current.
-    local_dest_changed  = Signal(str)
+    local_dest_changed = Signal(str)
 
 
 class SyncDialogViewModel(HasTraits):
     """ViewModel for the Sync Remote Experiments dialog."""
+
     model = Instance(SyncDialogModel)
     prefs = Instance(SSHControlPreferences)
     view_signals = Instance(SyncDialogViewModelSignals)
@@ -104,8 +116,7 @@ class SyncDialogViewModel(HasTraits):
         """Called when the user clicks the Sync button."""
         if not all([self.prefs.host, self.prefs.username, self.prefs.port]):
             self.view_signals.show_message_box.emit(
-                "error", "Missing fields",
-                "Host, username and port are required."
+                "error", "Missing fields", "Host, username and port are required."
             )
             return
 
@@ -116,9 +127,10 @@ class SyncDialogViewModel(HasTraits):
         identity_path = self.model.resolve_identity_path(self.prefs.key_name)
         if not Path(identity_path).exists():
             self.view_signals.show_message_box.emit(
-                "error", "SSH key missing",
+                "error",
+                "SSH key missing",
                 f"Expected {identity_path} to exist. "
-                "Generate + upload it via the SSH Key Portal first."
+                "Generate + upload it via the SSH Key Portal first.",
             )
             return
 
@@ -132,9 +144,7 @@ class SyncDialogViewModel(HasTraits):
         self.model.in_progress = True
         self.view_signals.enable_sync_button.emit(False)
         self.view_signals.show_in_progress.emit(True)
-        self.view_signals.status_changed.emit(
-            "Request sent, waiting for backend..."
-        )
+        self.view_signals.status_changed.emit("Request sent, waiting for backend...")
 
         try:
             experiments_sync_publisher.publish(
@@ -148,7 +158,9 @@ class SyncDialogViewModel(HasTraits):
         except ValidationError as e:
             self._reset_ui_state()
             self.view_signals.show_message_box.emit(
-                "error", "Invalid sync request", str(e),
+                "error",
+                "Invalid sync request",
+                str(e),
             )
             return
 

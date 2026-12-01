@@ -14,14 +14,18 @@ Persisted fields (host, port, username, key_name, remote_experiments_path,
 device_id) live on ``SSHControlPreferences`` — see
 ``ssh_controls_ui/preferences.py``.
 """
+
+# Standard library imports.
 from pathlib import Path
 
-from traits.api import HasTraits, Str, Bool, Int, Directory
+# Enthought library imports.
+from traits.api import Bool, Directory, HasTraits, Int, Str
 from traits.etsconfig.api import ETSConfig
 
 
 class SyncDialogModel(HasTraits):
     """Runtime state of the Sync Remote Experiments dialog."""
+
     status = Str("Idle")
     in_progress = Bool(False)
 

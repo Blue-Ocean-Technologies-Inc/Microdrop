@@ -8,11 +8,12 @@
 #
 # Thanks for using Microdrop open source!
 
-import subprocess
+# Standard library imports.
 import os
 import platform
-from typing import List, Optional, Union
+import subprocess
 from pathlib import Path
+from typing import List, Optional, Union
 
 
 class _RsyncWin:
@@ -37,31 +38,31 @@ class _RsyncWin:
                                    executable is in your system's PATH,
                                    'rsync-win.exe' is sufficient.
                                    Otherwise, provide the full path,
-                                   e.g., r"C:\path\to\rsync-win.exe".
+                                   e.g., r"C:\\path\to\rsync-win.exe".
         """
         self.executable_path = executable_path
 
     def sync(
-            self,
-            src: str,
-            dest: str,
-            identity: Optional[str] = None,
-            verbose: bool = False,
-            quiet: bool = False,
-            checksum: bool = False,
-            archive: bool = False,
-            recursive: bool = False,
-            delete: bool = False,
-            exclude: Optional[List[str]] = None,
-            partial: bool = False,
-            progress: bool = False,
-            bwlimit: Optional[Union[int, str]] = None,
-            ipv4: bool = False,
-            ipv6: bool = False,
-            ssh_port: Optional[int] = None,
-            capture_output: bool = True,
-            check: bool = True,
-            timeout: Optional[float] = None,
+        self,
+        src: str,
+        dest: str,
+        identity: Optional[str] = None,
+        verbose: bool = False,
+        quiet: bool = False,
+        checksum: bool = False,
+        archive: bool = False,
+        recursive: bool = False,
+        delete: bool = False,
+        exclude: Optional[List[str]] = None,
+        partial: bool = False,
+        progress: bool = False,
+        bwlimit: Optional[Union[int, str]] = None,
+        ipv4: bool = False,
+        ipv6: bool = False,
+        ssh_port: Optional[int] = None,
+        capture_output: bool = True,
+        check: bool = True,
+        timeout: Optional[float] = None,
     ) -> subprocess.CompletedProcess:
         """
         Executes the rsync-win command with the specified options.
@@ -88,10 +89,10 @@ class _RsyncWin:
                                    (useful for seeing live --progress).
             check (bool): If True (default), raise CalledProcessError on non-zero exit.
             timeout (Optional[float]): Wall-clock seconds before the rsync
-                                       subprocess is killed and ``subprocess.TimeoutExpired``
-                                       is raised. Note: rsync-win.exe does not expose ssh
-                                       options, so this subprocess timeout is the only
-                                       safety net here.
+                subprocess is killed and ``subprocess.TimeoutExpired`` is
+                raised. Note: rsync-win.exe does not expose ssh
+                options, so this subprocess timeout is the only safety net
+                here.
 
         Returns:
             subprocess.CompletedProcess: The result of the command execution.
@@ -158,7 +159,7 @@ class _RsyncWin:
                 capture_output=capture_output,
                 text=True,
                 check=check,
-                encoding='utf-8',
+                encoding="utf-8",
                 timeout=timeout,
             )
             return result
@@ -200,26 +201,26 @@ class _RsyncPosix:
         self.executable_path = executable_path
 
     def sync(
-            self,
-            src: str,
-            dest: str,
-            identity: Optional[str] = None,
-            verbose: bool = False,
-            quiet: bool = False,
-            checksum: bool = False,
-            archive: bool = False,
-            recursive: bool = False,
-            delete: bool = False,
-            exclude: Optional[List[str]] = None,
-            partial: bool = False,
-            progress: bool = False,
-            bwlimit: Optional[Union[int, str]] = None,
-            ipv4: bool = False,
-            ipv6: bool = False,
-            ssh_port: Optional[int] = None,
-            capture_output: bool = True,
-            check: bool = True,
-            timeout: Optional[float] = None,
+        self,
+        src: str,
+        dest: str,
+        identity: Optional[str] = None,
+        verbose: bool = False,
+        quiet: bool = False,
+        checksum: bool = False,
+        archive: bool = False,
+        recursive: bool = False,
+        delete: bool = False,
+        exclude: Optional[List[str]] = None,
+        partial: bool = False,
+        progress: bool = False,
+        bwlimit: Optional[Union[int, str]] = None,
+        ipv4: bool = False,
+        ipv6: bool = False,
+        ssh_port: Optional[int] = None,
+        capture_output: bool = True,
+        check: bool = True,
+        timeout: Optional[float] = None,
     ) -> subprocess.CompletedProcess:
         """
         Executes the standard rsync command with the specified options.
@@ -244,8 +245,8 @@ class _RsyncPosix:
             capture_output (bool): If True (default), capture stdout and stderr.
             check (bool): If True (default), raise CalledProcessError on non-zero exit.
             timeout (Optional[float]): Wall-clock seconds before the rsync
-                                       subprocess is killed and ``subprocess.TimeoutExpired``
-                                       is raised.
+                subprocess is killed and ``subprocess.TimeoutExpired`` is
+                raised.
 
         Returns:
             subprocess.CompletedProcess: The result of the command execution.
@@ -317,7 +318,7 @@ class _RsyncPosix:
                 capture_output=capture_output,
                 text=True,
                 check=check,
-                encoding='utf-8',
+                encoding="utf-8",
                 timeout=timeout,
             )
             return result
@@ -352,9 +353,7 @@ class Rsync:
     """
 
     def __init__(
-            self,
-            windows_executable_path: str = None,
-            posix_executable_path: str = None
+        self, windows_executable_path: str = None, posix_executable_path: str = None
     ):
         """
         Initializes the correct rsync wrapper based on the OS.
@@ -366,7 +365,9 @@ class Rsync:
         self.os_type = platform.system()
         if self.os_type == "Windows":
             if windows_executable_path is None:
-                windows_executable_path = Path(__file__).parent / "rsync-win" / "rsync-win.exe"
+                windows_executable_path = (
+                    Path(__file__).parent / "rsync-win" / "rsync-win.exe"
+                )
             self._wrapper = _RsyncWin(executable_path=str(windows_executable_path))
             print("Running on Windows, using rsync-win.exe wrapper.")
         else:
@@ -377,26 +378,26 @@ class Rsync:
             print(f"Running on {self.os_type}, using standard rsync wrapper.")
 
     def sync(
-            self,
-            src: str,
-            dest: str,
-            identity: Optional[str] = None,
-            verbose: bool = False,
-            quiet: bool = False,
-            checksum: bool = False,
-            archive: bool = False,
-            recursive: bool = False,
-            delete: bool = False,
-            exclude: Optional[List[str]] = None,
-            partial: bool = False,
-            progress: bool = False,
-            bwlimit: Optional[Union[int, str]] = None,
-            ipv4: bool = False,
-            ipv6: bool = False,
-            ssh_port: Optional[int] = None,
-            capture_output: bool = True,
-            check: bool = True,
-            timeout: Optional[float] = None,
+        self,
+        src: str,
+        dest: str,
+        identity: Optional[str] = None,
+        verbose: bool = False,
+        quiet: bool = False,
+        checksum: bool = False,
+        archive: bool = False,
+        recursive: bool = False,
+        delete: bool = False,
+        exclude: Optional[List[str]] = None,
+        partial: bool = False,
+        progress: bool = False,
+        bwlimit: Optional[Union[int, str]] = None,
+        ipv4: bool = False,
+        ipv6: bool = False,
+        ssh_port: Optional[int] = None,
+        capture_output: bool = True,
+        check: bool = True,
+        timeout: Optional[float] = None,
     ) -> subprocess.CompletedProcess:
         """
         Executes the rsync command with the specified options using
@@ -424,8 +425,8 @@ class Rsync:
                                    (useful for seeing live --progress).
             check (bool): If True (default), raise CalledProcessError on non-zero exit.
             timeout (Optional[float]): Wall-clock seconds before the rsync
-                                       subprocess is killed and ``subprocess.TimeoutExpired``
-                                       is raised. Callers handle the exception.
+                subprocess is killed and ``subprocess.TimeoutExpired`` is
+                raised. Callers handle the exception.
 
         Returns:
             subprocess.CompletedProcess: The result of the command execution.
@@ -463,7 +464,6 @@ class Rsync:
 # --- Example Usage ---
 # This block will only run when the script is executed directly
 if __name__ == "__main__":
-
     # 2. Create dummy directories for a safe local test
     SOURCE_DIR = "rsync_test_source"
     DEST_DIR = "rsync_test_dest"
@@ -497,7 +497,7 @@ if __name__ == "__main__":
                 verbose=True,
                 progress=True,
                 delete=True,  # Delete 'old_file.txt' from dest
-                exclude=["logs/"]  # Exclude the 'logs' directory
+                exclude=["logs/"],  # Exclude the 'logs' directory
             )
 
             print("\nSync successful (Example 1).")
@@ -507,9 +507,12 @@ if __name__ == "__main__":
             # Verify
             print("\nVerifying destination (Example 1):")
             print(f"Contents of {DEST_DIR}: {os.listdir(DEST_DIR)}")
-            print(f"data/file1.txt exists: {os.path.exists(os.path.join(DEST_DIR, 'data', 'file1.txt'))}")
-            print(f"logs/ exists (should be False): {os.path.exists(os.path.join(DEST_DIR, 'logs'))}")
-            print(f"old_file.txt exists (should be False): {os.path.exists(os.path.join(DEST_DIR, 'old_file.txt'))}")
+            exists = os.path.exists(os.path.join(DEST_DIR, "data", "file1.txt"))
+            print(f"data/file1.txt exists: {exists}")
+            exists = os.path.exists(os.path.join(DEST_DIR, "logs"))
+            print(f"logs/ exists (should be False): {exists}")
+            exists = os.path.exists(os.path.join(DEST_DIR, "old_file.txt"))
+            print(f"old_file.txt exists (should be False): {exists}")
 
         except (subprocess.CalledProcessError, FileNotFoundError) as e:
             print(f"\nSync failed (Example 1): {e}")
@@ -525,7 +528,7 @@ if __name__ == "__main__":
             verbose=True,
             identity="C:/.ssh/id_rsa_custom",
             ssh_port=2222,
-            check=False  # Prevent raising error on (likely) failure
+            check=False,  # Prevent raising error on (likely) failure
         )
 
         print("\nRemote command executed (or failed gracefully).")
