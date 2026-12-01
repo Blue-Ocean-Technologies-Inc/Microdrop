@@ -34,7 +34,7 @@ from microdrop_utils import ssh_options
 from microdrop_utils.application_home import configure_application_home
 from microdrop_utils.ssh_options import (
     known_hosts_entry,
-    known_hosts_line_hosts,
+    known_hosts_line_is_for,
     known_hosts_lines,
 )
 
@@ -168,9 +168,9 @@ class ConnectionStore(HasTraits):
             for path in (Path(connection.key_path), Path(f"{connection.key_path}.pub")):
                 path.unlink(missing_ok=True)
 
-        entry = known_hosts_entry(connection.host, connection.port)
+        entry = known_hosts_entry(connection.host, connection.port).lower()
         still_used = any(
-            known_hosts_entry(other.host, other.port) == entry
+            known_hosts_entry(other.host, other.port).lower() == entry
             for other in remaining_connections
         )
 
@@ -179,7 +179,9 @@ class ConnectionStore(HasTraits):
                 [
                     line
                     for line in known_hosts_lines(self.known_hosts_path)
-                    if entry not in known_hosts_line_hosts(line)
+                    if not known_hosts_line_is_for(
+                        line, connection.host, connection.port
+                    )
                 ]
             )
 
@@ -191,14 +193,15 @@ class ConnectionStore(HasTraits):
 
     def pin_host_key(self, host, port, key_type, key_base64):
         """Pin a host key, replacing any key pinned earlier for that host."""
-        entry = known_hosts_entry(host, port)
         lines = [
             line
             for line in known_hosts_lines(self.known_hosts_path)
-            if entry not in known_hosts_line_hosts(line)
+            if not known_hosts_line_is_for(line, host, port)
         ]
 
-        self._write_known_hosts([*lines, f"{entry} {key_type} {key_base64}"])
+        self._write_known_hosts(
+            [*lines, f"{known_hosts_entry(host, port)} {key_type} {key_base64}"]
+        )
 
     def _write_known_hosts(self, lines):
         write_text_atomically(

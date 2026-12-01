@@ -70,17 +70,25 @@ def known_hosts_lines(path):
 
 
 def known_hosts_line_hosts(line):
-    """Return the host names a known_hosts line is for."""
-    return line.split()[0].split(",")
+    """Return the host names a known_hosts line is for, lowercase."""
+    return line.split()[0].lower().split(",")
+
+
+def known_hosts_line_is_for(line, host, port):
+    """Return True when a known_hosts line holds the key of ``host`` on
+    ``port``.
+
+    Host names are compared without case, as OpenSSH does; the line keeps
+    the spelling it was written with, the one paramiko looks it up by.
+    """
+    return known_hosts_entry(host, port).lower() in known_hosts_line_hosts(line)
 
 
 def pinned_host_key(path, host, port):
     """Return the ``(key_type, key_base64)`` the known_hosts file ``path``
     holds for a host, or None."""
-    entry = known_hosts_entry(host, port)
-
     for line in known_hosts_lines(path):
-        if entry in known_hosts_line_hosts(line):
+        if known_hosts_line_is_for(line, host, port):
             key_type, key_base64 = line.split()[1:3]
 
             return key_type, key_base64
