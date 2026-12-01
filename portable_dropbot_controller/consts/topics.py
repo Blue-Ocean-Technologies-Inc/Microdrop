@@ -14,6 +14,10 @@
 # backend with a live proxy is the one that acts).
 PORTABLE_DROPBOT_CONNECTED = "hardware/signals/connected"
 PORTABLE_DROPBOT_DISCONNECTED = "hardware/signals/disconnected"
+#: PORTABLE_DROPBOT_DISCONNECTED payload that only re-announces the state to
+#: frontends (a joined GUI resyncing): the backend, which subscribes to the
+#: same topic, ignores it instead of running its disconnect handling.
+DISCONNECTED_REANNOUNCE = "reannounce"
 ELECTRODES_STATE_CHANGE = "hardware/requests/electrodes_state_change"
 SET_REALTIME_MODE = "hardware/requests/set_realtime_mode"
 REALTIME_MODE_UPDATED = "hardware/signals/realtime_mode_updated"

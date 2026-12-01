@@ -36,6 +36,7 @@ from traits.api import HasTraits, Instance, Str, provides
 from microdrop_application.dialogs.pyface_wrapper import error
 from notifications.consts import LOG_RECORDED_EXTRA
 from pluggable_protocol_tree.models.display_state import ProtocolTreeDisplayMessage
+from remote_join_status.consts import RemoteJoinResyncRequestMessage
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_controller_base import (
@@ -43,6 +44,7 @@ from microdrop_utils.dramatiq_controller_base import (
     generate_class_method_dramatiq_listener_actor,
 )
 from microdrop_utils.i_dramatiq_controller_base import IDramatiqControllerBase
+from microdrop_utils.listener_queue import is_other_process
 from microdrop_utils.remote_join import is_joined_remote, joined_host_name
 
 # Local imports.
@@ -523,6 +525,32 @@ class DeviceViewerMessageController(HasTraits):
     def _on_camera_alignment_mirror_request_triggered(self, message):
         """Answer a joined laptop with this portable's camera alignment."""
         self.pane.camera_alignment_mirror.answer_request(message)
+
+    def _on_resync_request_triggered(self, message):
+        """Ask the portable again for all this view mirrors, once this joined
+        laptop's link to it is back."""
+        request = RemoteJoinResyncRequestMessage.model_validate_json(message)
+
+        if is_other_process(request.origin):
+            return
+
+        GUI.invoke_later(self._resync_mirrors)
+
+    def _resync_mirrors(self):
+        pane = self.pane
+
+        logger.info("Device viewer mirrors asking the portable again")
+
+        pane.device_mirror.request_device()
+        pane.publish_controller.request_electrodes_mirror(event=None)
+
+        # Asked for anyway once a device the portable sends loads; this one
+        # covers a device that did not change.
+        if pane.device_mirror.device_sha256:
+            pane.layout_mirror.request_layout()
+
+        if pane.camera_alignment_mirror.portable_feed_active:
+            pane.camera_alignment_mirror.request_alignment()
 
     def _on_camera_alignment_push_triggered(self, message):
         """Take a joined laptop's confirmed camera alignment as this one."""
