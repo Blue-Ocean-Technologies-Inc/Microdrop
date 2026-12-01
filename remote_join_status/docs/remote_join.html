@@ -663,7 +663,7 @@ password again.</p>
 <article class="term" id="joined-lock">
   <h3>Lock the portable <span class="where">join icon ▸ Remote Join</span></h3>
   <p>Tick <span class="ui">Lock portable inputs</span> in the Remote Join details so nobody changes things on the touchscreen by
-  accident. The join icon turns amber with a <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-lock"/></svg></span> lock. The portable's screen stays
+  accident. The join icon turns amber with a <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-lock"/></svg></span> lock (amber means locked). The portable's screen stays
   visible, with a card saying who is in control.</p>
   <p>To unlock at the portable, press and hold its <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-lock_open"/></svg></span> unlock button until it
   lets go (<em>Hold to unlock</em>, 2 s unless set otherwise under <span class="ui">Input Lock</span> in the same preferences
@@ -694,6 +694,10 @@ password again.</p>
 <table class="small">
   <thead><tr><th>You see</th><th>What to do</th></tr></thead>
   <tbody>
+    <tr><td>Join icon is <strong>amber</strong></td><td>The portable's inputs are locked. Untick <span class="ui">Lock portable inputs</span> to release them.</td></tr>
+    <tr><td>Join icon is <strong>blue</strong></td><td>The connection dropped and MicroDrop is reconnecting. Nothing to do unless it turns red.</td></tr>
+    <tr><td>Join icon is <strong>red</strong></td><td>Connection lost. See <strong>Portable unreachable</strong> below.</td></tr>
+    <tr><td>Icon on the portable is <strong>teal</strong></td><td>New computers are allowed to connect to the portable for now. It turns off by itself.</td></tr>
     <tr><td><em>Unreachable: …</em> on the card</td><td>Check the portable is on and on the same network. Try its IP address
     instead of its name.</td></tr>
     <tr><td><em>MicroDrop isn't running on …</em></td><td>Start MicroDrop on the portable, then click
