@@ -136,6 +136,13 @@ motor_params = VGroup(
     show_border=True,
 )
 
+#: traitsui sorts a mapping by label; the "1:" / "2:" prefixes keep Main
+#: first and are stripped from what the selector shows.
+HEATER_CHANNEL_CHOICES = {
+    channel: f"{position}:{label}"
+    for position, (channel, label) in enumerate(HEATER_CHANNEL_LABELS.items(), 1)
+}
+
 _pid_spin_box = DoubleSpinBoxEditor(
     low=TEMP_PID_GAIN_BOUNDS[0],
     high=TEMP_PID_GAIN_BOUNDS[1],
@@ -148,7 +155,7 @@ heater_tuning = VGroup(
         "heater_channel",
         label="Heater",
         style="custom",
-        editor=EnumEditor(values=HEATER_CHANNEL_LABELS, cols=2),
+        editor=EnumEditor(values=HEATER_CHANNEL_CHOICES, cols=2),
         tooltip="Main heater (channel 0, under the chip) or Aux heater "
         "(channel 1, on the side)",
     ),

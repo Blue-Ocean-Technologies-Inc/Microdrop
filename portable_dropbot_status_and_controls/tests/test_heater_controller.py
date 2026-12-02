@@ -120,3 +120,16 @@ def test_temp_updated_reading_lands_on_the_matching_heater():
 
     assert model.aux.temp_info_display == "41.26 °C (target 45.00 °C, output 12.3 %)"
     assert model.main.temp_info_display == "-"
+
+
+def test_disconnect_resets_enabled_without_publishing(wired):
+    model, _controller, sent = wired
+    model.connected = True
+    model.main.enabled = True
+    sent.clear()
+
+    model.connected = False
+
+    assert not model.main.enabled
+    assert not model.aux.enabled
+    assert sent == []

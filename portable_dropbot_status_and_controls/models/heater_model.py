@@ -60,6 +60,9 @@ class HeaterChannelModel(HasTraits):
     #: Requested heater-control state; the board does not report a
     #: per-channel on/off, so this shows what was last asked for.
     enabled = Bool()
+    #: True while ``enabled`` is being reset to a state the board is
+    #: already in, so the controller does not publish it as a request.
+    resetting = Bool()
 
     read_info_button = Button("Read")
     temp_info_display = Str("-", desc="Last reading of this heater")
@@ -110,6 +113,18 @@ class PortableDropbotHeaterModel(BaseStatusModel):
         return parse_presets(
             DEFAULT_TEMPERATURE_PRESETS, *TEMP_TARGET_C_BOUNDS, decimals=1
         )
+
+    @observe("connected")
+    def _reset_enabled_on_disconnect(self, event):
+        # The board turns its heaters off with the link; the last request
+        # would otherwise keep the schematic lit and invert the next click.
+        if event.new:
+            return
+
+        for heater in self.heaters:
+            heater.resetting = True
+            heater.enabled = False
+            heater.resetting = False
 
     def heater_for_channel(self, channel):
         """Return the heater model of a board channel, or None for an unknown one."""

@@ -68,6 +68,9 @@ class HeaterController(Controller):
 
     @observe("model:[main,aux]:enabled")
     def _on_enabled_changed(self, event):
+        if event.object.resetting:
+            return
+
         publish_message(
             topic=TEMP_CONTROL,
             message=json.dumps({"channel": event.object.channel, "on": event.new}),
