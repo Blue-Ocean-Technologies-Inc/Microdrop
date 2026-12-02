@@ -1,3 +1,10 @@
+## [v1.57.1](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.57.1) (2026-12-01)
+
+### Fix
+
+- **remote_portal**: dedup and cap key attempts when adding a portable ([`3276de7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/3276de7c154698584ba45d7315540f34fdc63da7))
+- **remote_portal**: skip passphrase-protected SSH keys when adding a portable ([`ea78c34`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/ea78c34421d55bcd1ee6c7f1ada3c7de96d6c8b9))
+
 ## [v1.57.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.57.0) (2026-12-01)
 
 ### Feat
