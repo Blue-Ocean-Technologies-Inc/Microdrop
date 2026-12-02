@@ -26,6 +26,8 @@ from microdrop_style.colors import BLACK, WARNING_COLOR
 #: the pane, floored so the boxes stay clickable.
 SCHEMATIC_HEIGHT_PX = 90
 SCHEMATIC_MIN_WIDTH_PX = 160
+#: The drawing is centred in the pane and never wider than this.
+SCHEMATIC_MAX_CONTENT_WIDTH_PX = 320
 SCHEMATIC_MARGIN_PX = 4
 SCHEMATIC_GAP_PX = 8
 SCHEMATIC_CORNER_RADIUS_PX = 6
@@ -72,6 +74,9 @@ class HeaterSchematicWidget(QtWidgets.QWidget):
             -SCHEMATIC_MARGIN_PX,
             -SCHEMATIC_MARGIN_PX,
         )
+        spare = max(0.0, inner.width() - SCHEMATIC_MAX_CONTENT_WIDTH_PX)
+        inner.adjust(spare / 2, 0, -spare / 2, 0)
+
         side_width = inner.width() * SCHEMATIC_SIDE_BOX_FRACTION
         offset = side_width + SCHEMATIC_GAP_PX
 

@@ -12,7 +12,7 @@
 import json
 
 # Enthought library imports.
-from pyface.qt import QtWidgets
+from pyface.qt import QtCore, QtWidgets
 from traits.api import observe
 from traitsui.api import Controller
 
@@ -36,6 +36,8 @@ HEATER_PANE_SPACING_PX = 3
 #: Left, top, right, bottom inside each Main / Aux section box.
 HEATER_SECTION_MARGINS_PX = (4, 2, 4, 2)
 
+_CENTRE_TOP = QtCore.Qt.AlignmentFlag.AlignHCenter | QtCore.Qt.AlignmentFlag.AlignTop
+
 
 class HeaterController(Controller):
     """Each heater's toggle and buttons -> heater request topics, tagged
@@ -51,8 +53,29 @@ class HeaterController(Controller):
                 layout.setContentsMargins(*HEATER_SECTION_MARGINS_PX)
 
         stretch_group_layouts_horizontally(info.ui.control)
+        self._centre_section_columns(info.ui.control)
 
         return super().init(info)
+
+    def _centre_section_columns(self, top_control):
+        """Give the Main and Aux section boxes one shared width and centre
+        the pair, instead of letting them stretch to the pane edges."""
+        for layout in top_control.findChildren(QtWidgets.QBoxLayout):
+            boxes = [
+                item.widget()
+                for item in map(layout.itemAt, range(layout.count()))
+                if isinstance(item.widget(), QtWidgets.QGroupBox)
+            ]
+
+            if len(boxes) < 2:
+                continue
+
+            width = max(box.sizeHint().width() for box in boxes)
+
+            for box in boxes:
+                box.setFixedWidth(width)
+
+            layout.setAlignment(_CENTRE_TOP)
 
     @observe("model:[main,aux]:set_target_button")
     def _set_target(self, event):
