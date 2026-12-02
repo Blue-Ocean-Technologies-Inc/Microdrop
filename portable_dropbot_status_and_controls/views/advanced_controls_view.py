@@ -9,17 +9,42 @@
 # Thanks for using Microdrop open source!
 
 """The Advanced Controls pane, unlocked only in Advanced Mode (Edit
-menu): the power-system buzzer, and per-motor mechanical tuning laid
-out like the vendor UI's Motor Params tab. Params workflow: Read →
+menu): the power-system buzzer, per-motor mechanical tuning laid
+out like the vendor UI's Motor Params tab, and the heater PID tuning
+and auto-tune of one selected channel. Params workflow: Read →
 edit → Write (RAM; live on the motor's next idle moment, lost on
 reboot) → Preset to Flash. A motor-board reboot is only needed for
 boot-only settings: the board re-runs its boot homing after it."""
 
 # Enthought library imports.
-from traitsui.api import HGroup, Item, Label, TextEditor, UItem, VGrid, VGroup, View
+from traitsui.api import (
+    EnumEditor,
+    HGroup,
+    InstanceEditor,
+    Item,
+    Label,
+    TextEditor,
+    UItem,
+    VGrid,
+    VGroup,
+    View,
+)
+
+# Microdrop package imports.
+from portable_dropbot_controller.consts import (
+    HEATER_CHANNEL_LABELS,
+    TEMP_PID_GAIN_BOUNDS,
+)
 
 # Microdrop utils imports.
-from microdrop_utils.traitsui_qt_helpers import InPlaceToggleEditor
+from microdrop_utils.traitsui_qt_helpers import (
+    DoubleSpinBoxEditor,
+    IconToggleEditor,
+    InPlaceToggleEditor,
+)
+
+# Local imports.
+from .heater_tune_view import HeaterTuneView
 
 locked_hint = VGroup(
     Label("Enable Advanced Mode (Edit menu) to use the advanced controls."),
@@ -111,9 +136,84 @@ motor_params = VGroup(
     show_border=True,
 )
 
+#: traitsui sorts a mapping by label; the "1:" / "2:" prefixes keep Main
+#: first and are stripped from what the selector shows.
+HEATER_CHANNEL_CHOICES = {
+    channel: f"{position}:{label}"
+    for position, (channel, label) in enumerate(HEATER_CHANNEL_LABELS.items(), 1)
+}
+
+_pid_spin_box = DoubleSpinBoxEditor(
+    low=TEMP_PID_GAIN_BOUNDS[0],
+    high=TEMP_PID_GAIN_BOUNDS[1],
+    decimals=3,
+    step=0.1,
+)
+
+heater_tuning = VGroup(
+    Item(
+        "heater_channel",
+        label="Heater",
+        style="custom",
+        editor=EnumEditor(values=HEATER_CHANNEL_CHOICES, cols=2),
+        tooltip="Main heater (channel 0, under the chip) or Aux heater "
+        "(channel 1, on the side)",
+    ),
+    VGroup(
+        HGroup(
+            UItem(
+                "show_pid",
+                editor=IconToggleEditor(),
+                tooltip="Show or hide the heater PID tuning",
+            ),
+            Label("PID Tuning"),
+        ),
+        VGroup(
+            Item("pid_kp", label="Kp", editor=_pid_spin_box),
+            Item("pid_ki", label="Ki", editor=_pid_spin_box),
+            Item("pid_kd", label="Kd", editor=_pid_spin_box),
+            Item("pid_period_ms", label="Period (ms)"),
+            HGroup(
+                UItem(
+                    "read_pid_button",
+                    tooltip="Read the selected channel's PID settings",
+                ),
+                UItem(
+                    "apply_pid_button",
+                    tooltip="Write these PID settings to the selected "
+                    "channel; gains 0–100, Kp and Ki not both 0",
+                ),
+            ),
+            Item("pid_status", style="readonly", label="Status"),
+            visible_when="show_pid",
+        ),
+    ),
+    VGroup(
+        HGroup(
+            UItem(
+                "show_auto_tune",
+                editor=IconToggleEditor(),
+                tooltip="Show or hide the heater auto-tune",
+            ),
+            Label("Auto-tune"),
+        ),
+        VGroup(
+            UItem(
+                "heater_tune",
+                style="custom",
+                editor=InstanceEditor(view=HeaterTuneView),
+            ),
+            visible_when="show_auto_tune",
+        ),
+    ),
+    label="Heater Tuning",
+    show_border=True,
+)
+
 controls = VGroup(
     buzzer,
     motor_params,
+    heater_tuning,
     visible_when="advanced_mode",
     enabled_when="connected",
 )

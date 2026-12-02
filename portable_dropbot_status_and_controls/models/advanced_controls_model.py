@@ -9,24 +9,44 @@
 # Thanks for using Microdrop open source!
 
 # Enthought library imports.
-from traits.api import Any, Bool, Button, Dict, Enum, Float, Int, List, Str
+from traits.api import (
+    Any,
+    Bool,
+    Button,
+    Dict,
+    Enum,
+    Float,
+    Instance,
+    Int,
+    List,
+    Range,
+    Str,
+    observe,
+)
 
 # Microdrop package imports.
 from microdrop_application.helpers import is_advanced_mode
-from portable_dropbot_controller.consts import MOTOR_IDS
+from portable_dropbot_controller.consts import (
+    MOTOR_IDS,
+    TEMP_CHANNEL_MAX,
+    TEMP_PID_GAIN_BOUNDS,
+    TEMP_PID_PERIOD_MS_BOUNDS,
+)
 from template_status_and_controls.base_model import BaseStatusModel
 
 # Local imports.
 from ..consts import PORTABLE_DROPBOT_IMAGE
+from .heater_tune_model import HeaterTuneModel
 
 
 class PortableDropbotAdvancedControlsModel(BaseStatusModel):
     """Qt-free state for the Advanced Controls pane: the power-system
-    buzzer plus one motor's mechanical tuning struct
+    buzzer, one motor's mechanical tuning struct
     (MOTOR_PARAM_FIELDS wire order), read from the board into the
     field traits below, written back to RAM (live on the motor's next
-    idle moment) and presetted to flash. Speeds are real µm/s on every
-    firmware. Unlocked only in Advanced Mode."""
+    idle moment) and presetted to flash, and the heater PID tuning and
+    auto-tune of one selected heater channel. Speeds are real µm/s on
+    every firmware. Unlocked only in Advanced Mode."""
 
     DEFAULT_ICON_PATH = PORTABLE_DROPBOT_IMAGE
 
@@ -110,3 +130,42 @@ class PortableDropbotAdvancedControlsModel(BaseStatusModel):
     preset_button = Button("Preset to Flash")
     reboot_button = Button("Reboot Motor Board")
     params_status = Str("-", desc="Last read/write/preset/reboot outcome")
+
+    # ---- Heater tuning (own heater selector: 0 = Main, 1 = Aux; the
+    # Heater pane drives both at once, so the panes share no state) ------
+    heater_channel = Range(
+        0,
+        TEMP_CHANNEL_MAX,
+        0,
+        mode="spinner",
+        desc="heater tuned here: channel 0 is the Main heater, channel 1 the Aux",
+    )
+
+    # ---- PID tuning (chevron-collapsed) ------------------------------
+    show_pid = Bool(False)
+    #: The gains start empty and are filled from the board (read on connect
+    #: and on a channel switch), as in the vendor UI: there is no safe
+    #: default set, and Apply refuses the Kp = Ki = 0 the firmware refuses.
+    pid_kp = Range(*TEMP_PID_GAIN_BOUNDS, 0.0, desc="heater PID proportional gain")
+    pid_ki = Range(*TEMP_PID_GAIN_BOUNDS, 0.0, desc="heater PID integral gain")
+    pid_kd = Range(*TEMP_PID_GAIN_BOUNDS, 0.0, desc="heater PID derivative gain")
+    pid_period_ms = Range(
+        *TEMP_PID_PERIOD_MS_BOUNDS,
+        1000,
+        mode="spinner",
+        desc="heater PID control period (ms)",
+    )
+    pid_status = Str("-", desc="last PID read / apply outcome")
+    read_pid_button = Button("Read PID")
+    apply_pid_button = Button("Apply PID")
+
+    # ---- Heater auto-tune (chevron-collapsed) ------------------------
+    show_auto_tune = Bool(False)
+    #: Tunes the selected channel; Apply writes the channel it fitted.
+    heater_tune = Instance(HeaterTuneModel, ())
+
+    @observe("connected")
+    def _end_heater_tune_on_disconnect(self, event):
+        # The backend ends a tune on a lost link; its done may never arrive.
+        if not event.new:
+            self.heater_tune.running = False

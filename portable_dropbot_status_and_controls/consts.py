@@ -22,6 +22,7 @@ from device_viewer.consts import (
 from microdrop_application.consts import ADVANCED_MODE_CHANGE
 from pluggable_protocol_tree.consts import PROTOCOL_TREE_ROW_SELECTED
 from portable_dropbot_controller.consts import (
+    AUX_HEATER_CHANNEL,
     CHIP_DETECT_RULE_ANY_POGO,
     CHIP_DETECT_RULE_BOTH_POGOS,
     CHIP_DETECT_RULE_PRESENCE,
@@ -34,6 +35,7 @@ from portable_dropbot_controller.consts import (
     HEATER_TUNE_PROGRESS,
     HEATER_TUNE_VERIFY_DONE,
     MAGNET_ENGAGE_UPDATED,
+    MAIN_HEATER_CHANNEL,
     MOTOR_PARAMS_UPDATED,
     PMT_ACQUIRE_DONE,
     PMT_ADC_UPDATED,
@@ -41,7 +43,6 @@ from portable_dropbot_controller.consts import (
     PMT_CAPTURE_PROGRESS,
     PMT_SPOTS_UPDATED,
     PMT_STREAM_UPDATED,
-    PMT_UPDATED,
     PORTABLE_DROPBOT_CONNECTED,
     PORTABLE_DROPBOT_DISCONNECTED,
     STATUS_UPDATED,
@@ -51,6 +52,10 @@ from portable_dropbot_controller.consts import (
 # This module's package.
 PKG = ".".join(__name__.split(".")[:-1])
 PKG_name = PKG.title().replace("_", " ")
+
+#: The View-menu block every dock pane of this plugin lists under, apart
+#: from the other panes (see microdrop_utils.dock_pane_toggle_groups).
+VIEW_MENU_GROUP = PKG
 
 current_folder_path = os.path.dirname(os.path.abspath(__file__))
 #: Placeholder device photo (a DropBot image) until the portable
@@ -89,7 +94,7 @@ DISPLAY_SCALE_DEFAULT_PERCENT = 100
 #: independently.
 MOTORS_LISTENER = f"{PKG}_motors_listener"
 CALIBRATION_LISTENER = f"{PKG}_calibration_listener"
-MORE_CONTROLS_LISTENER = f"{PKG}_more_controls_listener"
+HEATER_LISTENER = f"{PKG}_heater_listener"
 ADVANCED_CONTROLS_LISTENER = f"{PKG}_advanced_controls_listener"
 PMT_CAPTURE_LISTENER = f"{PKG}_pmt_capture_listener"
 FLUORESCENCE_CAPTURE_LISTENER = f"{PKG}_fluorescence_capture_listener"
@@ -124,17 +129,13 @@ ACTOR_TOPIC_DICT = {
     #     PORTABLE_DROPBOT_DISCONNECTED,
     #     CALIBRATION_UPDATED,
     # ],
-    MORE_CONTROLS_LISTENER: [
+    HEATER_LISTENER: [
         PORTABLE_DROPBOT_CONNECTED,
         PORTABLE_DROPBOT_DISCONNECTED,
+        #: The cards' readings, PWM, target and on/off ride in the stream.
+        STATUS_UPDATED,
+        #: A reading in answer to a TEMP_READ_INFO; the fallback source.
         TEMP_UPDATED,
-        PMT_UPDATED,
-        #: The heater auto-tune group's progress, result, apply outcome and
-        #: verify run outcome.
-        HEATER_TUNE_PROGRESS,
-        HEATER_TUNE_DONE,
-        HEATER_TUNE_APPLIED,
-        HEATER_TUNE_VERIFY_DONE,
     ],
     PMT_CAPTURE_LISTENER: [
         PORTABLE_DROPBOT_CONNECTED,
@@ -164,12 +165,19 @@ ACTOR_TOPIC_DICT = {
         PROTOCOL_RUNNING,
     ],
     #: The advanced-only pane also tracks the Edit-menu Advanced Mode
-    #: toggle, which is what unlocks its controls.
+    #: toggle, which is what unlocks its controls, and carries the heater
+    #: PID tuning (TEMP_UPDATED's PID readbacks) and auto-tune (progress,
+    #: result, apply outcome and verify run outcome).
     ADVANCED_CONTROLS_LISTENER: [
         PORTABLE_DROPBOT_CONNECTED,
         PORTABLE_DROPBOT_DISCONNECTED,
         MOTOR_PARAMS_UPDATED,
         ADVANCED_MODE_CHANGE,
+        TEMP_UPDATED,
+        HEATER_TUNE_PROGRESS,
+        HEATER_TUNE_DONE,
+        HEATER_TUNE_APPLIED,
+        HEATER_TUNE_VERIFY_DONE,
     ],
     MAGNET_ENGAGE_LISTENER: [MAGNET_ENGAGE_UPDATED],
 }
@@ -184,8 +192,33 @@ HUMIDITY_SENSOR_DEAD_RAW = 0xFFFF
 #: bit0 fan 1 (every board), bit1 fan 2 (MCU05 boards only).
 FAN_DUTY_BITS = {"Fan 1": 0x01, "Fan 2": 0x02}
 #: STATUS temp_onoff is a bitmask of the heater loops running: bit0 channel 0
-#: (Heater 1), bit1 channel 1 (Heater 2), the More Controls naming.
+#: (Heater 1), bit1 channel 1 (Heater 2), the Heater pane naming.
 HEATER_ONOFF_BITS = {"Heater 1": 0x01, "Heater 2": 0x02}
+#: The STATUS fields each heater channel reads from, and its temp_onoff bit:
+#: (current temp, target temp, output power %, on/off bit). Channel 1's
+#: fields ride in the STATUS tail (MCU 1.0.1.33+), absent on older boards.
+HEATER_STATUS_FIELDS = {
+    MAIN_HEATER_CHANNEL: (
+        "cur_temp",
+        "target_temp",
+        "out_power",
+        HEATER_ONOFF_BITS["Heater 1"],
+    ),
+    AUX_HEATER_CHANNEL: (
+        "cur_temp1",
+        "target_temp1",
+        "out_power1",
+        HEATER_ONOFF_BITS["Heater 2"],
+    ),
+}
+#: A preset counts as the heater's active one when its value is within this
+#: of the heater's target (°C), so float noise cannot hide the highlight; a
+#: reported target within it also counts as the one a request asked for.
+HEATER_PRESET_MATCH_TOLERANCE_C = 0.05
+#: How long (s) a requested on/off state or target is awaited from the board
+#: before its report wins even if it still shows the old value, so a refused
+#: or failed request snaps the card back to the truth.
+HEATER_REQUEST_PENDING_S = 3.0
 
 #: Rolling window of live PMT stream values kept for the plot and stats.
 PMT_LIVE_WINDOW_SAMPLES = 3000

@@ -74,7 +74,7 @@ class PortableDropbotStatusAndControlsPlugin(BaseStatusPlugin):
             PortableDropbotAdvancedControlsDockPane,
             # PortableDropbotCalibrationDockPane,
             PortableDropbotFluorescenceCaptureDockPane,
-            PortableDropbotMoreControlsDockPane,
+            PortableDropbotHeaterDockPane,
             PortableDropbotMotorsDockPane,
             PortableDropbotPmtCaptureDockPane,
         )
@@ -84,7 +84,7 @@ class PortableDropbotStatusAndControlsPlugin(BaseStatusPlugin):
             # PortableDropbotCalibrationDockPane,
             PortableDropbotPmtCaptureDockPane,
             PortableDropbotFluorescenceCaptureDockPane,
-            PortableDropbotMoreControlsDockPane,
+            PortableDropbotHeaterDockPane,
             PortableDropbotAdvancedControlsDockPane,
         ]
 

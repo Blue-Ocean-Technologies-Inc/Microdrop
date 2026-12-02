@@ -8,9 +8,10 @@
 #
 # Thanks for using Microdrop open source!
 
-"""The heater auto-tune group, embedded in the More Controls pane's heater
-controls (it tunes and verifies the selected channel); standalone-
-instantiable as ``HeaterTuneModel().edit_traits(view=HeaterTuneView)``."""
+"""The heater auto-tune group, embedded in the Advanced Controls pane's
+Heater Tuning group (it tunes and verifies the selected channel);
+standalone-instantiable as
+``HeaterTuneModel().edit_traits(view=HeaterTuneView)``."""
 
 # Enthought library imports.
 from traitsui.api import HGroup, InstanceEditor, Item, UItem, VGroup, View

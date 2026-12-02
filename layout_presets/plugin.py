@@ -31,6 +31,7 @@ from .consts import (
     PRESETS_DIRNAME,
     VIEW_MENU_LAYOUT_GROUP_ID,
     VIEW_MENU_PATH,
+    VIEW_MENU_TASK_TOGGLE_GROUP_ID,
     PKG_name,
 )
 from .models.preset_store import PresetStore, task_layout_for
@@ -128,7 +129,9 @@ class LayoutPresetsPlugin(Plugin):
                         id=LAYOUT_PRESETS_GROUP_ID,
                         factory=self._view_menu_group,
                         path=VIEW_MENU_PATH,
-                        after=VIEW_MENU_LAYOUT_GROUP_ID,
+                        # Between the plugin-contributed items and Reset Layout.
+                        after=VIEW_MENU_TASK_TOGGLE_GROUP_ID,
+                        before=VIEW_MENU_LAYOUT_GROUP_ID,
                     ),
                 ],
             )

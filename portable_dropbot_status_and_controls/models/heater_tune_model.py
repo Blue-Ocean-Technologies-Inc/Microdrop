@@ -8,7 +8,7 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Qt-free state of the heater auto-tune group (More Controls pane): the
+"""Qt-free state of the heater auto-tune group (Advanced Controls pane): the
 step capture's parameters, the running run's progress and live plot, the
 last fit with a proposal per tuning style, which Apply writes after a
 confirm, and the verify run that checks the gains on the board."""

@@ -183,8 +183,11 @@ from .hardware import light_fan_state_publisher as light_fan_state_publisher
 from .hardware import (
     start_device_monitoring_publisher as start_device_monitoring_publisher,
 )
+from .heater import AUX_HEATER_CHANNEL as AUX_HEATER_CHANNEL
 from .heater import DEFAULT_TEMP_CHANNEL as DEFAULT_TEMP_CHANNEL
+from .heater import HEATER_CHANNEL_LABELS as HEATER_CHANNEL_LABELS
 from .heater import HEATER_FAILSAFE_ALARM_CODES as HEATER_FAILSAFE_ALARM_CODES
+from .heater import MAIN_HEATER_CHANNEL as MAIN_HEATER_CHANNEL
 from .heater import TEMP_CHANNEL_MAX as TEMP_CHANNEL_MAX
 from .heater import TEMP_PID_GAIN_BOUNDS as TEMP_PID_GAIN_BOUNDS
 from .heater import TEMP_PID_PERIOD_MS_BOUNDS as TEMP_PID_PERIOD_MS_BOUNDS
