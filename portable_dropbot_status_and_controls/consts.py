@@ -22,6 +22,7 @@ from device_viewer.consts import (
 from microdrop_application.consts import ADVANCED_MODE_CHANGE
 from pluggable_protocol_tree.consts import PROTOCOL_TREE_ROW_SELECTED
 from portable_dropbot_controller.consts import (
+    AUX_HEATER_CHANNEL,
     CHIP_DETECT_RULE_ANY_POGO,
     CHIP_DETECT_RULE_BOTH_POGOS,
     CHIP_DETECT_RULE_PRESENCE,
@@ -34,6 +35,7 @@ from portable_dropbot_controller.consts import (
     HEATER_TUNE_PROGRESS,
     HEATER_TUNE_VERIFY_DONE,
     MAGNET_ENGAGE_UPDATED,
+    MAIN_HEATER_CHANNEL,
     MOTOR_PARAMS_UPDATED,
     PMT_ACQUIRE_DONE,
     PMT_ADC_UPDATED,
@@ -130,6 +132,9 @@ ACTOR_TOPIC_DICT = {
     HEATER_LISTENER: [
         PORTABLE_DROPBOT_CONNECTED,
         PORTABLE_DROPBOT_DISCONNECTED,
+        #: The cards' readings, PWM, target and on/off ride in the stream.
+        STATUS_UPDATED,
+        #: A reading in answer to a TEMP_READ_INFO; the fallback source.
         TEMP_UPDATED,
     ],
     PMT_CAPTURE_LISTENER: [
@@ -189,6 +194,26 @@ FAN_DUTY_BITS = {"Fan 1": 0x01, "Fan 2": 0x02}
 #: STATUS temp_onoff is a bitmask of the heater loops running: bit0 channel 0
 #: (Heater 1), bit1 channel 1 (Heater 2), the Heater pane naming.
 HEATER_ONOFF_BITS = {"Heater 1": 0x01, "Heater 2": 0x02}
+#: The STATUS fields each heater channel reads from, and its temp_onoff bit:
+#: (current temp, target temp, output power %, on/off bit). Channel 1's
+#: fields ride in the STATUS tail (MCU 1.0.1.33+), absent on older boards.
+HEATER_STATUS_FIELDS = {
+    MAIN_HEATER_CHANNEL: (
+        "cur_temp",
+        "target_temp",
+        "out_power",
+        HEATER_ONOFF_BITS["Heater 1"],
+    ),
+    AUX_HEATER_CHANNEL: (
+        "cur_temp1",
+        "target_temp1",
+        "out_power1",
+        HEATER_ONOFF_BITS["Heater 2"],
+    ),
+}
+#: A preset counts as the heater's active one when its value is within this
+#: of the heater's target (°C), so float noise cannot hide the highlight.
+HEATER_PRESET_MATCH_TOLERANCE_C = 0.05
 
 #: Rolling window of live PMT stream values kept for the plot and stats.
 PMT_LIVE_WINDOW_SAMPLES = 3000

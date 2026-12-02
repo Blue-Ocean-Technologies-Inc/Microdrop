@@ -20,6 +20,7 @@ from traits.api import (
     Property,
     Range,
     Str,
+    Union,
     observe,
 )
 
@@ -33,7 +34,11 @@ from portable_dropbot_controller.consts import (
 from template_status_and_controls.base_model import BaseStatusModel
 
 # Local imports.
-from ..consts import DEFAULT_TEMPERATURE_PRESETS, PORTABLE_DROPBOT_IMAGE
+from ..consts import (
+    DEFAULT_TEMPERATURE_PRESETS,
+    HEATER_PRESET_MATCH_TOLERANCE_C,
+    PORTABLE_DROPBOT_IMAGE,
+)
 from ..preferences import PortableDropbotSettingsPreferences
 from .presets import parse_presets
 
@@ -52,21 +57,101 @@ class HeaterChannelModel(HasTraits):
         desc="heater target temperature (°C); the board refuses targets "
         "within 5 °C of its heater max temperature (120 °C by default)",
     )
+    #: Fired to send ``temp_target_c`` to the board.
     set_target_button = Button("Set Target")
     #: Target quick picks (°C); the pane model keeps them in step with
     #: the Portable DropBot Settings preferences.
     temperature_presets = List(Float)
 
-    #: Requested heater-control state; the board does not report a
-    #: per-channel on/off, so this shows what was last asked for.
+    #: The preset equal to the target (within a tolerance), or None when
+    #: the target matches no preset; the card highlights that button.
+    active_preset_c = Property(
+        Union(None, Float), observe="temp_target_c, temperature_presets.items"
+    )
+
+    #: Whether the heater loop is on; synced from the board's STATUS
+    #: ``temp_onoff`` and toggled by a click on the card.
     enabled = Bool()
-    #: True while ``enabled`` is being reset to a state the board is
-    #: already in, so the controller does not publish it as a request.
+    #: True while ``enabled`` is being set to a state the board already
+    #: reports, so the controller does not publish it as a request.
     resetting = Bool()
 
-    read_info_button = Button("Read")
-    #: Last reading, as the text drawn on this heater's schematic shape.
-    temp_info_display = Str("-", desc="Last reading of this heater")
+    #: Last reading (°C) of this heater; None until the board reports one.
+    current_temp_c = Union(None, Float)
+    #: Loop output (PWM %); None until the board reports one.
+    output_pct = Union(None, Float)
+    #: The last target (°C) and on/off state the board reported; a repeat of
+    #: one is not news, so a request still in flight is not overwritten by
+    #: the stream's stale value.
+    reported_target_c = Union(None, Float)
+    reported_on = Union(None, Bool)
+
+    #: The reading as the card shows it.
+    reading_display = Property(Str, observe="current_temp_c")
+    #: The output power as the card shows it.
+    power_display = Property(Str, observe="output_pct")
+
+    def _get_active_preset_c(self):
+        return next(
+            (
+                preset
+                for preset in self.temperature_presets
+                if abs(preset - self.temp_target_c) < HEATER_PRESET_MATCH_TOLERANCE_C
+            ),
+            None,
+        )
+
+    def _get_reading_display(self):
+        if self.current_temp_c is None:
+            return "-"
+
+        return f"{self.current_temp_c:.1f} °C"
+
+    def _get_power_display(self):
+        if self.output_pct is None:
+            return "PWM -"
+
+        return f"PWM {self.output_pct:.0f}%"
+
+    def request_target(self, target_c):
+        """Set the target and send it to the board at once."""
+        self.temp_target_c = target_c
+        self.set_target_button = True
+
+    def apply_board_report(
+        self, current_c=None, target_c=None, output_pct=None, on=None
+    ):
+        """Take what the board reports for this heater; ``None`` fields keep
+        their value. The on/off state is set without being re-published."""
+        if current_c is not None:
+            self.current_temp_c = current_c
+
+        if output_pct is not None:
+            self.output_pct = output_pct
+
+        if target_c is not None and target_c != self.reported_target_c:
+            self.reported_target_c = target_c
+
+            if TEMP_TARGET_C_BOUNDS[0] <= target_c <= TEMP_TARGET_C_BOUNDS[1]:
+                self.temp_target_c = target_c
+
+        if on is not None and bool(on) != self.reported_on:
+            self.reported_on = bool(on)
+
+            self.resetting = True
+            self.enabled = bool(on)
+            self.resetting = False
+
+    def forget_board_report(self):
+        """Drop the readings and switch off, as the board does with the link."""
+        self.resetting = True
+        self.enabled = False
+        self.resetting = False
+
+        self.current_temp_c = None
+        self.output_pct = None
+        self.reported_target_c = None
+        self.reported_on = None
 
 
 class PortableDropbotHeaterModel(BaseStatusModel):
@@ -80,7 +165,7 @@ class PortableDropbotHeaterModel(BaseStatusModel):
     main = Instance(HeaterChannelModel)
     #: On the side of the chip.
     aux = Instance(HeaterChannelModel)
-    #: Both heaters, for the schematic.
+    #: Both heaters.
     heaters = Property(List(Instance(HeaterChannelModel)), observe="main, aux")
 
     #: Target quick picks (°C), from the Portable DropBot Settings
@@ -117,15 +202,13 @@ class PortableDropbotHeaterModel(BaseStatusModel):
 
     @observe("connected")
     def _reset_enabled_on_disconnect(self, event):
-        # The board turns its heaters off with the link; the last request
-        # would otherwise keep the schematic lit and invert the next click.
+        # The board turns its heaters off with the link; the last state
+        # would otherwise keep a card lit and invert the next click.
         if event.new:
             return
 
         for heater in self.heaters:
-            heater.resetting = True
-            heater.enabled = False
-            heater.resetting = False
+            heater.forget_board_report()
 
     def heater_for_channel(self, channel):
         """Return the heater model of a board channel, or None for an unknown one."""

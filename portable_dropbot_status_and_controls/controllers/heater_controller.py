@@ -12,14 +12,12 @@
 import json
 
 # Enthought library imports.
-from pyface.qt import QtWidgets
 from traits.api import observe
 from traitsui.api import Controller
 
 # Microdrop package imports.
 from portable_dropbot_controller.consts import (
     TEMP_CONTROL,
-    TEMP_READ_INFO,
     TEMP_SET_TARGET,
 )
 
@@ -31,23 +29,10 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-HEATER_PANE_SPACING_PX = 3
-#: Left, top, right, bottom around every group of the pane.
-HEATER_PANE_MARGINS_PX = (2, 2, 2, 2)
-
 
 class HeaterController(Controller):
-    """Each heater's shape, target field and buttons -> heater request
-    topics, tagged with that heater's board channel."""
-
-    def init(self, info):
-        # TraitsUI's group margins and spacing are generous for a pane
-        # this small.
-        for layout in info.ui.control.findChildren(QtWidgets.QLayout):
-            layout.setSpacing(HEATER_PANE_SPACING_PX)
-            layout.setContentsMargins(*HEATER_PANE_MARGINS_PX)
-
-        return super().init(info)
+    """Each heater's card (target field, presets, click to toggle) -> heater
+    request topics, tagged with that heater's board channel."""
 
     @observe("model:[main,aux]:set_target_button")
     def _set_target(self, event):
@@ -74,7 +59,3 @@ class HeaterController(Controller):
             f"Temp control ch{event.object.channel} ({event.object.name}) --> "
             f"{'on' if event.new else 'off'}"
         )
-
-    @observe("model:[main,aux]:read_info_button")
-    def _read_info(self, event):
-        publish_message(topic=TEMP_READ_INFO, message=str(event.object.channel))
