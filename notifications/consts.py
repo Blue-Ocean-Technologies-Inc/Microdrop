@@ -628,6 +628,9 @@ LOG_IGNORE_RULES = (
     # plugin posts "DropBot disconnected", with its own chime, instead.
     ("asyncserial", r"Serial read aborted"),
     ("asyncserial", r"Failed to open serial port"),
+    # A DropBot whose firmware is older than the driver but still supported:
+    # the driver connects anyway, so it stays in the log only.
+    ("dropbot.proxy", r"Driver version .* does not match version reported"),
     # The device scan held up while a connection attempt runs.
     ("apscheduler.executors.default", r"Run time of job .* was missed"),
 )
