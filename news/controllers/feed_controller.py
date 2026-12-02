@@ -31,6 +31,7 @@ from traits.api import Callable, Dict, Instance, List, Set, Str
 from traitsui.api import Controller
 
 # Local imports.
+from ..consts import NEWSLETTER_KIND
 from ..models.feed_groups import group_posts
 from ..models.feed_model import (
     ORIGIN_PUSHED,
@@ -72,10 +73,16 @@ class LoadedFeed(NamedTuple):
 
 def read_feed_sources(sources):
     """Read and validate every source's posts, their pictures resolved; on
-    an id in several, the first source wins. A source that fails gives
-    nothing and a problem. Qt-free and touches no shown model, so it may
-    run on a worker thread."""
+    an id in several, the first source wins, and so it does on a
+    newsletter's url from an earlier source (the fetched newsletters come
+    before the feed file's), the newsletter kept taking the id of the one
+    dropped so its seen state carries over. A source that fails gives nothing
+    and a problem. Qt-free and touches no shown model, so it may run on a
+    worker thread."""
     messages, problems, failed = {}, [], 0
+
+    # The id each newsletter url is kept under.
+    newsletter_ids = {}
 
     for source in sources:
         try:
@@ -90,12 +97,41 @@ def read_feed_sources(sources):
         parsed = parse_feed_payload(payload)
         problems.extend(parsed.errors)
 
+        # This source's newsletters, compared against only by later sources.
+        source_newsletter_ids = {}
+
         for message in parsed.posts:
+            if message.kind == NEWSLETTER_KIND and message.url in newsletter_ids:
+                _take_dropped_newsletter_id(messages, newsletter_ids, message)
+
+                continue
+
+            if message.kind == NEWSLETTER_KIND and message.id not in messages:
+                source_newsletter_ids[message.url] = message.id
+
             messages.setdefault(
                 message.id, with_resolved_pictures(message, source.resolve_image)
             )
 
+        for url, newsletter_id in source_newsletter_ids.items():
+            newsletter_ids.setdefault(url, newsletter_id)
+
     return LoadedFeed(messages, problems, bool(sources) and failed == len(sources))
+
+
+def _take_dropped_newsletter_id(messages, newsletter_ids, dropped):
+    """Keep the newsletter already read for ``dropped``'s url under
+    ``dropped``'s id: a fetched newsletter retitled on the site stays the
+    post the feed file's was, and is not new again. An id another post
+    already has is left alone."""
+    kept_id = newsletter_ids[dropped.url]
+
+    if dropped.id == kept_id or dropped.id in messages:
+        return
+
+    kept = messages.pop(kept_id)
+    messages[dropped.id] = kept.model_copy(update={"id": dropped.id})
+    newsletter_ids[dropped.url] = dropped.id
 
 
 def sort_posts(posts):
