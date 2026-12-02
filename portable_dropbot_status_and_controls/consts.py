@@ -212,8 +212,13 @@ HEATER_STATUS_FIELDS = {
     ),
 }
 #: A preset counts as the heater's active one when its value is within this
-#: of the heater's target (°C), so float noise cannot hide the highlight.
+#: of the heater's target (°C), so float noise cannot hide the highlight; a
+#: reported target within it also counts as the one a request asked for.
 HEATER_PRESET_MATCH_TOLERANCE_C = 0.05
+#: How long (s) a requested on/off state or target is awaited from the board
+#: before its report wins even if it still shows the old value, so a refused
+#: or failed request snaps the card back to the truth.
+HEATER_REQUEST_PENDING_S = 3.0
 
 #: Rolling window of live PMT stream values kept for the plot and stats.
 PMT_LIVE_WINDOW_SAMPLES = 3000

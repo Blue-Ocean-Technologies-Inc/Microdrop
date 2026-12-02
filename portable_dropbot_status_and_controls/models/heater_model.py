@@ -8,10 +8,14 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
+import time
+
 # Enthought library imports.
 from traits.api import (
     Bool,
     Button,
+    Callable,
     Float,
     HasTraits,
     Instance,
@@ -37,6 +41,7 @@ from template_status_and_controls.base_model import BaseStatusModel
 from ..consts import (
     DEFAULT_TEMPERATURE_PRESETS,
     HEATER_PRESET_MATCH_TOLERANCE_C,
+    HEATER_REQUEST_PENDING_S,
     PORTABLE_DROPBOT_IMAGE,
 )
 from ..preferences import PortableDropbotSettingsPreferences
@@ -80,11 +85,20 @@ class HeaterChannelModel(HasTraits):
     current_temp_c = Union(None, Float)
     #: Loop output (PWM %); None until the board reports one.
     output_pct = Union(None, Float)
-    #: The last target (°C) and on/off state the board reported; a repeat of
-    #: one is not news, so a request still in flight is not overwritten by
-    #: the stream's stale value.
-    reported_target_c = Union(None, Float)
-    reported_on = Union(None, Bool)
+    #: The on/off state the user asked for and the board has not yet
+    #: reported; None when no request is in flight. Until the deadline the
+    #: stream's stale (old) state is ignored, so it cannot flicker the card back.
+    pending_on = Union(None, Bool)
+    #: The ``clock`` time after which the board's report wins over ``pending_on``.
+    pending_on_deadline = Float()
+    #: The target (°C) the user asked for and the board has not yet reported;
+    #: None when no request is in flight. Same rules as ``pending_on``.
+    pending_target_c = Union(None, Float)
+    #: The ``clock`` time after which the board's report wins over
+    #: ``pending_target_c``.
+    pending_target_deadline = Float()
+    #: Monotonic seconds; replaced by a controllable one in tests.
+    clock = Callable(time.monotonic)
 
     #: The reading as the card shows it.
     reading_display = Property(Str, observe="current_temp_c")
@@ -118,26 +132,71 @@ class HeaterChannelModel(HasTraits):
         self.temp_target_c = target_c
         self.set_target_button = True
 
+    @observe("enabled")
+    def _await_requested_on(self, event):
+        # A change not applied from a board report is the user's request.
+        if self.resetting:
+            return
+
+        self.pending_on = event.new
+        self.pending_on_deadline = self.clock() + HEATER_REQUEST_PENDING_S
+
+    @observe("set_target_button")
+    def _await_requested_target(self, event):
+        self.pending_target_c = self.temp_target_c
+        self.pending_target_deadline = self.clock() + HEATER_REQUEST_PENDING_S
+
+    def _is_old_target(self, target_c):
+        """Whether ``target_c`` is the stale value of a request in flight;
+        settles the request once the board reports it or the deadline passes."""
+        if self.pending_target_c is None:
+            return False
+
+        reported_requested = (
+            abs(target_c - self.pending_target_c) < HEATER_PRESET_MATCH_TOLERANCE_C
+        )
+
+        if reported_requested or self.clock() >= self.pending_target_deadline:
+            self.pending_target_c = None
+
+            return False
+
+        return True
+
+    def _is_old_on(self, on):
+        """Whether ``on`` is the stale state of a request in flight; settles
+        the request once the board reports it or the deadline passes."""
+        if self.pending_on is None:
+            return False
+
+        if on == self.pending_on or self.clock() >= self.pending_on_deadline:
+            self.pending_on = None
+
+            return False
+
+        return True
+
     def apply_board_report(
         self, current_c=None, target_c=None, output_pct=None, on=None
     ):
         """Take what the board reports for this heater; ``None`` fields keep
-        their value. The on/off state is set without being re-published."""
+        their value. The on/off state and target are set without being
+        re-published, and a stale report of one the user just changed is
+        ignored until the board confirms it or the request times out."""
         if current_c is not None:
             self.current_temp_c = current_c
 
         if output_pct is not None:
             self.output_pct = output_pct
 
-        if target_c is not None and target_c != self.reported_target_c:
-            self.reported_target_c = target_c
+        if (
+            target_c is not None
+            and TEMP_TARGET_C_BOUNDS[0] <= target_c <= TEMP_TARGET_C_BOUNDS[1]
+            and not self._is_old_target(target_c)
+        ):
+            self.temp_target_c = target_c
 
-            if TEMP_TARGET_C_BOUNDS[0] <= target_c <= TEMP_TARGET_C_BOUNDS[1]:
-                self.temp_target_c = target_c
-
-        if on is not None and bool(on) != self.reported_on:
-            self.reported_on = bool(on)
-
+        if on is not None and not self._is_old_on(bool(on)):
             self.resetting = True
             self.enabled = bool(on)
             self.resetting = False
@@ -148,10 +207,11 @@ class HeaterChannelModel(HasTraits):
         self.enabled = False
         self.resetting = False
 
+        self.pending_on = None
+        self.pending_target_c = None
+
         self.current_temp_c = None
         self.output_pct = None
-        self.reported_target_c = None
-        self.reported_on = None
 
 
 class PortableDropbotHeaterModel(BaseStatusModel):

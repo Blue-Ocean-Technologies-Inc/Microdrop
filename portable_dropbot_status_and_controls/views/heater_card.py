@@ -164,11 +164,22 @@ class _TargetSpinBox(QtWidgets.QDoubleSpinBox):
         #: The value last shown or sent; an unchanged value is not re-sent.
         self._settled_value = self.value()
         self._enter_pressed = False
+        #: Whether the user changed the field since it was last committed.
+        self._edited = False
 
+        self.valueChanged.connect(self._mark_edited)
+        self.lineEdit().textEdited.connect(self._mark_edited)
         self.editingFinished.connect(self._on_editing_finished)
 
+    def _mark_edited(self, *_args):
+        self._edited = True
+
     def show_value(self, value):
-        """Show the model's target without committing it."""
+        """Show the model's target without committing it; a target the user is
+        typing in the focused field is left alone."""
+        if self.hasFocus() and self._edited:
+            return
+
         self._settled_value = value
 
         blocker = QtCore.QSignalBlocker(self)
@@ -188,6 +199,7 @@ class _TargetSpinBox(QtWidgets.QDoubleSpinBox):
         self.interpretText()
 
         value = self.value()
+        self._edited = False
 
         if self._enter_pressed or value != self._settled_value:
             self._settled_value = value
@@ -393,40 +405,7 @@ class _HeaterCardEditor(QtEditor):
 
         self.heater = self.object
 
-        self.update_editor()
-
-    @observe(
-        "heater:[name,enabled,reading_display,power_display,active_preset_c]",
-        post_init=True,
-    )
-    def _show_state(self, event):
-        heater = self.heater
-
-        self.control.show_state(
-            heater.name,
-            heater.enabled,
-            heater.reading_display,
-            heater.power_display,
-            heater.active_preset_c,
-        )
-
-    @observe("heater:temp_target_c", post_init=True)
-    def _show_target(self, event):
-        self.control.show_target(event.new)
-
-    @observe("heater:temperature_presets.items", post_init=True)
-    def _show_presets(self, event):
-        self.control.show_presets(
-            self.heater.temperature_presets, self.heater.active_preset_c
-        )
-
-    def _on_toggled(self):
-        self.heater.enabled = not self.heater.enabled
-
-    def _on_target_committed(self, value):
-        self.heater.request_target(value)
-
-    def update_editor(self):
+        # The one full render; the observers below keep the card current.
         heater = self.heater
 
         self.control.show_presets(heater.temperature_presets, heater.active_preset_c)
@@ -438,6 +417,55 @@ class _HeaterCardEditor(QtEditor):
             heater.power_display,
             heater.active_preset_c,
         )
+
+    # The board's STATUS stream sets the model's traits on a Dramatiq worker
+    # thread, so every observer that touches a widget dispatches to the GUI
+    # thread; one queued before ``dispose`` may still run after it.
+    @observe(
+        "heater:[name,enabled,reading_display,power_display,active_preset_c]",
+        post_init=True,
+        dispatch="ui",
+    )
+    def _show_state(self, event):
+        heater = self.heater
+
+        if heater is None:
+            return
+
+        self.control.show_state(
+            heater.name,
+            heater.enabled,
+            heater.reading_display,
+            heater.power_display,
+            heater.active_preset_c,
+        )
+
+    @observe("heater:temp_target_c", post_init=True, dispatch="ui")
+    def _show_target(self, event):
+        if self.heater is None:
+            return
+
+        self.control.show_target(self.heater.temp_target_c)
+
+    @observe("heater:temperature_presets.items", post_init=True, dispatch="ui")
+    def _show_presets(self, event):
+        if self.heater is None:
+            return
+
+        self.control.show_presets(
+            self.heater.temperature_presets, self.heater.active_preset_c
+        )
+
+    def _on_toggled(self):
+        self.heater.enabled = not self.heater.enabled
+
+    def _on_target_committed(self, value):
+        self.heater.request_target(value)
+
+    def update_editor(self):
+        """Do nothing: TraitsUI calls this on every change of the bound
+        ``enabled``, and a rebuild would reset the preset buttons and
+        overwrite a target being typed; the observers update what changed."""
 
     def dispose(self):
         # Detaches the heater observers while the widget still exists.
