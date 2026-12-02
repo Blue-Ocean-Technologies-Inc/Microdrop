@@ -20,7 +20,9 @@ from traits.api import Instance
 from device_viewer.consts import VolumeEstimateMessage
 from microdrop_application.dialogs.pyface_wrapper import error, warning
 from portable_dropbot_controller.consts import (
+    AUX_HEATER_CHANNEL,
     FLUORESCENCE_LED_RAW_MAX,
+    MAIN_HEATER_CHANNEL,
     AlarmRaised,
     AlarmsCleared,
     ChipLockFailed,
@@ -35,7 +37,9 @@ from template_status_and_controls.base_message_handler import (
 from ..consts import (
     ALARM_LOG_LENGTH,
     FAN_DUTY_BITS,
-    HEATER_ONOFF_BITS,
+    HEATER_STATE_OFF,
+    HEATER_STATE_ON,
+    HEATER_STATUS_FIELDS,
     HUMIDITY_SENSOR_DEAD_RAW,
     PKG,
 )
@@ -79,27 +83,36 @@ def summarize_chip_pad_contacts(contacts):
     return f"{summary} ({contacts})"
 
 
-def format_environment_reading(value, unit):
-    """A device temperature or humidity reading, or "n/a" for the 0xFFFF
-    the board sends while its humidity sensor is not answering."""
+def format_environment_reading(value, unit, decimals=1):
+    """The instrument's temperature or humidity reading, or "n/a" for the
+    0xFFFF the board sends while its humidity sensor is not answering."""
 
     if round(value * 100) == HUMIDITY_SENSOR_DEAD_RAW:
         return "n/a"
 
-    return f"{value:.2f} {unit}"
+    return f"{value:.{decimals}f} {unit}"
 
 
 def summarize_switched_on(mask, bits):
     """Say which of ``bits`` (name -> bit) a STATUS bitmask has on: the
-    fans fan_duty commands, the heater loops temp_onoff runs."""
+    fans fan_duty commands."""
     names_on = [name for name, bit in bits.items() if int(mask) & bit]
 
     return f"{', '.join(names_on)} on" if names_on else "Off"
 
 
-def summarize_heater_loop(current, target):
-    """One heater loop's reading and setpoint (°C)."""
-    return f"{current:.2f} °C (target {target:.2f})"
+def format_heater_temperature(value):
+    """A heater's reading or target (°C), or "-" when not reported."""
+    return "-" if value is None else f"{value:.1f} °C"
+
+
+def format_heater_state(mask, bit):
+    """Whether the heater loop on ``bit`` of the STATUS temp_onoff mask
+    runs, or "-" when the mask is not reported."""
+    if mask is None:
+        return "-"
+
+    return HEATER_STATE_ON if int(mask) & bit else HEATER_STATE_OFF
 
 
 def summarize_status_tail(data):
@@ -144,6 +157,25 @@ class PortableDropbotStatusAndControlsMessageHandler(BaseMessageHandler):
         if self.model.selected_port not in ports:
             self.model.selected_port = ports[0] if ports else ""
 
+    def _apply_heater_readouts(self, data):
+        """Write each heater's Now / Set / PWM / State from a STATUS
+        payload; a field the payload lacks (the Aux ones before MCU
+        1.0.1.33) reads "-"."""
+        readouts = {
+            MAIN_HEATER_CHANNEL: self.model.main_heater,
+            AUX_HEATER_CHANNEL: self.model.aux_heater,
+        }
+        heater_on = data.get("temp_onoff")
+
+        for channel, (current, target, power, on_bit) in HEATER_STATUS_FIELDS.items():
+            readout = readouts[channel]
+            output_pct = data.get(power)
+
+            readout.now_display = format_heater_temperature(data.get(current))
+            readout.set_display = format_heater_temperature(data.get(target))
+            readout.power_display = "-" if output_pct is None else f"{output_pct:g} %"
+            readout.state_display = format_heater_state(heater_on, on_bit)
+
     def _on_status_updated_triggered(self, body):
         data = json.loads(str(body))
         logger.debug(data)
@@ -182,24 +214,9 @@ class PortableDropbotStatusAndControlsMessageHandler(BaseMessageHandler):
         if chip_cap is not None:
             self.model.capacitance_display = f"{chip_cap:g} pF"
 
-        # Environment: temperatures, humidity, and the heater/fan
-        # loop that regulates them.
-        current, target = data.get("cur_temp"), data.get("target_temp")
-        if current is not None and target is not None:
-            self.model.chip_temp_display = summarize_heater_loop(current, target)
-
-        # Heater channel 1 rides in the STATUS tail (MCU 1.0.1.33+).
-        current1, target1 = data.get("cur_temp1"), data.get("target_temp1")
-        self.model.heater2_temp_display = (
-            "n/a"
-            if current1 is None or target1 is None
-            else summarize_heater_loop(current1, target1)
-        )
-
-        out_power1 = data.get("out_power1")
-        self.model.heater2_power_display = (
-            "n/a" if out_power1 is None else f"{out_power1:g} %"
-        )
+        # Environment: the heaters, the instrument's own temperature and
+        # humidity, and the fans that cool it.
+        self._apply_heater_readouts(data)
 
         dev_temp = data.get("dev_temp")
         if dev_temp is not None:
@@ -208,17 +225,7 @@ class PortableDropbotStatusAndControlsMessageHandler(BaseMessageHandler):
         dev_hum = data.get("dev_hum")
         if dev_hum is not None:
             self.model.device_humidity_display = format_environment_reading(
-                dev_hum, "%RH"
-            )
-
-        out_power = data.get("out_power")
-        if out_power is not None:
-            self.model.out_power_display = f"{out_power:g} %"
-
-        heater_on = data.get("temp_onoff")
-        if heater_on is not None:
-            self.model.heater_on_display = summarize_switched_on(
-                heater_on, HEATER_ONOFF_BITS
+                dev_hum, "%", decimals=0
             )
 
         fan_duty = data.get("fan_duty")

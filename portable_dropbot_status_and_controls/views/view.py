@@ -61,6 +61,9 @@ from microdrop_utils.traitsui_qt_helpers import (
     StatusIconEditorFactory,
 )
 
+# Local imports.
+from .readout_cell_editor import ReadoutCellEditor
+
 # Mechanism quick controls: a glyph toolbar (fluorescence
 # image-viewer style) sitting under the device picture. Each toggle's
 # glyph reads as the STATE the hardware reports — a closed padlock
@@ -239,29 +242,63 @@ grid = VGroup(
     id="data_grid",
 )
 
-# Temperatures, humidity, and the heater/fan that regulate them.
+
+def _cell(name, **options):
+    """One read-only cell of the Environment table."""
+    return UItem(name, style="readonly", editor=ReadoutCellEditor(**options))
+
+
+def _header(text, **options):
+    """A header cell; it needs some trait to hang on, and shows ``text``."""
+    return _cell("show_environment", text=text, muted=True, **options)
+
+
+def _heater_row(name, heater):
+    """One heater's row: its name, then Now / Set / PWM / State."""
+    return [
+        Label(name),
+        _cell(f"object.{heater}.now_display", align_right=True),
+        _cell(f"object.{heater}.set_display", align_right=True),
+        _cell(f"object.{heater}.power_display", align_right=True),
+        _cell(f"object.{heater}.state_display", state_dot=True),
+    ]
+
+
+# The heaters, the instrument's own temperature and humidity, and the
+# fans that cool it.
 environment = VGroup(
     HGroup(
         UItem(
             "show_environment",
             editor=IconToggleEditor(),
-            tooltip="Show or hide the temperature, humidity, heater and fan readings",
+            tooltip="Show or hide the heater, instrument and fan readings",
         ),
         Label("Environment"),
     ),
-    VGrid(
-        Item("chip_temp_display", style="readonly", label="Heater 1 Temp"),
-        Item("out_power_display", style="readonly", label="Heater 1 Power"),
-        Item("heater2_temp_display", style="readonly", label="Heater 2 Temp"),
-        Item("heater2_power_display", style="readonly", label="Heater 2 Power"),
-        Item("heater_on_display", style="readonly", label="Heaters"),
-        Item("device_temp_display", style="readonly", label="Device Temp"),
-        Item("device_humidity_display", style="readonly", label="Device Humidity"),
-        Item("fan_duty_display", style="readonly", label="Fans"),
+    VGroup(
+        VGrid(
+            _header("Heater"),
+            _header("Now", align_right=True),
+            _header("Set", align_right=True),
+            _header("PWM", align_right=True),
+            _header("State"),
+            *_heater_row("Main", "main_heater"),
+            *_heater_row("Aux", "aux_heater"),
+            columns=5,
+        ),
+        HGroup(
+            Label("Instrument"),
+            _cell("device_temp_display", align_right=True),
+            Label("|"),
+            _cell("device_humidity_display", align_right=True),
+        ),
+        HGroup(
+            Label("Fans"),
+            _cell("fan_duty_display"),
+        ),
         visible_when="show_environment",
     ),
 )
-
 # The remaining signal-board STATUS fields, like the vendor UI's
 # Connection/Status tab shows them.
 board_status = VGroup(

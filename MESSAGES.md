@@ -596,10 +596,10 @@ MCU firmware 1.0.1.33 (dropbot-portable 1.8.0) pushes change-only status events:
 - Deliberate closes (user Disconnect, firmware-update yield, app exit) turn the board's stream off (`set_event_mask(0)`) after de-energizing. Every disconnect path unsubscribes and resets the model (`_forget_connection`), and the next connect subscribes again.
 
 **Frontend (`portable_dropbot_status_and_controls`)**
-- `_on_status_updated_triggered`: the Environment group shows Heater 1 Temp / Power (channel 0, the head fields) and Heater 2 Temp / Power (channel 1, the tail; "n/a" before MCU 1.0.1.33). "Heaters" decodes `temp_onoff` as the per-loop bitmask (`HEATER_ONOFF_BITS`: bit0 Heater 1, bit1 Heater 2).
+- `_on_status_updated_triggered`: the Environment group is a Heater | Now | Set | PWM | State table with a Main row (channel 0, the head fields `cur_temp` / `target_temp` / `out_power`) and an Aux row (channel 1, the tail fields `cur_temp1` / `target_temp1` / `out_power1`; "-" before MCU 1.0.1.33). State decodes `temp_onoff` as the per-loop bitmask (`HEATER_ONOFF_BITS`: bit0 Main, bit1 Aux; "-" while the mask is absent). Below it, one Instrument line shows `dev_temp` and `dev_hum` side by side, then the Fans line from `fan_duty`.
 
 **Traced flow (event)**
-heater 2 warms past its deadband → board EVT_FIELDS `{cur_temp1}` → reader thread `on_data_report` → `FieldsStatusModel.apply` → publisher thread (≤ 2/s) → `_publish_board_signal` → `STATUS_UPDATED {…, cur_temp1}` → Heater 2 Temp. A lost frame (seq gap) → next tick's full STATUS read → `adopt_status` → resync done.
+heater 2 warms past its deadband → board EVT_FIELDS `{cur_temp1}` → reader thread `on_data_report` → `FieldsStatusModel.apply` → publisher thread (≤ 2/s) → `_publish_board_signal` → `STATUS_UPDATED {…, cur_temp1}` → Aux Now. A lost frame (seq gap) → next tick's full STATUS read → `adopt_status` → resync done.
 
 ### Portable DropBot magnet engage height: read / RAM write / flash preset
 

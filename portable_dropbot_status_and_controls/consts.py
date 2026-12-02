@@ -192,8 +192,8 @@ HUMIDITY_SENSOR_DEAD_RAW = 0xFFFF
 #: bit0 fan 1 (every board), bit1 fan 2 (MCU05 boards only).
 FAN_DUTY_BITS = {"Fan 1": 0x01, "Fan 2": 0x02}
 #: STATUS temp_onoff is a bitmask of the heater loops running: bit0 channel 0
-#: (Heater 1), bit1 channel 1 (Heater 2), the Heater pane naming.
-HEATER_ONOFF_BITS = {"Heater 1": 0x01, "Heater 2": 0x02}
+#: (Main), bit1 channel 1 (Aux), the Heater pane naming.
+HEATER_ONOFF_BITS = {"Main": 0x01, "Aux": 0x02}
 #: The STATUS fields each heater channel reads from, and its temp_onoff bit:
 #: (current temp, target temp, output power %, on/off bit). Channel 1's
 #: fields ride in the STATUS tail (MCU 1.0.1.33+), absent on older boards.
@@ -202,15 +202,19 @@ HEATER_STATUS_FIELDS = {
         "cur_temp",
         "target_temp",
         "out_power",
-        HEATER_ONOFF_BITS["Heater 1"],
+        HEATER_ONOFF_BITS["Main"],
     ),
     AUX_HEATER_CHANNEL: (
         "cur_temp1",
         "target_temp1",
         "out_power1",
-        HEATER_ONOFF_BITS["Heater 2"],
+        HEATER_ONOFF_BITS["Aux"],
     ),
 }
+#: The Environment table's State cell words, and the dot drawn before them.
+HEATER_STATE_ON = "On"
+HEATER_STATE_OFF = "Off"
+HEATER_STATE_DOT = "●"
 #: A preset counts as the heater's active one when its value is within this
 #: of the heater's target (°C), so float noise cannot hide the highlight; a
 #: reported target within it also counts as the one a request asked for.

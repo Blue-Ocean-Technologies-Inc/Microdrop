@@ -14,6 +14,8 @@ from traits.api import (
     Button,
     Dict,
     Event,
+    HasTraits,
+    Instance,
     List,
     Property,
     Range,
@@ -41,6 +43,20 @@ from microdrop_utils.traitsui_qt_helpers import (
 
 # Local imports.
 from ..consts import PORTABLE_DROPBOT_IMAGE
+
+
+class HeaterReadout(HasTraits):
+    """One heater's row of the Environment table, as display text. "-"
+    stands for a value the board did not report."""
+
+    #: Current reading, e.g. "44.3 °C".
+    now_display = Str("-")
+    #: Target temperature, e.g. "37.0 °C".
+    set_display = Str("-")
+    #: Output power, e.g. "28 %".
+    power_display = Str("-")
+    #: "On" while the heater loop runs, else "Off".
+    state_display = Str("-")
 
 
 class PortableDropbotStatusAndControlsModel(DropletReadoutsModelMixin, BaseStatusModel):
@@ -160,7 +176,6 @@ class PortableDropbotStatusAndControlsModel(DropletReadoutsModelMixin, BaseStatu
         "16-bit range)",
     )
     capacitance_display = Str("-", desc="Chip capacitance reading")
-    chip_temp_display = Str("-", desc="Heater 1 (channel 0) current/target (°C)")
     device_temp_display = Str("-", desc="Instrument internal temperature")
     device_humidity_display = Str("-", desc="Instrument internal relative humidity")
     mechanisms_display = Str("-", desc="Tray/magnet/filter/pogo states")
@@ -215,11 +230,11 @@ class PortableDropbotStatusAndControlsModel(DropletReadoutsModelMixin, BaseStatu
     #: Decoded from the raw chip_on_pad contact mask, unlike the base
     #: model's chip_status_text which only says detected or not.
     chip_pad_status_text = Str("-", desc="Which pogo pads are on the chip")
-    out_power_display = Str("-", desc="Heater 1 (channel 0) output power (%)")
-    #: Heater channel 1, from the STATUS tail; n/a before MCU 1.0.1.33.
-    heater2_temp_display = Str("-", desc="Heater 2 (channel 1) current/target (°C)")
-    heater2_power_display = Str("-", desc="Heater 2 (channel 1) output power (%)")
-    heater_on_display = Str("-", desc="Heater loops running (temp_onoff)")
+    #: The Main heater (channel 0), from the STATUS head fields.
+    main_heater = Instance(HeaterReadout, ())
+    #: The Aux heater (channel 1), from the STATUS tail; reads "-" before
+    #: MCU 1.0.1.33.
+    aux_heater = Instance(HeaterReadout, ())
     fan_duty_display = Str("-", desc="Which cooling fans are commanded on")
     illumination_display = Str(
         "-", desc="Illumination LED brightness the board reports"

@@ -99,7 +99,7 @@ def test_firmware_versions_show_in_board_status(handler):
 
 
 @pytest.mark.parametrize(
-    ("value", "expected"), [(655.35, "n/a"), (31.5, "31.50 °C"), (0.0, "0.00 °C")]
+    ("value", "expected"), [(655.35, "n/a"), (31.5, "31.5 °C"), (0.0, "0.0 °C")]
 )
 def test_dead_humidity_sensor_reads_n_a(value, expected):
     assert mod.format_environment_reading(value, "°C") == expected
@@ -136,23 +136,62 @@ def test_status_update_drops_the_dead_pmt_key_and_shows_the_halt(handler):
     assert not hasattr(handler.model, "pmt_display")
 
 
-def test_both_heater_loops_show_from_the_status_tail(handler):
+def _heater_row(readout):
+    return (
+        readout.now_display,
+        readout.set_display,
+        readout.power_display,
+        readout.state_display,
+    )
+
+
+def test_both_heater_rows_show_from_the_status_payload(handler):
     handler._on_status_updated_triggered(
-        '{"cur_temp": 25.0, "target_temp": 37.0, "out_power": 50.0,'
-        ' "cur_temp1": 36.5, "target_temp1": 65.0, "out_power1": 12.5,'
+        '{"cur_temp": 44.3, "target_temp": 37.0, "out_power": 0,'
+        ' "cur_temp1": 55.1, "target_temp1": 55.0, "out_power1": 28,'
         ' "temp_onoff": 3}'
     )
 
-    assert handler.model.chip_temp_display == "25.00 °C (target 37.00)"
-    assert handler.model.out_power_display == "50 %"
-    assert handler.model.heater2_temp_display == "36.50 °C (target 65.00)"
-    assert handler.model.heater2_power_display == "12.5 %"
-    assert handler.model.heater_on_display == "Heater 1, Heater 2 on"
+    assert _heater_row(handler.model.main_heater) == ("44.3 °C", "37.0 °C", "0 %", "On")
+    assert _heater_row(handler.model.aux_heater) == ("55.1 °C", "55.0 °C", "28 %", "On")
 
 
-def test_heater_2_reads_n_a_on_firmware_without_it(handler):
-    handler._on_status_updated_triggered('{"cur_temp": 25.0, "temp_onoff": 0}')
+def test_aux_row_reads_dashes_on_firmware_without_it(handler):
+    handler._on_status_updated_triggered(
+        '{"cur_temp": 25.0, "target_temp": 37.0, "out_power": 12.5, "temp_onoff": 1}'
+    )
 
-    assert handler.model.heater2_temp_display == "n/a"
-    assert handler.model.heater2_power_display == "n/a"
-    assert handler.model.heater_on_display == "Off"
+    assert _heater_row(handler.model.main_heater) == (
+        "25.0 °C",
+        "37.0 °C",
+        "12.5 %",
+        "On",
+    )
+    assert _heater_row(handler.model.aux_heater) == ("-", "-", "-", "Off")
+
+
+@pytest.mark.parametrize(
+    ("temp_onoff", "main_state", "aux_state"),
+    [(0, "Off", "Off"), (1, "On", "Off"), (2, "Off", "On"), (3, "On", "On")],
+)
+def test_heater_state_follows_the_temp_onoff_bitmask(
+    handler, temp_onoff, main_state, aux_state
+):
+    handler._on_status_updated_triggered(f'{{"temp_onoff": {temp_onoff}}}')
+
+    assert handler.model.main_heater.state_display == main_state
+    assert handler.model.aux_heater.state_display == aux_state
+
+
+def test_heater_state_is_a_dash_without_the_bitmask(handler):
+    handler._on_status_updated_triggered('{"cur_temp": 25.0}')
+
+    assert handler.model.main_heater.state_display == "-"
+    assert handler.model.aux_heater.state_display == "-"
+
+
+def test_instrument_line_reads_temperature_and_humidity(handler):
+    handler._on_status_updated_triggered('{"dev_temp": 26.4, "dev_hum": 38.2}')
+
+    assert handler.model.device_temp_display == "26.4 °C"
+    assert handler.model.device_humidity_display == "38 %"
