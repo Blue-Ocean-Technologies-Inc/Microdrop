@@ -121,12 +121,12 @@ def test_a_stale_target_is_ignored_then_the_requested_one_accepted(heater, clock
 def test_a_refused_target_reverts_after_the_deadline(heater, clock):
     heater.apply_board_report(target_c=37.0)
 
-    heater.request_target(118.0)
+    heater.request_target(100.0)
 
     clock.advance(HEATER_REQUEST_PENDING_S - 0.1)
     heater.apply_board_report(target_c=37.0)
 
-    assert heater.temp_target_c == 118.0
+    assert heater.temp_target_c == 100.0
 
     clock.advance(0.2)
     heater.apply_board_report(target_c=37.0)
