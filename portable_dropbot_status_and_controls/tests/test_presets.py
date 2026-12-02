@@ -20,8 +20,8 @@ from portable_dropbot_status_and_controls.consts import (
     MOVE_DISTANCE_MM_BOUNDS,
     PRESET_SLOTS_MAX,
 )
-from portable_dropbot_status_and_controls.models.more_controls_model import (
-    PortableDropbotMoreControlsModel,
+from portable_dropbot_status_and_controls.models.heater_model import (
+    PortableDropbotHeaterModel,
 )
 from portable_dropbot_status_and_controls.models.motors_model import (
     PortableDropbotMotorsModel,
@@ -78,24 +78,24 @@ def test_preferences_expose_the_default_text():
 
 
 def test_models_default_to_the_parsed_defaults():
-    more_controls = PortableDropbotMoreControlsModel()
+    heater = PortableDropbotHeaterModel()
+    pmt_capture = PortableDropbotPmtCaptureModel()
 
     assert PortableDropbotMotorsModel().move_presets == parse_presets(
         DEFAULT_MOVE_PRESETS, *MOVE_DISTANCE_MM_BOUNDS, decimals=3, nonzero=True
     )
-    assert more_controls.gain_presets == parse_presets(
+    assert pmt_capture.gain_presets == parse_presets(
         DEFAULT_GAIN_PRESETS, *PMT_GAIN_BOUNDS
     )
-    assert more_controls.temperature_presets == parse_presets(
+    assert heater.temperature_presets == parse_presets(
         DEFAULT_TEMPERATURE_PRESETS, *TEMP_TARGET_C_BOUNDS, decimals=1
     )
-    assert PortableDropbotPmtCaptureModel().gain_presets == more_controls.gain_presets
 
 
 def test_models_follow_the_preferences():
     preferences = PortableDropbotSettingsPreferences(move_presets="5, 0, -2.5")
     motors = PortableDropbotMotorsModel(preferences=preferences)
-    more_controls = PortableDropbotMoreControlsModel(preferences=preferences)
+    heater = PortableDropbotHeaterModel(preferences=preferences)
     pmt_capture = PortableDropbotPmtCaptureModel(preferences=preferences)
 
     assert motors.move_presets == [5.0, -2.5]
@@ -105,6 +105,7 @@ def test_models_follow_the_preferences():
     preferences.temperature_presets = "40.5"
 
     assert motors.move_presets == [0.25]
-    assert more_controls.gain_presets == [10, 20]
     assert pmt_capture.gain_presets == [10, 20]
-    assert more_controls.temperature_presets == [40.5]
+    assert heater.temperature_presets == [40.5]
+    assert heater.main.temperature_presets == [40.5]
+    assert heater.aux.temperature_presets == [40.5]

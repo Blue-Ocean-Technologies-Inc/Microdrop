@@ -22,10 +22,11 @@ from .consts import (
     ADVANCED_CONTROLS_LISTENER,
     CALIBRATION_LISTENER,
     FLUORESCENCE_CAPTURE_LISTENER,
-    MORE_CONTROLS_LISTENER,
+    HEATER_LISTENER,
     MOTORS_LISTENER,
     PKG,
     PMT_CAPTURE_LISTENER,
+    VIEW_MENU_GROUP,
     PKG_name,
 )
 from .controllers.advanced_controls_controller import (
@@ -35,7 +36,7 @@ from .controllers.calibration_controller import CalibrationController
 from .controllers.fluorescence_capture_controller import (
     FluorescenceCaptureController,
 )
-from .controllers.more_controls_controller import MoreControlsController
+from .controllers.heater_controller import HeaterController
 from .controllers.motors_controller import MotorsController
 from .controllers.pmt_capture_controller import PmtCaptureController
 from .controllers.status_controls_pane_controller import (
@@ -50,11 +51,11 @@ from .message_handlers.calibration_message_handler import (
 from .message_handlers.fluorescence_capture_message_handler import (
     PortableDropbotFluorescenceCaptureMessageHandler,
 )
+from .message_handlers.heater_message_handler import (
+    PortableDropbotHeaterMessageHandler,
+)
 from .message_handlers.message_handler import (
     PortableDropbotStatusAndControlsMessageHandler,
-)
-from .message_handlers.more_controls_message_handler import (
-    PortableDropbotMoreControlsMessageHandler,
 )
 from .message_handlers.motors_message_handler import (
     PortableDropbotMotorsMessageHandler,
@@ -69,15 +70,15 @@ from .models.calibration_model import PortableDropbotCalibrationModel
 from .models.fluorescence_capture_model import (
     PortableDropbotFluorescenceCaptureModel,
 )
+from .models.heater_model import PortableDropbotHeaterModel
 from .models.model import PortableDropbotStatusAndControlsModel
-from .models.more_controls_model import PortableDropbotMoreControlsModel
 from .models.motors_model import PortableDropbotMotorsModel
 from .models.pmt_capture_model import PortableDropbotPmtCaptureModel
 from .preferences import PortableDropbotSettingsPreferences
 from .views.advanced_controls_view import AdvancedControlsView
 from .views.calibration_view import CalibrationView
 from .views.fluorescence_capture_view import FluorescenceCaptureView
-from .views.more_controls_view import MoreControlsView
+from .views.heater_view import HeaterView
 from .views.motors_view import MotorsView
 from .views.pmt_capture_view import PmtCaptureView
 from .views.view import UnifiedView
@@ -88,6 +89,7 @@ class PortableDropbotStatusAndControls(RealtimeModeIconMixin, BaseStatusDockPane
 
     id = PKG + ".dock_pane"
     name = PKG_name
+    view_menu_group = VIEW_MENU_GROUP
 
     view = UnifiedView
     status_bar_icon_glyph = ICON_DROP_EC
@@ -110,6 +112,8 @@ class PortableDropbotSecondaryDockPane(BaseStatusDockPane):
     the portable is one instrument with one connection, and the
     status pane's icon already shows it, so none of these contribute
     a status-bar icon of their own."""
+
+    view_menu_group = VIEW_MENU_GROUP
 
     def _populate_status_bar(self, event=None):
         """Undecorated on purpose — dropping the base observer is how
@@ -180,7 +184,7 @@ class PortableDropbotPmtCaptureDockPane(PortableDropbotPresetsDockPane):
     (with a rolling plot) and buffered acquire."""
 
     id = PKG + ".pmt_capture_dock_pane"
-    name = "PMT Capture"
+    name = "Portable Dropbot PMT Capture"
 
     view = PmtCaptureView
 
@@ -203,7 +207,7 @@ class PortableDropbotFluorescenceCaptureDockPane(PortableDropbotSecondaryDockPan
     still frame to captures/."""
 
     id = PKG + ".fluorescence_capture_dock_pane"
-    name = "Fluorescence Capture"
+    name = "Portable Dropbot Fluorescence Capture"
 
     view = FluorescenceCaptureView
 
@@ -220,34 +224,32 @@ class PortableDropbotFluorescenceCaptureDockPane(PortableDropbotSecondaryDockPan
         )
 
 
-class PortableDropbotMoreControlsDockPane(PortableDropbotPresetsDockPane):
-    """Dock pane for everything beyond the everyday status-pane
-    controls, one collapsible group per subsystem: per-channel heater
-    control (with PID tuning) and the PMT power/gain (the live stream
-    and buffered acquire live in the PMT Capture pane)."""
+class PortableDropbotHeaterDockPane(PortableDropbotPresetsDockPane):
+    """Dock pane for the Main and Aux heaters."""
 
-    id = PKG + ".more_controls_dock_pane"
-    name = "More Portable Dropbot Controls"
+    id = PKG + ".heater_dock_pane"
+    name = "Portable Dropbot Heater"
 
-    view = MoreControlsView
+    view = HeaterView
 
     def _create_model(self):
-        return PortableDropbotMoreControlsModel()
+        return PortableDropbotHeaterModel()
 
     def _create_controller(self):
-        return MoreControlsController(self.model)
+        return HeaterController(self.model)
 
     def _create_message_handler(self):
-        return PortableDropbotMoreControlsMessageHandler(
+        return PortableDropbotHeaterMessageHandler(
             model=self.model,
-            name=MORE_CONTROLS_LISTENER,
+            name=HEATER_LISTENER,
         )
 
 
 class PortableDropbotAdvancedControlsDockPane(PortableDropbotSecondaryDockPane):
     """Dock pane for the advanced-mode-locked controls: the
-    power-system buzzer and per-motor mechanical param tuning (read /
-    RAM write / flash preset / reboot)."""
+    power-system buzzer, per-motor mechanical param tuning (read /
+    RAM write / flash preset / reboot) and the heater PID tuning and
+    auto-tune."""
 
     id = PKG + ".advanced_controls_dock_pane"
     name = "Advanced Portable Dropbot Controls"

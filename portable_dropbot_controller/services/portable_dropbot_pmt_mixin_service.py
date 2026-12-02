@@ -8,8 +8,8 @@
 #
 # Thanks for using Microdrop open source!
 
-"""PMT requests for the More Controls pane (power, gain) and the PMT
-Capture pane (spot table, ADC query, multi-spot capture, live stream,
+"""PMT requests for manual power / gain (no pane drives them now) and the
+PMT Capture pane (spot table, ADC query, multi-spot capture, live stream,
 buffered acquire).
 
 Three sessions share the tube and the ADC: the multi-spot capture, the
@@ -173,7 +173,7 @@ class PortableDropbotPmtMixinService(PmtMotionMixin):
         return directory
 
     # ------------------------------------------------------------------ #
-    # More Controls pane: power / gain                                     #
+    # Manual power / gain (no pane drives them now)                      #
     # ------------------------------------------------------------------ #
 
     def on_pmt_power_request(self, message):

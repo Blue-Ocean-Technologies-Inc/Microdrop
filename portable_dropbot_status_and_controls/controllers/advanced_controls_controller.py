@@ -8,6 +8,9 @@
 #
 # Thanks for using Microdrop open source!
 
+# Third-party imports.
+from pydantic import ValidationError
+
 # Enthought library imports.
 from pyface.api import GUI, YES
 from traits.api import observe
@@ -16,11 +19,18 @@ from traitsui.api import Controller
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import confirm
 from portable_dropbot_controller.consts import (
+    HEATER_TUNE_CANCEL,
     MOTOR_PARAMS_PRESET,
     MOTOR_PARAMS_READ,
     REBOOT_MOTOR_BOARD,
     SET_BUZZER,
+    TEMP_READ_PID,
+    TempSetPidRequest,
+    heater_tune_apply_publisher,
+    heater_tune_start_publisher,
+    heater_tune_verify_start_publisher,
     motor_params_write_publisher,
+    temp_set_pid_publisher,
 )
 
 # Microdrop utils imports.
@@ -48,7 +58,8 @@ HOME_PAIR_MOTOR_28_NOTE = (
 class AdvancedControlsController(Controller):
     """Toggles and buttons -> request topics. Flash persistence, the
     reboot and a home direction / polarity edit are behind confirms —
-    each outlives the session or can send homing the wrong way."""
+    each outlives the session or can send homing the wrong way; so is
+    writing a heater auto-tune proposal."""
 
     # ------------------------------------------------------------------ #
     # Power system                                                          #
@@ -167,3 +178,111 @@ class AdvancedControlsController(Controller):
 
         self.model.params_status = "rebooting motor board..."
         publish_message(topic=REBOOT_MOTOR_BOARD, message="")
+
+    # ------------------------------------------------------------------ #
+    # Heater PID tuning                                                     #
+    # ------------------------------------------------------------------ #
+    @observe("model:heater_channel")
+    def _on_heater_channel_changed(self, event):
+        # The PID fields on screen belong to the previous channel now.
+        self.model.pid_status = "-"
+
+        if self.model.connected:
+            self._read_pid(event)
+
+    @observe("model:read_pid_button")
+    def _read_pid(self, event):
+        publish_message(
+            topic=TEMP_READ_PID, message=str(int(self.model.heater_channel))
+        )
+
+    @observe("model:apply_pid_button")
+    def _apply_pid(self, event):
+        try:
+            request = TempSetPidRequest(
+                channel=self.model.heater_channel,
+                kp=self.model.pid_kp,
+                ki=self.model.pid_ki,
+                kd=self.model.pid_kd,
+                period_ms=self.model.pid_period_ms,
+            )
+        except ValidationError as error:
+            self.model.pid_status = f"Not applied: {error.errors()[0]['msg']}"
+            return
+
+        self.model.pid_status = "Applying..."
+        temp_set_pid_publisher.publish(request.model_dump())
+
+    # ------------------------------------------------------------------ #
+    # Heater auto-tune                                                      #
+    # ------------------------------------------------------------------ #
+    @observe("model:heater_tune:start_button")
+    def _start_heater_tune(self, event):
+        tune = self.model.heater_tune
+        tune.status = "Starting..."
+
+        heater_tune_start_publisher.publish(
+            {
+                "channel": int(self.model.heater_channel),
+                "duty_pct": tune.duty_pct,
+                "max_temp_c": tune.max_temp_c,
+                "max_duration_s": tune.max_duration_s,
+            }
+        )
+
+    @observe("model:heater_tune:verify_button")
+    def _verify_heater_tune(self, event):
+        """Regulate the selected channel to the verify set point with the
+        gains on the board, under the capture's cap and time limit."""
+        tune = self.model.heater_tune
+        tune.status = "Starting verify..."
+
+        heater_tune_verify_start_publisher.publish(
+            {
+                "channel": int(self.model.heater_channel),
+                "setpoint_c": tune.verify_setpoint_c,
+                "max_temp_c": tune.max_temp_c,
+                "max_duration_s": tune.max_duration_s,
+            }
+        )
+
+    @observe("model:heater_tune:cancel_button")
+    def _cancel_heater_tune(self, event):
+        publish_message(topic=HEATER_TUNE_CANCEL, message="")
+
+    @observe("model:heater_tune:apply_button")
+    def _apply_heater_tune(self, event):
+        """Write the selected style's proposal to the fitted channel once the
+        operator confirms; the backend re-checks it against the firmware."""
+        tune = self.model.heater_tune
+        proposal = tune.proposals.get(tune.style)
+
+        if proposal is None or not tune.smith_model:
+            return
+
+        lasting = (
+            "They are saved to flash and survive a reboot."
+            if tune.persist
+            else "They last until the next reboot."
+        )
+        answer = confirm(
+            None,
+            f"Write to heater ch{tune.result_channel}: {tune.proposal_display}?"
+            f"\n\nWriting the model re-initialises both heater loops. {lasting}",
+            title="Apply Heater Tuning",
+        )
+
+        if answer != YES:
+            return
+
+        tune.status = "Applying..."
+        heater_tune_apply_publisher.publish(
+            {
+                "channel": tune.result_channel,
+                "kp": proposal["kp"],
+                "ki": proposal["ki"],
+                "kd": proposal["kd"],
+                "smith_model": tuple(tune.smith_model),
+                "persist": tune.persist,
+            }
+        )

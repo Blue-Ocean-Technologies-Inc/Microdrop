@@ -23,6 +23,11 @@ from .topics import TEMP_SET_PID, TEMPERATURE_REACHED
 #: The board has two heater loops: tempctrl channels 0 and 1, the vendor
 #: UI's "Heater 1 · ch 0" and "Heater 2 · ch 1".
 TEMP_CHANNEL_MAX = 1
+#: The instrument's two heaters: the Main one underneath the chip and
+#: the Aux one on its side.
+MAIN_HEATER_CHANNEL = 0
+AUX_HEATER_CHANNEL = 1
+HEATER_CHANNEL_LABELS = {MAIN_HEATER_CHANNEL: "Main", AUX_HEATER_CHANNEL: "Aux"}
 #: The MCU refuses TEMP_SET_TARGET at or above the board's heater failsafe
 #: max temperature (heat_fs max_temp_c) minus this margin.
 TEMP_TARGET_MAX_MARGIN_C = 5.0
