@@ -9,8 +9,8 @@
 # Thanks for using Microdrop open source!
 
 """The Heater pane: two identical slim cards, Main on top and Aux below,
-each a heater's name, live reading, target field and preset grid. Clicking
-a card's body toggles that heater, the only on/off control."""
+each a heater's name, live reading, target field and preset grid. The
+card's flame tab toggles that heater, the only on/off control."""
 
 # Enthought library imports.
 from traitsui.api import InstanceEditor, Spring, UItem, VGroup, View

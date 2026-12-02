@@ -31,7 +31,7 @@ logger = get_logger(__name__)
 
 
 class HeaterController(Controller):
-    """Each heater's card (target field, presets, click to toggle) -> heater
+    """Each heater's card (target field, presets, flame tab to toggle) -> heater
     request topics, tagged with that heater's board channel."""
 
     @observe("model:[main,aux]:set_target_button")

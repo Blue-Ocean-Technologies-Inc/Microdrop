@@ -70,7 +70,7 @@ class HeaterChannelModel(HasTraits):
     )
 
     #: Whether the heater loop is on; synced from the board's STATUS
-    #: ``temp_onoff`` and toggled by a click on the card.
+    #: ``temp_onoff`` and toggled by the card's flame tab.
     enabled = Bool()
     #: True while ``enabled`` is being set to a state the board already
     #: reports, so the controller does not publish it as a request.

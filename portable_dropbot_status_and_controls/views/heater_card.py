@@ -9,12 +9,14 @@
 # Thanks for using Microdrop open source!
 
 """One heater as a slim card, standalone against a ``HeaterChannelModel``
-(``model.edit_traits(view=HeaterCardView)``). Left to right: the heater's
-name over its PWM, the live reading, the target field, and a 2x2 grid of
-preset buttons with the one equal to the target highlighted. A click on the
-card body toggles the heater; a warm tint and border show it on.
+(``model.edit_traits(view=HeaterCardView)``). A flame tab on the left edge,
+then the heater's name over its PWM, a column of the live reading over the
+target field (a [-] / [+] stepper in Touch mode), and a 2x2 grid of preset
+buttons with the one equal to the target highlighted. The flame tab is the
+only on/off control (the card body is inert, so a stray touch does nothing);
+it is filled and the card gets a warm tint and border while the heater is on.
 
-TraitsUI cannot express a clickable tinted card or a 2x2 grid, so the card
+TraitsUI cannot express a tinted card or a 2x2 grid, so the card
 is one small custom editor over raw Qt (through ``pyface.qt``); it only
 mirrors the model and sets its traits, all behaviour stays in the model and
 controller."""
@@ -29,7 +31,11 @@ from traitsui.qt.editor import Editor as QtEditor
 from portable_dropbot_controller.consts import TEMP_TARGET_C_BOUNDS
 
 # Microdrop style imports.
+from microdrop_style.color_contrast import blend, label_on, readable_on
 from microdrop_style.colors import ACCENT_COLOR, WARNING_COLOR, WHITE
+from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY
+from microdrop_style.icons.icons import ICON_MODE_HEAT
+from microdrop_style.palette_helpers import mix
 
 # Microdrop utils imports.
 from microdrop_utils.traitsui_qt_helpers import format_preset
@@ -41,52 +47,93 @@ CARD_GAP_PX = 10
 CARD_BORDER_PX = 2
 CARD_RADIUS_PX = 8
 ID_COLUMN_WIDTH_PX = 58
+FLAME_TAB_WIDTH_PX = 56
+FLAME_GLYPH_PX = 28
+#: The divider between the flame tab and the card body.
+FLAME_DIVIDER_PX = 2
 NAME_TEXT_PX = 14
 POWER_TEXT_PX = 11
 READING_TEXT_PX = 36
-FIELD_WIDTH_PX = 96
+READING_COLUMN_WIDTH_PX = 180
+READING_HEIGHT_PX = 40
 PRESET_GRID_GAP_PX = 4
 PRESET_MIN_HEIGHT_PX = 40
+#: Held in code so the touch style keeps the card slim.
+PRESET_MAX_HEIGHT_PX = 44
 PRESET_TEXT_PX = 16
 PRESET_COLUMNS = 2
-#: The widest reading the card must keep room for, so a changing reading
-#: never shifts the field and the grid.
-READING_WIDEST_TEXT = "-88.8 °C"
 #: The tint of an on card: the warning colour at this opacity.
 ON_TINT_ALPHA = 0.22
+#: How far the PWM label sits from the text colour towards the background.
+MUTED_MIX = 0.3
 
 TARGET_STEP_C = 0.5
 TARGET_DECIMALS = 1
 TARGET_SUFFIX = " °C"
 PRESET_DECIMALS = 1
 
-#: Palette roles keep the off card and the buttons readable on light and
-#: dark themes; the on tint is translucent for the same reason.
-CARD_STYLE = f"""
+
+def card_style(palette):
+    """The card's style sheet, with every colour derived from ``palette`` (the
+    application's, which the card's own style sheet cannot feed back into, so
+    light and dark themes both work) and checked for contrast
+    on the surface it sits on: the plain card, and the warm on tint."""
+    window = palette.color(palette.ColorRole.Window).name()
+    text = palette.color(palette.ColorRole.WindowText).name()
+    button = palette.color(palette.ColorRole.Button).name()
+    button_text = palette.color(palette.ColorRole.ButtonText).name()
+    border = palette.color(palette.ColorRole.Mid).name()
+    pressed = palette.color(palette.ColorRole.Midlight).name()
+
+    off_surface = window
+    on_surface = blend(WARNING_COLOR, window, ON_TINT_ALPHA)
+
+    off_text = readable_on(text, off_surface)
+    on_text = readable_on(text, on_surface)
+    muted = mix(text, window, MUTED_MIX).name()
+    off_muted = readable_on(muted, off_surface)
+    on_muted = readable_on(muted, on_surface)
+
+    return f"""
 QFrame#heaterCard {{
-    border: {CARD_BORDER_PX}px solid palette(mid);
+    border: {CARD_BORDER_PX}px solid {border};
     border-radius: {CARD_RADIUS_PX}px;
 }}
 QFrame#heaterCard[on="true"] {{
     border-color: {WARNING_COLOR};
     background: rgba(245, 166, 35, {ON_TINT_ALPHA});
 }}
-QLabel {{ background: transparent; border: none; }}
+QWidget#heaterHolder {{ background: transparent; }}
+QLabel {{ background: transparent; border: none; color: {off_text}; }}
+QFrame#heaterCard[on="true"] QLabel {{ color: {on_text}; }}
 QLabel#heaterName {{ font-size: {NAME_TEXT_PX}px; font-weight: 500; }}
-QLabel#heaterPower {{
-    font-size: {POWER_TEXT_PX}px;
-    color: palette(placeholder-text);
-}}
+QLabel#heaterPower {{ font-size: {POWER_TEXT_PX}px; color: {off_muted}; }}
+QFrame#heaterCard[on="true"] QLabel#heaterPower {{ color: {on_muted}; }}
 QLabel#heaterReading {{ font-size: {READING_TEXT_PX}px; font-weight: 500; }}
+QPushButton#heaterFlame {{
+    font-family: "{ICON_FONT_FAMILY}";
+    font-size: {FLAME_GLYPH_PX}px;
+    color: {off_muted};
+    background: {button};
+    border: none;
+    border-right: {FLAME_DIVIDER_PX}px solid {border};
+    border-top-left-radius: {CARD_RADIUS_PX - CARD_BORDER_PX}px;
+    border-bottom-left-radius: {CARD_RADIUS_PX - CARD_BORDER_PX}px;
+}}
+QPushButton#heaterFlame[on="true"] {{
+    color: {label_on(WARNING_COLOR)};
+    background: {WARNING_COLOR};
+    border-right-color: {WARNING_COLOR};
+}}
 QPushButton#heaterPreset {{
     font-size: {PRESET_TEXT_PX}px;
     font-weight: 500;
-    color: palette(button-text);
-    background: palette(button);
-    border: 1px solid palette(mid);
+    color: {button_text};
+    background: {button};
+    border: 1px solid {border};
     border-radius: 4px;
 }}
-QPushButton#heaterPreset:pressed {{ background: palette(midlight); }}
+QPushButton#heaterPreset:pressed {{ background: {pressed}; }}
 QPushButton#heaterPreset[active="true"] {{
     color: {WHITE};
     background: {ACCENT_COLOR};
@@ -113,8 +160,6 @@ class _TargetSpinBox(QtWidgets.QDoubleSpinBox):
         self.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         # A wheel turn over an unfocused field would silently retarget it.
         self.setFocusPolicy(QtCore.Qt.FocusPolicy.StrongFocus)
-        # The card behind is a pointing hand; a field is not a button.
-        self.setCursor(QtCore.Qt.CursorShape.ArrowCursor)
 
         #: The value last shown or sent; an unchanged value is not re-sent.
         self._settled_value = self.value()
@@ -150,9 +195,9 @@ class _TargetSpinBox(QtWidgets.QDoubleSpinBox):
 
 
 class HeaterCardWidget(QtWidgets.QFrame):
-    """The card's widgets; shows what it is told and reports clicks."""
+    """The card's widgets; shows what it is told and reports taps."""
 
-    #: The card body (outside the field and the buttons) was clicked.
+    #: The flame tab was tapped.
     toggled = QtCore.Signal()
     #: A target was committed in the field.
     target_committed = QtCore.Signal(float)
@@ -163,30 +208,51 @@ class HeaterCardWidget(QtWidgets.QFrame):
         super().__init__(parent)
 
         self.setObjectName("heaterCard")
-        self.setStyleSheet(CARD_STYLE)
-        self.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+
+        #: The style sheet last applied, so a palette change that yields the
+        #: same one does not restyle (and so never loops).
+        self._applied_style = ""
 
         self._name = QtWidgets.QLabel(objectName="heaterName")
         self._power = QtWidgets.QLabel(objectName="heaterPower")
         self._reading = QtWidgets.QLabel(objectName="heaterReading")
         self._field = _TargetSpinBox()
+        self._flame = QtWidgets.QPushButton(ICON_MODE_HEAT, objectName="heaterFlame")
 
         #: ``(button, preset value)`` per preset button, in grid order.
         self._preset_buttons = []
         self._preset_grid = QtWidgets.QGridLayout()
 
         self._field.committed.connect(self.target_committed)
-        self._field.setFixedWidth(FIELD_WIDTH_PX)
         self._field.setToolTip("Target temperature; press Enter to set it")
 
-        self._reading.setWordWrap(False)
-        self._reading.setMinimumWidth(
-            self._reading.fontMetrics().horizontalAdvance(READING_WIDEST_TEXT)
-            + READING_TEXT_PX * 2
+        self._flame.setFixedWidth(FLAME_TAB_WIDTH_PX)
+        self._flame.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Fixed, QtWidgets.QSizePolicy.Policy.Expanding
         )
+        self._flame.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self._flame.clicked.connect(self.toggled)
+
+        self._reading.setWordWrap(False)
+        self._reading.setFixedHeight(READING_HEIGHT_PX)
         self._reading.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
 
         self._build_layout()
+        self._restyle()
+
+    def _restyle(self):
+        """Apply the style sheet derived from the current palette."""
+        style = card_style(QtWidgets.QApplication.palette())
+
+        if style != self._applied_style:
+            self._applied_style = style
+            self.setStyleSheet(style)
+
+    def changeEvent(self, event):
+        if event.type() == QtCore.QEvent.Type.ApplicationPaletteChange:
+            self._restyle()
+
+        super().changeEvent(event)
 
     def _build_layout(self):
         ids = QtWidgets.QVBoxLayout()
@@ -197,16 +263,31 @@ class HeaterCardWidget(QtWidgets.QFrame):
         ids.addWidget(self._power)
         ids.addStretch(1)
 
-        ids_holder = QtWidgets.QWidget()
+        ids_holder = QtWidgets.QWidget(objectName="heaterHolder")
         ids_holder.setLayout(ids)
         ids_holder.setFixedWidth(ID_COLUMN_WIDTH_PX)
 
         self._preset_grid.setContentsMargins(0, 0, 0, 0)
         self._preset_grid.setSpacing(PRESET_GRID_GAP_PX)
 
-        centred = QtCore.Qt.AlignmentFlag.AlignVCenter
+        # The reading over the setter. A floor, not a fixed width: in Touch
+        # mode the touch style widens the field for its [-] and [+] steppers
+        # and the column follows, the preset grid giving up the width.
+        value_column = QtWidgets.QVBoxLayout()
+        value_column.setContentsMargins(0, 0, 0, 0)
+        value_column.setSpacing(0)
+        value_column.addStretch(1)
+        value_column.addWidget(self._reading)
+        value_column.addWidget(self._field)
+        value_column.addStretch(1)
 
-        row = QtWidgets.QHBoxLayout(self)
+        value_holder = QtWidgets.QWidget(objectName="heaterHolder")
+        value_holder.setLayout(value_column)
+        value_holder.setMinimumWidth(READING_COLUMN_WIDTH_PX)
+
+        body = QtWidgets.QWidget(objectName="heaterHolder")
+
+        row = QtWidgets.QHBoxLayout(body)
         row.setContentsMargins(
             CARD_PADDING_HORIZONTAL_PX,
             CARD_PADDING_VERTICAL_PX,
@@ -216,20 +297,33 @@ class HeaterCardWidget(QtWidgets.QFrame):
         row.setSpacing(CARD_GAP_PX)
 
         row.addWidget(ids_holder)
-        row.addWidget(self._reading, 0, centred)
-        row.addWidget(self._field, 0, centred)
+        row.addWidget(value_holder)
         # All the spare width goes to the preset grid.
         row.addLayout(self._preset_grid, 1)
+
+        # The flame tab fills the card's full height inside its border.
+        card = QtWidgets.QHBoxLayout(self)
+        card.setContentsMargins(0, 0, 0, 0)
+        card.setSpacing(0)
+
+        card.addWidget(self._flame)
+        card.addWidget(body, 1)
 
     def show_state(self, name, on, reading, power, active_preset):
         """Show the heater's name, on state, reading, PWM and active preset."""
         self._name.setText(name)
         self._power.setText(power)
         self._reading.setText(reading)
-        self.setToolTip(f"Click to start/stop heating {name}")
+
+        verb = "Stop" if on else "Start"
+        self._flame.setToolTip(f"{verb} heating {name}")
 
         self.setProperty("on", on)
-        self._repolish(self)
+        self._flame.setProperty("on", on)
+
+        # Descendant selectors on the card's "on" need their targets repolished.
+        for widget in (self, self._flame, self._name, self._power, self._reading):
+            self._repolish(widget)
 
         for button, value in self._preset_buttons:
             button.setProperty("active", value == active_preset)
@@ -255,6 +349,7 @@ class HeaterCardWidget(QtWidgets.QFrame):
                 objectName="heaterPreset",
             )
             button.setMinimumHeight(PRESET_MIN_HEIGHT_PX)
+            button.setMaximumHeight(PRESET_MAX_HEIGHT_PX)
             button.setSizePolicy(
                 QtWidgets.QSizePolicy.Policy.Expanding,
                 QtWidgets.QSizePolicy.Policy.Expanding,
@@ -279,10 +374,6 @@ class HeaterCardWidget(QtWidgets.QFrame):
         """Re-apply the stylesheet after a property it selects on changed."""
         widget.style().unpolish(widget)
         widget.style().polish(widget)
-
-    def mousePressEvent(self, event):
-        # Children that take a press (the field, the buttons) never get here.
-        self.toggled.emit()
 
 
 class _HeaterCardEditor(QtEditor):
