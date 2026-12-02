@@ -65,6 +65,7 @@ class HeaterChannelModel(HasTraits):
     resetting = Bool()
 
     read_info_button = Button("Read")
+    #: Last reading, as the text drawn on this heater's schematic shape.
     temp_info_display = Str("-", desc="Last reading of this heater")
 
 

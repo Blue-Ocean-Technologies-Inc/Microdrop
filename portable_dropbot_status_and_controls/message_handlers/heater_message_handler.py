@@ -25,7 +25,8 @@ from ..models.heater_model import PortableDropbotHeaterModel
 
 class PortableDropbotHeaterMessageHandler(BaseMessageHandler):
     """Connection greying (inherited) and the TEMP_UPDATED stream's
-    readings, routed to the Main or Aux heater by channel."""
+    readings, routed to the Main or Aux heater by channel and shown on its
+    schematic shape."""
 
     model = Instance(PortableDropbotHeaterModel)
 
@@ -40,8 +41,4 @@ class PortableDropbotHeaterMessageHandler(BaseMessageHandler):
         if heater is None:
             return
 
-        heater.temp_info_display = (
-            f"{data['current_c']:.2f} °C "
-            f"(target {data['target_c']:.2f} °C, "
-            f"output {data['output_pct']:.1f} %)"
-        )
+        heater.temp_info_display = f"{data['current_c']:.1f} °C"

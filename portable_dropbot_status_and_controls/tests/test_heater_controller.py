@@ -118,7 +118,7 @@ def test_temp_updated_reading_lands_on_the_matching_heater():
         )
     )
 
-    assert model.aux.temp_info_display == "41.26 °C (target 45.00 °C, output 12.3 %)"
+    assert model.aux.temp_info_display == "41.3 °C"
     assert model.main.temp_info_display == "-"
 
 
