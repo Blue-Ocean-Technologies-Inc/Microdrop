@@ -43,9 +43,11 @@ RESERVED_PRESET_NAMES = (
     | {f"LPT{number}" for number in range(1, 10)}
 )
 
-#: View-menu placement: after the group holding Reset Layout.
+#: View-menu placement: above the group holding Reset Layout, below the items
+#: plugins contribute ahead of the task toggle group.
 VIEW_MENU_PATH = "MenuBar/View"
 VIEW_MENU_LAYOUT_GROUP_ID = "LayoutGroup"
+VIEW_MENU_TASK_TOGGLE_GROUP_ID = "TaskToggleGroup"
 LAYOUT_PRESETS_GROUP_ID = f"{PKG}.view_menu_group"
 
 LAYOUT_PRESETS_MENU_ID = f"{PKG}.presets_menu"

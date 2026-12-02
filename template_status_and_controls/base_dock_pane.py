@@ -116,6 +116,10 @@ class BaseStatusDockPane(TraitsDockPane):
     #: Icon-font glyph shown for this device in the app status bar.
     status_bar_icon_glyph = ""
 
+    #: Name of the View-menu block this pane lists under; empty keeps it in
+    #: the main list (see microdrop_utils.dock_pane_toggle_groups).
+    view_menu_group = Str()
+
     #: TraitsUI controller, built per instance by _create_controller().
     controller = Instance(Handler)
 

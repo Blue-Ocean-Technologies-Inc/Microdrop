@@ -13,9 +13,16 @@ import dramatiq
 
 # Enthought library imports.
 from pyface.api import GUI
-from pyface.tasks.action.api import SGroup, SMenu, SMenuBar, TaskToggleGroup
+from pyface.tasks.action.api import (
+    DockPaneToggleGroup,
+    SchemaAddition,
+    SGroup,
+    SMenu,
+    SMenuBar,
+    TaskToggleGroup,
+)
 from pyface.tasks.api import PaneItem, Task, TaskLayout, VSplitter
-from traits.api import Instance, provides
+from traits.api import Instance, observe, provides
 
 # Microdrop package imports.
 from dropbot_controller.consts import ShortsDetectedSignal
@@ -23,6 +30,7 @@ from electrode_controller.consts import disabled_channels_changed_publisher
 from microdrop_application.views.microdrop_pane import MicrodropCentralCanvas
 
 # Microdrop utils imports.
+from microdrop_utils.dock_pane_toggle_groups import BlockedDockPaneToggleGroup
 from microdrop_utils.dramatiq_controller_base import (
     basic_listener_actor_routine,
     generate_class_method_dramatiq_listener_actor,
@@ -110,6 +118,27 @@ class MicrodropTask(Task):
         ),
         SMenu(help_mode_action(), id="Help", name="&Help"),
     )
+
+    @observe("extra_actions, extra_actions:items")
+    def _swap_in_blocked_dock_pane_toggle_group(self, event):
+        """Replace Envisage's flat dock pane toggle group with one that lists
+        panes naming a View-menu block together, in the same menu position."""
+        # Reassigning the whole list is observed too: a live menu-bar rebuild
+        # (rebuild_menu_bar_live) rebuilds it from the stock extensions.
+        additions = event.added if hasattr(event, "added") else event.new
+
+        for addition in list(additions):
+            if addition.factory is not DockPaneToggleGroup:
+                continue
+
+            self.extra_actions[self.extra_actions.index(addition)] = SchemaAddition(
+                id=addition.id,
+                factory=BlockedDockPaneToggleGroup,
+                path=addition.path,
+                # Plugin items sit before TaskToggleGroup and so below the
+                # dock pane toggles, which lead the menu.
+                absolute_position="first",
+            )
 
     def create_central_pane(self):
         """Create the central pane with the device viewer widget with a default view."""
