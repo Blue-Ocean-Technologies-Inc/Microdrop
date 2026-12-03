@@ -1,3 +1,34 @@
+## [v1.58.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.58.0) (2026-12-03)
+
+### Feat
+
+- **portable**: flame tab and stacked setter for heater cards, fix PWM label colour ([`a9cd8be`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a9cd8bea4dc7840bde8a450e3362046d0349dc7a))
+- **portable**: embed target and reading in the heater schematic ([`3f61923`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/3f61923bdea66c03be779681a20baa877d91c413))
+- **portable**: draw heater schematic as island with U-shaped aux band ([`88e69cf`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/88e69cf65f6a1ca8b2ae1f181611e1dfb7d55eea))
+- **portable**: split heater pane, rename portable panes ([`fc5a2ef`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/fc5a2ef11a4c86e56d8c13634e58abe52b3a1b48))
+- **view-menu**: group portable panes with separators ([`a422900`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a422900214bd7aa6a4924e913ca7ef4874d11024))
+- **news**: fetch newsletters from the Sci-Bots website ([`d394e4a`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/d394e4a468a536b1b5a0660380fab36fc1415c36))
+
+### Fix
+
+- **portable**: keep refused-target test inside heater bounds ([`804ee5d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/804ee5d02c4b5e5d6703b2fb6649add310beab34))
+- **portable**: update heater cards on the GUI thread, track pending requests ([`3465445`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/346544546c33e37a0f558c8541847072193dec3b))
+- **portable**: centre heater schematic and split panel ([`13517d4`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/13517d4f89bb9b4dec3c8e89d7df66dfcb50ab8a))
+- **portable**: reset heater state on disconnect, order Main before Aux ([`f582dec`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/f582dec0126ab7b5330438ae5dc506e4c3819aae))
+- **notifications**: log DropBot firmware version mismatch only ([`c734ec9`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/c734ec973251d567c45fc318df1772b9e2f0980c))
+- **news**: dedupe newsletters by url across sources only ([`42f0692`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/42f0692f410277d201fecb942626dbe679f0b5d1))
+
+### Refactor
+
+- **portable**: simplify heater pane to two compact cards ([`6e40e72`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6e40e72a38ecfec091d4677eaa2b5083e2932224))
+- **portable**: render heater schematic from an SVG ([`746b94f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/746b94f3261acb1d9939a34160bf86f9c11db45a))
+
+### CI
+
+- @claude bills the API through workload identity, limited to Alex, Vigneshwar and Noor ([`8aea502`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/8aea50267f538f18f2c06dbee38b5aa5f6c77bbe))
+- only Alex, Vigneshwar and Noor can trigger Claude ([`3ec8c3f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/3ec8c3fe2914396b78d22652991548a8dd76c24b))
+- Claude reviews pull requests ([`ff69bb6`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/ff69bb68730680f1a64a14cc4c45d3ec80fcc786))
+
 ## [v1.57.1](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.57.1) (2026-12-01)
 
 ### Fix
