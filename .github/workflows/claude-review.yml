@@ -17,8 +17,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   review:
-    # same-repo, non-draft PRs only (fork PRs get no OIDC token anyway)
-    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    # same-repo, non-draft PRs by the three of us only (fork PRs get no OIDC token anyway;
+    # the Console rule also limits claims.actor to the same list)
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && contains(fromJSON('["AlexSklav", "Vigne-hub", "noorqureshi365-hash"]'), github.actor)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
