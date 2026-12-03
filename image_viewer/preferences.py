@@ -86,6 +86,13 @@ class ImageViewerPreferences(PreferencesHelper):
         10000, desc="Manual display-window maximum (used when auto-contrast is off)"
     )
 
+    # The Experiment Notes section's Autosave checkbox, edited there.
+    autosave_notes = Bool(
+        True,
+        desc="Save experiment notes once typing pauses, and an image's note when "
+        "another image is shown, not only on Save",
+    )
+
     # The perspective window's device-outline alignment reference. Edited
     # from that window's own controls, not the preferences tab.
     device_outline_svg = Str(

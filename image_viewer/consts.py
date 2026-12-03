@@ -109,14 +109,16 @@ LEGACY_PREFERENCE_KEYS = {
     "window_max": "microdrop.peripheral_settings.fluorescence_viewer_window_max",
 }
 
-# Display-window values persisted across sessions: model trait ->
-# ImageViewerPreferences trait. window_max restores BEFORE window_min:
-# window_min's upper bound rides window_max, so the reverse order could
-# reject a stored min above the not-yet-restored max.
+# Viewer settings persisted across sessions (the display window and the
+# notes autosave): model trait -> ImageViewerPreferences trait. window_max
+# restores BEFORE window_min: window_min's upper bound rides window_max,
+# so the reverse order could reject a stored min above the not-yet-restored
+# max.
 PERSISTED_VIEWER_TRAITS = {
     "auto_contrast": "auto_contrast",
     "window_max": "window_max",
     "window_min": "window_min",
+    "autosave_notes": "autosave_notes",
 }
 
 #: Filename patterns counted as viewable images when browsing a folder.
@@ -151,6 +153,20 @@ IMAGE_VIEWER_CATEGORIES = [
 ]
 #: Auto-advance cadence while the slideshow is playing (ms).
 SLIDESHOW_INTERVAL_MS = 1_500
+#: Quiet after the last keystroke before an experiment's notes are
+#: autosaved (s); switching experiments or closing the viewer saves at
+#: once, autosave on or off.
+EXPERIMENT_NOTES_SAVE_DEBOUNCE_S = 0.5
+#: Text lines the Experiment Notes box shows at least; its grip drags it
+#: taller.
+EXPERIMENT_NOTES_MIN_LINES = 9
+#: What the Experiment Notes box's Bullets button puts before a line.
+EXPERIMENT_NOTES_BULLET = "• "
+#: Text lines the Metadata section's image notes box shows at least.
+IMAGE_NOTES_MIN_LINES = 4
+#: A notes box's saved / unsaved hint.
+NOTES_SAVED_TEXT = "Saved"
+NOTES_UNSAVED_TEXT = "Unsaved changes"
 
 #: strftime format of the UTC stamp embedded in capture filenames
 #: (discovery.utc_stamp writes it; discovery.capture_timestamp parses it

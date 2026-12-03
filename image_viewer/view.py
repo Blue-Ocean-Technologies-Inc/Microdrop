@@ -121,6 +121,12 @@ from .consts import (
     KEYBOARD_SHORTCUTS_TITLE,
 )
 from .display import frame_to_qimage
+from .experiment_notes_view import (
+    experiment_notes_group,
+    favourite_toggle,
+    favourites_only_item,
+)
+from .image_notes_view import image_notes_item
 from .rich_text_editor import RichTextEditor
 from .scale_bar import (
     DEFAULT_UNIT,
@@ -967,10 +973,11 @@ experiments_group = VGroup(
         editor=TextEditor(auto_set=True, enter_set=False),
         tooltip="Type to filter the Experiment list; every word must match",
     ),
+    favourites_only_item,
     Item(
         "selected_experiment",
         label="Experiment",
-        editor=HoverScrollEnumEditor(values_name="filtered_experiment_names"),
+        editor=HoverScrollEnumEditor(values_name="experiment_choices"),
         tooltip="Browse another experiment's captures (repoints the viewer "
         "at that experiment; use Home to return to the ongoing one)",
     ),
@@ -1005,6 +1012,7 @@ experiments_group = VGroup(
             enabled_when="experiment_index < max_experiment_number - 1",
         ),
         "8",
+        favourite_toggle,
         UItem(
             "delete_experiment_button",
             editor=IconButtonEditor(
@@ -1168,10 +1176,11 @@ contrast_group = VGroup(
     show_border=True,
 )
 
-# The displayed image's file facts and PNG text chunks (a capture's
-# settings, for one), whatever keys the file carries, rendered as rich
-# text whose field names show their stored key as a tooltip. Resizable so
-# the text word-wraps rather than widening the sidebar.
+# The displayed image's notes box, then its file facts, saved note and PNG
+# text chunks (a capture's settings, for one), whatever keys the file
+# carries, rendered as rich text whose field names show their stored key
+# as a tooltip. Resizable so the text word-wraps rather than widening the
+# sidebar.
 metadata_group = VGroup(
     HGroup(
         spring,
@@ -1182,6 +1191,7 @@ metadata_group = VGroup(
             ),
         ),
     ),
+    image_notes_item,
     UItem("metadata_text", editor=RichTextEditor(), resizable=True),
     visible_when="show_metadata",
     show_border=True,
@@ -1467,7 +1477,7 @@ analysis_toolbar = VGroup(
     scrollable=True,
 )
 
-# Selector sidebar: the six collapsible sections stacked, hidden as one
+# Selector sidebar: the seven collapsible sections stacked, hidden as one
 # unit by the chevron toggle (device-viewer sidebar parity). It scrolls on
 # its own, so a tall section never scrolls the image beside it.
 sidebar_group = VGroup(
@@ -1483,6 +1493,8 @@ sidebar_group = VGroup(
     contrast_group,
     _collapse_header("show_metadata", "Metadata"),
     metadata_group,
+    _collapse_header("show_experiment_notes", "Experiment Notes"),
+    experiment_notes_group,
     visible_when="show_sidebar",
     scrollable=True,
 )

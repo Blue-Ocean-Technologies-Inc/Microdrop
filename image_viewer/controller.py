@@ -552,18 +552,19 @@ class ImageViewerController(Controller):
         self._failed_load = None
         self._render_current_path()
 
-    @observe("model:current_path")
+    @observe("model:current_path, model:image_notes:saved_note")
     def _read_current_metadata(self, event):
-        """Show the new image's file facts and text chunks. Header-only
-        (no pixel decode), so it stays on the GUI thread, off the loader."""
-        path = event.new
+        """Show the displayed image's file facts, saved note and text
+        chunks. Header-only (no pixel decode), so it stays on the GUI
+        thread, off the loader."""
+        path = self.model.current_path
 
         if not path:
             self.model.metadata_text = NO_METADATA_TEXT
             return
 
         self.model.metadata_text = format_metadata_html(
-            read_file_info(path), read_png_text(path)
+            read_file_info(path), read_png_text(path), self.model.image_notes.saved_note
         )
 
     @observe("model:metadata_popout_button")

@@ -9,9 +9,9 @@
 # Thanks for using Microdrop open source!
 
 """Image metadata for the image viewer: the file's own facts (dimensions,
-pixel format, size, modified time) and every text chunk a capture
-carries, rendered as rich text for the sidebar's Metadata section and its
-pop-out window.
+pixel format, size, modified time), the user's note on it, and every text
+chunk a capture carries, rendered as rich text for the sidebar's Metadata
+section and its pop-out window.
 
 Generic on purpose — the viewer shows whatever chunks a file holds and
 knows no plugin's key, with one exception: ``capture_step_id`` reads the
@@ -80,6 +80,10 @@ FILE_INFO_DESCRIPTIONS = {
     "File Size": "Size of the image file on disk.",
     "Modified": "When the file was last modified (local time).",
 }
+
+#: Heading of the user's own note on the image (kept in the experiment's
+#: notes sidecar, not in the file), shown after the file section.
+IMAGE_NOTE_HEADING = "Notes"
 
 #: Heading of a run of plain-text chunks (a JSON chunk is headed by its
 #: own key instead).
@@ -217,11 +221,14 @@ def read_file_info(path) -> dict[str, str]:
     return info
 
 
-def format_metadata_html(file_info: dict[str, str], texts: dict[str, str]) -> str:
+def format_metadata_html(
+    file_info: dict[str, str], texts: dict[str, str], note: str = ""
+) -> str:
     """The Metadata section's rich text: a "File Details" section of
     ``file_info`` first, each label's tooltip from
-    :data:`FILE_INFO_DESCRIPTIONS`, then the embedded ``texts`` as
-    :func:`format_png_html` renders them, or a short note when there are
+    :data:`FILE_INFO_DESCRIPTIONS`, then the user's ``note`` on the image
+    under a "Notes" heading when there is one, then the embedded ``texts``
+    as :func:`format_png_html` renders them, or a short note when there are
     none. Without file info this is :func:`format_png_html` alone."""
     if not file_info:
         return format_png_html(texts)
@@ -231,6 +238,10 @@ def format_metadata_html(file_info: dict[str, str], texts: dict[str, str]) -> st
     for label, text in file_info.items():
         description = FILE_INFO_DESCRIPTIONS.get(label, label)
         paragraphs.append(_metadata_paragraph(label, text, description))
+
+    if note:
+        paragraphs.append(_heading_paragraph(IMAGE_NOTE_HEADING))
+        paragraphs.append(f'<p style="{METADATA_FIELD_STYLE}">{_text_html(note)}</p>')
 
     if texts:
         paragraphs.append(format_png_html(texts))
@@ -360,6 +371,12 @@ def _metadata_paragraph(name, value, description):
         f'<span title="{html.escape(description)}">'
         f"{html.escape(presentable_name(name))}</span>"
     )
-    value_html = html.escape(value).replace("\n", "<br>")
 
-    return f'<p style="{METADATA_FIELD_STYLE}"><b>{name_html}</b>: {value_html}</p>'
+    return (
+        f'<p style="{METADATA_FIELD_STYLE}"><b>{name_html}</b>: {_text_html(value)}</p>'
+    )
+
+
+def _text_html(text):
+    """``text`` escaped for rich text, its line breaks kept."""
+    return html.escape(text).replace("\n", "<br>")

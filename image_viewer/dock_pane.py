@@ -51,6 +51,8 @@ from .consts import (
     SLIDESHOW_INTERVAL_MS,
 )
 from .controller import ImageViewerController
+from .experiment_notes_controller import ExperimentNotesController
+from .image_notes_controller import ImageNotesController
 from .model import ImageViewerModel
 from .view import ImageViewerView
 
@@ -220,6 +222,12 @@ class ImageViewerDockPane(TraitsDockPane):
     #: and shows the one a section click picks.
     plotted_experiments_controller = Instance(ImportedExperimentsViewerController)
 
+    #: Reads and saves the experiments' favourite marks and notes.
+    experiment_notes_controller = Instance(ExperimentNotesController)
+
+    #: Reads and saves the displayed image's note.
+    image_notes_controller = Instance(ImageNotesController)
+
     _poll_timer = Any()
     _play_timer = Any()
     _drain_timer = Any()
@@ -237,6 +245,10 @@ class ImageViewerDockPane(TraitsDockPane):
         self.plotted_experiments_controller = ImportedExperimentsViewerController(
             viewer_model=self.model, model=imported_experiments_model
         )
+        self.experiment_notes_controller = ExperimentNotesController(
+            viewer_model=self.model
+        )
+        self.image_notes_controller = ImageNotesController(viewer_model=self.model)
         # Warm the process pool off-thread so the first Calculate does
         # not pay the Windows spawn cost (~seconds for cv2 workers).
         threading.Thread(target=_shared_executor, daemon=True).start()
@@ -266,6 +278,8 @@ class ImageViewerDockPane(TraitsDockPane):
             self._on_media_captured, "captured", remove=True
         )
         self.controller.close_metadata_window()
+        self.experiment_notes_controller.flush_notes(force=True)
+        self.image_notes_controller.leave()
 
         # Unhooks its observers from the shared plotted-experiments model.
         self.plotted_experiments_controller.model = None
@@ -368,6 +382,7 @@ class ImageViewerDockPane(TraitsDockPane):
         self.ai_controller.drain_results()
         self.analysis_controller.drain_results()
         self.analysis_controller.flush_stats()
+        self.experiment_notes_controller.flush_notes()
 
     @observe("model:browsed_directory, model:info_text")
     def _update_title(self, event):
