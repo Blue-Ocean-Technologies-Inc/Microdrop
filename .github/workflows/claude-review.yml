@@ -1,0 +1,40 @@
+# Claude reviews pull requests and posts comments (it never pushes or merges).
+# Signs in through the Anthropic Console federation rule github-microdrop-review
+# (GitHub OIDC -> service account; no API key stored). The IDs below are
+# identifiers, not credentials. Spend is capped by the Console workspace limit.
+name: claude-review
+on:
+  pull_request:
+    # opened / reopened / marked ready: not every push (re-review: close + reopen)
+    types: [opened, ready_for_review, reopened]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+  id-token: write
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  review:
+    # same-repo, non-draft PRs only (fork PRs get no OIDC token anyway)
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_federation_rule_id: fdrl_01MQAhfGWRfoLWVAyaixMMoC
+          anthropic_organization_id: 227162fa-6f11-430e-b735-3202fc2a00eb
+          anthropic_service_account_id: svac_01GQMtnXgYWTD5bgYbyikQHW
+          anthropic_workspace_id: wrkspc_01TouSv1uvxCXRrGkVDHypJ9
+          plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
+          plugins: "code-review@claude-plugins-official"
+          prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment"
+            --model claude-sonnet-5-5
+            --max-turns 30
