@@ -77,11 +77,17 @@ class ImportedExperimentsController(HasTraits):
 
     @observe("model:import_experiment_button")
     def _pick_experiments(self, event):
+        directories = _pick_directories(
+            self.model.browse_directory(), "Select experiments to plot"
+        )
+
+        # A deliberate import must survive the next experiment switch.
+        if directories:
+            self.model.always_show_current_experiment = False
+
         problems = [
             problem
-            for directory in _pick_directories(
-                self.model.browse_directory(), "Select experiments to plot"
-            )
+            for directory in directories
             if (problem := self.model.add_experiment(directory))
         ]
 
@@ -169,9 +175,14 @@ class ImportedExperimentsController(HasTraits):
 
 
 class ImportedExperimentsViewerController(HasTraits):
-    """Keeps the plotted experiments in the image viewer's preferences,
+    """Keeps the plotted experiments, and whether the one the viewer
+    shows is always plotted alone, in the image viewer's preferences,
     and shows the experiment a section click asks for in the viewer —
-    which makes it live."""
+    which makes it live.
+
+    The kept set is the one compared: while the live experiment is
+    plotted alone it is left as it is, and plotted again once that is
+    off."""
 
     viewer_model = Instance(ImageViewerModel)
     model = Instance(ImportedExperimentsModel)
@@ -183,16 +194,43 @@ class ImportedExperimentsViewerController(HasTraits):
         if self.viewer_model is None or self.model is None:
             return
 
-        text = self.viewer_model.preferences.plotted_experiments
-        self.model.restore(payloads_from_text(text))
+        always_current = self.viewer_model.preferences.always_show_current_experiment
+
+        # A changed checkbox plots through _follow_always_current.
+        if self.model.always_show_current_experiment != always_current:
+            self.model.always_show_current_experiment = always_current
+        else:
+            self._plot_checked_set()
+
+    @observe("model:always_show_current_experiment")
+    def _follow_always_current(self, event):
+        """Keep the checkbox in the preferences and plot what it asks for."""
+        if self.viewer_model is None:
+            return
+
+        self.viewer_model.preferences.always_show_current_experiment = event.new
+
+        self._plot_checked_set()
+
+    def _plot_checked_set(self):
+        """Plot the live experiment alone while Always current is ticked,
+        else the compared set kept in the preferences."""
+        if self.model.always_show_current_experiment:
+            payloads = []
+        else:
+            text = self.viewer_model.preferences.plotted_experiments
+            payloads = payloads_from_text(text)
+
+        self.model.restore(payloads)
 
     @observe(
         "model:experiments.items, model:experiments:items:[label,align_to_run_start]"
     )
     def _store(self, event):
-        """Keep the set in the preferences, less the experiments not
-        worth plotting (see ImportedExperiment.worth_plotting)."""
-        if self.viewer_model is None:
+        """Keep the compared set in the preferences, less the experiments
+        not worth plotting (see ImportedExperiment.worth_plotting); the live
+        experiment plotted alone is not one, so it never replaces it."""
+        if self.viewer_model is None or self.model.always_show_current_experiment:
             return
 
         preferences = self.viewer_model.preferences

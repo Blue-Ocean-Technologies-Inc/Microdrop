@@ -15,7 +15,9 @@ and saved there — and every other one's saved analysis read from disk
 as it stands, never written.
 
 The set is the pane's own, not any experiment's: the viewer controller
-keeps it in the image viewer preferences (payloads_as_text), so
+keeps it in the image viewer preferences (payloads_as_text). With
+always_show_current_experiment on, the one the viewer shows is plotted
+alone and the kept set waits in the preferences until it is off; off,
 switching the viewer's experiment only moves the live mark — the
 experiment it shows joins the set, and the one it leaves stays, read
 back from disk.
@@ -321,6 +323,13 @@ class ImportedExperimentsModel(HasTraits):
     #: Plot the live experiment alone again.
     current_experiment_button = Button("Current experiment")
 
+    #: Plot the experiment the viewer shows alone, after every switch
+    #: too; off, the one it leaves stays plotted beside it, for comparing.
+    #: The viewer controller keeps it in the image viewer preferences and
+    #: plots the set it asks for: the live experiment alone, or the
+    #: compared ones kept there.
+    always_show_current_experiment = Bool(False)
+
     #: Put every plotted curve on the clipboard.
     copy_series_button = Button("Copy data")
 
@@ -357,9 +366,11 @@ class ImportedExperimentsModel(HasTraits):
     @observe("analysis.session")
     def _follow_live(self, event):
         """The viewer swapped experiments: the one it shows goes live —
-        where the set lists it, else last — and the one it left is read
-        back from disk."""
-        self.restore([experiment.as_payload() for experiment in self.experiments])
+        alone with always_show_current_experiment on; else where the set
+        lists it, else last, and the one it left is read back from
+        disk."""
+        kept = [] if self.always_show_current_experiment else self.experiments
+        self.restore([experiment.as_payload() for experiment in kept])
 
     @observe("experiments:items:remove")
     def _remove_experiment(self, event):

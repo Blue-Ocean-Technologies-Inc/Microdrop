@@ -53,7 +53,7 @@ from pyface.qt.QtWidgets import (
     QTreeWidgetItem,
     QWidget,
 )
-from traitsui.api import HGroup, UItem, View, spring
+from traitsui.api import HGroup, Item, UItem, View, spring
 
 # Microdrop style imports.
 from microdrop_style.button_styles import ICON_FONT_FAMILY
@@ -204,7 +204,7 @@ _SECTIONS_STRUCTURE = "experiments.items.session:rois.items"
 _SECTION_EYES = "experiments:items:any_roi_shown"
 
 #: The ROI tree's own actions: plot another experiment, plot the live
-#: one alone again, and copy every plotted curve. A declarative View
+#: one alone again (or always), and copy every plotted curve. A declarative View
 #: over an ImportedExperimentsModel, instantiable on its own with
 #: ``model.edit_traits(view=imports_toolbar_view)``.
 imports_toolbar_view = View(
@@ -220,6 +220,15 @@ imports_toolbar_view = View(
             "current_experiment_button",
             tooltip="Plot the experiment the image viewer shows alone again",
         ),
+        Item(
+            "always_show_current_experiment",
+            label="Always current",
+            tooltip=(
+                "Plot only the experiment the image viewer shows, whenever it "
+                "changes; off, the compared experiments are plotted again, and "
+                "the ones it showed before stay plotted beside it"
+            ),
+        ),
         spring,
         UItem(
             "copy_series_button",
@@ -228,6 +237,9 @@ imports_toolbar_view = View(
                 "tab-separated x and value columns"
             ),
         ),
+        # A Group trait, not an Item one: puts the checkbox's label on
+        # its right. The other items here are label-less UItems.
+        show_left=False,
     ),
 )
 
