@@ -12,7 +12,8 @@
 box at least a few lines tall, a Bullets button that bullets the selected
 lines (or takes their bullets off), Enter that continues a bullet list
 and ends it on an empty bullet, and a grip under the box that drags it
-taller.
+taller. Also the view every notes box shares: a NotesModel's saved /
+unsaved hint and Save button over that editor.
 
 TraitsUI's multi-line TextEditor has no hook for the key handling or the
 grip, hence the small Qt widget; the trait stays plain text.
@@ -21,11 +22,17 @@ grip, hence the small Qt widget; the trait stays plain text.
 # Enthought library imports.
 from pyface.qt import QtCore, QtGui, QtWidgets
 from traits.api import Any, Bool, Int, Str
-from traitsui.api import BasicEditorFactory
+from traitsui.api import BasicEditorFactory, HGroup, UItem, VGroup, View, spring
 from traitsui.qt.editor import Editor
 
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_SAVE
+
+# Microdrop utils imports.
+from microdrop_utils.traitsui_qt_helpers import IconButtonEditor
+
 # Local imports.
-from .consts import EXPERIMENT_NOTES_BULLET, EXPERIMENT_NOTES_MIN_LINES
+from .consts import NOTES_BULLET, NOTES_MIN_LINES
 
 #: Height of the drag grip under the box (px).
 GRIP_HEIGHT_PX = 8
@@ -67,18 +74,14 @@ class NotesTextEdit(QtWidgets.QPlainTextEdit):
         cursor = self.textCursor()
         line = cursor.block().text()
 
-        if (
-            not enter
-            or cursor.hasSelection()
-            or not line.startswith(EXPERIMENT_NOTES_BULLET)
-        ):
+        if not enter or cursor.hasSelection() or not line.startswith(NOTES_BULLET):
             super().keyPressEvent(event)
 
             return
 
         cursor.beginEditBlock()
 
-        if line == EXPERIMENT_NOTES_BULLET:
+        if line == NOTES_BULLET:
             cursor.movePosition(QtGui.QTextCursor.MoveOperation.StartOfBlock)
             cursor.movePosition(
                 QtGui.QTextCursor.MoveOperation.EndOfBlock,
@@ -86,8 +89,13 @@ class NotesTextEdit(QtWidgets.QPlainTextEdit):
             )
             cursor.removeSelectedText()
         else:
+            # Before or inside the bullet, split after it instead: an empty
+            # bullet above, the line's text bulleted once below.
+            if cursor.positionInBlock() < len(NOTES_BULLET):
+                cursor.setPosition(cursor.block().position() + len(NOTES_BULLET))
+
             cursor.insertBlock()
-            cursor.insertText(EXPERIMENT_NOTES_BULLET)
+            cursor.insertText(NOTES_BULLET)
 
         cursor.endEditBlock()
         self.setTextCursor(cursor)
@@ -109,9 +117,7 @@ class NotesTextEdit(QtWidgets.QPlainTextEdit):
         blocks = [
             document.findBlockByNumber(number) for number in range(first, last + 1)
         ]
-        bulleted = all(
-            block.text().startswith(EXPERIMENT_NOTES_BULLET) for block in blocks
-        )
+        bulleted = all(block.text().startswith(NOTES_BULLET) for block in blocks)
         edit = QtGui.QTextCursor(document)
 
         edit.beginEditBlock()
@@ -123,12 +129,12 @@ class NotesTextEdit(QtWidgets.QPlainTextEdit):
 
             if bulleted:
                 edit.setPosition(
-                    block.position() + len(EXPERIMENT_NOTES_BULLET),
+                    block.position() + len(NOTES_BULLET),
                     QtGui.QTextCursor.MoveMode.KeepAnchor,
                 )
                 edit.removeSelectedText()
-            elif not block.text().startswith(EXPERIMENT_NOTES_BULLET):
-                edit.insertText(EXPERIMENT_NOTES_BULLET)
+            elif not block.text().startswith(NOTES_BULLET):
+                edit.insertText(NOTES_BULLET)
 
         edit.endEditBlock()
         self.setFocus()
@@ -200,7 +206,7 @@ class _NotesTextEditor(Editor):
         text_edit.textChanged.connect(self.update_object)
 
         bullets_button = QtWidgets.QToolButton()
-        bullets_button.setText(f"{EXPERIMENT_NOTES_BULLET}Bullets")
+        bullets_button.setText(f"{NOTES_BULLET}Bullets")
         bullets_button.setToolTip(
             "Bullet the selected lines (or this line); again takes the bullets off"
         )
@@ -248,7 +254,7 @@ class _NotesTextEditor(Editor):
 class NotesTextEditor(BasicEditorFactory):
     """Factory for the notes editor of a Str trait::
 
-    UItem("experiment_notes", editor=NotesTextEditor(), resizable=True)
+    UItem("note", editor=NotesTextEditor(), resizable=True)
     """
 
     klass = _NotesTextEditor
@@ -257,4 +263,35 @@ class NotesTextEditor(BasicEditorFactory):
     placeholder = Str()
 
     #: Text lines the box shows at least.
-    min_lines = Int(EXPERIMENT_NOTES_MIN_LINES)
+    min_lines = Int(NOTES_MIN_LINES)
+
+
+def notes_view(
+    placeholder, note_tooltip, save_tooltip, min_lines=NOTES_MIN_LINES, **group_traits
+):
+    """A NotesModel's view: its saved / unsaved hint and Save button (enabled
+    while the notes have unsaved changes) over its notes box, in a VGroup
+    with ``group_traits``. Its own View, so the enabled_when conditions
+    follow the model's traits (they would not follow them as nested names
+    of another object)."""
+    return View(
+        VGroup(
+            HGroup(
+                UItem("status", style="readonly"),
+                spring,
+                UItem(
+                    "save_button",
+                    editor=IconButtonEditor(glyph=ICON_SAVE, tooltip=save_tooltip),
+                    enabled_when="not saved",
+                ),
+            ),
+            UItem(
+                "note",
+                editor=NotesTextEditor(placeholder=placeholder, min_lines=min_lines),
+                resizable=True,
+                enabled_when="target",
+                tooltip=note_tooltip,
+            ),
+            **group_traits,
+        ),
+    )

@@ -110,7 +110,7 @@ LEGACY_PREFERENCE_KEYS = {
 }
 
 # Viewer settings persisted across sessions (the display window and the
-# notes autosave): model trait -> ImageViewerPreferences trait. window_max
+# notes' Autosave): model trait -> ImageViewerPreferences trait. window_max
 # restores BEFORE window_min: window_min's upper bound rides window_max,
 # so the reverse order could reject a stored min above the not-yet-restored
 # max.
@@ -153,15 +153,30 @@ IMAGE_VIEWER_CATEGORIES = [
 ]
 #: Auto-advance cadence while the slideshow is playing (ms).
 SLIDESHOW_INTERVAL_MS = 1_500
-#: Quiet after the last keystroke before an experiment's notes are
-#: autosaved (s); switching experiments or closing the viewer saves at
-#: once, autosave on or off.
-EXPERIMENT_NOTES_SAVE_DEBOUNCE_S = 0.5
-#: Text lines the Experiment Notes box shows at least; its grip drags it
-#: taller.
-EXPERIMENT_NOTES_MIN_LINES = 9
-#: What the Experiment Notes box's Bullets button puts before a line.
-EXPERIMENT_NOTES_BULLET = "• "
+#: The notes sidecar inside each experiment folder (experiment_notes),
+#: and the suffix a save appends to an unreadable one it sets aside.
+EXPERIMENT_NOTES_FILENAME = "experiment_notes.json"
+UNREADABLE_SUFFIX = ".unreadable"
+#: The sidecar's keys: the favourite mark (a bool), the experiment's
+#: notes (text), and the image notes (image path relative to the
+#: experiment folder, with forward slashes -> text).
+FAVOURITE_KEY = "favourite"
+NOTES_KEY = "notes"
+IMAGE_NOTES_KEY = "image_notes"
+#: Prefix of a favourite's label in the Experiment dropdown.
+FAVOURITE_LABEL_PREFIX = "★ "
+#: Titles of the dialogs reporting a sidecar that could not be saved.
+EXPERIMENT_NOTES_TITLE = "Experiment notes"
+IMAGE_NOTES_TITLE = "Image notes"
+#: Quiet after the last keystroke before notes are autosaved (s);
+#: showing other notes or closing the viewer saves at once, autosave on
+#: or off.
+NOTES_SAVE_DEBOUNCE_S = 0.5
+#: Text lines a notes box shows at least (the Experiment Notes box's);
+#: its grip drags it taller.
+NOTES_MIN_LINES = 9
+#: What a notes box's Bullets button puts before a line.
+NOTES_BULLET = "• "
 #: Text lines the Metadata section's image notes box shows at least.
 IMAGE_NOTES_MIN_LINES = 4
 #: A notes box's saved / unsaved hint.

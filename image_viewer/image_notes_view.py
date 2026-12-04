@@ -12,42 +12,26 @@
 image viewer model's ``image_notes``."""
 
 # Enthought library imports.
-from traitsui.api import InstanceEditor, UItem, VGroup, View
+from traitsui.api import InstanceEditor, UItem
 
 # Local imports.
 from .consts import IMAGE_NOTES_MIN_LINES
-from .experiment_notes_view import notes_toolbar
-from .notes_text_editor import NotesTextEditor
-
-# The ImageNotesModel's own view, so its enabled_when conditions follow its
-# traits (they would not follow them as nested names of the viewer model).
-image_notes_view = View(
-    VGroup(
-        notes_toolbar(
-            "status",
-            "save_button",
-            "saved",
-            "Save the note into this experiment's notes, shown under Notes below "
-            "(with Autosave on in Experiment Notes, showing another image saves "
-            "it too)",
-        ),
-        UItem(
-            "note",
-            editor=NotesTextEditor(
-                placeholder="Add your own note on this image…",
-                min_lines=IMAGE_NOTES_MIN_LINES,
-            ),
-            resizable=True,
-            enabled_when="image_key",
-            tooltip="Your note on the displayed image (only images inside an "
-            "experiment folder can keep one)",
-        ),
-        label="Image Notes",
-        show_border=True,
-    ),
-)
+from .notes_text_editor import notes_view
 
 #: The displayed image's notes box.
 image_notes_item = UItem(
-    "image_notes", style="custom", editor=InstanceEditor(view=image_notes_view)
+    "image_notes",
+    style="custom",
+    editor=InstanceEditor(
+        view=notes_view(
+            placeholder="Add your own note on this image…",
+            note_tooltip="Your note on the displayed image (only images inside "
+            "an experiment folder can keep one)",
+            save_tooltip="Save the note into this experiment's notes, shown "
+            "under Notes below",
+            min_lines=IMAGE_NOTES_MIN_LINES,
+            label="Image Notes",
+            show_border=True,
+        )
+    ),
 )

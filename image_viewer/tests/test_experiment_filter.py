@@ -81,6 +81,35 @@ def test_moving_the_selection_drops_the_old_unmatched_one():
     assert model.filtered_experiment_names == [NAMES[2]]
 
 
+def test_favourites_only_narrows_the_search_and_keeps_the_selection():
+    model = _model(selected=NAMES[0])
+    model.favourite_experiments = {NAMES[1], NAMES[2]}
+
+    model.favourites_only = True
+
+    # The unstarred selection stays listed, like an unmatched one.
+    assert model.filtered_experiment_names == NAMES
+
+    model.experiment_filter = "10_29 15"
+
+    assert model.filtered_experiment_names == NAMES[:2]
+
+    model.selected_experiment = NAMES[2]
+
+    assert model.filtered_experiment_names == NAMES[1:]
+
+    model.favourites_only = False
+    model.favourite_experiments = {NAMES[1]}
+    model.experiment_filter = ""
+
+    assert model.filtered_experiment_names == NAMES
+    assert model.experiment_choices == {
+        NAMES[0]: NAMES[0],
+        NAMES[1]: f"★ {NAMES[1]}",
+        NAMES[2]: NAMES[2],
+    }
+
+
 def test_filter_leaves_experiment_names_whole():
     model = _model()
 

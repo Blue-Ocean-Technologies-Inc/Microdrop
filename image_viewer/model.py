@@ -49,14 +49,12 @@ from .analysis.roi_model import RoiAnalysisModel, roi_analysis_model
 from .consts import (
     IMAGE_ZOOM_STEP_BOUNDS,
     IMAGE_ZOOM_STEP_DEFAULT,
-    NOTES_SAVED_TEXT,
-    NOTES_UNSAVED_TEXT,
     PERSISTED_VIEWER_TRAITS,
 )
 from .discovery import NO_IMAGE_GROUP, UNGROUPED_BURST, merge_image_groups
 from .experiment_notes import experiment_label
-from .image_notes import ImageNotesModel
 from .metadata import NO_METADATA_TEXT
+from .notes_model import NotesModel
 from .preferences import ImageViewerPreferences
 
 #: The image filter's no-filter choice.
@@ -157,28 +155,27 @@ class ImageViewerModel(HasTraits):
     #: Names of the experiments marked favourite (their notes sidecars).
     favourite_experiments = Set(Str)
 
-    #: Whether the displayed experiment is a favourite — the star toggle.
-    experiment_favourite = Bool(False)
+    #: Whether the displayed experiment is a favourite — the star.
+    experiment_favourite = Property(
+        Bool, observe="displayed_experiment, favourite_experiments.items"
+    )
+
+    #: Star or unstar the displayed experiment.
+    favourite_button = Button()
 
     #: Narrows the Experiment dropdown to the favourites, on top of the
     #: search.
     favourites_only = Bool(False)
 
-    #: The user's own notes on the displayed experiment.
-    experiment_notes = Str()
+    #: The user's own notes on the displayed experiment, and on the
+    #: displayed image (edited in the Metadata section).
+    experiment_notes = Instance(NotesModel, ())
+    image_notes = Instance(NotesModel, ())
 
     #: Whether notes edits save once typing pauses; off, only Save (or
-    #: leaving the experiment) saves them. Persisted in preferences.
+    #: showing other notes, or closing) saves them. Persisted in
+    #: preferences.
     autosave_notes = Bool(True)
-
-    #: Whether ``experiment_notes`` are as last saved (also when no
-    #: experiment is displayed): the notes controller keeps it.
-    experiment_notes_saved = Bool(True)
-
-    #: The Experiment Notes section's saved / unsaved hint.
-    experiment_notes_status = Property(
-        Str, observe="experiment_notes_saved, displayed_experiment"
-    )
 
     #: The Experiment dropdown's choices: the names matching
     #: ``experiment_filter`` (and favourites only, when asked), oldest
@@ -269,10 +266,6 @@ class ImageViewerModel(HasTraits):
     #: as rich text for the Metadata section and its pop-out window.
     metadata_text = Str(NO_METADATA_TEXT)
 
-    #: The user's note on the displayed image, edited in the Metadata
-    #: section.
-    image_notes = Instance(ImageNotesModel, ())
-
     #: "(x, y) = value" readout under the cursor (true stored values).
     pixel_text = Str()
 
@@ -343,9 +336,6 @@ class ImageViewerModel(HasTraits):
     delete_experiment_button = Button()
     #: Open the metadata in its own window (it follows the shown image).
     metadata_popout_button = Button()
-    #: Save the displayed experiment's notes now, without waiting for the
-    #: pause in typing.
-    save_notes_button = Button()
 
     #: Persistence backing for PERSISTED_VIEWER_TRAITS (two-way: edits push to
     #: preferences, external preference changes pull back) — the same
@@ -466,11 +456,8 @@ class ImageViewerModel(HasTraits):
             "",
         )
 
-    def _get_experiment_notes_status(self):
-        if not self.displayed_experiment:
-            return ""
-
-        return NOTES_SAVED_TEXT if self.experiment_notes_saved else NOTES_UNSAVED_TEXT
+    def _get_experiment_favourite(self):
+        return self.displayed_experiment in self.favourite_experiments
 
     def _get_experiment_choices(self):
         return {

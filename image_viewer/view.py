@@ -1017,9 +1017,9 @@ experiments_group = VGroup(
             "delete_experiment_button",
             editor=IconButtonEditor(
                 glyph=ICON_DELETE,
-                tooltip="Send experiment folder to trash",
+                tooltip="Send the displayed experiment's folder to trash",
             ),
-            enabled_when="experiments",
+            enabled_when="displayed_experiment",
         ),
         spring,
     ),

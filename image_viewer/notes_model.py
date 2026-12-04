@@ -8,8 +8,9 @@
 #
 # Thanks for using Microdrop open source!
 
-"""The user's note on the displayed image, as the Metadata section edits
-it. Qt-free; the image notes controller loads and saves it."""
+"""The user's notes on what the viewer shows — the displayed experiment's,
+or the displayed image's — as a notes box edits them. Qt-free; a notes
+controller loads and saves them."""
 
 # Enthought library imports.
 from traits.api import Bool, Button, HasTraits, Property, Str
@@ -18,35 +19,34 @@ from traits.api import Bool, Button, HasTraits, Property, Str
 from .consts import NOTES_SAVED_TEXT, NOTES_UNSAVED_TEXT
 
 
-class ImageNotesModel(HasTraits):
-    """The displayed image's note: the text being edited and the text as
-    last saved."""
+class NotesModel(HasTraits):
+    """One notes box: the text being edited and the text as last saved."""
 
-    #: The displayed image's path relative to its experiment folder — the
-    #: key its note is saved under — or '' when no image is shown or it lies
-    #: outside every experiment, which leaves nowhere to save a note.
-    image_key = Str()
+    #: What the notes are on — the experiment's name, or the image's path
+    #: relative to its experiment folder (the key its note is saved
+    #: under) — '' when nothing is shown that could keep notes.
+    target = Str()
 
-    #: The note as typed.
+    #: The notes as typed.
     note = Str()
 
-    #: The note as last read or saved: what the Metadata section shows.
+    #: The notes as last read or saved.
     saved_note = Str()
 
     #: Whether ``note`` is as last saved.
     saved = Property(Bool, observe="note, saved_note")
 
     #: The saved / unsaved hint beside Save.
-    status = Property(Str, observe="saved, image_key")
+    status = Property(Str, observe="saved, target")
 
-    #: Save the note now.
+    #: Save the notes now.
     save_button = Button()
 
     def _get_saved(self):
         return self.note == self.saved_note
 
     def _get_status(self):
-        if not self.image_key:
+        if not self.target:
             return ""
 
         return NOTES_SAVED_TEXT if self.saved else NOTES_UNSAVED_TEXT

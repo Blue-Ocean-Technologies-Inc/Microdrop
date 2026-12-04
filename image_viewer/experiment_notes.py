@@ -23,26 +23,20 @@ from pathlib import Path
 # Microdrop utils imports.
 from microdrop_utils.json_state_file import read_json_state, write_json_state
 
+# Local imports.
+from .consts import (
+    EXPERIMENT_NOTES_FILENAME,
+    FAVOURITE_KEY,
+    FAVOURITE_LABEL_PREFIX,
+    IMAGE_NOTES_KEY,
+    NOTES_KEY,
+    UNREADABLE_SUFFIX,
+)
+
 # Logger import.
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
-
-#: The sidecar file inside each experiment folder.
-EXPERIMENT_NOTES_FILENAME = "experiment_notes.json"
-
-#: Appended to an unreadable sidecar's name when a save sets it aside.
-UNREADABLE_SUFFIX = ".unreadable"
-
-#: The sidecar's keys: the favourite mark (a bool), the notes (text), and
-#: the image notes (image path relative to the experiment folder, with
-#: forward slashes -> text).
-FAVOURITE_KEY = "favourite"
-NOTES_KEY = "notes"
-IMAGE_NOTES_KEY = "image_notes"
-
-#: Prefix of a favourite's label in the Experiment dropdown.
-FAVOURITE_LABEL_PREFIX = "★ "
 
 
 def experiment_label(name, favourite):
@@ -51,53 +45,83 @@ def experiment_label(name, favourite):
     return f"{FAVOURITE_LABEL_PREFIX}{name}" if favourite else name
 
 
+def read_favourite(experiment_directory):
+    """Whether the experiment folder is marked favourite; False when it
+    has no sidecar or an unreadable one."""
+    return _read_sidecar(experiment_directory).get(FAVOURITE_KEY) is True
+
+
 def read_experiment_notes(experiment_directory):
-    """``(favourite, notes)`` saved for the experiment folder; ``(False,
-    "")`` when it has no sidecar or an unreadable one."""
-    state = read_json_state(Path(experiment_directory) / EXPERIMENT_NOTES_FILENAME)
+    """The notes saved for the experiment folder; "" when it has none."""
+    notes = _read_sidecar(experiment_directory).get(NOTES_KEY)
 
-    if state is None:
-        return False, ""
-
-    notes = state.get(NOTES_KEY)
-
-    return state.get(FAVOURITE_KEY) is True, notes if isinstance(notes, str) else ""
+    return notes if isinstance(notes, str) else ""
 
 
 def read_image_note(experiment_directory, image_key):
     """The note saved for the image at ``image_key`` (its path relative to
     the experiment folder); "" when it has none."""
-    note = _read_image_notes(experiment_directory).get(image_key)
+    image_notes = _image_notes(_read_sidecar(experiment_directory).get(IMAGE_NOTES_KEY))
+    note = image_notes.get(image_key)
 
     return note if isinstance(note, str) else ""
+
+
+def save_favourite(experiment_directory, favourite):
+    """Save the experiment folder's favourite mark. Returns whether it was
+    saved."""
+    return _save_sidecar(experiment_directory, FAVOURITE_KEY, lambda _old: favourite)
+
+
+def save_experiment_notes(experiment_directory, notes):
+    """Save the experiment folder's notes. Returns whether they were
+    saved."""
+    return _save_sidecar(experiment_directory, NOTES_KEY, lambda _old: notes)
 
 
 def save_image_note(experiment_directory, image_key, note):
     """Save ``note`` as the note of the image at ``image_key``, keeping the
     other images' notes; an empty note removes the image's entry. Returns
     whether it was saved."""
-    image_notes = _read_image_notes(experiment_directory)
 
-    if note:
-        image_notes[image_key] = note
-    else:
-        image_notes.pop(image_key, None)
+    def with_note(old_image_notes):
+        image_notes = _image_notes(old_image_notes)
 
-    return save_experiment_notes(experiment_directory, image_notes=image_notes)
+        if note:
+            image_notes[image_key] = note
+        else:
+            image_notes.pop(image_key, None)
+
+        return image_notes
+
+    return _save_sidecar(experiment_directory, IMAGE_NOTES_KEY, with_note)
 
 
-def _read_image_notes(experiment_directory):
-    """The sidecar's image notes as a new dict; ``{}`` when it has none."""
+def favourite_experiment_names(experiments):
+    """The names of ``experiments`` (discover_experiments' ``[(name,
+    captures_path), ...]``) marked favourite."""
+    return {
+        name for name, captures in experiments if read_favourite(Path(captures).parent)
+    }
+
+
+def _read_sidecar(experiment_directory):
+    """The experiment folder's sidecar; ``{}`` when it has none or an
+    unreadable one."""
     state = read_json_state(Path(experiment_directory) / EXPERIMENT_NOTES_FILENAME)
-    image_notes = None if state is None else state.get(IMAGE_NOTES_KEY)
 
-    return dict(image_notes) if isinstance(image_notes, dict) else {}
+    return {} if state is None else state
 
 
-def save_experiment_notes(experiment_directory, **changes):
-    """Save ``changes`` (``favourite=``, ``notes=``, ``image_notes=``) into
-    the experiment folder's sidecar, keeping its other keys. Returns whether
-    it was saved.
+def _image_notes(value):
+    """The sidecar's image notes ``value`` as a new dict; ``{}`` when it
+    holds none."""
+    return dict(value) if isinstance(value, dict) else {}
+
+
+def _save_sidecar(experiment_directory, key, new_value):
+    """Set the sidecar's ``key`` to ``new_value(its current value, None
+    without one)``, keeping its other keys. Returns whether it was saved.
 
     An unreadable sidecar is set aside rather than overwritten, so
     whatever it still holds can be recovered by hand.
@@ -123,7 +147,7 @@ def save_experiment_notes(experiment_directory, **changes):
         if path.is_file() and not _set_aside_unreadable(path):
             return False
 
-    state.update(changes)
+    state[key] = new_value(state.get(key))
     saved = write_json_state(path, state)
 
     try:
@@ -152,13 +176,3 @@ def _set_aside_unreadable(path):
     )
 
     return True
-
-
-def favourite_experiment_names(experiments):
-    """The names of ``experiments`` (discover_experiments' ``[(name,
-    captures_path), ...]``) marked favourite."""
-    return {
-        name
-        for name, captures in experiments
-        if read_experiment_notes(Path(captures).parent)[0]
-    }

@@ -11,49 +11,45 @@
 """TraitsUI items for the user's experiment annotations: the favourite
 star and favourites-only filter of the Experiments section, and the
 Experiment Notes section, bound to the image viewer model's
-``experiment_favourite``, ``favourites_only`` and ``experiment_notes``;
-and the toolbar every notes box shares.
+``favourite_button``, ``favourites_only`` and ``experiment_notes``.
 """
 
 # Enthought library imports.
-from traitsui.api import HGroup, Item, UItem, VGroup, spring
+from traitsui.api import HGroup, InstanceEditor, Item, UItem, VGroup, spring
 
 # Microdrop style imports.
 from microdrop_style.fonts.fontnames import MDI_ICON_FONT_FAMILY
-from microdrop_style.icons.icons import ICON_SAVE, MDI_ICON_STAR, MDI_ICON_STAR_OUTLINE
+from microdrop_style.icons.icons import MDI_ICON_STAR, MDI_ICON_STAR_OUTLINE
 
 # Microdrop utils imports.
-from microdrop_utils.traitsui_qt_helpers import IconButtonEditor, IconToggleEditor
+from microdrop_utils.traitsui_qt_helpers import IconButtonEditor
 
 # Local imports.
-from .notes_text_editor import NotesTextEditor
+from .notes_text_editor import notes_view
 
-
-def notes_toolbar(status_name, save_name, saved_name, save_tooltip, *items):
-    """A notes box's toolbar: its saved / unsaved hint, then ``items``, then
-    its Save button, enabled while the notes have unsaved changes."""
-    return HGroup(
-        UItem(status_name, style="readonly"),
-        spring,
-        *items,
-        UItem(
-            save_name,
-            editor=IconButtonEditor(glyph=ICON_SAVE, tooltip=save_tooltip),
-            enabled_when=f"not {saved_name}",
+#: Stars or unstars the displayed experiment: a filled star while it is a
+#: favourite, an outline otherwise (one Button, two glyphs).
+favourite_toggle = HGroup(
+    UItem(
+        "favourite_button",
+        editor=IconButtonEditor(
+            glyph=MDI_ICON_STAR,
+            font_family=MDI_ICON_FONT_FAMILY,
+            tooltip="Unmark the displayed experiment as a favourite",
         ),
-    )
-
-
-#: Marks or unmarks the displayed experiment as a favourite.
-favourite_toggle = UItem(
-    "experiment_favourite",
-    editor=IconToggleEditor(
-        on_glyph=MDI_ICON_STAR,
-        off_glyph=MDI_ICON_STAR_OUTLINE,
-        font_family=MDI_ICON_FONT_FAMILY,
-        tooltip="Mark the displayed experiment as a favourite (starred in the list)",
+        visible_when="experiment_favourite",
     ),
-    enabled_when="displayed_experiment",
+    UItem(
+        "favourite_button",
+        editor=IconButtonEditor(
+            glyph=MDI_ICON_STAR_OUTLINE,
+            font_family=MDI_ICON_FONT_FAMILY,
+            tooltip="Mark the displayed experiment as a favourite (starred in "
+            "the list)",
+        ),
+        visible_when="not experiment_favourite",
+        enabled_when="displayed_experiment",
+    ),
 )
 
 #: Narrows the Experiment dropdown to the favourites.
@@ -64,28 +60,32 @@ favourites_only_item = Item(
 )
 
 # The displayed experiment's own notes, saved into its folder once typing
-# pauses (with Autosave on) or on Save. Resizable so the box takes the
-# section's spare height.
+# pauses (with Autosave on), on Save, and when another experiment is shown
+# or the viewer closes. Resizable so the box takes the section's spare
+# height.
 experiment_notes_group = VGroup(
-    notes_toolbar(
-        "experiment_notes_status",
-        "save_notes_button",
-        "experiment_notes_saved",
-        "Save the notes now",
+    HGroup(
+        spring,
         Item(
             "autosave_notes",
             label="Autosave",
-            tooltip="Save the notes once typing pauses, and an image's note when "
-            "another image is shown; off, only Save saves them (switching "
-            "experiment or closing still saves the experiment's notes)",
+            tooltip="Save the experiment's notes and the image's note once "
+            "typing pauses; off, only Save saves them while typing (showing "
+            "other notes or closing the viewer still saves them)",
         ),
     ),
     UItem(
         "experiment_notes",
-        editor=NotesTextEditor(placeholder="Add your own notes for this experiment…"),
+        style="custom",
+        editor=InstanceEditor(
+            view=notes_view(
+                placeholder="Add your own notes for this experiment…",
+                note_tooltip="Your notes on the displayed experiment, saved in "
+                "its folder",
+                save_tooltip="Save the notes now",
+            )
+        ),
         resizable=True,
-        enabled_when="displayed_experiment",
-        tooltip="Your notes on the displayed experiment, saved in its folder",
     ),
     visible_when="show_experiment_notes",
     show_border=True,
