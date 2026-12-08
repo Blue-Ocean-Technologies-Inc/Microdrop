@@ -79,10 +79,13 @@ class ImageViewerPreferences(PreferencesHelper):
     )
     ai_model = Str(DEFAULT_AI_MODEL, desc="SAM model for AI ROI detection")
 
-    # The reusable experiment tags, as JSON {name: colour}: every tag used
-    # before, offered for any experiment in any Experiments folder. Each
-    # experiment keeps its own tags and colours in its folder too.
-    tag_catalogue = Str("", desc="Reusable experiment tags and colours (JSON)")
+    # Where the reusable experiment tags were kept, as JSON {name: colour},
+    # before they had their own file (TAG_CATALOGUE_FILENAME): read only to
+    # move them there, once, then cleared. Once that file exists this is
+    # never read, so a stale copy another process saves back cannot return.
+    tag_catalogue = Str(
+        "", desc="Reusable experiment tags and colours, before their own file"
+    )
 
     # The Experiments section's delete button. Its warning dialog's "don't
     # ask again" checkbox clears this; the preferences tab turns it back on.

@@ -14,17 +14,23 @@ saves and Manage Tags changes, and the text colour a tag reads in."""
 # Standard library imports.
 import json
 import os
+from pathlib import Path
 
 # Third-party imports.
 import pytest
 
 # Enthought library imports.
 from apptools.preferences.api import Preferences
+from traits.etsconfig.api import ETSConfig
 
 # Microdrop package imports.
 from device_viewer.consts import CAPTURES_DIR_NAME
 from image_viewer import tags_controller
-from image_viewer.consts import EXPERIMENT_NOTES_FILENAME, TAG_FALLBACK_COLOR
+from image_viewer.consts import (
+    EXPERIMENT_NOTES_FILENAME,
+    TAG_CATALOGUE_FILENAME,
+    TAG_FALLBACK_COLOR,
+)
 from image_viewer.experiment_notes import (
     read_experiment_notes,
     read_experiment_tags,
@@ -34,7 +40,6 @@ from image_viewer.experiment_notes import (
     save_favourite,
 )
 from image_viewer.experiment_tags import (
-    catalogue_to_json,
     parse_catalogue,
     parse_tags,
     readable_text_color,
@@ -48,6 +53,7 @@ from microdrop_application.dialogs.pyface_wrapper import CANCEL, NO, YES
 
 # Microdrop utils imports.
 from microdrop_utils.color_helpers import hex_to_rgb
+from microdrop_utils.json_state_file import read_json_state, write_json_state
 
 DYE = ("dye-A", "#d73a4a")
 CALIBRATION = ("calibration", "#0075ca")
@@ -55,6 +61,20 @@ CALIBRATION = ("calibration", "#0075ca")
 
 def _sidecar(directory):
     return json.loads((directory / EXPERIMENT_NOTES_FILENAME).read_text("utf-8"))
+
+
+@pytest.fixture(autouse=True)
+def application_home(tmp_path, monkeypatch):
+    """Keep the catalogue file out of the user's real application home."""
+    home = tmp_path / "home"
+
+    monkeypatch.setattr(ETSConfig, "application_home", str(home))
+
+    return home
+
+
+def _catalogue_file():
+    return Path(ETSConfig.application_home) / TAG_CATALOGUE_FILENAME
 
 
 def _controller(root, tags_by_experiment, catalogue=None):
@@ -70,9 +90,10 @@ def _controller(root, tags_by_experiment, catalogue=None):
         if tags:
             save_experiment_tags(root / name, tags)
 
-    preferences = ImageViewerPreferences(
-        preferences=Preferences(), tag_catalogue=catalogue_to_json(catalogue or {})
-    )
+    if catalogue:
+        write_json_state(_catalogue_file(), catalogue)
+
+    preferences = ImageViewerPreferences(preferences=Preferences())
     model = ImageViewerModel(
         preferences=preferences,
         experiments=experiments,
@@ -143,7 +164,8 @@ def test_malformed_tags_are_skipped_or_repaired():
 def test_the_catalogue_round_trips_and_ignores_unreadable_text():
     catalogue = dict([DYE, CALIBRATION])
 
-    assert parse_catalogue(catalogue_to_json(catalogue)) == catalogue
+    assert parse_catalogue(catalogue) == catalogue
+    assert parse_catalogue(json.dumps(catalogue)) == catalogue
     assert parse_catalogue("{not json") == {}
     assert parse_catalogue("[]") == {}
 
@@ -218,7 +240,8 @@ def test_the_catalogue_absorbs_sidecar_tags_without_recolouring_them(tmp_path):
         "c": [],
     }
     assert read_experiment_tags(tmp_path / "b") == [("dye-A", "#222222"), CALIBRATION]
-    assert json.loads(model.preferences.tag_catalogue) == tags.catalogue
+    assert read_json_state(_catalogue_file()) == tags.catalogue
+    assert model.preferences.tag_catalogue == ""
     assert model.experiment_choices["b"] == "b · dye-A, calibration"
 
 

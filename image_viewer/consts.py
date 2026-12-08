@@ -189,6 +189,12 @@ TAG_COLOR_PALETTE = (
     "#b60205",
 )
 TAG_FALLBACK_COLOR = "#cfd3d7"
+#: The reusable tag catalogue's own file in the application home, a JSON
+#: ``{name: colour}`` object. Only the image viewer writes it, the moment
+#: the catalogue changes: every frontend and backend process saves its
+#: start-time copy of preferences.ini when it stops, which would undo a
+#: catalogue kept there.
+TAG_CATALOGUE_FILENAME = "image_viewer_tag_catalogue.json"
 #: A tag colour as stored: "#" and six hex digits.
 TAG_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
 #: Relative luminance above which black text reads better than white on a

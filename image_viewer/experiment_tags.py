@@ -67,18 +67,17 @@ def tags_to_json(tags):
     return [{TAG_NAME_KEY: name, TAG_COLOR_KEY: color} for name, color in tags]
 
 
-def parse_catalogue(text):
-    """The catalogue saved as JSON ``text`` in the preferences; ``{}`` when
-    there is none or it is unreadable."""
-    if not text:
-        return {}
+def parse_catalogue(value):
+    """The catalogue ``value`` as ``{name: colour}``: the object read from
+    its file, or the JSON text the preferences held before it had one;
+    ``{}`` when there is none or it is unreadable."""
+    if isinstance(value, str) and value:
+        try:
+            value = json.loads(value)
+        except ValueError as error:
+            logger.warning(f"Unreadable tag catalogue ignored: {error}")
 
-    try:
-        value = json.loads(text)
-    except ValueError as error:
-        logger.warning(f"Unreadable tag catalogue in the preferences ignored: {error}")
-
-        return {}
+            return {}
 
     if not isinstance(value, dict):
         return {}
@@ -88,11 +87,6 @@ def parse_catalogue(text):
         for name, color in value.items()
         if isinstance(name, str) and name.strip()
     }
-
-
-def catalogue_to_json(catalogue):
-    """The catalogue as JSON text, for the preferences."""
-    return json.dumps(catalogue, sort_keys=True)
 
 
 def merge_into_catalogue(catalogue, tags):

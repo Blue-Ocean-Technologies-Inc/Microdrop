@@ -9,28 +9,29 @@
 # Thanks for using Microdrop open source!
 
 """Keeps the image viewer's experiment tags in step with each experiment's
-notes sidecar and the tag catalogue with the preferences: every sidecar is
-read once (its tags joining the catalogue), the displayed experiment's
-again whenever it comes on screen, and a chip-row edit or a Manage Tags
-change is saved as it is made."""
+notes sidecar and the tag catalogue with its own file in the application
+home: every sidecar is read once (its tags joining the catalogue), the
+displayed experiment's again whenever it comes on screen, and a chip-row
+edit or a Manage Tags change is saved as it is made."""
 
 # Standard library imports.
 from pathlib import Path
 
 # Enthought library imports.
-from traits.api import HasTraits, Instance, Set, Str, observe
+from traits.api import Bool, HasTraits, Instance, Set, Str, observe
+from traits.etsconfig.api import ETSConfig
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import CANCEL, YES, confirm, error
 
 # Microdrop utils imports.
 from microdrop_utils.color_helpers import rgb_to_hex
+from microdrop_utils.json_state_file import read_json_state, write_json_state
 
 # Local imports.
-from .consts import EXPERIMENT_TAGS_TITLE
+from .consts import EXPERIMENT_TAGS_TITLE, TAG_CATALOGUE_FILENAME
 from .experiment_notes import read_experiment_tags, save_experiment_tags
 from .experiment_tags import (
-    catalogue_to_json,
     merge_into_catalogue,
     parse_catalogue,
     replace_tag,
@@ -41,12 +42,21 @@ from .notes_controller import displayed_experiment_directory
 from .tag_dialogs import manage_tags_view
 from .tags_model import TagManager
 
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
 
 class TagsController(HasTraits):
     """Reads and saves the tags of the viewer model's experiments, and
     keeps their catalogue."""
 
     viewer_model = Instance(ImageViewerModel)
+
+    #: The catalogue's own file; TAG_CATALOGUE_FILENAME in the application
+    #: home by default.
+    catalogue_path = Instance(Path)
 
     #: Experiments whose sidecar has been read into the tags, so a changed
     #: experiment list reads only the new ones.
@@ -55,11 +65,50 @@ class TagsController(HasTraits):
     #: The open Manage Tags dialog's form, None while it is closed.
     _manager = Instance(TagManager)
 
+    #: Catalogue changes are saved only once it is loaded, so loading never
+    #: writes back what it just read.
+    _catalogue_loaded = Bool(False)
+
+    #: Set when an existing catalogue file could not be read: the file is
+    #: then never written, so a good file is not replaced by an empty one.
+    _catalogue_file_unreadable = Bool(False)
+
+    def _catalogue_path_default(self):
+        return Path(ETSConfig.application_home) / TAG_CATALOGUE_FILENAME
+
     def traits_init(self):
-        tags = self.viewer_model.tags
-        tags.catalogue = parse_catalogue(self.viewer_model.preferences.tag_catalogue)
+        self.viewer_model.tags.catalogue = self._load_catalogue()
+        self._catalogue_loaded = True
 
         self._read_new_tags()
+
+    def _load_catalogue(self):
+        """The saved catalogue. Until its file exists, the one the
+        preferences held is moved into a new file (and the preference
+        cleared); once the file exists, it alone is read."""
+        path = self.catalogue_path
+
+        if path.exists():
+            state = read_json_state(path)
+
+            if state is None:
+                self._catalogue_file_unreadable = True
+
+                logger.warning(
+                    f"Could not read the experiment tag catalogue {path}; it "
+                    "will not be saved this session so the file is kept."
+                )
+
+            return parse_catalogue(state)
+
+        preferences = self.viewer_model.preferences
+        catalogue = parse_catalogue(preferences.tag_catalogue)
+
+        if catalogue and write_json_state(path, catalogue):
+            preferences.tag_catalogue = ""
+            logger.info(f"Moved the experiment tag catalogue to {path}")
+
+        return catalogue
 
     @observe("viewer_model:experiments.items")
     def _read_new_tags(self, event=None):
@@ -124,9 +173,11 @@ class TagsController(HasTraits):
 
     @observe("viewer_model:tags:catalogue.items")
     def _persist_catalogue(self, event):
-        """Keep the catalogue in the preferences."""
-        model = self.viewer_model
-        model.preferences.tag_catalogue = catalogue_to_json(model.tags.catalogue)
+        """Save the catalogue to its file as it changes, unless the file
+        existed and could not be read."""
+
+        if self._catalogue_loaded and not self._catalogue_file_unreadable:
+            write_json_state(self.catalogue_path, self.viewer_model.tags.catalogue)
 
     @observe("viewer_model:tags:manage_button")
     def _open_manager(self, event):
