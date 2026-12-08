@@ -9,9 +9,11 @@
 # Thanks for using Microdrop open source!
 
 """TraitsUI items for the user's experiment annotations: the favourite
-star and favourites-only filter of the Experiments section, and the
-Experiment Notes section, bound to the image viewer model's
-``favourite_button``, ``favourites_only`` and ``experiment_notes``.
+star, the tag chips with their add-tag and Manage Tags buttons, and the
+favourites-only and tag filters of the Experiments section, and the
+Experiment Notes section, bound to the image
+viewer model's ``favourite_button``, ``displayed_tags``, ``tags``,
+``favourites_only`` and ``experiment_notes``.
 """
 
 # Enthought library imports.
@@ -19,13 +21,18 @@ from traitsui.api import HGroup, InstanceEditor, Item, UItem, VGroup, spring
 
 # Microdrop style imports.
 from microdrop_style.fonts.fontnames import MDI_ICON_FONT_FAMILY
-from microdrop_style.icons.icons import MDI_ICON_STAR, MDI_ICON_STAR_OUTLINE
+from microdrop_style.icons.icons import (
+    ICON_SETTINGS,
+    MDI_ICON_STAR,
+    MDI_ICON_STAR_OUTLINE,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.traitsui_qt_helpers import IconButtonEditor
 
 # Local imports.
 from .notes_text_editor import notes_view
+from .tag_chips_editor import AddTagEditor, TagChipsEditor, TagFilterEditor
 
 #: Stars or unstars the displayed experiment: a filled star while it is a
 #: favourite, an outline otherwise (one Button, two glyphs).
@@ -52,11 +59,37 @@ favourite_toggle = HGroup(
     ),
 )
 
-#: Narrows the Experiment dropdown to the favourites.
-favourites_only_item = Item(
-    "favourites_only",
-    label="Favourites only",
-    tooltip="List only the starred experiments (together with the search)",
+#: Narrows the Experiment dropdown to the favourites, and to the
+#: experiments carrying every tag ticked in the Tags menu.
+experiment_filters_group = HGroup(
+    Item(
+        "favourites_only",
+        label="Favourites only",
+        tooltip="List only the starred experiments (together with the search)",
+    ),
+    UItem("object.tags.tag_filter", editor=TagFilterEditor(tags="object.tags")),
+    spring,
+)
+
+#: The displayed experiment's tags as coloured chips; × removes one.
+experiment_tags_item = UItem(
+    "displayed_tags",
+    editor=TagChipsEditor(),
+    enabled_when="displayed_experiment",
+)
+
+#: Tags the displayed experiment with a tag used before or a new one.
+add_tag_item = UItem(
+    "displayed_tags",
+    editor=AddTagEditor(tags="object.tags"),
+    enabled_when="displayed_experiment",
+)
+
+#: Opens Manage Tags, which renames, recolours or deletes tags.
+manage_tags_item = UItem(
+    "object.tags.manage_button",
+    editor=IconButtonEditor(glyph=ICON_SETTINGS, tooltip="Manage tags"),
+    enabled_when="displayed_experiment",
 )
 
 # The displayed experiment's own notes, saved into its folder once typing

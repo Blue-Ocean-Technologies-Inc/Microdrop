@@ -165,9 +165,33 @@ NOTES_KEY = "notes"
 IMAGE_NOTES_KEY = "image_notes"
 #: Prefix of a favourite's label in the Experiment dropdown.
 FAVOURITE_LABEL_PREFIX = "★ "
+#: The sidecar's tags: a list of {name, colour} objects under TAGS_KEY,
+#: each colour a "#rrggbb" hex string, kept with the experiment so its
+#: folder is self-contained.
+TAGS_KEY = "tags"
+TAG_NAME_KEY = "name"
+TAG_COLOR_KEY = "color"
+#: Between an experiment's name and its tags in the Experiment dropdown.
+TAG_LABEL_SEPARATOR = " · "
+#: Colours a new tag is offered, in turn (GitHub's label defaults), and
+#: the one a tag with an unreadable colour is shown in.
+TAG_COLOR_PALETTE = (
+    "#d73a4a",
+    "#0075ca",
+    "#a2eeef",
+    "#7057ff",
+    "#008672",
+    "#e4e669",
+    "#d876e3",
+    "#fbca04",
+    "#0e8a16",
+    "#b60205",
+)
+TAG_FALLBACK_COLOR = "#cfd3d7"
 #: Titles of the dialogs reporting a sidecar that could not be saved.
 EXPERIMENT_NOTES_TITLE = "Experiment notes"
 IMAGE_NOTES_TITLE = "Image notes"
+EXPERIMENT_TAGS_TITLE = "Experiment tags"
 #: Quiet after the last keystroke before notes are autosaved (s);
 #: showing other notes or closing the viewer saves at once, autosave on
 #: or off.

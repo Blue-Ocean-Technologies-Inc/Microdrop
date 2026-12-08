@@ -8,9 +8,10 @@
 #
 # Thanks for using Microdrop open source!
 
-"""The user's own annotations of an experiment — its favourite mark,
-free-text notes, and a note per image — kept in a small JSON sidecar in
-the experiment folder, so they travel with the data. Qt-free.
+"""The user's own annotations of an experiment — its favourite mark, its
+coloured tags, free-text notes, and a note per image — kept in a small
+JSON sidecar in the experiment folder, so they travel with the data.
+Qt-free.
 
 The sidecar sits beside the captures folder, never in it, and is not an
 image, so capture discovery never lists it.
@@ -30,8 +31,11 @@ from .consts import (
     FAVOURITE_LABEL_PREFIX,
     IMAGE_NOTES_KEY,
     NOTES_KEY,
+    TAG_LABEL_SEPARATOR,
+    TAGS_KEY,
     UNREADABLE_SUFFIX,
 )
+from .experiment_tags import parse_tags, tags_to_json
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -39,16 +43,27 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
-def experiment_label(name, favourite):
+def experiment_label(name, favourite, tag_names=()):
     """The Experiment dropdown's label for ``name``: starred when it is a
-    favourite."""
-    return f"{FAVOURITE_LABEL_PREFIX}{name}" if favourite else name
+    favourite, its ``tag_names`` after it as plain text."""
+    label = f"{FAVOURITE_LABEL_PREFIX}{name}" if favourite else name
+
+    if tag_names:
+        label += f"{TAG_LABEL_SEPARATOR}{', '.join(tag_names)}"
+
+    return label
 
 
 def read_favourite(experiment_directory):
     """Whether the experiment folder is marked favourite; False when it
     has no sidecar or an unreadable one."""
     return _read_sidecar(experiment_directory).get(FAVOURITE_KEY) is True
+
+
+def read_experiment_tags(experiment_directory):
+    """The experiment folder's tags, ``[(name, colour), ...]`` with the
+    colours it stores; ``[]`` when it has none."""
+    return parse_tags(_read_sidecar(experiment_directory).get(TAGS_KEY))
 
 
 def read_experiment_notes(experiment_directory):
@@ -71,6 +86,14 @@ def save_favourite(experiment_directory, favourite):
     """Save the experiment folder's favourite mark. Returns whether it was
     saved."""
     return _save_sidecar(experiment_directory, FAVOURITE_KEY, lambda _old: favourite)
+
+
+def save_experiment_tags(experiment_directory, tags):
+    """Save ``tags`` (``[(name, colour), ...]``) as the experiment folder's
+    tags. Returns whether they were saved."""
+    return _save_sidecar(
+        experiment_directory, TAGS_KEY, lambda _old: tags_to_json(tags)
+    )
 
 
 def save_experiment_notes(experiment_directory, notes):

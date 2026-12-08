@@ -15,6 +15,8 @@ the controller's loader), so no Qt bridging is needed.
 """
 
 # Standard library imports.
+import re
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 # Enthought library imports.
@@ -56,6 +58,7 @@ from .experiment_notes import experiment_label
 from .metadata import NO_METADATA_TEXT
 from .notes_model import NotesModel
 from .preferences import ImageViewerPreferences
+from .tags_model import ExperimentTagsModel
 
 #: The image filter's no-filter choice.
 IMAGE_FILTER_ALL = "All"
@@ -76,12 +79,39 @@ UINT16_MAX = 65535.0
 DEFAULT_WINDOW_MAX = 10000.0
 
 
-def matches_experiment_filter(name, filter_text):
-    """Whether every whitespace-separated term of ``filter_text`` occurs in
-    ``name``, ignoring case; an empty filter matches every name."""
-    name = name.casefold()
+#: Characters that make a search term a glob over the whole name.
+GLOB_WILDCARDS = frozenset("*?[")
 
-    return all(term in name for term in filter_text.casefold().split())
+
+def matches_search_term(name, term):
+    """Whether ``name`` matches one search term, ignoring case.
+
+    A ``/pattern/`` term is a regular expression searched in the name, a
+    term with ``*``, ``?`` or ``[...]`` a glob over the whole name, and any
+    other term a substring. A malformed pattern counts as its literal text,
+    so a half-typed one filters instead of raising on every keystroke.
+    """
+    if len(term) > 2 and term[0] == term[-1] == "/":
+        pattern = term[1:-1]
+
+        try:
+            return re.search(pattern, name, re.IGNORECASE) is not None
+        except re.error:
+            return pattern.casefold() in name.casefold()
+
+    term, name = term.casefold(), name.casefold()
+
+    if GLOB_WILDCARDS.intersection(term):
+        return fnmatchcase(name, term)
+
+    return term in name
+
+
+def matches_experiment_filter(name, filter_text):
+    """Whether ``name`` matches every whitespace-separated term of
+    ``filter_text`` (see ``matches_search_term``); an empty filter matches
+    every name."""
+    return all(matches_search_term(name, term) for term in filter_text.split())
 
 
 class ImageViewerModel(HasTraits):
@@ -107,6 +137,7 @@ class ImageViewerModel(HasTraits):
     show_contrast = Bool(False)
     show_metadata = Bool(False)
     show_experiment_notes = Bool(False)
+    show_experiment_filters = Bool(False)
 
     #: The advanced-settings rows under the image (background ring,
     #: rolling ball, and the AI detection options) collapse under one
@@ -167,6 +198,21 @@ class ImageViewerModel(HasTraits):
     #: search.
     favourites_only = Bool(False)
 
+    #: The collapsible "Filter by" group's header: counts the active filters
+    #: (favourites only, each ticked tag) so a collapsed group still shows them.
+    experiment_filters_title = Property(
+        Str, observe="favourites_only, tags.tag_filter.items"
+    )
+
+    #: The experiments' coloured tags, their catalogue and the tag filter.
+    tags = Instance(ExperimentTagsModel, ())
+
+    #: The displayed experiment's tags, ``[(name, colour), ...]`` — the chip
+    #: row. Setting them asks the tags controller to save them.
+    displayed_tags = Property(
+        List, observe="displayed_experiment, tags.experiment_tags.items"
+    )
+
     #: The user's own notes on the displayed experiment, and on the
     #: displayed image (edited in the Metadata section).
     experiment_notes = Instance(NotesModel, ())
@@ -178,10 +224,11 @@ class ImageViewerModel(HasTraits):
     autosave_notes = Bool(True)
 
     #: The Experiment dropdown's choices: the names matching
-    #: ``experiment_filter`` (and favourites only, when asked), oldest
-    #: first. The selected experiment stays listed even when it does not
-    #: match — the combo would otherwise show some other row while holding
-    #: it — so typing never moves the selection.
+    #: ``experiment_filter`` (and favourites only, and carrying the
+    #: filtered tags, when asked), oldest first. The selected experiment
+    #: stays listed even when it does not match — the combo would otherwise
+    #: show some other row while holding it — so typing never moves the
+    #: selection.
     filtered_experiment_names = Property(
         List(Str),
         observe=[
@@ -190,14 +237,20 @@ class ImageViewerModel(HasTraits):
             "selected_experiment",
             "favourites_only",
             "favourite_experiments.items",
+            "tags.experiment_tags.items",
+            "tags.tag_filter.items",
         ],
     )
 
     #: ``filtered_experiment_names`` as the dropdown's {name: label},
-    #: favourites starred.
+    #: favourites starred, tags named after the experiment.
     experiment_choices = Property(
         Dict(Str, Str),
-        observe="filtered_experiment_names, favourite_experiments.items",
+        observe=[
+            "filtered_experiment_names",
+            "favourite_experiments.items",
+            "tags.experiment_tags.items",
+        ],
     )
 
     #: Discovered captures by Image Group (the type subfolder an image sits
@@ -437,6 +490,7 @@ class ImageViewerModel(HasTraits):
             or (
                 matches_experiment_filter(name, self.experiment_filter)
                 and (not self.favourites_only or name in self.favourite_experiments)
+                and self.tags.matches_tag_filter(name)
             )
         ]
 
@@ -456,14 +510,27 @@ class ImageViewerModel(HasTraits):
             "",
         )
 
+    def _get_experiment_filters_title(self):
+        active = int(self.favourites_only) + len(self.tags.tag_filter)
+
+        return f"Filter by ({active} active)" if active else "Filter by"
+
     def _get_experiment_favourite(self):
         return self.displayed_experiment in self.favourite_experiments
 
     def _get_experiment_choices(self):
         return {
-            name: experiment_label(name, name in self.favourite_experiments)
+            name: experiment_label(
+                name, name in self.favourite_experiments, self.tags.tag_names_of(name)
+            )
             for name in self.filtered_experiment_names
         }
+
+    def _get_displayed_tags(self):
+        return self.tags.tags_of(self.displayed_experiment)
+
+    def _set_displayed_tags(self, tags):
+        self.tags.displayed_tags_edited = tags
 
     def _get_experiment_number(self):
         return self.experiment_index + 1
