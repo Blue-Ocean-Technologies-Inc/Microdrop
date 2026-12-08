@@ -15,6 +15,8 @@ the controller's loader), so no Qt bridging is needed.
 """
 
 # Standard library imports.
+import re
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 # Enthought library imports.
@@ -31,7 +33,9 @@ from traits.api import (
     List,
     Property,
     Range,
+    Set,
     Str,
+    cached_property,
     observe,
 )
 from traits.observation.api import parse
@@ -45,13 +49,18 @@ from microdrop_utils.traitsui_qt_helpers import RangeWithViewHints
 # Local imports.
 from .analysis.roi_model import RoiAnalysisModel, roi_analysis_model
 from .consts import (
+    GLOB_WILDCARDS,
     IMAGE_ZOOM_STEP_BOUNDS,
     IMAGE_ZOOM_STEP_DEFAULT,
     PERSISTED_VIEWER_TRAITS,
+    SEARCH_TERM_PATTERN,
 )
 from .discovery import NO_IMAGE_GROUP, UNGROUPED_BURST, merge_image_groups
+from .experiment_notes import experiment_label
 from .metadata import NO_METADATA_TEXT
+from .notes_model import NotesModel
 from .preferences import ImageViewerPreferences
+from .tags_model import ExperimentTagsModel
 
 #: The image filter's no-filter choice.
 IMAGE_FILTER_ALL = "All"
@@ -72,12 +81,37 @@ UINT16_MAX = 65535.0
 DEFAULT_WINDOW_MAX = 10000.0
 
 
-def matches_experiment_filter(name, filter_text):
-    """Whether every whitespace-separated term of ``filter_text`` occurs in
-    ``name``, ignoring case; an empty filter matches every name."""
-    name = name.casefold()
+def matches_search_term(name, term):
+    """Whether ``name`` matches one search term, ignoring case.
 
-    return all(term in name for term in filter_text.casefold().split())
+    A ``/pattern/`` term is a regular expression searched in the name, a
+    term with ``*``, ``?`` or ``[...]`` a glob over the whole name, and any
+    other term a substring. A malformed pattern counts as its literal text,
+    so a half-typed one filters instead of raising on every keystroke.
+    """
+    if len(term) > 2 and term[0] == term[-1] == "/":
+        pattern = term[1:-1]
+
+        try:
+            return re.search(pattern, name, re.IGNORECASE) is not None
+        except re.error:
+            return pattern.casefold() in name.casefold()
+
+    term, name = term.casefold(), name.casefold()
+
+    if GLOB_WILDCARDS.intersection(term):
+        return fnmatchcase(name, term)
+
+    return term in name
+
+
+def matches_experiment_filter(name, filter_text):
+    """Whether ``name`` matches every term of ``filter_text`` (see
+    ``matches_search_term``): terms are whitespace-separated, except that a
+    ``/pattern/`` keeps its spaces. An empty filter matches every name."""
+    terms = SEARCH_TERM_PATTERN.findall(filter_text)
+
+    return all(matches_search_term(name, term) for term in terms)
 
 
 class ImageViewerModel(HasTraits):
@@ -93,15 +127,17 @@ class ImageViewerModel(HasTraits):
     browsed_directory = Str()
 
     #: Section collapse toggles (controls-pane parity; not persisted).
-    #: Experiments, Analysis Exclusion, Contrast and Metadata start
-    #: collapsed — the occasional affordances, not the everyday view (and
-    #: the portable's 800 px panel can't spare the sidebar height).
+    #: Experiments, Analysis Exclusion, Contrast, Metadata and Experiment
+    #: Notes start collapsed — the occasional affordances, not the everyday
+    #: view (and the portable's 800 px panel can't spare the sidebar height).
     show_experiments = Bool(False)
     show_bursts = Bool(True)
     show_images = Bool(True)
     show_exclusion = Bool(False)
     show_contrast = Bool(False)
     show_metadata = Bool(False)
+    show_experiment_notes = Bool(False)
+    show_experiment_filters = Bool(False)
 
     #: The advanced-settings rows under the image (background ring,
     #: rolling ball, and the AI detection options) collapse under one
@@ -141,13 +177,80 @@ class ImageViewerModel(HasTraits):
     #: experiment.
     experiment_filter = Str()
 
+    #: The experiment on screen: the one whose folder holds the browsed
+    #: folder (the ongoing experiment's captures at startup and after
+    #: Home), '' for a folder outside every experiment. Its favourite mark
+    #: and notes are the ones shown and edited.
+    displayed_experiment = Property(Str, observe="browsed_directory, experiments.items")
+
+    #: Names of the experiments marked favourite (their notes sidecars).
+    favourite_experiments = Set(Str)
+
+    #: Whether the displayed experiment is a favourite — the star.
+    experiment_favourite = Property(
+        Bool, observe="displayed_experiment, favourite_experiments.items"
+    )
+
+    #: Star or unstar the displayed experiment.
+    favourite_button = Button()
+
+    #: Narrows the Experiment dropdown to the favourites, on top of the
+    #: search.
+    favourites_only = Bool(False)
+
+    #: The collapsible "Filter by" group's header: counts the active filters
+    #: (favourites only, each ticked tag) so a collapsed group still shows them.
+    experiment_filters_title = Property(
+        Str, observe="favourites_only, tags.tag_filter.items"
+    )
+
+    #: The experiments' coloured tags, their catalogue and the tag filter.
+    tags = Instance(ExperimentTagsModel, ())
+
+    #: The displayed experiment's tags, ``[(name, colour), ...]`` — the chip
+    #: row. Setting them asks the tags controller to save them.
+    displayed_tags = Property(
+        List, observe="displayed_experiment, tags.experiment_tags.items"
+    )
+
+    #: The user's own notes on the displayed experiment, and on the
+    #: displayed image (edited in the Metadata section).
+    experiment_notes = Instance(NotesModel, ())
+    image_notes = Instance(NotesModel, ())
+
+    #: Whether notes edits save once typing pauses; off, only Save (or
+    #: showing other notes, or closing) saves them. Persisted in
+    #: preferences.
+    autosave_notes = Bool(True)
+
     #: The Experiment dropdown's choices: the names matching
-    #: ``experiment_filter``, oldest first. The selected experiment stays
-    #: listed even when it does not match — the combo would otherwise show
-    #: some other row while holding it — so typing never moves the selection.
+    #: ``experiment_filter`` (and favourites only, and carrying the
+    #: filtered tags, when asked), oldest first. The selected experiment
+    #: stays listed even when it does not match — the combo would otherwise
+    #: show some other row while holding it — so typing never moves the
+    #: selection.
     filtered_experiment_names = Property(
         List(Str),
-        observe=["experiments.items", "experiment_filter", "selected_experiment"],
+        observe=[
+            "experiments.items",
+            "experiment_filter",
+            "selected_experiment",
+            "favourites_only",
+            "favourite_experiments.items",
+            "tags.experiment_tags.items",
+            "tags.tag_filter.items",
+        ],
+    )
+
+    #: ``filtered_experiment_names`` as the dropdown's {name: label},
+    #: favourites starred, tags named after the experiment.
+    experiment_choices = Property(
+        Dict(Str, Str),
+        observe=[
+            "filtered_experiment_names",
+            "favourite_experiments.items",
+            "tags.experiment_tags.items",
+        ],
     )
 
     #: Discovered captures by Image Group (the type subfolder an image sits
@@ -287,7 +390,7 @@ class ImageViewerModel(HasTraits):
     #: Open the metadata in its own window (it follows the shown image).
     metadata_popout_button = Button()
 
-    #: Persistence backing for the display window (two-way: edits push to
+    #: Persistence backing for PERSISTED_VIEWER_TRAITS (two-way: edits push to
     #: preferences, external preference changes pull back) — the same
     #: pattern as the device status panes' persisted control values.
     preferences = Instance(ImageViewerPreferences, ImageViewerPreferences())
@@ -384,8 +487,50 @@ class ImageViewerModel(HasTraits):
             name
             for name in self.experiment_names
             if name == self.selected_experiment
-            or matches_experiment_filter(name, self.experiment_filter)
+            or (
+                matches_experiment_filter(name, self.experiment_filter)
+                and (not self.favourites_only or name in self.favourite_experiments)
+                and self.tags.matches_tag_filter(name)
+            )
         ]
+
+    @cached_property
+    def _get_displayed_experiment(self):
+        if not self.browsed_directory:
+            return ""
+
+        browsed = Path(self.browsed_directory)
+
+        return next(
+            (
+                name
+                for name, captures in self.experiments
+                if browsed.is_relative_to(Path(captures).parent)
+            ),
+            "",
+        )
+
+    def _get_experiment_filters_title(self):
+        active = int(self.favourites_only) + len(self.tags.tag_filter)
+
+        return f"Filter by ({active} active)" if active else "Filter by"
+
+    def _get_experiment_favourite(self):
+        return self.displayed_experiment in self.favourite_experiments
+
+    def _get_experiment_choices(self):
+        return {
+            name: experiment_label(
+                name, name in self.favourite_experiments, self.tags.tag_names_of(name)
+            )
+            for name in self.filtered_experiment_names
+        }
+
+    def _get_displayed_tags(self):
+        return self.tags.tags_of(self.displayed_experiment)
+
+    def _set_displayed_tags(self, tags):
+        self.tags.displayed_tags_edited = tags
 
     def _get_experiment_number(self):
         return self.experiment_index + 1

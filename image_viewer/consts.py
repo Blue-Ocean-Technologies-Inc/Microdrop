@@ -9,6 +9,7 @@
 # Thanks for using Microdrop open source!
 
 # Standard library imports.
+import re
 from pathlib import Path
 
 # Third-party imports.
@@ -109,14 +110,16 @@ LEGACY_PREFERENCE_KEYS = {
     "window_max": "microdrop.peripheral_settings.fluorescence_viewer_window_max",
 }
 
-# Display-window values persisted across sessions: model trait ->
-# ImageViewerPreferences trait. window_max restores BEFORE window_min:
-# window_min's upper bound rides window_max, so the reverse order could
-# reject a stored min above the not-yet-restored max.
+# Viewer settings persisted across sessions (the display window and the
+# notes' Autosave): model trait -> ImageViewerPreferences trait. window_max
+# restores BEFORE window_min: window_min's upper bound rides window_max,
+# so the reverse order could reject a stored min above the not-yet-restored
+# max.
 PERSISTED_VIEWER_TRAITS = {
     "auto_contrast": "auto_contrast",
     "window_max": "window_max",
     "window_min": "window_min",
+    "autosave_notes": "autosave_notes",
 }
 
 #: Filename patterns counted as viewable images when browsing a folder.
@@ -151,6 +154,69 @@ IMAGE_VIEWER_CATEGORIES = [
 ]
 #: Auto-advance cadence while the slideshow is playing (ms).
 SLIDESHOW_INTERVAL_MS = 1_500
+#: The notes sidecar inside each experiment folder (experiment_notes),
+#: and the suffix a save appends to an unreadable one it sets aside.
+EXPERIMENT_NOTES_FILENAME = "experiment_notes.json"
+UNREADABLE_SUFFIX = ".unreadable"
+#: The sidecar's keys: the favourite mark (a bool), the experiment's
+#: notes (text), and the image notes (image path relative to the
+#: experiment folder, with forward slashes -> text).
+FAVOURITE_KEY = "favourite"
+NOTES_KEY = "notes"
+IMAGE_NOTES_KEY = "image_notes"
+#: Prefix of a favourite's label in the Experiment dropdown.
+FAVOURITE_LABEL_PREFIX = "★ "
+#: The sidecar's tags: a list of {name, colour} objects under TAGS_KEY,
+#: each colour a "#rrggbb" hex string, kept with the experiment so its
+#: folder is self-contained.
+TAGS_KEY = "tags"
+TAG_NAME_KEY = "name"
+TAG_COLOR_KEY = "color"
+#: Between an experiment's name and its tags in the Experiment dropdown.
+TAG_LABEL_SEPARATOR = " · "
+#: Colours a new tag is offered, in turn (GitHub's label defaults), and
+#: the one a tag with an unreadable colour is shown in.
+TAG_COLOR_PALETTE = (
+    "#d73a4a",
+    "#0075ca",
+    "#a2eeef",
+    "#7057ff",
+    "#008672",
+    "#e4e669",
+    "#d876e3",
+    "#fbca04",
+    "#0e8a16",
+    "#b60205",
+)
+TAG_FALLBACK_COLOR = "#cfd3d7"
+#: A tag colour as stored: "#" and six hex digits.
+TAG_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
+#: Relative luminance above which black text reads better than white on a
+#: colour (where the two contrast ratios cross, per WCAG).
+DARK_TEXT_LUMINANCE = 0.179
+#: An experiment search's terms: a ``/pattern/`` (spaces and all) or a run
+#: of non-space characters.
+SEARCH_TERM_PATTERN = re.compile(r"(?<!\S)/.+?/(?!\S)|\S+")
+#: Characters that make a search term a glob over the whole name.
+GLOB_WILDCARDS = frozenset("*?[")
+#: Titles of the dialogs reporting a sidecar that could not be saved.
+EXPERIMENT_NOTES_TITLE = "Experiment notes"
+IMAGE_NOTES_TITLE = "Image notes"
+EXPERIMENT_TAGS_TITLE = "Experiment tags"
+#: Quiet after the last keystroke before notes are autosaved (s);
+#: showing other notes or closing the viewer saves at once, autosave on
+#: or off.
+NOTES_SAVE_DEBOUNCE_S = 0.5
+#: Text lines a notes box shows at least (the Experiment Notes box's);
+#: its grip drags it taller.
+NOTES_MIN_LINES = 9
+#: What a notes box's Bullets button puts before a line.
+NOTES_BULLET = "• "
+#: Text lines the Metadata section's image notes box shows at least.
+IMAGE_NOTES_MIN_LINES = 4
+#: A notes box's saved / unsaved hint.
+NOTES_SAVED_TEXT = "Saved"
+NOTES_UNSAVED_TEXT = "Unsaved changes"
 
 #: strftime format of the UTC stamp embedded in capture filenames
 #: (discovery.utc_stamp writes it; discovery.capture_timestamp parses it

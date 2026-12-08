@@ -35,6 +35,8 @@ ICON_CLOSE = "close"  # dismiss/cancel
 ICON_UNDO = "undo"  # step back one edit
 ICON_REDO = "redo"  # re-apply an undone edit
 ICON_RESTORE = "restore"  # revert to a baseline state
+ICON_SETTINGS = "\ue8b8"  # settings (a gear): manage or configure
+ICON_SELL = "\uf05b"  # sell (a price tag): tag something
 
 # DEVICE VIEWER ICONS
 ICON_VIEW_3D = "view_in_ar"  # camera perspective alignment
@@ -74,6 +76,8 @@ MDI_ICON_FLIP_HORIZONTAL = "\U000f10e7"  # flip-horizontal (mirror left-right)
 MDI_ICON_FLIP_VERTICAL = "\U000f10e8"  # flip-vertical (mirror top-bottom)
 MDI_ICON_BACKSPACE = "\U000f0b5c"  # backspace-outline (delete leftwards)
 MDI_ICON_BACKSPACE_REVERSE = "\U000f0e7f"  # backspace-reverse-outline (rightwards)
+MDI_ICON_STAR = "\U000f04ce"  # star (a favourite)
+MDI_ICON_STAR_OUTLINE = "\U000f04d2"  # star-outline (not a favourite)
 ICON_MODE_FAN = "mode_fan"  # fan on
 ICON_MODE_FAN_OFF = "mode_fan_off"  # fan off
 ICON_LIGHTBULB = "lightbulb"  # light on

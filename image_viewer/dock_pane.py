@@ -51,7 +51,14 @@ from .consts import (
     SLIDESHOW_INTERVAL_MS,
 )
 from .controller import ImageViewerController
+from .favourites_controller import FavouritesController
 from .model import ImageViewerModel
+from .notes_controller import (
+    NotesController,
+    experiment_notes_controller,
+    image_notes_controller,
+)
+from .tags_controller import TagsController
 from .view import ImageViewerView
 
 # Logger import.
@@ -133,6 +140,42 @@ def _make_scroll_strip(scroll_area, orientation):
 
     bar.rangeChanged.connect(pin_cross_size)
     pin_cross_size(bar.minimum(), bar.maximum())
+
+
+def _left_align_labels_around(control):
+    """Left-align the item labels of the label grid holding ``control``.
+
+    TraitsUI right-aligns left-side labels in their grid column, so short
+    labels sit far from the section's edge beside a long one. Flush left
+    they line up with the section's collapse headers; the fields keep
+    their shared column.
+    """
+    grid = None
+
+    while grid is None:
+        parent = control.parentWidget()
+
+        # Reached the top window without finding the grid: nothing to align.
+        if parent is None:
+            return
+
+        layouts = [parent.layout(), *parent.findChildren(QtWidgets.QGridLayout)]
+        grid = next(
+            (
+                layout
+                for layout in layouts
+                if isinstance(layout, QtWidgets.QGridLayout)
+                and layout.indexOf(control) >= 0
+            ),
+            None,
+        )
+        control = parent
+
+    for index in range(grid.count()):
+        label = grid.itemAt(index).widget()
+
+        if isinstance(label, QtWidgets.QLabel):
+            grid.setAlignment(label, QtCore.Qt.AlignmentFlag.AlignLeft)
 
 
 class _AdvancedSplit(QtCore.QObject):
@@ -220,6 +263,16 @@ class ImageViewerDockPane(TraitsDockPane):
     #: and shows the one a section click picks.
     plotted_experiments_controller = Instance(ImportedExperimentsViewerController)
 
+    #: Reads and saves the experiments' favourite marks.
+    favourites_controller = Instance(FavouritesController)
+
+    #: Reads and saves the experiments' tags and keeps their catalogue.
+    tags_controller = Instance(TagsController)
+
+    #: Read and save the displayed experiment's notes and image's note.
+    experiment_notes_controller = Instance(NotesController)
+    image_notes_controller = Instance(NotesController)
+
     _poll_timer = Any()
     _play_timer = Any()
     _drain_timer = Any()
@@ -237,6 +290,10 @@ class ImageViewerDockPane(TraitsDockPane):
         self.plotted_experiments_controller = ImportedExperimentsViewerController(
             viewer_model=self.model, model=imported_experiments_model
         )
+        self.favourites_controller = FavouritesController(viewer_model=self.model)
+        self.tags_controller = TagsController(viewer_model=self.model)
+        self.experiment_notes_controller = experiment_notes_controller(self.model)
+        self.image_notes_controller = image_notes_controller(self.model)
         # Warm the process pool off-thread so the first Calculate does
         # not pay the Windows spawn cost (~seconds for cv2 workers).
         threading.Thread(target=_shared_executor, daemon=True).start()
@@ -266,6 +323,8 @@ class ImageViewerDockPane(TraitsDockPane):
             self._on_media_captured, "captured", remove=True
         )
         self.controller.close_metadata_window()
+        self.experiment_notes_controller.flush_notes(force=True)
+        self.image_notes_controller.flush_notes(force=True)
 
         # Unhooks its observers from the shared plotted-experiments model.
         self.plotted_experiments_controller.model = None
@@ -322,6 +381,11 @@ class ImageViewerDockPane(TraitsDockPane):
 
         self._advanced_split = _AdvancedSplit(advanced_splitter, advanced)
 
+        # The Experiments section's labels sit flush left, in line with
+        # its Filter by header.
+        _left_align_labels_around(self.ui.get_editors("experiment_filter")[0].control)
+        _left_align_labels_around(self.ui.get_editors("favourites_only")[0].control)
+
         # The sidebar reveal column sits flush with the pane's left edge,
         # 2 px from the splitter: the default 6 px item spacing would
         # more than double the slim button's width. The other three edges
@@ -368,6 +432,8 @@ class ImageViewerDockPane(TraitsDockPane):
         self.ai_controller.drain_results()
         self.analysis_controller.drain_results()
         self.analysis_controller.flush_stats()
+        self.experiment_notes_controller.flush_notes()
+        self.image_notes_controller.flush_notes()
 
     @observe("model:browsed_directory, model:info_text")
     def _update_title(self, event):

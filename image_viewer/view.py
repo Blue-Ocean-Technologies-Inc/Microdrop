@@ -121,6 +121,15 @@ from .consts import (
     KEYBOARD_SHORTCUTS_TITLE,
 )
 from .display import frame_to_qimage
+from .experiment_notes_view import (
+    add_tag_item,
+    experiment_filters_group,
+    experiment_notes_group,
+    experiment_tags_item,
+    favourite_toggle,
+    manage_tags_item,
+)
+from .image_notes_view import image_notes_item
 from .rich_text_editor import RichTextEditor
 from .scale_bar import (
     DEFAULT_UNIT,
@@ -961,59 +970,89 @@ def _collapse_header(trait, label):
 # pick one and the viewer repoints there, then the image-group / session /
 # image levels reload under it. The seek slider still spans every experiment.
 experiments_group = VGroup(
-    Item(
-        "experiment_filter",
-        label="Search",
-        editor=TextEditor(auto_set=True, enter_set=False),
-        tooltip="Type to filter the Experiment list; every word must match",
-    ),
-    Item(
-        "selected_experiment",
-        label="Experiment",
-        editor=HoverScrollEnumEditor(values_name="filtered_experiment_names"),
-        tooltip="Browse another experiment's captures (repoints the viewer "
-        "at that experiment; use Home to return to the ongoing one)",
-    ),
-    Item(
-        "experiment_number",
-        label="Experiment Seek",
-        editor=RangeEditor(
-            low=1, high_name="object.max_experiment_number", mode="slider"
-        ),
-        tooltip="Drag through the experiments, oldest to newest",
-    ),
+    # Filters the dropdown below (unlike the tag chips, which tag the
+    # displayed experiment); the header counts active filters while collapsed.
+    # It heads the section, flush left like the other collapse headers, so
+    # Search through Experiment Seek stay one grid sharing a label column.
     HGroup(
-        spring,
-        UItem(
-            "previous_experiment_button",
-            editor=IconButtonEditor(
-                glyph=ICON_PREVIOUS,
-                tooltip=_tooltip_with_shortcut(
-                    "Previous experiment (older)", "previous_experiment"
+        UItem("show_experiment_filters", editor=IconToggleEditor()),
+        UItem("experiment_filters_title", style="readonly"),
+    ),
+    VGroup(
+        experiment_filters_group,
+        visible_when="show_experiment_filters",
+        show_border=True,
+    ),
+    # The displayed experiment's actions stand in a column left of the
+    # fields, so the field grid keeps the section's width.
+    HGroup(
+        VGroup(
+            favourite_toggle,
+            add_tag_item,
+            manage_tags_item,
+            UItem(
+                "delete_experiment_button",
+                editor=IconButtonEditor(
+                    glyph=ICON_DELETE,
+                    tooltip="Send the displayed experiment's folder to trash",
                 ),
+                enabled_when="displayed_experiment",
             ),
-            enabled_when="experiment_index > 0",
         ),
-        UItem(
-            "next_experiment_button",
-            editor=IconButtonEditor(
-                glyph=ICON_NEXT,
-                tooltip=_tooltip_with_shortcut(
-                    "Next experiment (newer)", "next_experiment"
+        "_",
+        VGroup(
+            Item(
+                "experiment_filter",
+                label="Search",
+                editor=TextEditor(auto_set=True, enter_set=False),
+                tooltip="Type to filter the Experiment list; every word must "
+                "match. A plain word matches anywhere in the name; * and ? "
+                "are wildcards over the whole name (2026_11* starts with "
+                "2026_11, *19-19* contains 19-19); /regex/ is a regular "
+                "expression",
+            ),
+            Item(
+                "selected_experiment",
+                label="Experiment",
+                editor=HoverScrollEnumEditor(values_name="experiment_choices"),
+                tooltip="Browse another experiment's captures (repoints the "
+                "viewer at that experiment; use Home to return to the ongoing "
+                "one)",
+            ),
+            experiment_tags_item,
+            Item(
+                "experiment_number",
+                label="Experiment Seek",
+                editor=RangeEditor(
+                    low=1, high_name="object.max_experiment_number", mode="slider"
                 ),
+                tooltip="Drag through the experiments, oldest to newest",
             ),
-            enabled_when="experiment_index < max_experiment_number - 1",
-        ),
-        "8",
-        UItem(
-            "delete_experiment_button",
-            editor=IconButtonEditor(
-                glyph=ICON_DELETE,
-                tooltip="Send experiment folder to trash",
+            HGroup(
+                spring,
+                UItem(
+                    "previous_experiment_button",
+                    editor=IconButtonEditor(
+                        glyph=ICON_PREVIOUS,
+                        tooltip=_tooltip_with_shortcut(
+                            "Previous experiment (older)", "previous_experiment"
+                        ),
+                    ),
+                    enabled_when="experiment_index > 0",
+                ),
+                UItem(
+                    "next_experiment_button",
+                    editor=IconButtonEditor(
+                        glyph=ICON_NEXT,
+                        tooltip=_tooltip_with_shortcut(
+                            "Next experiment (newer)", "next_experiment"
+                        ),
+                    ),
+                    enabled_when="experiment_index < max_experiment_number - 1",
+                ),
+                spring,
             ),
-            enabled_when="experiments",
         ),
-        spring,
     ),
     visible_when="show_experiments",
     show_border=True,
@@ -1168,10 +1207,11 @@ contrast_group = VGroup(
     show_border=True,
 )
 
-# The displayed image's file facts and PNG text chunks (a capture's
-# settings, for one), whatever keys the file carries, rendered as rich
-# text whose field names show their stored key as a tooltip. Resizable so
-# the text word-wraps rather than widening the sidebar.
+# The displayed image's notes box, then its file facts, saved note and PNG
+# text chunks (a capture's settings, for one), whatever keys the file
+# carries, rendered as rich text whose field names show their stored key
+# as a tooltip. Resizable so the text word-wraps rather than widening the
+# sidebar.
 metadata_group = VGroup(
     HGroup(
         spring,
@@ -1182,6 +1222,7 @@ metadata_group = VGroup(
             ),
         ),
     ),
+    image_notes_item,
     UItem("metadata_text", editor=RichTextEditor(), resizable=True),
     visible_when="show_metadata",
     show_border=True,
@@ -1467,7 +1508,7 @@ analysis_toolbar = VGroup(
     scrollable=True,
 )
 
-# Selector sidebar: the six collapsible sections stacked, hidden as one
+# Selector sidebar: the seven collapsible sections stacked, hidden as one
 # unit by the chevron toggle (device-viewer sidebar parity). It scrolls on
 # its own, so a tall section never scrolls the image beside it.
 sidebar_group = VGroup(
@@ -1483,6 +1524,8 @@ sidebar_group = VGroup(
     contrast_group,
     _collapse_header("show_metadata", "Metadata"),
     metadata_group,
+    _collapse_header("show_experiment_notes", "Experiment Notes"),
+    experiment_notes_group,
     visible_when="show_sidebar",
     scrollable=True,
 )

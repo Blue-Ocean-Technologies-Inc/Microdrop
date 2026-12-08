@@ -138,8 +138,9 @@ class ImageViewerController(Controller):
     #: loads once the file changes, so each rescan retries it then.
     _failed_load = Any(None)
 
-    #: Set while a delete moves the experiment selection off a folder the
-    #: viewer was not showing, so the move leaves the viewer where it is.
+    #: Set while the experiment selection moves without the viewer — to the
+    #: experiment shown, or off a deleted folder the viewer was not
+    #: showing — so the move leaves the viewer where it is.
     _keep_directory = Bool(False)
 
     #: Keeps files still being written out of discovery.
@@ -263,6 +264,23 @@ class ImageViewerController(Controller):
         if captures is not None and not self._keep_directory:
             self.model.directory = str(captures)
 
+    @observe("model:displayed_experiment")
+    def _select_displayed_experiment(self, event):
+        """Keep the selection on the experiment shown — after Home, say — so
+        the dropdown, the star and Delete all name it; the viewer stays
+        where it is."""
+        name = self.model.displayed_experiment
+
+        if not name or name == self.model.selected_experiment:
+            return
+
+        self._keep_directory = True
+
+        try:
+            self.model.selected_experiment = name
+        finally:
+            self._keep_directory = False
+
     @observe("model:experiment_index")
     def _experiment_seek(self, event):
         names = self.model.experiment_names
@@ -306,8 +324,9 @@ class ImageViewerController(Controller):
 
     @observe("model:delete_experiment_button")
     def _delete_experiment(self, event):
-        """Delete the selected experiment's folder — behind a warning the
-        user can turn off — then select its neighbour."""
+        """Delete the selected experiment's folder (the displayed one: the
+        selection follows it) — behind a warning the user can turn off —
+        then select its neighbour."""
         name = self.model.selected_experiment
         captures = self.model.experiment_captures(name)
 
@@ -552,18 +571,19 @@ class ImageViewerController(Controller):
         self._failed_load = None
         self._render_current_path()
 
-    @observe("model:current_path")
+    @observe("model:current_path, model:image_notes:saved_note")
     def _read_current_metadata(self, event):
-        """Show the new image's file facts and text chunks. Header-only
-        (no pixel decode), so it stays on the GUI thread, off the loader."""
-        path = event.new
+        """Show the displayed image's file facts, saved note and text
+        chunks. Header-only (no pixel decode), so it stays on the GUI
+        thread, off the loader."""
+        path = self.model.current_path
 
         if not path:
             self.model.metadata_text = NO_METADATA_TEXT
             return
 
         self.model.metadata_text = format_metadata_html(
-            read_file_info(path), read_png_text(path)
+            read_file_info(path), read_png_text(path), self.model.image_notes.saved_note
         )
 
     @observe("model:metadata_popout_button")

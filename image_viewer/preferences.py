@@ -57,9 +57,18 @@ class ImageViewerPreferences(PreferencesHelper):
 
     # The experiments the ROI Intensities pane plots, in order, as JSON
     # [{directory, label, align_to_run_start}, ...] — the viewer's own
-    # among them. The pane's, not any experiment's: switching the
-    # viewer's experiment never drops the others.
+    # among them. The pane's, not any experiment's: switching the viewer's
+    # experiment never drops the others. Kept untouched while
+    # always_show_current_experiment plots the viewer's alone, and plotted
+    # again once that is off.
     plotted_experiments = Str("", desc="Experiments plotted in ROI Intensities (JSON)")
+
+    # The ROI Intensities pane's "Always current" checkbox, edited there.
+    always_show_current_experiment = Bool(
+        True,
+        desc="Plot only the experiment the image viewer shows, keeping the "
+        "compared experiments for when this is off",
+    )
 
     # SAM model for AI ROI detection. Weights are downloaded on demand
     # (cancellable dialog); cancel reverts this. The DirectML (GPU)
@@ -69,6 +78,11 @@ class ImageViewerPreferences(PreferencesHelper):
         True, desc="Run the SAM encoder on the GPU (DirectML) when available"
     )
     ai_model = Str(DEFAULT_AI_MODEL, desc="SAM model for AI ROI detection")
+
+    # The reusable experiment tags, as JSON {name: colour}: every tag used
+    # before, offered for any experiment in any Experiments folder. Each
+    # experiment keeps its own tags and colours in its folder too.
+    tag_catalogue = Str("", desc="Reusable experiment tags and colours (JSON)")
 
     # The Experiments section's delete button. Its warning dialog's "don't
     # ask again" checkbox clears this; the preferences tab turns it back on.
@@ -84,6 +98,13 @@ class ImageViewerPreferences(PreferencesHelper):
     )
     window_max = Float(
         10000, desc="Manual display-window maximum (used when auto-contrast is off)"
+    )
+
+    # The Experiment Notes section's Autosave checkbox, edited there.
+    autosave_notes = Bool(
+        True,
+        desc="Save experiment and image notes once typing pauses, not only on "
+        "Save (showing other notes or closing saves them either way)",
     )
 
     # The perspective window's device-outline alignment reference. Edited
