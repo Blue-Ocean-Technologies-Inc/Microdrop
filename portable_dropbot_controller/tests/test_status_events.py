@@ -128,7 +128,7 @@ def test_status_sample_adds_the_tail_with_heater_channel_1():
     tail = {
         "hv_setpoint": 120.0,
         "fault_flags": 2,
-        "faults": ["output-current-exceeded"],
+        "faults": data_report.fault_names(2),
         "cur_temp1": 36.5,
         "target_temp1": 37.0,
         "out_power1": 12.5,
