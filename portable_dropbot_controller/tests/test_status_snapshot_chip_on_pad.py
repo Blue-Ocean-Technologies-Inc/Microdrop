@@ -22,6 +22,7 @@ from types import SimpleNamespace
 
 # Third-party imports.
 import pytest
+from dropbot_portable import data_report
 
 # Enthought library imports.
 from traits.api import Any, Dict
@@ -123,7 +124,7 @@ def test_status_tail_rides_along_when_the_driver_captured_one(monkeypatch):
     tail = {
         "hv_setpoint": 120.0,
         "fault_flags": 2,
-        "faults": ["output-current-exceeded"],
+        "faults": data_report.fault_names(2),
     }
     harness = _Harness()
     harness.proxy = SimpleNamespace(uart=SimpleNamespace(last_status_tail=tail))
