@@ -65,6 +65,9 @@ def test_matches_experiment_filter(filter_text, expected):
         (r"/-(09|15)_/", [True, True, False]),
         ("/calibration$/", [False, False, True]),
         (r"/^\d{4}_10_27/", [True, False, False]),
+        # A /pattern/ keeps its spaces: one term, not two.
+        ("/calibration|no such/", [False, False, True]),
+        ("/09_12|no such run/ 2026*", [True, False, False]),
         # Terms of every kind must all match.
         ("2026_10_29* /calib/", [False, False, True]),
         ("*29* 15_06", [False, True, False]),

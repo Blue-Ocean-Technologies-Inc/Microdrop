@@ -23,6 +23,9 @@ from traits.api import HasTraits, Instance, Set, Str, observe
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import CANCEL, YES, confirm, error
 
+# Microdrop utils imports.
+from microdrop_utils.color_helpers import rgb_to_hex
+
 # Local imports.
 from .consts import EXPERIMENT_TAGS_TITLE
 from .experiment_notes import read_experiment_tags, save_experiment_tags
@@ -141,7 +144,7 @@ class TagsController(HasTraits):
         manager = self._manager
         tags = self.viewer_model.tags
         old_name = manager.selected_tag
-        tag = (manager.name.strip(), manager.color)
+        tag = (manager.name.strip(), rgb_to_hex(manager.color))
 
         if tag[0] != old_name and tag[0] in tags.catalogue:
             error(
@@ -152,17 +155,20 @@ class TagsController(HasTraits):
 
             return
 
-        if manager.apply_to_experiments:
-            self._retag_experiments(old_name, tag)
-
         catalogue = {
             name: color for name, color in tags.catalogue.items() if name != old_name
         }
 
+        # Left alone, the experiments still carry the old name, so the
+        # filter keeps matching them by it.
+        if manager.apply_to_experiments:
+            self._retag_experiments(old_name, tag)
+
+            tags.tag_filter = [
+                tag[0] if name == old_name else name for name in tags.tag_filter
+            ]
+
         tags.catalogue = catalogue | {tag[0]: tag[1]}
-        tags.tag_filter = [
-            tag[0] if name == old_name else name for name in tags.tag_filter
-        ]
         manager.selected_tag = tag[0]
 
     @observe("_manager:delete_button")

@@ -8,9 +8,13 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Qt-free models of the experiment tags: the viewer's tag state (the
-reusable catalogue, each experiment's tags, the tag filter), and the New
-Tag and Manage Tags dialogs' forms. The tags controller does the IO."""
+"""Models of the experiment tags: the viewer's tag state (the reusable
+catalogue, each experiment's tags, the tag filter), and the New Tag and
+Manage Tags dialogs' forms. The forms' colours are TraitsUI ``RGBColor``
+traits, ``(r, g, b)`` floats converted to "#rrggbb" only when a tag is
+saved; that trait comes from the TraitsUI toolkit, so importing this module
+loads the Qt backend, though it builds no widgets. The tags controller
+does the IO."""
 
 # Enthought library imports.
 from traits.api import (
@@ -82,34 +86,17 @@ class NewTag(HasTraits):
 
     name = Str()
 
-    #: The colour as ``#rrggbb``, the storage format.
-    color = Str()
+    color = RGBColor()
 
-    #: The colour as the picker edits it, mirroring ``color``.
-    color_rgb = RGBColor()
-
-    #: ``(name, colour)`` to add — a catalogue tag of that name keeps its
-    #: own colour — or None without a name.
+    #: ``(name, "#rrggbb")`` to add — a catalogue tag of that name keeps
+    #: its own colour — or None without a name.
     tag = Property(observe="name, color, catalogue.items")
 
     #: Says when the name is a catalogue tag's, which keeps its colour.
     hint = Property(Str, observe="name, catalogue.items")
 
     def _color_default(self):
-        return next_tag_color(self.catalogue)
-
-    def _color_rgb_default(self):
-        return hex_to_rgb(self.color)
-
-    @observe("color_rgb")
-    def _store_picked_color(self, event):
-        """Keep the hex ``color`` in step with the picker."""
-        self.color = rgb_to_hex(self.color_rgb)
-
-    @observe("color")
-    def _show_stored_color(self, event):
-        """Keep the picker in step with the hex ``color``."""
-        self.color_rgb = hex_to_rgb(self.color)
+        return hex_to_rgb(next_tag_color(self.catalogue))
 
     def _get_tag(self):
         name = self.name.strip()
@@ -117,7 +104,7 @@ class NewTag(HasTraits):
         if not name:
             return None
 
-        return name, self.catalogue.get(name, self.color)
+        return name, self.catalogue.get(name, rgb_to_hex(self.color))
 
     def _get_hint(self):
         name = self.name.strip()
@@ -137,24 +124,9 @@ class TagManager(HasTraits):
     #: The catalogue tag being edited.
     selected_tag = Str()
 
-    #: Its new name and colour (``#rrggbb``; ``""`` without a tag).
+    #: Its new name and colour.
     name = Str()
-    color = Str()
-
-    #: The colour as the picker edits it, mirroring ``color``.
-    color_rgb = RGBColor()
-
-    @observe("color_rgb")
-    def _store_picked_color(self, event):
-        """Keep the hex ``color`` in step with the picker."""
-        self.color = rgb_to_hex(self.color_rgb)
-
-    @observe("color")
-    def _show_stored_color(self, event):
-        """Keep the picker in step with the hex ``color``; a tag-less form
-        keeps the picker as it was."""
-        if self.color:
-            self.color_rgb = hex_to_rgb(self.color)
+    color = RGBColor()
 
     #: Whether a change also rewrites every experiment in the Experiments
     #: list that carries the tag.
@@ -169,6 +141,9 @@ class TagManager(HasTraits):
 
     @observe("selected_tag")
     def _show_selected_tag(self, event):
-        """Fill the form with the selected tag's name and colour."""
+        """Fill the form with the selected tag's name and colour; with no
+        tag selected the picker keeps its colour."""
         self.name = self.selected_tag
-        self.color = self.tags.catalogue.get(self.selected_tag, "")
+
+        if self.selected_tag in self.tags.catalogue:
+            self.color = hex_to_rgb(self.tags.catalogue[self.selected_tag])

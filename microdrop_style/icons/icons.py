@@ -35,8 +35,8 @@ ICON_CLOSE = "close"  # dismiss/cancel
 ICON_UNDO = "undo"  # step back one edit
 ICON_REDO = "redo"  # re-apply an undone edit
 ICON_RESTORE = "restore"  # revert to a baseline state
-ICON_SETTINGS = ""  # settings (a gear): manage or configure
-ICON_SELL = ""  # sell (a price tag): tag something
+ICON_SETTINGS = "\ue8b8"  # settings (a gear): manage or configure
+ICON_SELL = "\uf05b"  # sell (a price tag): tag something
 
 # DEVICE VIEWER ICONS
 ICON_VIEW_3D = "view_in_ar"  # camera perspective alignment

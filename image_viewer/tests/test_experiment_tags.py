@@ -46,6 +46,9 @@ from image_viewer.tags_controller import TagsController
 from image_viewer.tags_model import NewTag, TagManager
 from microdrop_application.dialogs.pyface_wrapper import CANCEL, NO, YES
 
+# Microdrop utils imports.
+from microdrop_utils.color_helpers import hex_to_rgb
+
 DYE = ("dye-A", "#d73a4a")
 CALIBRATION = ("calibration", "#0075ca")
 
@@ -177,7 +180,7 @@ def test_readable_text_color(color, expected):
 
 
 def test_a_new_tag_of_a_catalogue_name_keeps_the_catalogue_colour():
-    form = NewTag(catalogue=dict([DYE]), name=" dye-A ", color="#000000")
+    form = NewTag(catalogue=dict([DYE]), name=" dye-A ", color=hex_to_rgb("#000000"))
 
     assert form.tag == DYE
     assert form.hint
@@ -246,7 +249,9 @@ def test_rename_and_recolour_rewrite_every_experiment_carrying_the_tag(
     tags.tag_filter = ["dye-A"]
     controller._manager = manager = TagManager(tags=tags, selected_tag="dye-A")
 
-    manager.trait_set(name="dye-B", color="#000000")
+    assert manager.color == hex_to_rgb(DYE[1])
+
+    manager.trait_set(name="dye-B", color=hex_to_rgb("#000000"))
     manager.apply_button = True
 
     renamed = ("dye-B", "#000000")
@@ -261,11 +266,19 @@ def test_rename_and_recolour_rewrite_every_experiment_carrying_the_tag(
     assert manager.selected_tag == "dye-B"
 
     # Only the catalogue: the experiments keep their colour.
-    manager.trait_set(color="#ffffff", apply_to_experiments=False)
+    manager.trait_set(color=hex_to_rgb("#ffffff"), apply_to_experiments=False)
     manager.apply_button = True
 
     assert tags.catalogue["dye-B"] == "#ffffff"
     assert read_experiment_tags(tmp_path / "b") == [renamed]
+
+    # The experiments keep the old name, so the filter does too.
+    manager.name = "dye-C"
+    manager.apply_button = True
+
+    assert "dye-C" in tags.catalogue
+    assert read_experiment_tags(tmp_path / "b") == [renamed]
+    assert tags.tag_filter == ["dye-B"]
 
     # Never onto another tag's name.
     manager.name = "calibration"

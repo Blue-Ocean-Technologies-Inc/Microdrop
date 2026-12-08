@@ -38,6 +38,7 @@ from microdrop_style.icons.icons import ICON_SELL
 from microdrop_utils.traitsui_qt_helpers import DEFAULT_GLYPH_POINT_SIZE_PX
 
 # Local imports.
+from .consts import TAG_FALLBACK_COLOR
 from .experiment_tags import readable_text_color, replace_tag, tag_names
 from .tag_dialogs import new_tag_view
 from .tags_model import NewTag
@@ -57,6 +58,9 @@ MENU_ARROW = " ▾"
 
 #: Hides the menu indicator MENU_ARROW stands in for.
 MENU_BUTTON_STYLE_SHEET = "QToolButton::menu-indicator { image: none; width: 0px; }"
+
+#: A literal "&" in menu action text, which would otherwise mark a mnemonic.
+MENU_AMPERSAND = "&&"
 
 
 class FlowLayout(QtWidgets.QLayout):
@@ -144,10 +148,13 @@ def tag_chip(name, color, remove):
     remove_button.setToolTip(f"Remove the tag '{name}' from this experiment")
     remove_button.clicked.connect(remove)
 
+    label = QtWidgets.QLabel(name)
+    label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+
     layout = QtWidgets.QHBoxLayout(chip)
     layout.setContentsMargins(CHIP_RADIUS_PX - 1, 1, 2, 1)
     layout.setSpacing(2)
-    layout.addWidget(QtWidgets.QLabel(name))
+    layout.addWidget(label)
     layout.addWidget(remove_button)
 
     return chip
@@ -279,7 +286,9 @@ class _AddTagEditor(Editor):
                 continue
 
             tag = (name, tags.catalogue[name])
-            action = self._menu.addAction(color_swatch(tag[1]), name)
+            action = self._menu.addAction(
+                color_swatch(tag[1]), name.replace("&", MENU_AMPERSAND)
+            )
             action.triggered.connect(lambda _checked=False, tag=tag: self._add(tag))
 
         if self._menu.actions():
@@ -336,14 +345,20 @@ class _TagFilterEditor(Editor):
         self.control.setText(f"{text}{MENU_ARROW}")
 
     def _fill_filter_menu(self):
-        """List the catalogue tags, each ticked while it filters."""
+        """List the catalogue tags, each ticked while it filters, and any
+        ticked tag gone from the catalogue (a renamed one still on the
+        experiments), so it can be unticked."""
         menu = self.control.menu()
         tags = tags_model_of(self)
+        names = sorted({*tags.catalogue_names, *self.value}, key=str.casefold)
 
         menu.clear()
 
-        for name in tags.catalogue_names:
-            action = menu.addAction(color_swatch(tags.catalogue[name]), name)
+        for name in names:
+            action = menu.addAction(
+                color_swatch(tags.catalogue.get(name, TAG_FALLBACK_COLOR)),
+                name.replace("&", MENU_AMPERSAND),
+            )
             action.setCheckable(True)
             action.setChecked(name in self.value)
             action.toggled.connect(lambda ticked, name=name: self._tick(name, ticked))

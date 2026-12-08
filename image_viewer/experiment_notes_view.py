@@ -85,11 +85,11 @@ add_tag_item = UItem(
     enabled_when="displayed_experiment",
 )
 
-#: Opens Manage Tags, which renames, recolours or deletes tags.
+#: Opens Manage Tags, which renames, recolours or deletes tags; it edits
+#: the catalogue, so it needs no experiment displayed.
 manage_tags_item = UItem(
     "object.tags.manage_button",
     editor=IconButtonEditor(glyph=ICON_SETTINGS, tooltip="Manage tags"),
-    enabled_when="displayed_experiment",
 )
 
 # The displayed experiment's own notes, saved into its folder once typing

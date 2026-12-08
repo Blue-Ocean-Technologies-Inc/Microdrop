@@ -15,12 +15,13 @@ them, and the text colour that reads on a tag. Qt-free."""
 
 # Standard library imports.
 import json
-import re
 
 # Local imports.
 from .consts import (
+    DARK_TEXT_LUMINANCE,
     TAG_COLOR_KEY,
     TAG_COLOR_PALETTE,
+    TAG_COLOR_PATTERN,
     TAG_FALLBACK_COLOR,
     TAG_NAME_KEY,
 )
@@ -29,13 +30,6 @@ from .consts import (
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
-
-#: A tag colour as stored: "#" and six hex digits.
-TAG_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
-
-#: Relative luminance above which black text reads better than white on a
-#: colour (where the two contrast ratios cross, per WCAG).
-DARK_TEXT_LUMINANCE = 0.179
 
 
 def tag_color(value):

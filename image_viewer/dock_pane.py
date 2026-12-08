@@ -154,6 +154,11 @@ def _left_align_labels_around(control):
 
     while grid is None:
         parent = control.parentWidget()
+
+        # Reached the top window without finding the grid: nothing to align.
+        if parent is None:
+            return
+
         layouts = [parent.layout(), *parent.findChildren(QtWidgets.QGridLayout)]
         grid = next(
             (

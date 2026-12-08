@@ -30,7 +30,7 @@ new_tag_view = View(
     VGroup(
         Item("name", tooltip="The tag's name, shown on its label"),
         Item(
-            "color_rgb",
+            "color",
             label="Colour",
             tooltip="The tag's colour",
             enabled_when="not hint",
@@ -53,7 +53,7 @@ manage_tags_view = View(
         ),
         Item("name", tooltip="The tag's new name"),
         Item(
-            "color_rgb",
+            "color",
             label="Colour",
             tooltip="The tag's new colour",
         ),

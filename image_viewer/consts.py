@@ -9,6 +9,7 @@
 # Thanks for using Microdrop open source!
 
 # Standard library imports.
+import re
 from pathlib import Path
 
 # Third-party imports.
@@ -188,6 +189,16 @@ TAG_COLOR_PALETTE = (
     "#b60205",
 )
 TAG_FALLBACK_COLOR = "#cfd3d7"
+#: A tag colour as stored: "#" and six hex digits.
+TAG_COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
+#: Relative luminance above which black text reads better than white on a
+#: colour (where the two contrast ratios cross, per WCAG).
+DARK_TEXT_LUMINANCE = 0.179
+#: An experiment search's terms: a ``/pattern/`` (spaces and all) or a run
+#: of non-space characters.
+SEARCH_TERM_PATTERN = re.compile(r"(?<!\S)/.+?/(?!\S)|\S+")
+#: Characters that make a search term a glob over the whole name.
+GLOB_WILDCARDS = frozenset("*?[")
 #: Titles of the dialogs reporting a sidecar that could not be saved.
 EXPERIMENT_NOTES_TITLE = "Experiment notes"
 IMAGE_NOTES_TITLE = "Image notes"

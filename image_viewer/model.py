@@ -49,9 +49,11 @@ from microdrop_utils.traitsui_qt_helpers import RangeWithViewHints
 # Local imports.
 from .analysis.roi_model import RoiAnalysisModel, roi_analysis_model
 from .consts import (
+    GLOB_WILDCARDS,
     IMAGE_ZOOM_STEP_BOUNDS,
     IMAGE_ZOOM_STEP_DEFAULT,
     PERSISTED_VIEWER_TRAITS,
+    SEARCH_TERM_PATTERN,
 )
 from .discovery import NO_IMAGE_GROUP, UNGROUPED_BURST, merge_image_groups
 from .experiment_notes import experiment_label
@@ -79,10 +81,6 @@ UINT16_MAX = 65535.0
 DEFAULT_WINDOW_MAX = 10000.0
 
 
-#: Characters that make a search term a glob over the whole name.
-GLOB_WILDCARDS = frozenset("*?[")
-
-
 def matches_search_term(name, term):
     """Whether ``name`` matches one search term, ignoring case.
 
@@ -108,10 +106,12 @@ def matches_search_term(name, term):
 
 
 def matches_experiment_filter(name, filter_text):
-    """Whether ``name`` matches every whitespace-separated term of
-    ``filter_text`` (see ``matches_search_term``); an empty filter matches
-    every name."""
-    return all(matches_search_term(name, term) for term in filter_text.split())
+    """Whether ``name`` matches every term of ``filter_text`` (see
+    ``matches_search_term``): terms are whitespace-separated, except that a
+    ``/pattern/`` keeps its spaces. An empty filter matches every name."""
+    terms = SEARCH_TERM_PATTERN.findall(filter_text)
+
+    return all(matches_search_term(name, term) for term in terms)
 
 
 class ImageViewerModel(HasTraits):
