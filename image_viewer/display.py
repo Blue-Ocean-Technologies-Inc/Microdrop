@@ -13,14 +13,24 @@ testable): loading QImages into numpy and window/level stretching."""
 
 # Standard library imports.
 import math
+from pathlib import Path
 
 # Third-party imports.
+import cv2
 import numpy as np
-from PySide6.QtGui import QImage
+
+# Enthought library imports.
+from pyface.qt import QtGui
 
 # Local imports.
 from .analysis.perspective import warp_frame
 from .analysis.roi_compute import subtract_rolling_ball
+from .consts import JPEG_2000_SUFFIXES
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
 
 #: Percentiles used by auto-contrast (ignores hot pixels / dark borders).
 AUTO_CONTRAST_PERCENTILES = (0.1, 99.9)
@@ -35,21 +45,21 @@ AUTO_CONTRAST_SAMPLE_PIXELS = 1 << 20
 MAX_LOOKUP_TABLE_BYTES = 2
 
 
-def qimage_to_array(image: QImage) -> np.ndarray:
+def qimage_to_array(image: QtGui.QImage) -> np.ndarray:
     """A numpy copy of a loaded image: (H, W) uint16 for 16-bit grayscale,
     (H, W) uint8 for 8-bit grayscale, (H, W, 3) uint8 otherwise."""
-    if image.format() == QImage.Format_Grayscale16:
+    if image.format() == QtGui.QImage.Format_Grayscale16:
         image = image.copy()
         array = np.frombuffer(image.constBits(), dtype=np.uint16)
         stride = image.bytesPerLine() // 2
         return array.reshape(image.height(), stride)[:, : image.width()].copy()
-    if image.format() == QImage.Format_Grayscale8:
+    if image.format() == QtGui.QImage.Format_Grayscale8:
         image = image.copy()
         array = np.frombuffer(image.constBits(), dtype=np.uint8)
         return array.reshape(image.height(), image.bytesPerLine())[
             :, : image.width()
         ].copy()
-    rgb = image.convertToFormat(QImage.Format_RGB888)
+    rgb = image.convertToFormat(QtGui.QImage.Format_RGB888)
     array = np.frombuffer(rgb.constBits(), dtype=np.uint8)
     return (
         array.reshape(rgb.height(), rgb.bytesPerLine())[:, : rgb.width() * 3]
@@ -58,23 +68,63 @@ def qimage_to_array(image: QImage) -> np.ndarray:
     )
 
 
-def frame_to_qimage(img: np.ndarray) -> QImage:
+def frame_to_qimage(img: np.ndarray) -> QtGui.QImage:
     """A display QImage from an 8-bit grayscale (H, W) or RGB (H, W, 3)
     frame. Copies, so the QImage outlives the source buffer."""
     frame = np.ascontiguousarray(img)
     height, width = frame.shape[:2]
-    image_format = QImage.Format_Grayscale8 if frame.ndim == 2 else QImage.Format_RGB888
+    image_format = (
+        QtGui.QImage.Format_Grayscale8
+        if frame.ndim == 2
+        else QtGui.QImage.Format_RGB888
+    )
 
-    return QImage(frame.data, width, height, frame.strides[0], image_format).copy()
+    return QtGui.QImage(
+        frame.data, width, height, frame.strides[0], image_format
+    ).copy()
 
 
 def load_image_array(path) -> np.ndarray:
-    """Pixel data for an image file via :func:`qimage_to_array`, or None
-    when the file is missing/unreadable."""
-    image = QImage(str(path))
+    """Pixel data for an image file in :func:`qimage_to_array`'s layout,
+    or None when the file is missing/unreadable. Qt decodes it, except a
+    JPEG 2000 file, which Qt has no reader for: OpenCV decodes that."""
+    if Path(path).suffix.lower() in JPEG_2000_SUFFIXES:
+        return _opencv_image_array(path)
+
+    image = QtGui.QImage(str(path))
+
     if image.isNull():
         return None
+
     return qimage_to_array(image)
+
+
+def _opencv_image_array(path):
+    """OpenCV's decode of the image at ``path`` in :func:`qimage_to_array`'s
+    layout: grayscale (a grey + alpha image's grey channel) at its stored
+    depth, colour as 8-bit RGB with any alpha dropped; None when it cannot
+    be read or converted."""
+    try:
+        array = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+
+        if array is None or array.ndim == 2:
+            return array
+
+        channels = array.shape[2]
+
+        if channels not in (3, 4):
+            return np.ascontiguousarray(array[..., 0])
+
+        if array.dtype == np.uint16:
+            array = (array >> 8).astype(np.uint8)
+
+        colour_conversion = cv2.COLOR_BGRA2RGB if channels == 4 else cv2.COLOR_BGR2RGB
+
+        return cv2.cvtColor(array, colour_conversion)
+    except cv2.error as error:
+        logger.error(f"Cannot decode image {path}: {error}")
+
+        return None
 
 
 def stretch_to_8bit(

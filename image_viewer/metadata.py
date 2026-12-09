@@ -25,6 +25,7 @@ until ``read()``.
 import html
 import json
 import re
+import struct
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -37,6 +38,11 @@ from .consts import (
     CAPTURE_METADATA_KEY,
     CAPTURE_STEP_CACHE_SIZE,
     CAPTURE_STEP_ID_FIELD,
+    JPEG_2000_COLOUR_MODELS,
+    JPEG_2000_HEADER_SCAN_BYTES,
+    JPEG_2000_SIZ_FORMAT,
+    JPEG_2000_SIZ_START,
+    JPEG_2000_SUFFIXES,
 )
 
 # Logger import.
@@ -119,6 +125,15 @@ PIXEL_FORMAT_TEXTS = {
     QImage.Format.Format_RGBA64: "64-bit RGBA",
 }
 
+#: Pixel formats ``QImageReader`` reports for 16 bits per channel.
+SIXTEEN_BIT_PIXEL_FORMATS = frozenset(
+    {
+        QImage.Format.Format_Grayscale16,
+        QImage.Format.Format_RGBX64,
+        QImage.Format.Format_RGBA64,
+    }
+)
+
 #: File size units, Windows-style: 1024-based steps labelled KB/MB/GB.
 FILE_SIZE_UNITS = ("KB", "MB", "GB", "TB")
 FILE_SIZE_STEP = 1024
@@ -130,8 +145,10 @@ MODIFIED_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 def read_png_text(path) -> dict[str, str]:
     """Every text chunk of the image at ``path``, in file order: ``{}`` for
     a file without any (most non-PNG formats) or a missing/unreadable
-    file."""
-    if not Path(path).is_file():
+    file. JPEG 2000 files, which Qt cannot read, give ``{}`` too."""
+    path = Path(path)
+
+    if not path.is_file() or path.suffix.lower() in JPEG_2000_SUFFIXES:
         return {}
 
     reader = QImageReader(str(path))
@@ -193,11 +210,45 @@ def read_file_info(path) -> dict[str, str]:
     if not path.is_file():
         return {}
 
+    if path.suffix.lower() in JPEG_2000_SUFFIXES:
+        info = _jpeg_2000_header_info(path)
+    else:
+        info = _qt_header_info(path)
+
+    if info is None:
+        return {}
+
+    stat = path.stat()
+    modified = datetime.fromtimestamp(stat.st_mtime)
+
+    info["File Size"] = _file_size_text(stat.st_size)
+    info["Modified"] = modified.strftime(MODIFIED_TIME_FORMAT)
+
+    return info
+
+
+def read_bits_per_channel(path):
+    """The bits per channel of the image at ``path`` as its header declares
+    them (no pixel decode): 16 for a 16-bit format, 8 otherwise; None when
+    the header cannot be read."""
+    pixel_format = QImageReader(str(path)).imageFormat()
+
+    if pixel_format == QImage.Format.Format_Invalid:
+        return None
+
+    return 16 if pixel_format in SIXTEEN_BIT_PIXEL_FORMATS else 8
+
+
+def _qt_header_info(path):
+    """Dimensions and pixel format of the image at ``path`` as
+    ``QImageReader`` reads them from its header, or None when it cannot
+    read the file."""
     reader = QImageReader(str(path))
 
     if not reader.canRead():
         logger.warning(f"Cannot read image info from {path}: {reader.errorString()}")
-        return {}
+
+        return None
 
     info = {}
     size = reader.size()
@@ -212,13 +263,43 @@ def read_file_info(path) -> dict[str, str]:
             pixel_format, pixel_format.name.removeprefix("Format_")
         )
 
-    stat = path.stat()
-    modified = datetime.fromtimestamp(stat.st_mtime)
-
-    info["File Size"] = _file_size_text(stat.st_size)
-    info["Modified"] = modified.strftime(MODIFIED_TIME_FORMAT)
-
     return info
+
+
+def _jpeg_2000_header_info(path):
+    """Dimensions and pixel format of the JPEG 2000 file at ``path`` from
+    its codestream's SIZ marker segment; ``{}`` when the segment is not
+    near the start, None when the file cannot be read."""
+    try:
+        with open(path, "rb") as file:
+            head = file.read(JPEG_2000_HEADER_SCAN_BYTES)
+    except OSError as error:
+        logger.warning(f"Cannot read image info from {path}: {error}")
+
+        return None
+
+    start = head.find(JPEG_2000_SIZ_START)
+
+    if start < 0:
+        return {}
+
+    try:
+        fields = struct.unpack_from(
+            JPEG_2000_SIZ_FORMAT, head, start + len(JPEG_2000_SIZ_START)
+        )
+    except struct.error:
+        return {}
+
+    _lsiz, _rsiz, width, height, x_offset, y_offset, *_tiles, components, ssiz = fields
+
+    # Ssiz holds the component's bit depth less one, its top bit the sign.
+    bits = (ssiz & 0x7F) + 1
+    colour_model = JPEG_2000_COLOUR_MODELS.get(components, f"{components}-channel")
+
+    return {
+        "Dimensions": f"{width - x_offset} × {height - y_offset} px",
+        "Pixel Format": f"{bits * components}-bit {colour_model}",
+    }
 
 
 def format_metadata_html(

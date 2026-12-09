@@ -9,12 +9,13 @@
 # Thanks for using Microdrop open source!
 
 """Image viewer preferences: the display window, the last scale
-calibration, saved fit equations, and the AI ROI detection options."""
+calibration, saved fit equations, the hidden image file types, and the AI
+ROI detection options."""
 
 # Enthought library imports.
 from apptools.preferences.api import PreferencesHelper
 from envisage.ui.tasks.api import PreferencesCategory, PreferencesPane
-from traits.api import Bool, Float, Int, Str
+from traits.api import Bool, Float, Int, List, Str
 from traitsui.api import EnumEditor, Item, VGroup, View
 
 # Microdrop style imports.
@@ -101,6 +102,13 @@ class ImageViewerPreferences(PreferencesHelper):
     )
     window_max = Float(
         10000, desc="Manual display-window maximum (used when auto-contrast is off)"
+    )
+
+    # The file types the Experiments section's File type filter hides
+    # (unticked there): a type not listed shows, so one an experiment adds
+    # later shows by default.
+    hidden_file_types = List(
+        Str, desc="Image file types hidden from the image lists (unticked)"
     )
 
     # The Experiment Notes section's Autosave checkbox, edited there.

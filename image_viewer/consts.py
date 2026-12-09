@@ -110,20 +110,80 @@ LEGACY_PREFERENCE_KEYS = {
     "window_max": "microdrop.peripheral_settings.fluorescence_viewer_window_max",
 }
 
-# Viewer settings persisted across sessions (the display window and the
-# notes' Autosave): model trait -> ImageViewerPreferences trait. window_max
-# restores BEFORE window_min: window_min's upper bound rides window_max,
-# so the reverse order could reject a stored min above the not-yet-restored
-# max.
+# Viewer settings persisted across sessions (the display window, the
+# notes' Autosave and the file types the File type filter hides): model
+# trait -> ImageViewerPreferences trait. window_max restores BEFORE
+# window_min: window_min's upper bound rides window_max, so the reverse
+# order could reject a stored min above the not-yet-restored max.
 PERSISTED_VIEWER_TRAITS = {
     "auto_contrast": "auto_contrast",
     "window_max": "window_max",
     "window_min": "window_min",
     "autosave_notes": "autosave_notes",
+    "hidden_file_types": "hidden_file_types",
 }
 
 #: Filename patterns counted as viewable images when browsing a folder.
-IMAGE_PATTERNS = ("*.png", "*.tif", "*.tiff", "*.jpg", "*.jpeg", "*.bmp")
+IMAGE_PATTERNS = (
+    "*.png",
+    "*.tif",
+    "*.tiff",
+    "*.jpg",
+    "*.jpeg",
+    "*.jp2",
+    "*.j2k",
+    "*.bmp",
+)
+
+#: The image file types the Experiments section's File type filter offers,
+#: in its order: a PNG's by the bit depth its header declares, every other
+#: one's by its extension.
+FILE_TYPE_PNG_16_BIT = "PNG 16-bit"
+FILE_TYPE_PNG_8_BIT = "PNG 8-bit"
+FILE_TYPE_JPEG = "JPEG"
+FILE_TYPE_JPEG_2000 = "JPEG 2000"
+FILE_TYPE_TIFF = "TIFF"
+FILE_TYPE_BMP = "BMP"
+IMAGE_FILE_TYPES = (
+    FILE_TYPE_PNG_16_BIT,
+    FILE_TYPE_PNG_8_BIT,
+    FILE_TYPE_JPEG,
+    FILE_TYPE_JPEG_2000,
+    FILE_TYPE_TIFF,
+    FILE_TYPE_BMP,
+)
+
+#: Lower-case extensions: PNG's, which its bit depth splits in two;
+#: JPEG 2000's, which Qt has no reader for (OpenCV decodes them); and
+#: every other type's.
+PNG_SUFFIX = ".png"
+JPEG_2000_SUFFIXES = (".jp2", ".j2k")
+FILE_TYPE_OF_SUFFIX = {
+    ".jpg": FILE_TYPE_JPEG,
+    ".jpeg": FILE_TYPE_JPEG,
+    ".jp2": FILE_TYPE_JPEG_2000,
+    ".j2k": FILE_TYPE_JPEG_2000,
+    ".tif": FILE_TYPE_TIFF,
+    ".tiff": FILE_TYPE_TIFF,
+    ".bmp": FILE_TYPE_BMP,
+}
+
+#: Most bits per channel a PNG may hold and still count as 8-bit.
+PNG_8_BIT_MAX_BITS = 8
+
+#: Qt has no JPEG 2000 reader, so a JPEG 2000 file's dimensions and pixel
+#: format come from its codestream's SIZ marker segment instead: the SOC
+#: and SIZ markers that open the codestream, how far into the file they
+#: are looked for (a JP2 file's header boxes come first), and the segment's
+#: fields (Lsiz, Rsiz, the image and tile geometry, the component count
+#: and the first component's Ssiz).
+JPEG_2000_SIZ_START = b"\xff\x4f\xff\x51"
+JPEG_2000_HEADER_SCAN_BYTES = 64 * 1024
+JPEG_2000_SIZ_FORMAT = ">HH8IHB"
+
+#: The colour model a JPEG 2000 file's component count stands for.
+JPEG_2000_COLOUR_MODELS = {1: "grayscale", 3: "RGB", 4: "RGBA"}
+
 #: Rescan cadence for newly landed captures / experiment switches (ms).
 DISCOVERY_POLL_INTERVAL_MS = 2_000
 #: Longest discovery goes without walking the captures tree even though

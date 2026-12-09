@@ -235,7 +235,35 @@ def discover_captures(directory) -> list:
     return [path for _mtime, _name, path in images]
 
 
-def _walk_captures(root):
+def capture_sessions_root(directory):
+    """The MicroDrop captures folder whose subfolders are Capture Sessions
+    when ``directory`` belongs to an experiment: ``directory`` itself when
+    it is a captures folder (CAPTURES_DIR_NAME), its captures subfolder
+    when it is an experiment folder, else None — any other folder of
+    pictures has no Capture Sessions. Both match the exact name, so e.g.
+    a ``Videos`` folder holding Game Bar's ``Captures`` is no experiment,
+    even on a case-blind filesystem."""
+    directory = Path(directory)
+
+    if directory.name == CAPTURES_DIR_NAME:
+        return directory
+
+    # The listed name, not ``(directory / CAPTURES_DIR_NAME).is_dir()``,
+    # which a case-blind filesystem answers for any casing.
+    try:
+        with os.scandir(directory) as entries:
+            is_experiment = any(
+                entry.name == CAPTURES_DIR_NAME and entry.is_dir() for entry in entries
+            )
+    except OSError as error:
+        logger.debug(f"Cannot list {directory}: {error}")
+
+        return None
+
+    return directory / CAPTURES_DIR_NAME if is_experiment else None
+
+
+def _walk_captures(root, sessions_root=None):
     """One ``os.scandir`` pass over ``root``, matching every IMAGE_PATTERNS
     pattern at once. Returns ``(images, folder_mtimes, sessions)``:
 
@@ -244,20 +272,22 @@ def _walk_captures(root):
       each read (with ``os.stat``, as the change check reads it) before
       the folder is listed, so a file landing mid-walk leaves a stale
       mtime behind and the next check walks again;
-    - ``sessions``: names of the first-level folders that are Capture
+    - ``sessions``: names of the folders directly under ``sessions_root``
+      (capture_sessions_root; None for no sessions) that are Capture
       Sessions — those holding subfolders (a capture-chain burst always
-      holds its ``16bit_raw`` dir). A first-level folder of files only is
-      an Image Group instead (e.g. the legacy flat ``captures/16bit_raw``).
+      holds its ``16bit_raw`` dir). Such a folder of files only is an
+      Image Group instead (e.g. the legacy flat ``captures/16bit_raw``).
     """
     images = []
     folder_mtimes = {}
     sessions = set()
 
-    # (folder, its name when it is a first-level folder, else None).
+    # (folder, its name when it sits directly under sessions_root, else
+    # None).
     pending = [(root, None)]
 
     while pending:
-        folder, first_level_name = pending.pop()
+        folder, session_name = pending.pop()
 
         try:
             folder_mtimes[folder] = os.stat(folder).st_mtime_ns
@@ -272,11 +302,11 @@ def _walk_captures(root):
 
         for entry in entries:
             if entry.is_dir(follow_symlinks=False):
-                first_level = entry.name if folder == root else None
-                pending.append((Path(entry.path), first_level))
+                candidate = entry.name if folder == sessions_root else None
+                pending.append((Path(entry.path), candidate))
 
-                if first_level_name is not None:
-                    sessions.add(first_level_name)
+                if session_name is not None:
+                    sessions.add(session_name)
 
             elif entry.is_file() and _is_image_name(entry.name):
                 images.append((entry.stat().st_mtime, entry.name, Path(entry.path)))
@@ -299,6 +329,11 @@ UNGROUPED_BURST = "ungrouped"
 #: The Image Group of images saved straight into a session (or the
 #: captures folder itself) rather than into a type subfolder.
 NO_IMAGE_GROUP = "None"
+
+#: The Image Group of an experiment folder's images outside its captures
+#: folder, and the head of their subfolders' groups ("./logs"), so they
+#: never share a group with the captures' own ("logs", NO_IMAGE_GROUP).
+EXPERIMENT_FOLDER_GROUP = "."
 
 
 def file_signature(path):
@@ -400,23 +435,29 @@ def discover_image_groups(directory, readiness=None) -> dict:
     missing. A :class:`CaptureReadiness` leaves out files that may still
     be being written.
 
-    An image's folders below ``directory`` place it: none -> no session,
+    An image's folders below the experiment's captures folder
+    (capture_sessions_root) place it: none -> no session,
     ``NO_IMAGE_GROUP``; a session folder first -> that session, with the
     folders below it (if any) as the group; otherwise the folders are the
-    group, outside any session."""
+    group, outside any session. Every other image is outside any session:
+    browsing an experiment folder, its folders below ``directory`` under
+    ``EXPERIMENT_FOLDER_GROUP`` are its group ("./logs", "." when loose);
+    browsing any other folder of pictures, those folders alone
+    ("2024/trip", ``NO_IMAGE_GROUP`` when loose)."""
     if directory is None or not Path(directory).is_dir():
         return {}
 
     root = Path(directory)
-    image_groups, _folder_mtimes = _image_groups_of(root, readiness)
+    image_groups, _sessions_root, _folder_mtimes = _image_groups_of(root, readiness)
 
     return image_groups
 
 
 def _image_groups_of(root, readiness=None):
-    """discover_image_groups for an existing ``root``, plus the walk's
-    ``folder_mtimes``."""
-    images, folder_mtimes, sessions = _walk_captures(root)
+    """discover_image_groups for an existing ``root``, plus the
+    capture_sessions_root it used and the walk's ``folder_mtimes``."""
+    sessions_root = capture_sessions_root(root)
+    images, folder_mtimes, sessions = _walk_captures(root, sessions_root)
     saved_at = {}
     groups: dict = {}
 
@@ -426,14 +467,24 @@ def _image_groups_of(root, readiness=None):
 
     for mtime, _name, path in images:
         saved_at[path] = mtime
-        folders = path.relative_to(root).parts[:-1]
+        session = UNGROUPED_BURST
 
-        if folders and folders[0] in sessions:
-            session, group_folders = folders[0], folders[1:]
+        if sessions_root is not None and path.is_relative_to(sessions_root):
+            folders = path.relative_to(sessions_root).parts[:-1]
+
+            if folders and folders[0] in sessions:
+                session, folders = folders[0], folders[1:]
+
+            group = "/".join(folders) or NO_IMAGE_GROUP
+
+        elif sessions_root is not None:
+            folders = path.relative_to(root).parts[:-1]
+            group = "/".join((EXPERIMENT_FOLDER_GROUP, *folders))
+
         else:
-            session, group_folders = UNGROUPED_BURST, folders
+            folders = path.relative_to(root).parts[:-1]
+            group = "/".join(folders) or NO_IMAGE_GROUP
 
-        group = "/".join(group_folders) or NO_IMAGE_GROUP
         groups.setdefault(group, {}).setdefault(session, []).append(path)
 
     image_groups = {
@@ -444,7 +495,7 @@ def _image_groups_of(root, readiness=None):
         for group, by_session in groups.items()
     }
 
-    return image_groups, folder_mtimes
+    return image_groups, sessions_root, folder_mtimes
 
 
 class CaptureFolderWatch(HasTraits):
@@ -474,6 +525,9 @@ class CaptureFolderWatch(HasTraits):
     #: The last walk's discover_image_groups result.
     _image_groups = Any()
 
+    #: The capture_sessions_root the last walk used.
+    _sessions_root = Any(None)
+
     #: time.monotonic() of the last walk.
     _walked_at = Float()
 
@@ -482,12 +536,14 @@ class CaptureFolderWatch(HasTraits):
     def __lock_default(self):
         return threading.Lock()
 
-    def image_groups(self, directory, readiness=None):
-        """discover_image_groups(``directory``, ``readiness``), reusing
-        the last result (the same object) while nothing under it has
-        changed."""
+    def discover(self, directory, readiness=None):
+        """``(image_groups, sessions_root)``: discover_image_groups(
+        ``directory``, ``readiness``) and the capture_sessions_root it
+        used (None: no Capture Sessions), from one walk so the two always
+        agree — reusing the last result (the same objects) while nothing
+        under it has changed."""
         if directory is None or not Path(directory).is_dir():
-            return {}
+            return {}, None
 
         root = Path(directory)
 
@@ -495,13 +551,13 @@ class CaptureFolderWatch(HasTraits):
             holding = readiness is not None and readiness.holding
 
             if holding or not self._is_unchanged(root):
-                self._image_groups, self._folder_mtimes = _image_groups_of(
-                    root, readiness
+                self._image_groups, self._sessions_root, self._folder_mtimes = (
+                    _image_groups_of(root, readiness)
                 )
                 self._root = root
                 self._walked_at = time.monotonic()
 
-            return self._image_groups
+            return self._image_groups, self._sessions_root
 
     def _is_unchanged(self, root):
         if root != self._root:
