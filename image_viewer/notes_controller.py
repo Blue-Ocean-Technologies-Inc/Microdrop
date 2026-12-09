@@ -81,12 +81,26 @@ def _image_notes_directory(viewer_model, image):
         None,
     )
 
-    if captures is not None:
-        return captures.parent
-
     browsed = viewer_model.browsed_directory
+    browsed = Path(browsed) if browsed else None
 
-    return Path(browsed) if browsed else None
+    if captures is not None:
+        experiment = captures.parent
+        listed = any(
+            Path(experiment_captures).parent == experiment
+            for _name, experiment_captures in viewer_model.experiments
+        )
+        inside_browsed = browsed is not None and (
+            experiment == browsed or experiment.is_relative_to(browsed)
+        )
+
+        # A plain folder that merely has an ancestor named captures is not
+        # an experiment: only a listed one, or one within the browsed
+        # folder, keeps the note.
+        if listed or inside_browsed:
+            return experiment
+
+    return browsed
 
 
 def _displayed_image_notes(viewer_model):

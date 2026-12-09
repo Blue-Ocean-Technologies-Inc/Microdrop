@@ -170,3 +170,20 @@ def test_a_failed_save_in_a_custom_folder_reports_and_keeps_the_draft(
     assert len(errors) == 1
     assert model.image_notes.note == "draft"
     assert not model.image_notes.saved
+
+
+def test_a_plain_folder_below_one_named_captures_keeps_its_own_sidecar(tmp_path):
+    browsed = tmp_path / CAPTURES_DIR_NAME / "run1"
+    browsed.mkdir(parents=True)
+
+    model = _viewer_model(browsed)
+    model.current_path = str(browsed / "img.png")
+    controller = image_notes_controller(model)
+
+    assert model.image_notes.target == "img.png"
+
+    model.image_notes.note = "plain"
+    controller.flush_notes(force=True)
+
+    assert _sidecar(browsed) == {"image_notes": {"img.png": "plain"}}
+    assert not (tmp_path / EXPERIMENT_NOTES_FILENAME).exists()
