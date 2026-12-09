@@ -63,7 +63,6 @@ from .discovery import (
     CaptureFolderWatch,
     CaptureReadiness,
     TrashUnavailableError,
-    capture_sessions_root,
     current_captures_directory,
     delete_experiment,
     discover_experiments,
@@ -814,19 +813,15 @@ class ImageViewerController(Controller):
         """The experiment list, ``scan_directory``'s Image Groups, their
         images' file types and whether it has Capture Sessions (an
         experiment's captures)."""
-        image_groups = self._capture_folders.image_groups(
+        image_groups, sessions_root = self._capture_folders.discover(
             scan_directory, self._capture_readiness
-        )
-        has_capture_sessions = (
-            scan_directory is not None
-            and capture_sessions_root(scan_directory) is not None
         )
 
         return (
             discover_experiments(),
             image_groups,
             self._file_type_index.file_types_of(image_groups),
-            has_capture_sessions,
+            sessions_root is not None,
         )
 
     def drain_discovered(self):

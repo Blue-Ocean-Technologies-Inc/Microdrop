@@ -17,16 +17,21 @@ import os
 # Third-party imports.
 import numpy as np
 
+# Enthought library imports.
+from apptools.preferences.api import Preferences
+
 # Microdrop package imports.
 from image_viewer import controller as viewer_controller_mod
 from image_viewer.controller import ImageViewerController
 from image_viewer.discovery import (
+    EXPERIMENT_FOLDER_GROUP,
     NO_IMAGE_GROUP,
     UNGROUPED_BURST,
     capture_sessions_root,
     discover_image_groups,
 )
 from image_viewer.model import BURST_FILTER_ALL, IMAGE_GROUP_ALL, ImageViewerModel
+from image_viewer.preferences import ImageViewerPreferences
 
 
 def _make(path, mtime):
@@ -85,18 +90,53 @@ def test_an_experiment_folder_takes_its_sessions_from_its_captures(tmp_path):
     assert capture_sessions_root(experiment) == experiment / "captures"
     assert groups == {
         "16bit_raw": [("Mix_1", [raw])],
-        "logs": [(UNGROUPED_BURST, [plot])],
+        "./logs": [(UNGROUPED_BURST, [plot])],
+    }
+
+
+def test_an_experiment_folder_keeps_its_own_folders_out_of_the_sessions(tmp_path):
+    experiment = tmp_path / "experiment"
+    captures = experiment / "captures"
+    raw = _make(captures / "Mix_1" / "16bit_raw" / "a_raw.png", 1_000)
+    captured_log = _make(captures / "logs" / "b.png", 1_100)
+    captured_loose = _make(captures / "c.png", 1_200)
+    plot = _make(experiment / "Mix_1" / "plot.png", 2_000)
+    log = _make(experiment / "logs" / "a.png", 2_100)
+    loose = _make(experiment / "loose.png", 2_200)
+
+    groups = discover_image_groups(experiment)
+
+    assert groups == {
+        "16bit_raw": [("Mix_1", [raw])],
+        "logs": [(UNGROUPED_BURST, [captured_log])],
+        NO_IMAGE_GROUP: [(UNGROUPED_BURST, [captured_loose])],
+        "./Mix_1": [(UNGROUPED_BURST, [plot])],
+        "./logs": [(UNGROUPED_BURST, [log])],
+        EXPERIMENT_FOLDER_GROUP: [(UNGROUPED_BURST, [loose])],
+    }
+
+
+def test_a_differently_cased_captures_folder_is_no_experiment(tmp_path):
+    videos = tmp_path / "Videos"
+    clip = _make(videos / "Captures" / "Game" / "16bit_raw" / "clip.png", 1_000)
+
+    assert capture_sessions_root(videos) is None
+    assert capture_sessions_root(videos / "Captures") is None
+    assert discover_image_groups(videos) == {
+        "Captures/Game/16bit_raw": [(UNGROUPED_BURST, [clip])],
     }
 
 
 def _viewer_over(monkeypatch, folder):
-    """Model + controller browsing ``folder``, image loading stubbed out."""
+    """Model + controller browsing ``folder``, image loading stubbed out,
+    on preferences of their own."""
     monkeypatch.setattr(
         viewer_controller_mod,
         "load_image_array",
         lambda path: np.zeros((2, 2), dtype=np.uint16),
     )
-    model = ImageViewerModel()
+    preferences = ImageViewerPreferences(preferences=Preferences())
+    model = ImageViewerModel(preferences=preferences)
     controller = ImageViewerController(model=model)
     monkeypatch.setattr(controller, "_scan_directory", lambda: folder)
     controller.rescan()
@@ -134,3 +174,24 @@ def test_browsing_experiment_captures_shows_the_sessions(monkeypatch, tmp_path):
     assert model.has_capture_sessions
     assert model.burst_names == [BURST_FILTER_ALL, "Mix_1", "Rinse_2"]
     assert model.session_of(raw) == "Mix_1"
+
+
+def test_switching_from_an_experiment_to_a_custom_folder(monkeypatch, tmp_path):
+    experiment = tmp_path / "experiment"
+    raw = _make(experiment / "captures" / "Mix_1" / "16bit_raw" / "a_raw.png", 1_000)
+    photos = _photos(tmp_path / "Photos")
+    controller, model = _viewer_over(monkeypatch, experiment)
+
+    model.selected_image_group = "16bit_raw"
+    model.selected_burst = "Mix_1"
+
+    assert model.has_capture_sessions
+    assert model.current_path == str(raw)
+
+    monkeypatch.setattr(controller, "_scan_directory", lambda: tmp_path / "Photos")
+    controller.rescan()
+
+    assert not model.has_capture_sessions
+    assert model.selected_image_group in model.image_group_names
+    assert model.selected_burst in model.burst_names
+    assert model.current_path in [str(path) for path in photos.values()]
