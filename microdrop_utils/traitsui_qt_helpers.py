@@ -2233,6 +2233,11 @@ class _HoverScrollEnumEditor(QtEditor):
             QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
 
+        if self.factory.expand:
+            policy = self.control.sizePolicy()
+            policy.setHorizontalPolicy(QSizePolicy.Policy.Expanding)
+            self.control.setSizePolicy(policy)
+
         self.control.currentIndexChanged.connect(self.update_object)
 
         if self.factory.values_name:
@@ -2350,6 +2355,11 @@ class HoverScrollEnumEditor(BasicEditorFactory):
     #: Maps a raw value to its display text, as in TraitsUI's ``EnumEditor``;
     #: None shows ``str(value)``. A Dict of choices carries its own labels.
     format_func = Callable()
+    #: Grow the combo to fill its layout cell. Its minimum-contents size
+    #: hint is tiny, so in a form column with nothing wider beside it the
+    #: closed combo would otherwise shrink to a letter or two. Off by
+    #: default so a combo in an HGroup keeps its compact width.
+    expand = Bool(False)
 
     def _get_klass(self):
         return _HoverScrollEnumEditor
