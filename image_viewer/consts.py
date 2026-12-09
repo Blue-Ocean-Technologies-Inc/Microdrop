@@ -214,13 +214,14 @@ IMAGE_VIEWER_CATEGORIES = [
 ]
 #: Auto-advance cadence while the slideshow is playing (ms).
 SLIDESHOW_INTERVAL_MS = 1_500
-#: The notes sidecar inside each experiment folder (experiment_notes),
+#: The notes sidecar inside each experiment folder (experiment_notes) —
+#: or, image notes only, a browsed folder outside every experiment —
 #: and the suffix a save appends to an unreadable one it sets aside.
 EXPERIMENT_NOTES_FILENAME = "experiment_notes.json"
 UNREADABLE_SUFFIX = ".unreadable"
 #: The sidecar's keys: the favourite mark (a bool), the experiment's
 #: notes (text), and the image notes (image path relative to the
-#: experiment folder, with forward slashes -> text).
+#: sidecar's folder, with forward slashes -> text).
 FAVOURITE_KEY = "favourite"
 NOTES_KEY = "notes"
 IMAGE_NOTES_KEY = "image_notes"

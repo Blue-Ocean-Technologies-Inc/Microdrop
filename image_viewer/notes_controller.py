@@ -8,8 +8,10 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Keeps a notes box in step with the experiment's notes sidecar — the
-Experiment Notes section's and the Metadata section's image note alike,
+"""Keeps a notes box in step with a notes sidecar — the Experiment Notes
+section's and the Metadata section's image note alike (an image inside an
+experiment keeps its note in that experiment's sidecar wherever it is
+browsed from; one outside every experiment, in the browsed folder's),
 under one save policy: the displayed notes are read whenever they come on
 screen; with Autosave on an edit is saved once typing pauses; and unsaved
 edits are always saved on Save, when other notes come on screen, and when
@@ -23,6 +25,7 @@ from pathlib import Path
 from traits.api import Bool, Callable, Float, HasTraits, Instance, Str, observe
 
 # Microdrop package imports.
+from device_viewer.consts import CAPTURES_DIR_NAME
 from microdrop_application.dialogs.pyface_wrapper import error
 
 # Local imports.
@@ -60,18 +63,43 @@ def _displayed_experiment_notes(viewer_model):
     return directory, viewer_model.displayed_experiment
 
 
-def _displayed_image_notes(viewer_model):
-    """``(experiment folder, image key)`` of the displayed image's note, or
-    ``(None, "")`` when no image is shown or it lies outside every
-    experiment."""
+def _image_notes_directory(viewer_model, image):
+    """The folder whose sidecar keeps ``image``'s note: the displayed
+    experiment's folder; else the experiment folder ``image`` lies in, so
+    browsing above an experiment keeps its notes where browsing the
+    experiment does; else the browsed folder itself (whose sidecar then
+    holds image notes only). None when none is known."""
     directory = displayed_experiment_directory(viewer_model)
 
-    if directory is None or not viewer_model.current_path:
+    if directory is not None:
+        return directory
+
+    # The exact name, as capture_sessions_root matches it: the innermost
+    # captures folder above the image is its experiment's.
+    captures = next(
+        (folder for folder in image.parents if folder.name == CAPTURES_DIR_NAME),
+        None,
+    )
+
+    if captures is not None:
+        return captures.parent
+
+    browsed = viewer_model.browsed_directory
+
+    return Path(browsed) if browsed else None
+
+
+def _displayed_image_notes(viewer_model):
+    """``(notes folder, image key)`` of the displayed image's note — the key
+    being the image's path relative to that folder — or ``(None, "")`` when
+    no image is shown or it lies outside that folder."""
+    if not viewer_model.current_path:
         return None, ""
 
     image = Path(viewer_model.current_path)
+    directory = _image_notes_directory(viewer_model, image)
 
-    if not image.is_relative_to(directory):
+    if directory is None or not image.is_relative_to(directory):
         return None, ""
 
     return directory, image.relative_to(directory).as_posix()
@@ -87,7 +115,7 @@ class NotesController(HasTraits):
     #: The notes box it keeps.
     notes = Instance(NotesModel)
 
-    #: ``locate_notes(viewer_model) -> (experiment folder, target)`` of the
+    #: ``locate_notes(viewer_model) -> (notes folder, target)`` of the
     #: displayed notes; ``(None, "")`` when there is nowhere to keep them.
     locate_notes = Callable()
 
@@ -101,7 +129,7 @@ class NotesController(HasTraits):
     subject = Str()
     title = Str()
 
-    #: The experiment folder whose sidecar keeps the notes being edited
+    #: The folder whose sidecar keeps the notes being edited
     #: (None when the displayed notes have nowhere to be kept): unsaved
     #: edits are saved there even once other notes are displayed.
     _directory = Instance(Path)
@@ -119,14 +147,17 @@ class NotesController(HasTraits):
     def traits_init(self):
         self._show_displayed_notes()
 
-    @observe("viewer_model:current_path, viewer_model:displayed_experiment")
+    @observe(
+        "viewer_model:current_path, viewer_model:displayed_experiment, "
+        "viewer_model:browsed_directory"
+    )
     def _show_displayed_notes(self, event=None):
         """Load the newly displayed notes, first saving the outgoing
         notes' unsaved edits."""
         directory, target = self.locate_notes(self.viewer_model)
 
         # Also announced when only something else changed: the experiment
-        # list, or the image, for the experiment's notes.
+        # list or browsed folder, or the image, for the experiment's notes.
         if directory == self._directory and target == self.notes.target:
             return
 
