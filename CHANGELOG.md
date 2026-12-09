@@ -1,3 +1,34 @@
+## [v1.59.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.59.0) (2026-12-09)
+
+### Feat
+
+- **image_viewer**: keep image notes outside experiments ([`c32bb26`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/c32bb260007b11b2ea7691aef86d4dda87e6d179))
+- **image_viewer**: collapse image notes on their own ([`5e1f07a`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/5e1f07a2609d5c5b37e332e09f98a881b9e61eba))
+- **image_viewer**: filter images by file type, read JPEG 2000 ([`d6f8cf7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/d6f8cf7c1404c0ea12fb76051d3bc85b8562a9b6))
+- **image_viewer**: coloured experiment tags and pattern search ([`8b2f00b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/8b2f00b3a6ffa1c5dc8b9dd4e1c4cd4adb70eef4))
+- **image_viewer**: keep ROI table on the current experiment ([`7644d84`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/7644d848198b9128885b1ae4fd8428f5aa7d7635))
+- **image_viewer**: favourite experiments and notes ([`d2c9a4b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/d2c9a4b3665bdf4bb84e096dec0c0a0e4d8323de))
+
+### Fix
+
+- **image_viewer**: only trust an experiment's own captures folder ([`b2cad6b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b2cad6bbf94fe3e3ca6afd38a1c55267bbc3f1ca))
+- **image_viewer**: let session-less dropdowns fill their row ([`30c4bc4`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/30c4bc4c17567e09d3475c7ec2549ea907fe6ada))
+- **image_viewer**: keep capture sessions inside the captures folder ([`0015488`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/001548857745175646dd5b53ae09c15ffdf34a72))
+- **image_viewer**: keep tag catalogue in its own file ([`a263577`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a263577e27ec6fb17f50a63030f2bbe20628e039))
+- **image_viewer**: tidy tag colours and filter edge cases ([`9a099ff`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/9a099ff740e3cc7ccdd2ceff7aa24e975385802c))
+
+### Refactor
+
+- **image_viewer**: share one notes model and save policy ([`e3b7f98`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/e3b7f9860c40f1e5ba2a406ea4f0bede3f4a69ae))
+
+### Test
+
+- **portable**: take fault names from the driver ([`a0ce944`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a0ce94439d86dfeabc06ec7cdd1dbb2abe22d35f))
+
+### Chore
+
+- **image_viewer**: add a mixed file-type demo generator ([`9cb9790`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/9cb979038ac116cc568bb214fdfb5a76b49a2935))
+
 ## [v1.58.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.58.0) (2026-12-03)
 
 ### Feat
