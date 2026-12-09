@@ -53,17 +53,18 @@ def test_unchanged_tree_reuses_the_last_result(tmp_path):
 
 
 def test_new_file_in_a_subfolder_is_discovered(tmp_path):
-    raw_dir = tmp_path / "Mix_1" / "16bit_raw"
+    captures = tmp_path / "captures"
+    raw_dir = captures / "Mix_1" / "16bit_raw"
     _make(raw_dir / "a_raw.png", 1_000)
     watch = CaptureFolderWatch()
-    watch.image_groups(tmp_path)
+    watch.image_groups(captures)
 
     added = _make(raw_dir / "b_raw.png", 2_000)
     # Pin the folder's mtime forward: some filesystems tick coarsely
     # enough that two writes within a test share one mtime.
     os.utime(raw_dir, (5_000, 5_000))
 
-    assert watch.image_groups(tmp_path)["16bit_raw"][0][1][-1] == added
+    assert watch.image_groups(captures)["16bit_raw"][0][1][-1] == added
 
 
 def test_full_walk_interval_catches_unannounced_changes(tmp_path):

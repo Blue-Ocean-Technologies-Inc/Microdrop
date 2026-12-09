@@ -50,6 +50,7 @@ from microdrop_utils.traitsui_qt_helpers import RangeWithViewHints
 from .analysis.roi_model import RoiAnalysisModel, roi_analysis_model
 from .consts import (
     GLOB_WILDCARDS,
+    IMAGE_FILE_TYPES,
     IMAGE_ZOOM_STEP_BOUNDS,
     IMAGE_ZOOM_STEP_DEFAULT,
     PERSISTED_VIEWER_TRAITS,
@@ -57,6 +58,7 @@ from .consts import (
 )
 from .discovery import NO_IMAGE_GROUP, UNGROUPED_BURST, merge_image_groups
 from .experiment_notes import experiment_label
+from .file_types import count_file_types, filter_image_groups
 from .metadata import NO_METADATA_TEXT
 from .notes_model import NotesModel
 from .preferences import ImageViewerPreferences
@@ -199,9 +201,10 @@ class ImageViewerModel(HasTraits):
     favourites_only = Bool(False)
 
     #: The collapsible "Filter by" group's header: counts the active filters
-    #: (favourites only, each ticked tag) so a collapsed group still shows them.
+    #: (favourites only, each ticked tag, each unticked file type) so a
+    #: collapsed group still shows them.
     experiment_filters_title = Property(
-        Str, observe="favourites_only, tags.tag_filter.items"
+        Str, observe="favourites_only, tags.tag_filter.items, shown_file_types"
     )
 
     #: The experiments' coloured tags, their catalogue and the tag filter.
@@ -258,15 +261,47 @@ class ImageViewerModel(HasTraits):
     #: (discovery.discover_image_groups).
     image_groups = Dict()
 
+    #: Each discovered image's file type, ``{path: type}``
+    #: (file_types.ImageFileTypeIndex).
+    file_types = Dict()
+
+    #: The file types the File type filter hides (its unticked boxes).
+    #: Persisted, so a type an experiment adds later shows by default.
+    hidden_file_types = List(Str)
+
+    #: How many discovered images there are of each type, ``{type:
+    #: count}`` — the types the filter offers.
+    file_type_counts = Property(Dict, observe="file_types.items")
+
+    #: The filter's checkboxes, ``[(type, "type (count)"), ...]``, and the
+    #: types ticked among them.
+    file_type_choices = Property(List, observe="file_type_counts")
+    shown_file_types = Property(
+        List(Str), observe="file_type_counts, hidden_file_types.items"
+    )
+
+    #: ``image_groups`` narrowed to the shown file types, with groups and
+    #: sessions left empty dropped: what the lists below browse.
+    visible_image_groups = Property(
+        Dict,
+        observe="image_groups.items, file_types.items, hidden_file_types.items",
+    )
+
     #: Image Group dropdown choices ("All", then "None", then the type
     #: subfolders) and its selection.
-    image_group_names = Property(List(Str), observe="image_groups.items")
+    image_group_names = Property(List(Str), observe="visible_image_groups")
     selected_image_group = Str()
 
     #: The selected Image Group's Capture Sessions ("bursts"):
     #: ``[(burst_name, [paths...]), ...]``, oldest first. The VISIBLE image
     #: list below is the selected burst's paths through the image filter.
     bursts = List()
+
+    #: Whether the browsed folder is a MicroDrop experiment's captures
+    #: (discovery.capture_sessions_root). Any other folder of pictures has
+    #: no Capture Sessions — its images all sit in ``UNGROUPED_BURST`` —
+    #: so the session dropdown and seek hide.
+    has_capture_sessions = Bool(True)
 
     #: Capture Session dropdown choices (mirrors ``bursts``) and its selection.
     burst_names = Property(List(Str), observe="bursts.items")
@@ -511,9 +546,46 @@ class ImageViewerModel(HasTraits):
         )
 
     def _get_experiment_filters_title(self):
+        hidden_file_types = len(self.file_type_counts) - len(self.shown_file_types)
         active = int(self.favourites_only) + len(self.tags.tag_filter)
+        active += hidden_file_types
 
         return f"Filter by ({active} active)" if active else "Filter by"
+
+    @cached_property
+    def _get_file_type_counts(self):
+        return count_file_types(self.file_types)
+
+    def _get_file_type_choices(self):
+        return [
+            (file_type, f"{file_type} ({count})")
+            for file_type, count in self.file_type_counts.items()
+        ]
+
+    def _get_shown_file_types(self):
+        return [
+            file_type
+            for file_type in self.file_type_counts
+            if file_type not in self.hidden_file_types
+        ]
+
+    def _set_shown_file_types(self, shown):
+        # Only the offered types' boxes are on screen: a type this
+        # experiment lacks keeps whatever it was set to.
+        offered = self.file_type_counts
+
+        self.hidden_file_types = [
+            file_type
+            for file_type in IMAGE_FILE_TYPES
+            if (file_type in offered and file_type not in shown)
+            or (file_type not in offered and file_type in self.hidden_file_types)
+        ]
+
+    @cached_property
+    def _get_visible_image_groups(self):
+        return filter_image_groups(
+            self.image_groups, self.file_types, self.hidden_file_types
+        )
 
     def _get_experiment_favourite(self):
         return self.displayed_experiment in self.favourite_experiments
@@ -568,22 +640,24 @@ class ImageViewerModel(HasTraits):
 
     def _get_image_group_names(self):
         names = sorted(
-            self.image_groups, key=lambda name: (name != NO_IMAGE_GROUP, name)
+            self.visible_image_groups, key=lambda name: (name != NO_IMAGE_GROUP, name)
         )
 
         return [IMAGE_GROUP_ALL] + names if names else []
 
     def image_group_bursts(self, image_group):
-        """The named Image Group's Capture Sessions — every group's images
-        merged per session for "All"; [] for an unknown name."""
+        """The named Image Group's Capture Sessions through the File type
+        filter — every group's images merged per session for "All"; [] for
+        an unknown (or wholly filtered out) name."""
         if image_group == IMAGE_GROUP_ALL:
-            return merge_image_groups(self.image_groups)
+            return merge_image_groups(self.visible_image_groups)
 
-        return list(self.image_groups.get(image_group, []))
+        return list(self.visible_image_groups.get(image_group, []))
 
     def session_of(self, path):
         """The Capture Session ``path`` belongs to in the selected Image
-        Group (``UNGROUPED_BURST`` when it is not in one)."""
+        Group (``UNGROUPED_BURST`` when it is not in one — every image of
+        a folder without Capture Sessions)."""
         for name, paths in self.bursts:
             if Path(path) in paths:
                 return name

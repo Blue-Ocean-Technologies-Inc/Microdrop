@@ -10,14 +10,22 @@
 
 """TraitsUI items for the user's experiment annotations: the favourite
 star, the tag chips with their add-tag and Manage Tags buttons, and the
-favourites-only and tag filters of the Experiments section, and the
-Experiment Notes section, bound to the image
+favourites-only, tag and file type filters of the Experiments section, and
+the Experiment Notes section, bound to the image
 viewer model's ``favourite_button``, ``displayed_tags``, ``tags``,
-``favourites_only`` and ``experiment_notes``.
+``favourites_only``, ``shown_file_types`` and ``experiment_notes``.
 """
 
 # Enthought library imports.
-from traitsui.api import HGroup, InstanceEditor, Item, UItem, VGroup, spring
+from traitsui.api import (
+    CheckListEditor,
+    HGroup,
+    InstanceEditor,
+    Item,
+    UItem,
+    VGroup,
+    spring,
+)
 
 # Microdrop style imports.
 from microdrop_style.fonts.fontnames import MDI_ICON_FONT_FAMILY
@@ -60,15 +68,29 @@ favourite_toggle = HGroup(
 )
 
 #: Narrows the Experiment dropdown to the favourites, and to the
-#: experiments carrying every tag ticked in the Tags menu.
-experiment_filters_group = HGroup(
-    Item(
-        "favourites_only",
-        label="Favourites only",
-        tooltip="List only the starred experiments (together with the search)",
+#: experiments carrying every tag ticked in the Tags menu; below them, the
+#: image lists to the ticked file types, one box per type the displayed
+#: experiment has, with its image count.
+experiment_filters_group = VGroup(
+    HGroup(
+        Item(
+            "favourites_only",
+            label="Favourites only",
+            tooltip="List only the starred experiments (together with the search)",
+        ),
+        UItem("object.tags.tag_filter", editor=TagFilterEditor(tags="object.tags")),
+        spring,
     ),
-    UItem("object.tags.tag_filter", editor=TagFilterEditor(tags="object.tags")),
-    spring,
+    Item(
+        "shown_file_types",
+        label="File type",
+        style="custom",
+        editor=CheckListEditor(name="file_type_choices", cols=3),
+        tooltip="Show only images of the ticked file types (the count is the "
+        "experiment's images of that type); an Image Group left without "
+        "images is hidden",
+        visible_when="file_type_choices",
+    ),
 )
 
 #: The displayed experiment's tags as coloured chips; × removes one.

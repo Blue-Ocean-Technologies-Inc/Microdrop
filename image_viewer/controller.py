@@ -63,16 +63,19 @@ from .discovery import (
     CaptureFolderWatch,
     CaptureReadiness,
     TrashUnavailableError,
+    capture_sessions_root,
     current_captures_directory,
     delete_experiment,
     discover_experiments,
     file_signature,
 )
 from .display import load_image_array, render_display_frame
+from .file_types import ImageFileTypeIndex
 from .latest_wins_worker import LatestWinsWorker
 from .metadata import (
     NO_METADATA_TEXT,
     format_metadata_html,
+    read_bits_per_channel,
     read_file_info,
     read_png_text,
 )
@@ -151,6 +154,13 @@ class ImageViewerController(Controller):
 
     #: Skips re-walking the browsed folder while nothing in it changed.
     _capture_folders = Instance(CaptureFolderWatch, ())
+
+    #: Works out the discovered images' file types, reading each PNG's
+    #: header once.
+    _file_type_index = Instance(ImageFileTypeIndex)
+
+    def __file_type_index_default(self):
+        return ImageFileTypeIndex(bits_per_channel=read_bits_per_channel)
 
     #: Runs requested rescans' discovery off the GUI thread.
     _discovery_worker = Instance(LatestWinsWorker)
@@ -479,6 +489,34 @@ class ImageViewerController(Controller):
 
         return IMAGE_GROUP_ALL if names else ""
 
+    @observe("model:hidden_file_types.items")
+    def _file_types_filtered(self, event):
+        """File types ticked or unticked: the Image Group falls back to
+        "All" when none of its images is left, the session to the newest
+        when none of its are, and the displayed image to the first shown
+        when it is hidden."""
+        group = self._pick_image_group()
+
+        if group != self.model.selected_image_group:
+            # The group observer lists its sessions and picks the image.
+            self.model.selected_image_group = group
+
+            return
+
+        self.model.bursts = self.model.image_group_bursts(group)
+        self._refresh_filter_names()
+        names = self.model.burst_names
+
+        if not names:
+            self.model.paths = []
+            self.model.selected_image = ""
+        elif self.model.selected_burst not in names:
+            self._jump_to_burst(-1, "first")
+        else:
+            # The session may have moved in the narrowed list.
+            self.model.burst_index = names.index(self.model.selected_burst)
+            self._refresh_visible("keep")
+
     # ------------------------------------------------------------------ #
     # Capture Session dropdown / session slider / image filter             #
     # ------------------------------------------------------------------ #
@@ -773,10 +811,22 @@ class ImageViewerController(Controller):
         return number, directory, scan_directory, *self._discover(scan_directory)
 
     def _discover(self, scan_directory):
-        """The experiment list and ``scan_directory``'s Image Groups."""
+        """The experiment list, ``scan_directory``'s Image Groups, their
+        images' file types and whether it has Capture Sessions (an
+        experiment's captures)."""
+        image_groups = self._capture_folders.image_groups(
+            scan_directory, self._capture_readiness
+        )
+        has_capture_sessions = (
+            scan_directory is not None
+            and capture_sessions_root(scan_directory) is not None
+        )
+
         return (
             discover_experiments(),
-            self._capture_folders.image_groups(scan_directory, self._capture_readiness),
+            image_groups,
+            self._file_type_index.file_types_of(image_groups),
+            has_capture_sessions,
         )
 
     def drain_discovered(self):
@@ -806,10 +856,19 @@ class ImageViewerController(Controller):
     def show_image(self, path):
         """Show the image at ``path`` as picking it in the lists would: in
         its Capture Session, under the selected Image Group when that holds
-        it (else "All"), with the filter cleared if it hides the image. An
-        image the browsed folder does not hold, or not yet, shows alone."""
+        it (else "All"), with the filter cleared if it hides the image, and
+        its file type ticked. An image the browsed folder does not hold, or
+        not yet, shows alone."""
         model = self.model
         path = Path(path)
+        # A fresh capture may not be discovered yet: classify it here.
+        file_type = model.file_types.get(path) or self._file_type_index.file_type(path)
+
+        if file_type in model.hidden_file_types:
+            model.hidden_file_types = [
+                hidden for hidden in model.hidden_file_types if hidden != file_type
+            ]
+
         group = next(
             (
                 name
@@ -853,7 +912,9 @@ class ImageViewerController(Controller):
         scan_directory = self._scan_directory()
         self._apply_discovery(scan_directory, *self._discover(scan_directory))
 
-    def _apply_discovery(self, directory, experiments, image_groups):
+    def _apply_discovery(
+        self, directory, experiments, image_groups, file_types, has_capture_sessions
+    ):
         """Apply a rescan: a newly landed session / image is followed
         automatically unless the user is parked on an older one. Also
         refreshes the image-filter choices from what the filenames embed,
@@ -874,6 +935,7 @@ class ImageViewerController(Controller):
             self._refresh_filter_names()
 
         self.model.browsed_directory = str(directory) if directory else ""
+        self.model.has_capture_sessions = has_capture_sessions
 
         if image_groups == self.model.image_groups:
             return
@@ -894,6 +956,8 @@ class ImageViewerController(Controller):
                 and self.model.current_path == str(self.model.paths[-1])
             )
         )
+        # Types first: the groups then narrow by them as they land.
+        self.model.file_types = file_types
         self.model.image_groups = image_groups
         group = self._pick_image_group()
 

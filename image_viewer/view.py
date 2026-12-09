@@ -1061,7 +1061,8 @@ experiments_group = VGroup(
 # Image Group layer: the Image Group is the type subfolder an image sits in
 # (e.g. 16bit_raw; "None" for images saved outside one), and captures land
 # one session folder per capture run — so pick the type, then the session,
-# then the image within it.
+# then the image within it. Only an experiment's captures have sessions:
+# any other folder of pictures shows just its Image Groups (the subfolders).
 bursts_group = VGroup(
     Item(
         "selected_image_group",
@@ -1069,7 +1070,7 @@ bursts_group = VGroup(
         editor=HoverScrollEnumEditor(values_name="image_group_names"),
         tooltip="Pick the image type: the subfolder the captures sit in "
         "('All' spans every type; 'None' holds images saved directly "
-        "into a session or the captures folder)",
+        "into a session or the browsed folder)",
     ),
     Item(
         "selected_burst",
@@ -1077,12 +1078,14 @@ bursts_group = VGroup(
         editor=HoverScrollEnumEditor(values_name="burst_names"),
         tooltip="Pick a capture session (one folder per session; "
         "'ungrouped' holds captures outside any session folder)",
+        visible_when="has_capture_sessions",
     ),
     Item(
         "burst_number",
         label="Session Seek",
         editor=RangeEditor(low=1, high_name="object.max_burst_number", mode="slider"),
         tooltip="Drag through the capture sessions, oldest to newest",
+        visible_when="has_capture_sessions",
     ),
     visible_when="show_bursts",
     show_border=True,

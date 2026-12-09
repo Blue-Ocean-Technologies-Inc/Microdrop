@@ -235,7 +235,23 @@ def discover_captures(directory) -> list:
     return [path for _mtime, _name, path in images]
 
 
-def _walk_captures(root):
+def capture_sessions_root(directory):
+    """The MicroDrop captures folder whose subfolders are Capture Sessions
+    when ``directory`` belongs to an experiment: ``directory`` itself when
+    it is a captures folder (CAPTURES_DIR_NAME), its captures subfolder
+    when it is an experiment folder, else None — any other folder of
+    pictures has no Capture Sessions."""
+    directory = Path(directory)
+
+    if directory.name == CAPTURES_DIR_NAME:
+        return directory
+
+    captures = directory / CAPTURES_DIR_NAME
+
+    return captures if captures.is_dir() else None
+
+
+def _walk_captures(root, sessions_root=None):
     """One ``os.scandir`` pass over ``root``, matching every IMAGE_PATTERNS
     pattern at once. Returns ``(images, folder_mtimes, sessions)``:
 
@@ -244,20 +260,22 @@ def _walk_captures(root):
       each read (with ``os.stat``, as the change check reads it) before
       the folder is listed, so a file landing mid-walk leaves a stale
       mtime behind and the next check walks again;
-    - ``sessions``: names of the first-level folders that are Capture
+    - ``sessions``: names of the folders directly under ``sessions_root``
+      (capture_sessions_root; None for no sessions) that are Capture
       Sessions — those holding subfolders (a capture-chain burst always
-      holds its ``16bit_raw`` dir). A first-level folder of files only is
-      an Image Group instead (e.g. the legacy flat ``captures/16bit_raw``).
+      holds its ``16bit_raw`` dir). Such a folder of files only is an
+      Image Group instead (e.g. the legacy flat ``captures/16bit_raw``).
     """
     images = []
     folder_mtimes = {}
     sessions = set()
 
-    # (folder, its name when it is a first-level folder, else None).
+    # (folder, its name when it sits directly under sessions_root, else
+    # None).
     pending = [(root, None)]
 
     while pending:
-        folder, first_level_name = pending.pop()
+        folder, session_name = pending.pop()
 
         try:
             folder_mtimes[folder] = os.stat(folder).st_mtime_ns
@@ -272,11 +290,11 @@ def _walk_captures(root):
 
         for entry in entries:
             if entry.is_dir(follow_symlinks=False):
-                first_level = entry.name if folder == root else None
-                pending.append((Path(entry.path), first_level))
+                candidate = entry.name if folder == sessions_root else None
+                pending.append((Path(entry.path), candidate))
 
-                if first_level_name is not None:
-                    sessions.add(first_level_name)
+                if session_name is not None:
+                    sessions.add(session_name)
 
             elif entry.is_file() and _is_image_name(entry.name):
                 images.append((entry.stat().st_mtime, entry.name, Path(entry.path)))
@@ -400,10 +418,13 @@ def discover_image_groups(directory, readiness=None) -> dict:
     missing. A :class:`CaptureReadiness` leaves out files that may still
     be being written.
 
-    An image's folders below ``directory`` place it: none -> no session,
+    An image's folders below the experiment's captures folder
+    (capture_sessions_root) place it: none -> no session,
     ``NO_IMAGE_GROUP``; a session folder first -> that session, with the
     folders below it (if any) as the group; otherwise the folders are the
-    group, outside any session."""
+    group, outside any session. Outside a captures folder — any other
+    folder of pictures — every image is outside any session and its
+    folders below ``directory`` are its group."""
     if directory is None or not Path(directory).is_dir():
         return {}
 
@@ -416,7 +437,8 @@ def discover_image_groups(directory, readiness=None) -> dict:
 def _image_groups_of(root, readiness=None):
     """discover_image_groups for an existing ``root``, plus the walk's
     ``folder_mtimes``."""
-    images, folder_mtimes, sessions = _walk_captures(root)
+    sessions_root = capture_sessions_root(root)
+    images, folder_mtimes, sessions = _walk_captures(root, sessions_root)
     saved_at = {}
     groups: dict = {}
 
@@ -426,7 +448,11 @@ def _image_groups_of(root, readiness=None):
 
     for mtime, _name, path in images:
         saved_at[path] = mtime
-        folders = path.relative_to(root).parts[:-1]
+
+        if sessions_root is not None and path.is_relative_to(sessions_root):
+            folders = path.relative_to(sessions_root).parts[:-1]
+        else:
+            folders = path.relative_to(root).parts[:-1]
 
         if folders and folders[0] in sessions:
             session, group_folders = folders[0], folders[1:]
