@@ -141,6 +141,10 @@ class ImageViewerModel(HasTraits):
     show_experiment_notes = Bool(False)
     show_experiment_filters = Bool(False)
 
+    #: The Metadata section's Image Notes box collapses on its own
+    #: chevron; it starts open.
+    show_image_notes = Bool(True)
+
     #: The advanced-settings rows under the image (background ring,
     #: rolling ball, and the AI detection options) collapse under one
     #: "Advanced" chevron to reclaim vertical space.
