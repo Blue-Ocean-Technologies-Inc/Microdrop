@@ -9,7 +9,8 @@
 # Thanks for using Microdrop open source!
 
 """The Metadata section's notes box for the displayed image, bound to the
-image viewer model's ``image_notes``."""
+image viewer model's ``image_notes``. Its "Image Notes" collapse header is
+the Metadata section's."""
 
 # Enthought library imports.
 from traitsui.api import InstanceEditor, UItem
@@ -25,12 +26,12 @@ image_notes_item = UItem(
     editor=InstanceEditor(
         view=notes_view(
             placeholder="Add your own note on this image…",
-            note_tooltip="Your note on the displayed image (only images inside "
-            "an experiment folder can keep one)",
-            save_tooltip="Save the note into this experiment's notes, shown "
-            "under Notes below",
+            note_tooltip="Your note on the displayed image, kept in its "
+            "experiment's notes file, or outside an experiment in one in the "
+            "browsed folder",
+            save_tooltip="Save the note into the notes file of this image's "
+            "experiment, or of the browsed folder outside one",
             min_lines=IMAGE_NOTES_MIN_LINES,
-            label="Image Notes",
             show_border=True,
         )
     ),

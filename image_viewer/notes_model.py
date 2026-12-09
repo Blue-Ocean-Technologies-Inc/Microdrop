@@ -23,7 +23,8 @@ class NotesModel(HasTraits):
     """One notes box: the text being edited and the text as last saved."""
 
     #: What the notes are on — the experiment's name, or the image's path
-    #: relative to its experiment folder (the key its note is saved
+    #: relative to the folder whose sidecar holds the note (its experiment
+    #: folder, else the browsed folder; the key its note is saved
     #: under) — '' when nothing is shown that could keep notes.
     target = Str()
 

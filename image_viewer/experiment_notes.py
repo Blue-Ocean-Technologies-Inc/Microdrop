@@ -14,7 +14,10 @@ JSON sidecar in the experiment folder, so they travel with the data.
 Qt-free.
 
 The sidecar sits beside the captures folder, never in it, and is not an
-image, so capture discovery never lists it.
+image, so capture discovery never lists it. A browsed folder outside every
+experiment keeps the same sidecar, holding only its images' notes, in the
+folder itself; writing it leaves the folder's times as they were, so the
+capture watch does not take it for new captures.
 """
 
 # Standard library imports.
@@ -75,7 +78,8 @@ def read_experiment_notes(experiment_directory):
 
 def read_image_note(experiment_directory, image_key):
     """The note saved for the image at ``image_key`` (its path relative to
-    the experiment folder); "" when it has none."""
+    the experiment folder, or to the browsed folder outside every
+    experiment); "" when it has none."""
     image_notes = _image_notes(_read_sidecar(experiment_directory).get(IMAGE_NOTES_KEY))
     note = image_notes.get(image_key)
 

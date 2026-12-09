@@ -1014,7 +1014,9 @@ experiments_group = VGroup(
             Item(
                 "selected_experiment",
                 label="Experiment",
-                editor=HoverScrollEnumEditor(values_name="experiment_choices"),
+                editor=HoverScrollEnumEditor(
+                    values_name="experiment_choices", expand=True
+                ),
                 tooltip="Browse another experiment's captures (repoints the "
                 "viewer at that experiment; use Home to return to the ongoing "
                 "one)",
@@ -1067,7 +1069,7 @@ bursts_group = VGroup(
     Item(
         "selected_image_group",
         label="Image Group",
-        editor=HoverScrollEnumEditor(values_name="image_group_names"),
+        editor=HoverScrollEnumEditor(values_name="image_group_names", expand=True),
         tooltip="Pick the image type: the subfolder the captures sit in "
         "('All' spans every type; 'None' holds images saved directly "
         "into a session or the browsed folder)",
@@ -1075,7 +1077,7 @@ bursts_group = VGroup(
     Item(
         "selected_burst",
         label="Capture Session",
-        editor=HoverScrollEnumEditor(values_name="burst_names"),
+        editor=HoverScrollEnumEditor(values_name="burst_names", expand=True),
         tooltip="Pick a capture session (one folder per session; "
         "'ungrouped' holds captures outside any session folder)",
         visible_when="has_capture_sessions",
@@ -1097,7 +1099,7 @@ images_group = VGroup(
     Item(
         "selected_filter",
         label="Filter",
-        editor=HoverScrollEnumEditor(values_name="filter_names"),
+        editor=HoverScrollEnumEditor(values_name="filter_names", expand=True),
         tooltip="Show only captures with one value of this filter "
         "(detected from the filenames)",
         visible_when="image_filter is not None",
@@ -1105,7 +1107,7 @@ images_group = VGroup(
     Item(
         "selected_image",
         label="Image",
-        editor=HoverScrollEnumEditor(values_name="image_names"),
+        editor=HoverScrollEnumEditor(values_name="image_names", expand=True),
         tooltip="Pick an image from the selected capture session",
     ),
     Item(
@@ -1225,7 +1227,8 @@ metadata_group = VGroup(
             ),
         ),
     ),
-    image_notes_item,
+    _collapse_header("show_image_notes", "Image Notes"),
+    VGroup(image_notes_item, visible_when="show_image_notes"),
     UItem("metadata_text", editor=RichTextEditor(), resizable=True),
     visible_when="show_metadata",
     show_border=True,
