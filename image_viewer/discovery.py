@@ -41,6 +41,7 @@ from .consts import (
     CAPTURE_TIMESTAMP_FORMAT,
     DISCOVERY_FULL_WALK_INTERVAL_S,
     EXPERIMENT_LOGS_DIR_NAME,
+    FOLDER_DEPTH_ANY,
     IMAGE_PATTERNS,
 )
 
@@ -263,9 +264,20 @@ def capture_sessions_root(directory):
     return directory / CAPTURES_DIR_NAME if is_experiment else None
 
 
-def _walk_captures(root, sessions_root=None):
+def max_folder_depth(folder_depth):
+    """The walk's ``max_depth`` for a Folder depth choice
+    (FOLDER_DEPTH_CHOICES): None for FOLDER_DEPTH_ANY, else its number."""
+    return None if folder_depth == FOLDER_DEPTH_ANY else int(folder_depth)
+
+
+def _walk_captures(root, sessions_root=None, max_depth=None):
     """One ``os.scandir`` pass over ``root``, matching every IMAGE_PATTERNS
-    pattern at once. Returns ``(images, folder_mtimes, sessions)``:
+    pattern at once, descending at most ``max_depth`` folder levels below
+    ``root`` (0: ``root``'s own images only; None: every level). The limit
+    cuts the walk itself, so folders past it are never listed. It counts
+    from ``root`` for an experiment too, Capture Sessions included (a
+    browsed captures folder's ``session_2/fluorescence/cy5`` images sit 3
+    levels down). Returns ``(images, folder_mtimes, sessions)``:
 
     - ``images``: ``(mtime, name, path)`` per image, oldest first;
     - ``folder_mtimes``: ``{folder: st_mtime_ns}`` for every folder walked,
@@ -283,11 +295,12 @@ def _walk_captures(root, sessions_root=None):
     sessions = set()
 
     # (folder, its name when it sits directly under sessions_root, else
-    # None).
-    pending = [(root, None)]
+    # None, its levels below root).
+    pending = [(root, None, 0)]
 
     while pending:
-        folder, session_name = pending.pop()
+        folder, session_name, depth = pending.pop()
+        descend = max_depth is None or depth < max_depth
 
         try:
             folder_mtimes[folder] = os.stat(folder).st_mtime_ns
@@ -303,8 +316,12 @@ def _walk_captures(root, sessions_root=None):
         for entry in entries:
             if entry.is_dir(follow_symlinks=False):
                 candidate = entry.name if folder == sessions_root else None
-                pending.append((Path(entry.path), candidate))
 
+                if descend:
+                    pending.append((Path(entry.path), candidate, depth + 1))
+
+                # Seen whether or not the limit lets the walk descend, so
+                # a session whose subfolders lie past it stays a session.
                 if session_name is not None:
                     sessions.add(session_name)
 
@@ -427,13 +444,14 @@ class CaptureReadiness(HasTraits):
         return settled and self._previous.get(path, signature) == signature
 
 
-def discover_image_groups(directory, readiness=None) -> dict:
+def discover_image_groups(directory, readiness=None, max_depth=None):
     """The captures under ``directory`` by Image Group, each split into
     Capture Sessions: ``{image_group: [(session, [paths...]), ...]}``,
     sessions oldest first (by their first image's save time), images
     within a session oldest first. {} when the directory is unset or
     missing. A :class:`CaptureReadiness` leaves out files that may still
-    be being written.
+    be being written; ``max_depth`` limits the folder levels searched
+    below ``directory`` (see _walk_captures).
 
     An image's folders below the experiment's captures folder
     (capture_sessions_root) place it: none -> no session,
@@ -448,16 +466,18 @@ def discover_image_groups(directory, readiness=None) -> dict:
         return {}
 
     root = Path(directory)
-    image_groups, _sessions_root, _folder_mtimes = _image_groups_of(root, readiness)
+    image_groups, _sessions_root, _folder_mtimes = _image_groups_of(
+        root, readiness, max_depth
+    )
 
     return image_groups
 
 
-def _image_groups_of(root, readiness=None):
+def _image_groups_of(root, readiness=None, max_depth=None):
     """discover_image_groups for an existing ``root``, plus the
     capture_sessions_root it used and the walk's ``folder_mtimes``."""
     sessions_root = capture_sessions_root(root)
-    images, folder_mtimes, sessions = _walk_captures(root, sessions_root)
+    images, folder_mtimes, sessions = _walk_captures(root, sessions_root, max_depth)
     saved_at = {}
     groups: dict = {}
 
@@ -509,8 +529,8 @@ class CaptureFolderWatch(HasTraits):
     walk. Some filesystems never move it at all, hence a walk at least
     every ``full_walk_interval_s`` regardless. Nor is it skipped while a
     :class:`CaptureReadiness` is holding files back, which only a fresh
-    scan can release. Thread-safe: the discovery worker and a direct
-    rescan may share one.
+    scan can release, or when asked for another ``max_depth``.
+    Thread-safe: the discovery worker and a direct rescan may share one.
     """
 
     #: Longest the cached result is reused without a walk (s).
@@ -518,6 +538,9 @@ class CaptureFolderWatch(HasTraits):
 
     #: The folder the cached result is for (None before the first walk).
     _root = Any(None)
+
+    #: The max_depth the cached result was walked to (None: every level).
+    _max_depth = Any(None)
 
     #: Every folder of the last walk -> its st_mtime_ns at the time.
     _folder_mtimes = Dict()
@@ -536,12 +559,12 @@ class CaptureFolderWatch(HasTraits):
     def __lock_default(self):
         return threading.Lock()
 
-    def discover(self, directory, readiness=None):
+    def discover(self, directory, readiness=None, max_depth=None):
         """``(image_groups, sessions_root)``: discover_image_groups(
-        ``directory``, ``readiness``) and the capture_sessions_root it
-        used (None: no Capture Sessions), from one walk so the two always
-        agree — reusing the last result (the same objects) while nothing
-        under it has changed."""
+        ``directory``, ``readiness``, ``max_depth``) and the
+        capture_sessions_root it used (None: no Capture Sessions), from one
+        walk so the two always agree — reusing the last result (the same
+        objects) while nothing under it has changed."""
         if directory is None or not Path(directory).is_dir():
             return {}, None
 
@@ -550,17 +573,18 @@ class CaptureFolderWatch(HasTraits):
         with self._lock:
             holding = readiness is not None and readiness.holding
 
-            if holding or not self._is_unchanged(root):
+            if holding or not self._is_unchanged(root, max_depth):
                 self._image_groups, self._sessions_root, self._folder_mtimes = (
-                    _image_groups_of(root, readiness)
+                    _image_groups_of(root, readiness, max_depth)
                 )
                 self._root = root
+                self._max_depth = max_depth
                 self._walked_at = time.monotonic()
 
             return self._image_groups, self._sessions_root
 
-    def _is_unchanged(self, root):
-        if root != self._root:
+    def _is_unchanged(self, root, max_depth):
+        if root != self._root or max_depth != self._max_depth:
             return False
 
         if time.monotonic() - self._walked_at >= self.full_walk_interval_s:

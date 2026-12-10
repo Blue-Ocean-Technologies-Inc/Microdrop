@@ -26,6 +26,7 @@ from traits.api import (
     Button,
     Dict,
     Directory,
+    Enum,
     Event,
     HasTraits,
     Instance,
@@ -49,6 +50,8 @@ from microdrop_utils.traitsui_qt_helpers import RangeWithViewHints
 # Local imports.
 from .analysis.roi_model import RoiAnalysisModel, roi_analysis_model
 from .consts import (
+    FOLDER_DEPTH_ANY,
+    FOLDER_DEPTH_CHOICES,
     GLOB_WILDCARDS,
     IMAGE_FILE_TYPES,
     IMAGE_ZOOM_STEP_BOUNDS,
@@ -205,10 +208,12 @@ class ImageViewerModel(HasTraits):
     favourites_only = Bool(False)
 
     #: The collapsible "Filter by" group's header: counts the active filters
-    #: (favourites only, each ticked tag, each unticked file type) so a
-    #: collapsed group still shows them.
+    #: (favourites only, each ticked tag, each unticked file type, a folder
+    #: depth limit) so a collapsed group still shows them.
     experiment_filters_title = Property(
-        Str, observe="favourites_only, tags.tag_filter.items, shown_file_types"
+        Str,
+        observe="favourites_only, tags.tag_filter.items, shown_file_types, "
+        "folder_depth",
     )
 
     #: The experiments' coloured tags, their catalogue and the tag filter.
@@ -272,6 +277,11 @@ class ImageViewerModel(HasTraits):
     #: The file types the File type filter hides (its unticked boxes).
     #: Persisted, so a type an experiment adds later shows by default.
     hidden_file_types = List(Str)
+
+    #: How many folder levels below the browsed folder discovery searches
+    #: for images (FOLDER_DEPTH_CHOICES; "Any" searches every level) —
+    #: experiments' Capture Sessions included. Persisted.
+    folder_depth = Enum(*FOLDER_DEPTH_CHOICES)
 
     #: How many discovered images there are of each type, ``{type:
     #: count}`` — the types the filter offers.
@@ -552,7 +562,7 @@ class ImageViewerModel(HasTraits):
     def _get_experiment_filters_title(self):
         hidden_file_types = len(self.file_type_counts) - len(self.shown_file_types)
         active = int(self.favourites_only) + len(self.tags.tag_filter)
-        active += hidden_file_types
+        active += hidden_file_types + int(self.folder_depth != FOLDER_DEPTH_ANY)
 
         return f"Filter by ({active} active)" if active else "Filter by"
 

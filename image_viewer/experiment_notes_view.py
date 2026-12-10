@@ -10,10 +10,11 @@
 
 """TraitsUI items for the user's experiment annotations: the favourite
 star, the tag chips with their add-tag and Manage Tags buttons, and the
-favourites-only, tag and file type filters of the Experiments section, and
-the Experiment Notes section, bound to the image
+favourites-only, tag, folder depth and file type filters of the
+Experiments section, and the Experiment Notes section, bound to the image
 viewer model's ``favourite_button``, ``displayed_tags``, ``tags``,
-``favourites_only``, ``shown_file_types`` and ``experiment_notes``.
+``favourites_only``, ``folder_depth``, ``shown_file_types`` and
+``experiment_notes``.
 """
 
 # Enthought library imports.
@@ -36,9 +37,10 @@ from microdrop_style.icons.icons import (
 )
 
 # Microdrop utils imports.
-from microdrop_utils.traitsui_qt_helpers import IconButtonEditor
+from microdrop_utils.traitsui_qt_helpers import HoverScrollEnumEditor, IconButtonEditor
 
 # Local imports.
+from .consts import FOLDER_DEPTH_CHOICES, FOLDER_DEPTH_LABELS
 from .notes_text_editor import notes_view
 from .tag_chips_editor import AddTagEditor, TagChipsEditor, TagFilterEditor
 
@@ -69,8 +71,8 @@ favourite_toggle = HGroup(
 
 #: Narrows the Experiment dropdown to the favourites, and to the
 #: experiments carrying every tag ticked in the Tags menu; below them, the
-#: image lists to the ticked file types, one box per type the displayed
-#: experiment has, with its image count.
+#: image lists to the folder levels searched and to the ticked file types,
+#: one box per type the displayed experiment has, with its image count.
 experiment_filters_group = VGroup(
     HGroup(
         Item(
@@ -80,6 +82,19 @@ experiment_filters_group = VGroup(
         ),
         UItem("object.tags.tag_filter", editor=TagFilterEditor(tags="object.tags")),
         spring,
+    ),
+    Item(
+        "folder_depth",
+        label="Folder depth",
+        editor=HoverScrollEnumEditor(
+            values=list(FOLDER_DEPTH_CHOICES), format_func=FOLDER_DEPTH_LABELS.get
+        ),
+        tooltip="How many folder levels below the browsed folder are searched "
+        "for images; a limit keeps a large folder (e.g. Downloads) quick. It "
+        "applies to experiments too: browsing a captures folder, a capture "
+        "session's images sit 2-3 levels down (e.g. session_2/fluorescence/"
+        "cy5)",
+        width=130,
     ),
     Item(
         "shown_file_types",

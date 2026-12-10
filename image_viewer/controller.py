@@ -67,6 +67,7 @@ from .discovery import (
     delete_experiment,
     discover_experiments,
     file_signature,
+    max_folder_depth,
 )
 from .display import load_image_array, render_display_frame
 from .file_types import ImageFileTypeIndex
@@ -516,6 +517,12 @@ class ImageViewerController(Controller):
             self.model.burst_index = names.index(self.model.selected_burst)
             self._refresh_visible("keep")
 
+    @observe("model:folder_depth")
+    def _folder_depth_changed(self, event):
+        """Folder depth picked: rediscover to the new depth; applying it
+        falls back like a rescan whose groups or sessions vanished."""
+        self.request_rescan()
+
     # ------------------------------------------------------------------ #
     # Capture Session dropdown / session slider / image filter             #
     # ------------------------------------------------------------------ #
@@ -799,22 +806,25 @@ class ImageViewerController(Controller):
         if jump is not None:
             self._pending_jump = (self._rescan_requests, jump)
 
-        self._discovery_worker.submit((self._rescan_requests, self.model.directory))
+        self._discovery_worker.submit(
+            (self._rescan_requests, self.model.directory, self.model.folder_depth)
+        )
 
     def _discover_request(self, request):
         """Worker side of request_rescan: reads no traits, only the
-        request's snapshot of ``model.directory``."""
-        number, directory = request
+        request's snapshot of ``model.directory`` and ``model.folder_depth``."""
+        number, directory, folder_depth = request
         scan_directory = _resolve_scan_directory(directory)
+        discovered = self._discover(scan_directory, max_folder_depth(folder_depth))
 
-        return number, directory, scan_directory, *self._discover(scan_directory)
+        return number, directory, folder_depth, scan_directory, *discovered
 
-    def _discover(self, scan_directory):
-        """The experiment list, ``scan_directory``'s Image Groups, their
-        images' file types and whether it has Capture Sessions (an
-        experiment's captures)."""
+    def _discover(self, scan_directory, max_depth):
+        """The experiment list, ``scan_directory``'s Image Groups (searched
+        ``max_depth`` folder levels down), their images' file types and
+        whether it has Capture Sessions (an experiment's captures)."""
         image_groups, sessions_root = self._capture_folders.discover(
-            scan_directory, self._capture_readiness
+            scan_directory, self._capture_readiness, max_depth
         )
 
         return (
@@ -828,11 +838,15 @@ class ImageViewerController(Controller):
         """Called by the dock pane's drain timer (GUI thread): apply
         finished rescans, then any jump waiting on them. A rescan of a
         folder the user has since left is dropped — the rescan the switch
-        requested is already queued behind it."""
+        requested is already queued behind it, as is one walked to a
+        folder depth since changed."""
         for result in self._discovery_worker.drain():
-            number, directory, scan_directory, *discovered = result
+            number, directory, folder_depth, scan_directory, *discovered = result
 
-            if directory != self.model.directory:
+            if (directory, folder_depth) != (
+                self.model.directory,
+                self.model.folder_depth,
+            ):
                 continue
 
             self._apply_discovery(scan_directory, *discovered)
@@ -905,7 +919,10 @@ class ImageViewerController(Controller):
         path): sync with the browsed folder's Image Groups and their
         Capture Sessions."""
         scan_directory = self._scan_directory()
-        self._apply_discovery(scan_directory, *self._discover(scan_directory))
+        max_depth = max_folder_depth(self.model.folder_depth)
+        discovered = self._discover(scan_directory, max_depth)
+
+        self._apply_discovery(scan_directory, *discovered)
 
     def _apply_discovery(
         self, directory, experiments, image_groups, file_types, has_capture_sessions
