@@ -83,8 +83,7 @@ def check_devices_available(hwids_to_check):
             logger.info(f"Device for hwids {hwids_to_check} found on port {port_name}")
             return port_name
 
-        else:
-            raise DeviceNotFoundError(f"No device for hwids {hwids_to_check} found")
+    raise DeviceNotFoundError(f"No device for hwids {hwids_to_check} found")
 
 
 #: Prefix of a board's identity frame line: ``§WHOAMI{json}``.
