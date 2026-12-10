@@ -346,10 +346,12 @@ class DropbotControllerBase(HasTraits):
     @staticmethod
     def _capacitance_updated_wrapper(signal: dict[str, str]):
         utc_timestamp = datetime.now(UTC).timestamp()
+        # Plain "1.234e+04 pF", like the portable and mock publishers: pint's
+        # pretty format writes "1.234×10⁴ pF" from 10⁴ pF up, which no
+        # subscriber can parse.
         capacitance = float(signal.get("new_value", 0.0)) * ureg.farad
-        capacitance_formatted = f"{capacitance.to(ureg.picofarad):.4g~P}"
-        voltage = float(signal.get("V_a", 0.0)) * ureg.volt
-        voltage_formatted = f"{voltage:.3g~P}"
+        capacitance_formatted = f"{capacitance.to(ureg.picofarad).magnitude:.4g} pF"
+        voltage_formatted = f"{float(signal.get('V_a', 0.0)):.3g} V"
         dropbot_timestamp = int(signal.get("time_us", 0))
         # create new timestamp
 
