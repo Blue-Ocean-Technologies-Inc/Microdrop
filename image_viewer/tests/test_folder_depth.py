@@ -18,6 +18,9 @@ import os
 # Third-party imports.
 import pytest
 
+# Enthought library imports.
+from apptools.preferences.api import Preferences
+
 # Microdrop package imports.
 from image_viewer.consts import FOLDER_DEPTH_ANY
 from image_viewer.discovery import (
@@ -28,6 +31,8 @@ from image_viewer.discovery import (
     discover_image_groups,
     max_folder_depth,
 )
+from image_viewer.model import ImageViewerModel
+from image_viewer.preferences import ImageViewerPreferences
 
 
 def _make(path, mtime):
@@ -129,6 +134,22 @@ def test_experiment_folder_depth_counts_from_the_experiment(experiment):
     assert cy5 not in discovered(3)
     assert cy5 in discovered(4)
     assert cy5 in discovered(None)
+
+
+@pytest.mark.parametrize("stored", ["99", "garbage"])
+def test_unknown_stored_depth_falls_back_to_any(stored):
+    preferences = ImageViewerPreferences(preferences=Preferences())
+    preferences.folder_depth = stored
+
+    model = ImageViewerModel(preferences=preferences)
+
+    assert model.folder_depth == FOLDER_DEPTH_ANY
+
+    preferences.folder_depth = "2"
+    assert model.folder_depth == "2"
+
+    preferences.folder_depth = stored
+    assert model.folder_depth == FOLDER_DEPTH_ANY
 
 
 def test_watch_rewalks_when_the_depth_changes(nested):

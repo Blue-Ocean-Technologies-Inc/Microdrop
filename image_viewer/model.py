@@ -119,6 +119,19 @@ def matches_experiment_filter(name, filter_text):
     return all(matches_search_term(name, term) for term in terms)
 
 
+def persisted_viewer_value(model_trait, stored):
+    """The value to restore ``model_trait`` to from its stored preference.
+
+    The folder depth preference is a free string (an edited ini or a later
+    build can leave a depth no longer offered), so one outside
+    FOLDER_DEPTH_CHOICES falls back to FOLDER_DEPTH_ANY.
+    """
+    if model_trait == "folder_depth" and stored not in FOLDER_DEPTH_CHOICES:
+        return FOLDER_DEPTH_ANY
+
+    return stored
+
+
 class ImageViewerModel(HasTraits):
     """State for the captured-image viewer (16-bit aware)."""
 
@@ -491,7 +504,9 @@ class ImageViewerModel(HasTraits):
         self._self_preference_change = True
         self.trait_set(
             **{
-                model_trait: getattr(self.preferences, preference_trait)
+                model_trait: persisted_viewer_value(
+                    model_trait, getattr(self.preferences, preference_trait)
+                )
                 for model_trait, preference_trait in PERSISTED_VIEWER_TRAITS.items()
             }
         )
@@ -513,7 +528,9 @@ class ImageViewerModel(HasTraits):
             return
         for model_trait, preference_trait in PERSISTED_VIEWER_TRAITS.items():
             if preference_trait == event.name:
-                self.trait_set(**{model_trait: event.new})
+                self.trait_set(
+                    **{model_trait: persisted_viewer_value(model_trait, event.new)}
+                )
 
     def _get_image_names(self):
         return [path.name for path in self.paths]
