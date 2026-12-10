@@ -1,3 +1,14 @@
+## [v1.60.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.60.0) (2026-12-10)
+
+### Feat
+
+- **image_viewer**: limit how deep a folder is browsed ([`8e9ca3f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/8e9ca3fb91506da2fa03ad2071d7b80eda642917))
+
+### Fix
+
+- try every hwid when looking for a device ([`b0db114`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b0db114b61fc1efad75f17d9003e18bc2bfd31ea))
+- **image_viewer**: fall back to Any for an unknown folder depth ([`64b7b42`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/64b7b426c39ef4aa77a8b36ee242c4b77cc19b55))
+
 ## [v1.59.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.59.0) (2026-12-09)
 
 ### Feat
