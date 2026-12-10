@@ -111,16 +111,33 @@ LEGACY_PREFERENCE_KEYS = {
 }
 
 # Viewer settings persisted across sessions (the display window, the
-# notes' Autosave and the file types the File type filter hides): model
-# trait -> ImageViewerPreferences trait. window_max restores BEFORE
-# window_min: window_min's upper bound rides window_max, so the reverse
-# order could reject a stored min above the not-yet-restored max.
+# notes' Autosave, the file types the File type filter hides and the
+# Folder depth filter): model trait -> ImageViewerPreferences trait.
+# window_max restores BEFORE window_min: window_min's upper bound rides
+# window_max, so the reverse order could reject a stored min above the
+# not-yet-restored max.
 PERSISTED_VIEWER_TRAITS = {
     "auto_contrast": "auto_contrast",
     "window_max": "window_max",
     "window_min": "window_min",
     "autosave_notes": "autosave_notes",
     "hidden_file_types": "hidden_file_types",
+    "folder_depth": "folder_depth",
+}
+
+#: The Folder depth filter's choices: how many folder levels below the
+#: browsed folder discovery walks — "Any" (every level, the default), or
+#: 0 (only the browsed folder's own images) up to FOLDER_DEPTH_MAX.
+FOLDER_DEPTH_ANY = "Any"
+FOLDER_DEPTH_MAX = 10
+FOLDER_DEPTH_CHOICES = (FOLDER_DEPTH_ANY, *map(str, range(FOLDER_DEPTH_MAX + 1)))
+
+#: The Folder depth dropdown's label of each choice.
+FOLDER_DEPTH_LABELS = {
+    FOLDER_DEPTH_ANY: "Any",
+    "0": "This folder only",
+    "1": "1 level",
+    **{str(depth): f"{depth} levels" for depth in range(2, FOLDER_DEPTH_MAX + 1)},
 }
 
 #: Filename patterns counted as viewable images when browsing a folder.

@@ -385,6 +385,7 @@ class ImageViewerDockPane(TraitsDockPane):
         # its Filter by header.
         _left_align_labels_around(self.ui.get_editors("experiment_filter")[0].control)
         _left_align_labels_around(self.ui.get_editors("favourites_only")[0].control)
+        _left_align_labels_around(self.ui.get_editors("folder_depth")[0].control)
         _left_align_labels_around(self.ui.get_editors("shown_file_types")[0].control)
 
         # The sidebar reveal column sits flush with the pane's left edge,

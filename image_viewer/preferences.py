@@ -9,8 +9,8 @@
 # Thanks for using Microdrop open source!
 
 """Image viewer preferences: the display window, the last scale
-calibration, saved fit equations, the hidden image file types, and the AI
-ROI detection options."""
+calibration, saved fit equations, the hidden image file types, the folder
+depth searched, and the AI ROI detection options."""
 
 # Enthought library imports.
 from apptools.preferences.api import PreferencesHelper
@@ -29,6 +29,7 @@ from .analysis.sam_detect import AI_MODEL_OPTIONS, DEFAULT_AI_MODEL
 from .consts import (
     DEVICE_OUTLINE_ALPHA_PCT,
     DEVICE_OUTLINE_COLOR,
+    FOLDER_DEPTH_ANY,
     LEGACY_PREFERENCE_KEYS,
     PREFERENCES_PATH,
 )
@@ -109,6 +110,14 @@ class ImageViewerPreferences(PreferencesHelper):
     # later shows by default.
     hidden_file_types = List(
         Str, desc="Image file types hidden from the image lists (unticked)"
+    )
+
+    # The Experiments section's Folder depth filter: a FOLDER_DEPTH_CHOICES
+    # value, how many folder levels below the browsed folder are searched
+    # for images.
+    folder_depth = Str(
+        FOLDER_DEPTH_ANY,
+        desc="Folder levels below the browsed folder searched for images",
     )
 
     # The Experiment Notes section's Autosave checkbox, edited there.
