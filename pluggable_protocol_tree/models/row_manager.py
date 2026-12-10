@@ -149,8 +149,15 @@ class RowManager(RowManagerPersistenceMixin, RowManagerClipboardMixin, HasTraits
     def get_row(self, path: Path) -> BaseRow:
         """Navigate to the row at `path`. Raises IndexError if invalid."""
         current = self.root
+
         for idx in path:
+            # A stale path (e.g. a tree selection read during a rebuild) can
+            # lead through a step, which has no children.
+            if not isinstance(current, GroupRow):
+                raise IndexError(f"Path {path} goes through a step row")
+
             current = current.children[idx]
+
         return current
 
     def _parent_for_path(self, parent_path: Path) -> GroupRow:
