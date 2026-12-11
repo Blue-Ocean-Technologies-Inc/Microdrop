@@ -123,8 +123,8 @@ def test_added_channel_that_cannot_be_listed_is_left_out(monkeypatch, caplog):
 def test_channels_update_report_normalizes_names_and_passes_channel_on_upgrade(
     monkeypatch,
 ):
-    lab_old = [_pkg("lab_plugin", "1.0.0")]
-    lab_new = [_pkg("lab_plugin", "1.1.0")]
+    lab_old = [_pkg("lab-plugin", "1.0.0")]
+    lab_new = [_pkg("lab-plugin", "1.1.0")]
 
     report = compute_channels_update_report(
         [(PUBLIC, OLD, NEW), (LAB, lab_old, lab_new)],
@@ -132,8 +132,8 @@ def test_channels_update_report_normalizes_names_and_passes_channel_on_upgrade(
         {"lab-plugin": LAB},
     )
 
-    assert report.updates == [("lab_plugin", "1.0.0", "1.1.0")]
-    assert report.update_channels == {"lab_plugin": LAB}
+    assert report.updates == [("lab-plugin", "1.0.0", "1.1.0")]
+    assert report.update_channels == {"lab-plugin": LAB}
 
     upgraded = []
     monkeypatch.setattr(
@@ -146,5 +146,5 @@ def test_channels_update_report_normalizes_names_and_passes_channel_on_upgrade(
     succeeded, failed = model.do_update_all()
 
     assert failed == []
-    assert succeeded == [("lab_plugin", "ok")]
-    assert upgraded == [("lab_plugin", LAB)]
+    assert succeeded == [("lab-plugin", "ok")]
+    assert upgraded == [("lab-plugin", LAB)]

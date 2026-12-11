@@ -43,13 +43,18 @@ def _available_versions(dist_name, channel, current=""):
     newest first. Always includes the currently-installed ``current`` version
     so the dropdown can preselect it even when the channel cache is stale or
     missing that build."""
+    target = package_installer.normalize_package_name(dist_name)
     versions = {
         str(pkg.get("version", ""))
         for pkg in channel
-        if pkg.get("name") == dist_name and pkg.get("version")
+        if pkg.get("name")
+        and package_installer.normalize_package_name(pkg["name"]) == target
+        and pkg.get("version")
     }
+
     if current:
         versions.add(current)
+
     return sorted((v for v in versions if v), key=_version_key, reverse=True)
 
 
