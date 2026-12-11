@@ -45,10 +45,13 @@ DEFAULT_CHANNEL_TAB_LABEL = "MicroDrop"
 PLUGIN_CHANNELS_PREFERENCES_PATH = f"microdrop.{PKG}"
 
 #: What an added channel's tab says when listing it failed with HTTP
-#: 401/403/404, before and after a token was tried.
+#: 401/403/404, before and after a token was tried. pixi keeps one token per
+#: host, so the sign-in prompt says a new one replaces the saved one.
 CHANNEL_SIGN_IN_MESSAGE = (
     "This channel was not found or needs a token. If you were given an "
-    "access token, paste it here and click Sign in."
+    "access token, paste it here and click Sign in. This computer keeps one "
+    "token per channel host (e.g. prefix.dev): signing in replaces the one "
+    "already saved for that host."
 )
 CHANNEL_TOKEN_REJECTED_MESSAGE = (
     "That token was not accepted for this channel. Check the token and the "
