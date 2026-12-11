@@ -18,8 +18,6 @@ return data and the GUI-thread callbacks apply it (model is mutated on the GUI
 thread only)."""
 
 # Enthought library imports.
-from pyface.qt.QtGui import QFont
-from pyface.qt.QtWidgets import QToolBar
 from pyface.tasks.api import Task
 from traits.api import Instance
 
@@ -35,40 +33,10 @@ from plugin_management.hot_load import hot_load_installed
 from plugin_management.i_plugin_group_manager import IPluginGroupManager
 from plugin_management.relaunch import finish_change
 
-# Microdrop style imports.
-from microdrop_style.button_styles import ICON_FONT_FAMILY
-
 # Microdrop utils imports.
+from microdrop_utils.icon_toolbar import style_icon_toolbar
 from microdrop_utils.threaded_progress import run_with_wait
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableHandler
-
-#: Point size of the Material Symbols glyph rendered on the Refresh toolbar button.
-REFRESH_ICON_POINT_SIZE = 16
-
-
-def style_icon_toolbar(control, point_size=REFRESH_ICON_POINT_SIZE):
-    """Apply the Material Symbols icon font to every toolbar and its action
-    buttons under ``control``.
-
-    Setting the font on a ``QToolBar`` alone does not reach its child
-    ``QToolButton``s once an application stylesheet is installed (Qt's
-    ``QStyleSheetStyle`` breaks parent-to-child font inheritance), so apply
-    it directly to each ``QAction`` and its button widget too.
-    """
-    if control is None:
-        return
-
-    font = QFont(ICON_FONT_FAMILY, point_size)
-
-    for toolbar in control.findChildren(QToolBar):
-        toolbar.setFont(font)
-
-        for action in toolbar.actions():
-            action.setFont(font)
-            widget = toolbar.widgetForAction(action)
-
-            if widget is not None:
-                widget.setFont(font)
 
 
 def _consent_html(pkg):
@@ -92,13 +60,9 @@ class BrowsePluginsHandler(SafeCancelTableHandler):
 
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
-        self._style_toolbar(info)
+        style_icon_toolbar(info.ui.control)
         self._load(info.object, message="Fetching available plugins…")
         return True
-
-    def _style_toolbar(self, info):
-        """Render the Refresh toolbar action as a Material Symbols glyph."""
-        style_icon_toolbar(getattr(info.ui, "control", None), REFRESH_ICON_POINT_SIZE)
 
     def refresh(self, info):
         """Re-fetch the available-plugins list from the channel (the repo)."""

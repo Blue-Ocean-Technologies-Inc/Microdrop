@@ -37,15 +37,12 @@ from microdrop_application.dialogs.pyface_wrapper import (
 from microdrop_application.dialogs.pyface_wrapper import error as error_dialog
 
 # Microdrop utils imports.
+from microdrop_utils.icon_toolbar import style_icon_toolbar
 from microdrop_utils.threaded_progress import run_with_wait
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
-from .browse_controller import (
-    REFRESH_ICON_POINT_SIZE,
-    BrowsePluginsHandler,
-    style_icon_toolbar,
-)
+from .browse_controller import BrowsePluginsHandler
 from .browse_model import BrowsePluginsModel
 from .browse_view import browse_view
 from .hot_load import hot_load_installed, unload_for_change
@@ -84,7 +81,7 @@ class ManagePluginsController(SafeCancelTableController):
     # --- lifecycle: wire per-row installed-package Events -----------------
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
-        self._style_toolbar(info)
+        style_icon_toolbar(info.ui.control)
         self._tighten_splitters(info.ui.control)
         return True
 
@@ -116,10 +113,6 @@ class ManagePluginsController(SafeCancelTableController):
                     if layout is not None:
                         layout.setContentsMargins(0, 0, 0, 0)
                         layout.setSpacing(INSTALLED_SPLIT_GAP)
-
-    def _style_toolbar(self, info):
-        """Render the Refresh toolbar action as a Material Symbols glyph."""
-        style_icon_toolbar(getattr(info.ui, "control", None), REFRESH_ICON_POINT_SIZE)
 
     # --- Apply: live hot-load, no relaunch ---
     def apply_changes(self, info):
