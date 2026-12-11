@@ -18,35 +18,48 @@ Events on the ``InstalledPackageRow`` objects, fired by the table's glyph and
 dropdown columns; ``init`` wires observers on the model's ``installed_rows`` so
 those Events land here, where dialogs + threading are allowed.
 """
+
+# Standard library imports.
 import webbrowser
 
-from traits.api import Instance, Button, Bool, Str, observe
-from pyface.tasks.api import Task
-from pyface.qt.QtWidgets import QToolBar, QSplitter, QWidget
-from pyface.qt.QtGui import QFont
+# Enthought library imports.
 from pyface.qt.QtCore import QTimer
+from pyface.qt.QtWidgets import QSplitter, QWidget
+from pyface.tasks.api import Task
+from traits.api import Bool, Button, Instance, Str, observe
 
+# Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
-    confirm, error as error_dialog, YES, escape_html_multiline)
-from microdrop_style.button_styles import ICON_FONT_FAMILY
+    YES,
+    confirm,
+    escape_html_multiline,
+)
+from microdrop_application.dialogs.pyface_wrapper import error as error_dialog
+
+# Microdrop utils imports.
 from microdrop_utils.threaded_progress import run_with_wait
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
-from logger.logger_service import get_logger
 
-#: Point size of the Material Symbols glyph on the Refresh toolbar button.
-REFRESH_ICON_POINT_SIZE = 16
-#: Even, minimal gap (px) around the Installed Packages collapse button — the
-#: HSplit handle width and the pane layout spacing are both set to this.
-INSTALLED_SPLIT_GAP = 4
-
+# Local imports.
+from .browse_controller import (
+    REFRESH_ICON_POINT_SIZE,
+    BrowsePluginsHandler,
+    style_icon_toolbar,
+)
 from .browse_model import BrowsePluginsModel
 from .browse_view import browse_view
-from .browse_controller import BrowsePluginsHandler
 from .hot_load import hot_load_installed, unload_for_change
 from .package_installer import EnvDiff
 from .relaunch import finish_change
 
+# Logger import.
+from logger.logger_service import get_logger
+
 logger = get_logger(__name__)
+
+#: Even, minimal gap (px) around the Installed Packages collapse button — the
+#: HSplit handle width and the pane layout spacing are both set to this.
+INSTALLED_SPLIT_GAP = 4
 
 
 def _esc(s):
@@ -61,8 +74,8 @@ class ManagePluginsController(SafeCancelTableController):
     # --- Installed Packages details-pane collapse (state lives on the handler;
     #     the view binds the button + visible_when to these) ---
     toggle_details = Button()
-    details_shown = Bool(False)                  # collapsed by default
-    details_btn_label = Str("chevron_left")      # points the way the pane moves
+    details_shown = Bool(False)  # collapsed by default
+    details_btn_label = Str("chevron_left")  # points the way the pane moves
 
     # Guards the version observer while we programmatically revert a
     # cancelled selection (so the revert doesn't re-prompt).
@@ -70,7 +83,7 @@ class ManagePluginsController(SafeCancelTableController):
 
     # --- lifecycle: wire per-row installed-package Events -----------------
     def init(self, info):
-        super().init(info)            # Escape deselects instead of closing
+        super().init(info)  # Escape deselects instead of closing
         self._style_toolbar(info)
         self._tighten_splitters(info.ui.control)
         return True
@@ -84,7 +97,9 @@ class ManagePluginsController(SafeCancelTableController):
     def _on_details_shown(self, event):
         # chevron_right when shown (click collapses it rightward), chevron_left
         # when hidden (click brings it back in).
-        self.details_btn_label = "chevron_right" if self.details_shown else "chevron_left"
+        self.details_btn_label = (
+            "chevron_right" if self.details_shown else "chevron_left"
+        )
 
     def _tighten_splitters(self, control):
         """Shrink the Installed Packages HSplit divider and zero the pane inner
@@ -103,13 +118,8 @@ class ManagePluginsController(SafeCancelTableController):
                         layout.setSpacing(INSTALLED_SPLIT_GAP)
 
     def _style_toolbar(self, info):
-        """Render the Refresh toolbar action as a Material Symbols glyph by
-        giving the toolbar the icon font (its action's label is the glyph)."""
-        control = getattr(info.ui, "control", None)
-        if control is None:
-            return
-        for toolbar in control.findChildren(QToolBar):
-            toolbar.setFont(QFont(ICON_FONT_FAMILY, REFRESH_ICON_POINT_SIZE))
+        """Render the Refresh toolbar action as a Material Symbols glyph."""
+        style_icon_toolbar(getattr(info.ui, "control", None), REFRESH_ICON_POINT_SIZE)
 
     # --- Apply: live hot-load, no relaunch ---
     def apply_changes(self, info):
@@ -123,9 +133,11 @@ class ManagePluginsController(SafeCancelTableController):
     # --- Install: open the Browse Plugins dialog (lists the remote channel) ---
     def install_plugin(self, info):
         model = BrowsePluginsModel()
-        model.edit_traits(view=browse_view,
-                          handler=BrowsePluginsHandler(task=self.task),
-                          kind="livemodal")
+        model.edit_traits(
+            view=browse_view,
+            handler=BrowsePluginsHandler(task=self.task),
+            kind="livemodal",
+        )
         # Browse's own hot-load may have registered + enabled a new plugin
         # live; refresh so the Installed Packages table reflects it without
         # requiring the user to close and reopen this dialog.
@@ -135,10 +147,12 @@ class ManagePluginsController(SafeCancelTableController):
     # --- Refresh Versions: re-fetch the channel, update the dropdowns ---
     def refresh_versions(self, info):
         model = info.object
-        self._run(model.do_search_channel,
-                  title="Refreshing versions",
-                  message="Searching the plugin channel…",
-                  done=lambda data: model.apply_channel_data(data))
+        self._run(
+            model.do_search_channel,
+            title="Refreshing versions",
+            message="Searching the plugin channel…",
+            done=lambda data: model.apply_channel_data(data),
+        )
 
     def do_close(self, info):
         info.ui.dispose()
@@ -163,27 +177,38 @@ class ManagePluginsController(SafeCancelTableController):
         # corrupts the item-view mid-edit and crashes Qt. Handle it after the
         # editor has closed.
         QTimer.singleShot(
-            0, lambda: self._prompt_install_version(row, new_version, old_version))
+            0, lambda: self._prompt_install_version(row, new_version, old_version)
+        )
 
     def _prompt_install_version(self, row, new_version, old_version):
-        if confirm(parent=None, title="Install version?",
-                   message=f"Install <b>{_esc(row.label)}</b> version "
-                           f"<b>{_esc(new_version)}</b>? This changes the package "
-                           f"in the environment.", cancel=False) != YES:
+        if (
+            confirm(
+                parent=None,
+                title="Install version?",
+                message=f"Install <b>{_esc(row.label)}</b> version "
+                f"<b>{_esc(new_version)}</b>? This changes the package "
+                f"in the environment.",
+                cancel=False,
+            )
+            != YES
+        ):
             self._set_row_version(row, old_version)  # revert the dropdown
             return
         label, dist = row.label, row.dist_name
         # Unload + purge first so the new version's code is genuinely
         # importable — an in-place version change hot-loads like an install.
-        unload_for_change(self.model.manager, self.model.application,
-                          row.manifest_name, dist)
-        self._run(lambda: self.model.do_install_version(dist, new_version),
-                  title="Installing version",
-                  message=f"Installing {label} {new_version}…",
-                  done=lambda r: self._finish_install_change(
-                      f"Installed <b>{_esc(label)}</b> {_esc(new_version)}.",
-                      dist, r),
-                  error=lambda e: self._reenable_from_disk(dist))
+        unload_for_change(
+            self.model.manager, self.model.application, row.manifest_name, dist
+        )
+        self._run(
+            lambda: self.model.do_install_version(dist, new_version),
+            title="Installing version",
+            message=f"Installing {label} {new_version}…",
+            done=lambda r: self._finish_install_change(
+                f"Installed <b>{_esc(label)}</b> {_esc(new_version)}.", dist, r
+            ),
+            error=lambda e: self._reenable_from_disk(dist),
+        )
 
     @observe("model:installed_rows:items:upgrade")
     def _on_upgrade(self, event):
@@ -191,59 +216,87 @@ class ManagePluginsController(SafeCancelTableController):
         latest = row.available_versions[0] if row.available_versions else ""
         label, dist = row.label, row.dist_name
         target = f" (<b>{_esc(latest)}</b>)" if latest else ""
-        if confirm(parent=None, title="Upgrade plugin?",
-                   message=f"Upgrade <b>{_esc(label)}</b> to the latest "
-                           f"version{target}?", cancel=False) != YES:
+        if (
+            confirm(
+                parent=None,
+                title="Upgrade plugin?",
+                message=f"Upgrade <b>{_esc(label)}</b> to the latest version{target}?",
+                cancel=False,
+            )
+            != YES
+        ):
             return
-        unload_for_change(self.model.manager, self.model.application,
-                          row.manifest_name, dist)
-        self._run(lambda: self.model.do_upgrade(dist),
-                  title="Upgrading plugin", message=f"Upgrading {label}…",
-                  done=lambda r: self._finish_install_change(
-                      f"Upgraded <b>{_esc(label)}</b>.", dist, r),
-                  error=lambda e: self._reenable_from_disk(dist))
+        unload_for_change(
+            self.model.manager, self.model.application, row.manifest_name, dist
+        )
+        self._run(
+            lambda: self.model.do_upgrade(dist),
+            title="Upgrading plugin",
+            message=f"Upgrading {label}…",
+            done=lambda r: self._finish_install_change(
+                f"Upgraded <b>{_esc(label)}</b>.", dist, r
+            ),
+            error=lambda e: self._reenable_from_disk(dist),
+        )
 
     @observe("model:installed_rows:items:uninstall")
     def _on_uninstall(self, event):
         row = event.object
         label, dist, manifest = row.label, row.dist_name, row.manifest_name
-        if confirm(parent=None, title="Uninstall Plugin?",
-                   message=f"Uninstall <b>{_esc(label)}</b>? This removes its "
-                           f"package from the environment.", cancel=False) != YES:
+        if (
+            confirm(
+                parent=None,
+                title="Uninstall Plugin?",
+                message=f"Uninstall <b>{_esc(label)}</b>? This removes its "
+                f"package from the environment.",
+                cancel=False,
+            )
+            != YES
+        ):
             return
-        unload_for_change(self.model.manager, self.model.application,
-                          manifest, dist)
-        self._run(lambda: self.model.do_uninstall(dist),
-                  title="Uninstalling plugin", message=f"Removing {label}…",
-                  done=lambda r: (self.model.refresh(),
-                                  self.model.refresh_installed(),
-                                  finish_change(
-                                      self.task,
-                                      f"Uninstalled <b>{_esc(label)}</b>.",
-                                      not r.requires_relaunch)),
-                  error=lambda e: self._reenable_from_disk(dist))
+        unload_for_change(self.model.manager, self.model.application, manifest, dist)
+        self._run(
+            lambda: self.model.do_uninstall(dist),
+            title="Uninstalling plugin",
+            message=f"Removing {label}…",
+            done=lambda r: (
+                self.model.refresh(),
+                self.model.refresh_installed(),
+                finish_change(
+                    self.task,
+                    f"Uninstalled <b>{_esc(label)}</b>.",
+                    not r.requires_relaunch,
+                ),
+            ),
+            error=lambda e: self._reenable_from_disk(dist),
+        )
 
     # --- helpers ---
     def _run(self, work, *, title, message, done, error=None):
         """Threaded worker + wait dialog. ``error`` (GUI thread) runs before
         the error dialog — recovery first, then tell the user what failed."""
+
         def _on_error(e):
             if error is not None:
                 error(e)
             error_dialog(parent=None, title=title, message=str(e))
-        run_with_wait(work, title=title, message=message, on_success=done,
-                      on_error=_on_error)
+
+        run_with_wait(
+            work, title=title, message=message, on_success=done, on_error=_on_error
+        )
 
     def _reenable_from_disk(self, dist_name):
         """GUI thread: a failed pixi step left the plugin unloaded + purged
         while its files are still on disk (install rolls back). Re-register
         and re-enable from disk so the failure costs only the error dialog —
         an empty diff passes the gate, and the purge means fresh imports."""
-        reason = hot_load_installed(self.model.application, self.model.manager,
-                                    dist_name, EnvDiff({}, {}, {}))
+        reason = hot_load_installed(
+            self.model.application, self.model.manager, dist_name, EnvDiff({}, {}, {})
+        )
         if reason is not None:
-            logger.warning(f"could not re-enable '{dist_name}' after a failed "
-                           f"change: {reason}")
+            logger.warning(
+                f"could not re-enable '{dist_name}' after a failed change: {reason}"
+            )
         self.model.refresh()
         self.model.refresh_installed()
 
@@ -252,8 +305,9 @@ class ManagePluginsController(SafeCancelTableController):
         tables (the hot-load may have registered + enabled new groups — a
         stale Groups row would let a later Apply silently disable them), and
         report, naming the refusal reason when a relaunch is still needed."""
-        reason = hot_load_installed(self.model.application, self.model.manager,
-                                    dist_name, result.diff)
+        reason = hot_load_installed(
+            self.model.application, self.model.manager, dist_name, result.diff
+        )
         self.model.refresh()
         self.model.refresh_installed()
         finish_change(self.task, msg_html, reason is None, reason or "")
