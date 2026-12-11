@@ -36,6 +36,7 @@ building and running those commands, and importing a newly installed package;
 # Standard library imports.
 import importlib
 import os
+import re
 import shutil
 import site
 import subprocess
@@ -43,6 +44,7 @@ import sys
 import sysconfig
 from collections import deque
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # Enthought library imports.
 from traits.api import Bool, HasTraits, Instance, Interface, List, Str, Tuple
@@ -80,6 +82,13 @@ GIT_PULL_COMMAND = ("git", "pull", "--ff-only", "--no-recurse-submodules")
 
 #: Lines of a failed command's output an EnvironmentUpdateError keeps.
 OUTPUT_TAIL_LINES = 40
+
+#: Matches HTTP 401/403 access refusals in pixi output (including wrapped lines
+#: with a ``│`` gutter).
+_HTTP_AUTH_STATUS = re.compile(
+    r"\((401|403)\s[A-Za-z\s│]+\)|\b(401|403)\s+(?:Unauthorized|Forbidden)\b"
+)
+_HTTP_ACCESS_URL = re.compile(r"for url[\s│]*\(([^)]+)\)", re.DOTALL)
 
 
 class EnvironmentUpdateError(RuntimeError):
@@ -246,11 +255,18 @@ def update_steps(
         install += ["--environment", environment]
 
     reinstall = dict.fromkeys(tuple(arguments) for arguments in reinstall_arguments)
-    added_reinstall = dict.fromkeys(
-        tuple(arguments)
-        for arguments in added_channel_reinstall_arguments
-        if tuple(arguments) not in reinstall
-    )
+    added_reinstall = {}
+
+    for item in added_channel_reinstall_arguments:
+        if item and isinstance(item[0], (list, tuple)):
+            arguments, plugin_name = item
+        else:
+            arguments, plugin_name = item, ""
+
+        key = tuple(arguments)
+
+        if key not in reinstall and key not in added_reinstall:
+            added_reinstall[key] = plugin_name or True
 
     return [
         (list(GIT_STATUS_COMMAND), repository),
@@ -259,7 +275,10 @@ def update_steps(
         (["git", "checkout", branch], repository),
         (list(GIT_PULL_COMMAND), repository),
         *((["pixi", *arguments], workspace) for arguments in reinstall),
-        *((["pixi", *arguments], workspace, True) for arguments in added_reinstall),
+        *(
+            (["pixi", *arguments], workspace, label)
+            for arguments, label in added_reinstall.items()
+        ),
         (install, workspace),
     ]
 
@@ -314,7 +333,7 @@ def locate_update(prefix=None, plugins_provider=None):
         for arguments in plugins_provider.reinstall_arguments(plugin)
     ]
     added_reinstall_arguments = [
-        arguments
+        (arguments, plugin.name)
         for plugin in added_plugins
         for arguments in plugins_provider.reinstall_arguments(plugin)
     ]
@@ -337,23 +356,81 @@ def manual_update_commands(steps):
     return "\n".join(f'cd "{cwd}" && {" ".join(argv)}' for argv, cwd, *_rest in steps)
 
 
+def _auth_warning_host(output, argv):
+    """Return (status, host) when ``output`` reports HTTP 401/403, else
+    (None, '')."""
+    match = _HTTP_AUTH_STATUS.search(output)
+
+    if not match:
+        return None, ""
+
+    status = int(match.group(1) or match.group(2))
+    url_match = _HTTP_ACCESS_URL.search(output)
+
+    if url_match:
+        url = re.sub(r"[\s│]+", "", url_match.group(1))
+        host = urlsplit(url).hostname or ""
+
+        if host:
+            return status, host
+
+    for arg in argv:
+        if "://" in arg:
+            host = urlsplit(arg.split("::", 1)[0]).hostname or ""
+
+            if host:
+                return status, host
+
+    return status, ""
+
+
+def _format_best_effort_warning(plugin_name, output, argv):
+    """One user-facing warning line for a failed added-channel re-add."""
+    status, host = _auth_warning_host(output, argv)
+    prefix = f"{plugin_name}: " if plugin_name else ""
+
+    if status is not None:
+        if host:
+            return f"{prefix}access refused (HTTP {status}) — sign in to {host} again."
+
+        return f"{prefix}access refused (HTTP {status}) — sign in to its channel again."
+
+    if plugin_name:
+        return f"{plugin_name}: could not be re-added."
+
+    return f"`{' '.join(argv)}` failed."
+
+
+def _record_best_effort_warning(warnings_by_key, plugin_name, output, argv):
+    """Record at most one warning per plugin, preferring an auth sign-in hint."""
+    key = plugin_name or " ".join(argv)
+    warning_line = _format_best_effort_warning(plugin_name, output, argv)
+
+    if key not in warnings_by_key or (
+        "sign in to" in warning_line and "sign in to" not in warnings_by_key[key]
+    ):
+        warnings_by_key[key] = warning_line
+
+
 def run_update_steps(steps):
     """Run ``steps`` in order, logging every line they print. Raises
     EnvironmentUpdateError naming the first required command that could not
     start or exited non-zero; the steps after it do not run.
 
-    A best-effort step (3-tuple ``(argv, cwd, True)``, used for added-channel
-    re-adds) logs and records its failure instead of aborting, so the rest of
-    the update — including the final ``pixi install`` — completes. Returns
-    the list of recorded failure messages (empty when every step succeeded)."""
+    A best-effort step (3-tuple ``(argv, cwd, plugin_name_or_True)``, used for
+    added-channel re-adds) logs and records one user-facing warning per plugin
+    instead of aborting, so the rest of the update — including the final
+    ``pixi install`` — completes. Returns the list of recorded warning lines
+    (empty when every step succeeded)."""
     # A pull that needs credentials fails instead of waiting on a prompt
     # nobody can see.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-    warnings = []
+    warnings_by_key = {}
 
     for step in steps:
         argv, cwd, *rest = step
         best_effort = bool(rest and rest[0])
+        plugin_name = rest[0] if rest and isinstance(rest[0], str) else ""
         command = " ".join(argv)
         logger.info(f"Environment update: running `{command}` in {cwd}")
 
@@ -374,7 +451,7 @@ def run_update_steps(steps):
 
             if best_effort:
                 logger.warning(f"Environment update: {message}")
-                warnings.append(message)
+                _record_best_effort_warning(warnings_by_key, plugin_name, "", argv)
 
                 continue
 
@@ -396,7 +473,9 @@ def run_update_steps(steps):
 
             if best_effort:
                 logger.warning(f"Environment update: {message}")
-                warnings.append(message)
+                _record_best_effort_warning(
+                    warnings_by_key, plugin_name, "\n".join(tail), argv
+                )
 
                 continue
 
@@ -404,7 +483,7 @@ def run_update_steps(steps):
 
     logger.info("Environment update finished")
 
-    return warnings
+    return list(warnings_by_key.values())
 
 
 def make_importable(package):

@@ -291,20 +291,29 @@ def test_public_plugins_are_re_added_before_added_channel_plugins(tmp_path):
         (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository),
         (["pixi", "workspace", "channel", "add", CHANNEL], workspace),
         (["pixi", "add", "heater-microdrop-plugin"], workspace),
-        (["pixi", "workspace", "channel", "add", lab], workspace, True),
-        (["pixi", "add", "lab-plugin"], workspace, True),
+        (["pixi", "workspace", "channel", "add", lab], workspace, "lab-plugin"),
+        (["pixi", "add", "lab-plugin"], workspace, "lab-plugin"),
         (["pixi", "install", "--environment", "prod"], workspace),
     ]
 
 
 def test_a_failing_added_channel_step_continues_to_the_final_install(tmp_path, caplog):
     final_ran = tmp_path / "installed"
+    auth_error = (
+        "HTTP status client error (401 Unauthorized) for url "
+        "(https://prefix.dev/lab/noarch/repodata.json)"
+    )
     steps = [
         ([sys.executable, "-c", "print('public ok')"], tmp_path),
         (
-            [sys.executable, "-c", "print('401 Unauthorized'); raise SystemExit(1)"],
+            [sys.executable, "-c", "print('channel fail'); raise SystemExit(1)"],
             tmp_path,
-            True,
+            "lab-plugin",
+        ),
+        (
+            [sys.executable, "-c", f"print({auth_error!r}); raise SystemExit(1)"],
+            tmp_path,
+            "lab-plugin",
         ),
         ([sys.executable, "-c", f"open({str(final_ran)!r}, 'w')"], tmp_path),
     ]
@@ -312,9 +321,29 @@ def test_a_failing_added_channel_step_continues_to_the_final_install(tmp_path, c
     warnings = run_update_steps(steps)
 
     assert final_ran.exists()
-    assert len(warnings) == 1
-    assert "exited with code 1" in warnings[0]
+    assert warnings == [
+        "lab-plugin: access refused (HTTP 401) — sign in to prefix.dev again."
+    ]
     assert "exited with code 1" in caplog.text
+
+
+def test_failing_added_channel_non_auth_reports_one_line_per_plugin(tmp_path):
+    steps = [
+        (
+            [sys.executable, "-c", "print('boom'); raise SystemExit(1)"],
+            tmp_path,
+            "lab-plugin",
+        ),
+        (
+            [sys.executable, "-c", "print('boom again'); raise SystemExit(1)"],
+            tmp_path,
+            "lab-plugin",
+        ),
+    ]
+
+    warnings = run_update_steps(steps)
+
+    assert warnings == ["lab-plugin: could not be re-added."]
 
 
 def test_a_missing_program_is_an_update_error(tmp_path):
