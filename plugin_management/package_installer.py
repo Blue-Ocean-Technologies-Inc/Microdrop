@@ -298,27 +298,41 @@ def reinstall_from_channel(
     ``channel_url`` None means the channel the package was installed from
     (:func:`plugin_channel`)."""
     cwd = Path(cwd or WORKSPACE_DIR)
-    channel_url = channel_url or plugin_channel(name, cwd)
-    target = normalize_package_name(name)
+    pkg_name = name
+
+    if not channel_url:
+        try:
+            installed_channels = installed_package_channels(cwd)
+        except InstallError as e:
+            logger.warning(f"could not tell which channel '{name}' came from: {e}")
+            installed_channels = {}
+
+        pkg_name = _conda_package_name(name, installed_channels)
+        channel_url = installed_channels.get(pkg_name, PLUGIN_CHANNEL_URL)
+
+    target = normalize_package_name(pkg_name)
     is_declared = target in {
         normalize_package_name(dep) for dep in declared_dependencies(cwd)
     }
 
     snapshot = _snapshot(cwd)
     before = _try_snapshot(cwd)
-    spec = f"{name}=={version}" if version else name
+
+    if before:
+        pkg_name = _conda_package_name(pkg_name, before)
+
+    spec = f"{pkg_name}=={version}" if version else pkg_name
 
     try:
         if is_declared:
-            _run(["remove", name], cwd=cwd)
+            _run(["remove", pkg_name], cwd=cwd)
 
         _ensure_channel_registered(channel_url, cwd)
 
         if is_declared or version:
-            _run(add_arguments(name, version, channel_url), cwd=cwd)
+            _run(add_arguments(pkg_name, version, channel_url), cwd=cwd)
         else:
-            _run(["update", name], cwd=cwd)
-
+            _run(["update", pkg_name], cwd=cwd)
         _run(["install"], cwd=cwd)
         after = _try_snapshot(cwd)
 
@@ -467,6 +481,16 @@ def read_cached_index(channel_url=PLUGIN_CHANNEL_URL) -> list[dict]:
         return []
 
 
+def _conda_package_name(name, installed):
+    """The conda package name in ``installed`` matching ``name`` after PEP 503
+    normalisation, or ``name`` when none matches."""
+    target = normalize_package_name(name)
+
+    for pkg_name in installed:
+        if normalize_package_name(pkg_name) == target:
+            return pkg_name
+
+    return name
 def known_channel_urls():
     """The public channel's URL, every channel the user added, and every
     channel an installed plugin came from (so removing a channel tab does
@@ -560,7 +584,8 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
         logger.warning(f"could not tell which channel '{name}' came from: {e}")
         installed_channels = {}
 
-    channel_url = installed_channels.get(name, PLUGIN_CHANNEL_URL)
+    pkg_name = _conda_package_name(name, installed_channels)
+    channel_url = installed_channels.get(pkg_name, PLUGIN_CHANNEL_URL)
     before = _try_snapshot(cwd)
 
     if keep:
@@ -568,7 +593,8 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
 
         try:
             for dep_name, dep_version in keep.items():
-                dep_channel = installed_channels.get(dep_name, PLUGIN_CHANNEL_URL)
+                dep_key = _conda_package_name(dep_name, installed_channels)
+                dep_channel = installed_channels.get(dep_key, PLUGIN_CHANNEL_URL)
                 _ensure_channel_registered(dep_channel, cwd)
                 spec = f"{dep_name}>={dep_version}" if dep_version else dep_name
                 normalized = channels.normalize_channel_url(dep_channel)
@@ -584,7 +610,8 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
             _restore(cwd, snapshot)
 
             for dep_name in keep:
-                dep_channel = installed_channels.get(dep_name, PLUGIN_CHANNEL_URL)
+                dep_key = _conda_package_name(dep_name, installed_channels)
+                dep_channel = installed_channels.get(dep_key, PLUGIN_CHANNEL_URL)
                 _registered_channels.discard((dep_channel, str(cwd)))
 
             try:

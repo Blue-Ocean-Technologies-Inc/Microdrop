@@ -203,3 +203,37 @@ def test_do_upgrade_and_do_install_version_forward_channel_url(monkeypatch):
         ("reinstall", "lab-plugin", LAB, "0.2.0"),
         ("upgrade", "lab-plugin", LAB),
     ]
+
+
+def test_available_versions_normalizes_dist_and_conda_names(monkeypatch):
+    class _UnderscoreManager(PluginGroupManager):
+        def installed_plugins(self):
+            return [("lab", "Lab", "lab_plugin", ["lab"])]
+
+    monkeypatch.setattr(
+        package_installer, "installed_plugin_dists", lambda: {"lab_plugin": "0.1.0"}
+    )
+    monkeypatch.setattr(
+        package_installer,
+        "installed_package_channels",
+        lambda cwd=None: {"lab-plugin": LAB},
+    )
+    monkeypatch.setattr(
+        package_installer,
+        "read_cached_index",
+        lambda url: (
+            [
+                {"name": "lab-plugin", "version": "0.1.0"},
+                {"name": "lab-plugin", "version": "0.2.0"},
+            ]
+            if url == LAB
+            else []
+        ),
+    )
+    monkeypatch.setattr(package_installer, "documentation_url", lambda name: "")
+
+    model = ManagePluginsModel(manager=_UnderscoreManager())
+    model.apply_installed_channels(model.fetch_installed_channels())
+
+    assert len(model.installed_rows) == 1
+    assert model.installed_rows[0].available_versions == ["0.2.0", "0.1.0"]

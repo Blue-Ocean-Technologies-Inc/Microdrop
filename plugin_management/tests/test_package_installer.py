@@ -859,3 +859,24 @@ def test_plugin_channel_normalizes_package_name(monkeypatch):
     )
 
     assert package_installer.plugin_channel("lab_plugin") == LAB
+
+
+def test_reinstall_passes_conda_name_to_remove_and_add(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pixi.dependencies]\nlab-plugin = "*"\n', encoding="utf-8"
+    )
+    installed = [_source("lab-plugin", LAB)]
+    fake = _channels_run(monkeypatch, installed, installed)
+
+    package_installer.reinstall_from_channel(
+        "lab_plugin", LAB, cwd=tmp_path, version="2.0"
+    )
+
+    assert ["remove", "lab-plugin"] in fake.calls
+    assert ["add", f"{LAB}::lab-plugin==2.0"] in fake.calls
+
+    fake_upgrade = _channels_run(monkeypatch, installed, installed, installed)
+    package_installer.upgrade_package("lab_plugin", cwd=tmp_path)
+
+    assert ["remove", "lab-plugin"] in fake_upgrade.calls
+    assert ["add", f"{LAB}::lab-plugin"] in fake_upgrade.calls

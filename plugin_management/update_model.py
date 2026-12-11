@@ -76,19 +76,30 @@ def compute_update_report(old, new, installed) -> UpdateReport:
       install doesn't report every package as "new".
     """
     new_latest = _latest_by_name(new)
-    old_names = set(_latest_by_name(old))
+    old_names = {
+        package_installer.normalize_package_name(name) for name in _latest_by_name(old)
+    }
+    installed_by_norm = {
+        package_installer.normalize_package_name(name): version
+        for name, version in installed.items()
+    }
     updates = [
-        (name, installed[name], latest)
+        (name, installed_by_norm[norm], latest)
         for name, latest in sorted(new_latest.items())
-        if name in installed and _version_key(latest) > _version_key(installed[name])
+        if (norm := package_installer.normalize_package_name(name)) in installed_by_norm
+        and _version_key(latest) > _version_key(installed_by_norm[norm])
     ]
     new_plugins = []
+
     if old_names:  # first launch: baseline only
         new_plugins = [
             (name, latest)
             for name, latest in sorted(new_latest.items())
-            if name not in installed and name not in old_names
+            if (norm := package_installer.normalize_package_name(name))
+            not in installed_by_norm
+            and norm not in old_names
         ]
+
     return UpdateReport(updates=updates, new_plugins=new_plugins)
 
 
