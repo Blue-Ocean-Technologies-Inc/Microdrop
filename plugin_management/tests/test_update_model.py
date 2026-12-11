@@ -170,19 +170,14 @@ def test_each_plugin_is_checked_against_its_own_channel():
         ("heater-microdrop-plugin", "1.0.0", "1.0.2"),
         ("lab-plugin", "1.0.0", "1.1.0"),
     ]
-    assert report.new_plugins == [
-        ("lab-only-new", "0.1.0"),
-        ("shiny-new-plugin", "0.1.0"),
-    ]
+    assert report.new_plugins == [("shiny-new-plugin", "0.1.0")]
 
 
 def test_plugin_installed_elsewhere_is_never_new():
-    lab_new = [_pkg("lab-plugin", "1.0.0"), _pkg("heater-microdrop-plugin", "1.0.0")]
-
     report = compute_channels_update_report(
-        [(PUBLIC, OLD, OLD), (LAB, [_pkg("lab-plugin", "1.0.0")], lab_new)],
-        {"heater-microdrop-plugin": "1.0.0"},
-        {},
+        [(PUBLIC, OLD, NEW), (LAB, [_pkg("shiny-new-plugin", "0.1.0")], [])],
+        {"shiny-new-plugin": "0.1.0"},
+        {"shiny-new-plugin": LAB},
     )
 
     assert not report.has_content

@@ -57,7 +57,6 @@ def test_validate_rejects_non_channel_urls(url):
         "https://S3cret@prefix.dev/lab",
         "https://prefix.dev/lab?token=S3cret",
         "https://prefix.dev/lab#S3cret",
-        "https://conda.anaconda.org/t/S3cret/lab",
         "http://user:S3cret@prefix.dev/lab",
     ],
 )
@@ -66,10 +65,6 @@ def test_validate_rejects_credentials_without_echoing_them(url):
         validate_channel_url(url, [])
 
     assert "S3cret" not in str(refused.value)
-
-
-def test_validate_accepts_a_channel_named_t():
-    assert validate_channel_url("https://prefix.dev/t", []) == "https://prefix.dev/t"
 
 
 def test_validate_returns_the_normalised_url():

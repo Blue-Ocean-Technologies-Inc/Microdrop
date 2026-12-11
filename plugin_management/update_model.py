@@ -98,10 +98,11 @@ def compute_channels_update_report(channel_lists, installed, installed_channels)
     channel it was installed from (``installed_package_channels``). Each
     installed plugin is checked against its own channel only — one whose
     channel is unknown against the public channel — so a newer build of the
-    same name elsewhere is never offered as its update. A plugin installed
-    from any channel is never new."""
+    same name elsewhere is never offered as its update. Only the public
+    channel announces new plugins; a plugin installed from any channel is
+    never new."""
     public_url = channel_lists[0][0]
-    updates, new_plugins = [], {}
+    updates, new_plugins = [], []
 
     for channel_url, old, new in channel_lists:
         own = {
@@ -112,13 +113,14 @@ def compute_channels_update_report(channel_lists, installed, installed_channels)
         report = compute_update_report(old, new, own)
         updates.extend(report.updates)
 
-        for name, version in report.new_plugins:
-            if name not in installed:
-                new_plugins.setdefault(name, version)
+        if channel_url == public_url:
+            new_plugins = [
+                (name, version)
+                for name, version in report.new_plugins
+                if name not in installed
+            ]
 
-    return UpdateReport(
-        updates=sorted(updates), new_plugins=sorted(new_plugins.items())
-    )
+    return UpdateReport(updates=sorted(updates), new_plugins=sorted(new_plugins))
 
 
 def fetch_added_channel_lists(channel_urls):
