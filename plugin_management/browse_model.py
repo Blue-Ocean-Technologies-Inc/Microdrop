@@ -37,12 +37,19 @@ from traits.api import (
 
 # Microdrop package imports.
 from plugin_management import channel_auth, package_installer
-from plugin_management.channels import channel_name, normalize_channel_url
+from plugin_management.channels import (
+    channel_host,
+    channel_name,
+    normalize_channel_url,
+)
 from plugin_management.consts import (
+    CHANNEL_ACCOUNT_REJECTED_MESSAGE,
+    CHANNEL_BROWSER_SIGN_IN_MESSAGE,
     CHANNEL_SIGN_IN_MESSAGE,
     CHANNEL_TOKEN_REJECTED_MESSAGE,
     DEFAULT_CHANNEL_TAB_LABEL,
     PLUGIN_CHANNEL_URL,
+    PREFIX_DEV_HOST,
 )
 
 # Logger import.
@@ -188,6 +195,16 @@ class BrowsePluginsModel(HasTraits):
     #: Sign in with ``token`` and list the channel again.
     sign_in = Button("Sign in")
 
+    #: The host ``pixi auth`` keeps this channel's credential under.
+    host = Property(Str, observe="channel_url")
+
+    #: True for a prefix.dev channel, which can be signed in to in the
+    #: browser; the token field stays as the fallback.
+    browser_sign_in_available = Property(Bool, observe="channel_url")
+
+    #: Sign in to the channel's host in the browser and list it again.
+    sign_in_with_browser = Button("Sign in with browser")
+
     #: Forget this added channel (its installed plugins stay installed).
     remove_channel = Button("Remove channel")
 
@@ -201,6 +218,12 @@ class BrowsePluginsModel(HasTraits):
             return DEFAULT_CHANNEL_TAB_LABEL
 
         return channel_name(self.channel_url)
+
+    def _get_host(self):
+        return channel_host(self.channel_url)
+
+    def _get_browser_sign_in_available(self):
+        return self.host == PREFIX_DEV_HOST
 
     @property
     def is_public(self):
@@ -239,6 +262,14 @@ class BrowsePluginsModel(HasTraits):
 
         return package_installer.search_channel(self.channel_url), False
 
+    def do_sign_in_with_browser(self):
+        """Worker-thread safe: sign in to the channel's host in the browser
+        and list the channel again; return (packages, False). A channel the
+        signed-in account still cannot see raises ChannelAccessError."""
+        channel_auth.sign_in_to_channel_with_browser(self.channel_url)
+
+        return package_installer.search_channel(self.channel_url), False
+
     def take_token(self):
         """GUI thread: return the typed token, stripped, and clear the
         field."""
@@ -247,16 +278,22 @@ class BrowsePluginsModel(HasTraits):
 
         return token
 
-    def show_access_error(self, after_sign_in=False):
+    def show_access_error(self, after_sign_in=False, after_browser_sign_in=False):
         """GUI thread: the channel refused its listing — empty the list and
-        ask for a token, saying so when a token was just refused."""
+        ask for a sign-in, saying so when one was just refused."""
         self.packages = []
         self.selected = None
         self.loaded = True
         self.needs_sign_in = True
-        self.access_message = (
-            CHANNEL_TOKEN_REJECTED_MESSAGE if after_sign_in else CHANNEL_SIGN_IN_MESSAGE
-        )
+
+        if after_browser_sign_in:
+            self.access_message = CHANNEL_ACCOUNT_REJECTED_MESSAGE
+        elif after_sign_in:
+            self.access_message = CHANNEL_TOKEN_REJECTED_MESSAGE
+        elif self.browser_sign_in_available:
+            self.access_message = CHANNEL_BROWSER_SIGN_IN_MESSAGE
+        else:
+            self.access_message = CHANNEL_SIGN_IN_MESSAGE
 
     @observe("selected")
     def _update_details(self, event):

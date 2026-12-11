@@ -12,6 +12,7 @@
 
 # Standard library imports.
 import logging
+import subprocess
 from types import SimpleNamespace
 
 # Third-party imports.
@@ -19,6 +20,7 @@ import pytest
 
 # Microdrop package imports.
 from plugin_management import channel_auth, package_installer
+from plugin_management.consts import BROWSER_SIGN_IN_TIMEOUT_S
 
 LAB = "https://prefix.dev/lab"
 
@@ -61,6 +63,40 @@ def test_login_failure_never_exposes_the_token(fake_pixi, caplog):
     assert "s3cret" not in str(excinfo.value)
     assert channel_auth.REDACTED in str(excinfo.value)
     assert "s3cret" not in caplog.text
+
+
+def test_browser_sign_in_runs_the_oauth_auth_code_flow_with_a_timeout(fake_pixi):
+    channel_auth.sign_in_to_channel_with_browser(LAB)
+
+    argv, kwargs = fake_pixi.calls[0]
+    assert argv[1:] == [
+        "auth",
+        "login",
+        "prefix.dev",
+        "--oauth",
+        "--oauth-flow",
+        "auth-code",
+    ]
+    assert kwargs["timeout"] == BROWSER_SIGN_IN_TIMEOUT_S
+    assert kwargs["stdin"] == subprocess.DEVNULL and not kwargs.get("shell")
+
+
+def test_browser_sign_in_failure_raises(fake_pixi):
+    fake_pixi.result = SimpleNamespace(returncode=1, stdout="", stderr="denied")
+
+    with pytest.raises(package_installer.InstallError, match="denied"):
+        channel_auth.sign_in_to_channel_with_browser(LAB)
+
+
+def test_browser_sign_in_timeout_raises(monkeypatch):
+    def run(argv, **kwargs):
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(channel_auth.subprocess, "run", run)
+
+    with pytest.raises(package_installer.InstallError, match="no answer within"):
+        channel_auth.sign_in_to_channel_with_browser(LAB)
 
 
 def test_sign_out_failure_is_only_a_warning(fake_pixi, caplog):

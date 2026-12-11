@@ -16,6 +16,8 @@ import pytest
 # Microdrop package imports.
 from plugin_management import browse_model, channel_auth, package_installer
 from plugin_management.consts import (
+    CHANNEL_ACCOUNT_REJECTED_MESSAGE,
+    CHANNEL_BROWSER_SIGN_IN_MESSAGE,
     CHANNEL_SIGN_IN_MESSAGE,
     CHANNEL_TOKEN_REJECTED_MESSAGE,
 )
@@ -117,6 +119,7 @@ def test_drop_installed_keeps_an_unaffected_selection(monkeypatch):
 # --- channel tabs ---
 
 LAB = "https://prefix.dev/lab"
+SELF_HOSTED = "https://conda.example.org/lab"
 
 
 def _refuse(status):
@@ -150,13 +153,56 @@ def test_public_channel_never_asks_for_a_token(monkeypatch):
 
 
 def test_show_access_error_asks_for_a_token():
-    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+    model = browse_model.BrowsePluginsModel(channel_url=SELF_HOSTED, removable=True)
     model.set_packages([{"name": "a", "version": "1.0"}], False)
 
     model.show_access_error()
 
     assert model.needs_sign_in and model.packages == []
     assert model.access_message == CHANNEL_SIGN_IN_MESSAGE
+    assert not model.browser_sign_in_available
+
+
+def test_prefix_dev_channel_offers_the_browser_sign_in():
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+
+    model.show_access_error()
+
+    assert model.browser_sign_in_available
+    assert model.access_message == CHANNEL_BROWSER_SIGN_IN_MESSAGE
+
+
+def test_browser_sign_in_lists_the_channel(monkeypatch):
+    signed_in = []
+    monkeypatch.setattr(
+        channel_auth, "sign_in_to_channel_with_browser", signed_in.append
+    )
+    monkeypatch.setattr(
+        package_installer, "search_channel", lambda url: [{"name": "a"}]
+    )
+    monkeypatch.setattr(package_installer, "installed_plugin_dists", lambda: {})
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+    model.show_access_error()
+
+    model.set_packages(*model.do_sign_in_with_browser())
+
+    assert signed_in == [LAB]
+    assert not model.needs_sign_in and [p.name for p in model.packages] == ["a"]
+
+
+def test_browser_sign_in_to_an_account_without_access_says_so(monkeypatch):
+    monkeypatch.setattr(
+        channel_auth, "sign_in_to_channel_with_browser", lambda url: None
+    )
+    monkeypatch.setattr(package_installer, "search_channel", _refuse(403))
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+
+    with pytest.raises(package_installer.ChannelAccessError):
+        model.do_sign_in_with_browser()
+
+    model.show_access_error(after_browser_sign_in=True)
+
+    assert model.access_message == CHANNEL_ACCOUNT_REJECTED_MESSAGE
 
 
 def test_rejected_token_is_cleared_but_never_logged_out(monkeypatch):
