@@ -448,6 +448,18 @@ def test_uninstall_keeps_a_channel_still_in_use(tmp_path, monkeypatch):
     )
 
 
+def test_uninstall_keeps_a_channel_a_dependency_still_comes_from(tmp_path, monkeypatch):
+    before = [_source("lab-plugin", LAB), _source("lab-runtime", LAB, False)]
+    after = [_source("lab-runtime", LAB + "/", False)]
+    fake = _channels_run(monkeypatch, before, before, after, after)
+
+    package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
+
+    assert not any(
+        call[:3] == ["workspace", "channel", "remove"] for call in fake.calls
+    )
+
+
 def test_uninstall_never_drops_the_public_channel(tmp_path, monkeypatch):
     before = [_source("heater-microdrop-plugin", PLUGIN_CHANNEL_URL)]
     fake = _channels_run(monkeypatch, before, before, [])
