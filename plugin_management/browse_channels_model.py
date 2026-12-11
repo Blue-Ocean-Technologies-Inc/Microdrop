@@ -13,7 +13,7 @@ tab first, then one tab per channel the user added. Adding or removing a
 channel saves the list at once; a token is never part of it."""
 
 # Enthought library imports.
-from traits.api import HasTraits, Instance, List
+from traits.api import HasTraits, Instance, List, Str
 
 # Local imports.
 from .browse_model import BrowsePluginsModel
@@ -28,6 +28,13 @@ from .channels import (
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
+
+
+class ChannelUrlEntry(HasTraits):
+    """What the Add Channel dialog edits."""
+
+    #: The channel URL as typed; ``BrowseChannelsModel.add_channel`` checks it.
+    url = Str()
 
 
 class BrowseChannelsModel(HasTraits):
