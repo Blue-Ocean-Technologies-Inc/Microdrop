@@ -438,12 +438,6 @@ def known_channel_urls():
     return list(dict.fromkeys(urls))
 
 
-def read_cached_indexes(channel_urls):
-    """The cached package lists of every channel in ``channel_urls``, in
-    one list."""
-    return [package for url in channel_urls for package in read_cached_index(url)]
-
-
 def installed_plugin_dists() -> dict[str, str]:
     """{distribution name: version} for every installed distribution that
     exposes a ``microdrop.plugins`` entry point — i.e. every installed
