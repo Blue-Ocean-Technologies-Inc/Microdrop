@@ -20,7 +20,7 @@ traits off the GUI thread; ``do_update_all`` only returns data.
 import html
 
 # Enthought library imports.
-from traits.api import Bool, HasTraits, Instance, List, Str, Tuple
+from traits.api import Bool, Dict, HasTraits, Instance, List, Str, Tuple
 
 # Local imports.
 from . import package_installer
@@ -51,10 +51,12 @@ def _latest_by_name(packages) -> dict:
 class UpdateReport(HasTraits):
     """What the launch check found. ``updates`` rows are
     (name, installed_version, latest_version); ``new_plugins`` rows are
-    (name, latest_version)."""
+    (name, latest_version); ``update_channels`` maps each updated package name
+    to the channel URL it came from."""
 
     updates = List(Tuple(Str, Str, Str))
     new_plugins = List(Tuple(Str, Str))
+    update_channels = Dict(Str, Str)
 
     @property
     def has_content(self):
@@ -101,25 +103,44 @@ def compute_channels_update_report(channel_lists, installed, installed_channels)
     channel announces new plugins; a plugin installed from any channel is
     never new."""
     public_url = channel_lists[0][0]
+    normalized_channels = {
+        package_installer._normalized_package_name(name): url
+        for name, url in installed_channels.items()
+    }
+    installed_normalized = {
+        package_installer._normalized_package_name(name) for name in installed
+    }
     updates, new_plugins = [], []
+    update_channels = {}
 
     for channel_url, old, new in channel_lists:
         own = {
             name: version
             for name, version in installed.items()
-            if installed_channels.get(name, public_url) == channel_url
+            if normalized_channels.get(
+                package_installer._normalized_package_name(name), public_url
+            )
+            == channel_url
         }
         report = compute_update_report(old, new, own)
         updates.extend(report.updates)
+
+        for name, _installed, _latest in report.updates:
+            update_channels[name] = channel_url
 
         if channel_url == public_url:
             new_plugins = [
                 (name, version)
                 for name, version in report.new_plugins
-                if name not in installed
+                if package_installer._normalized_package_name(name)
+                not in installed_normalized
             ]
 
-    return UpdateReport(updates=sorted(updates), new_plugins=sorted(new_plugins))
+    return UpdateReport(
+        updates=sorted(updates),
+        new_plugins=sorted(new_plugins),
+        update_channels=update_channels,
+    )
 
 
 def fetch_added_channel_lists(channel_urls):
@@ -197,10 +218,16 @@ class UpdateDialogModel(HasTraits):
         (``hot_load_installed``). Returns
         ([(name, EnvChangeResult) successes], [(name, error) failures])."""
         succeeded, failed = [], []
+
         for name, _installed, _latest in self.report.updates:
+            channel_url = self.report.update_channels.get(name)
+
             try:
-                succeeded.append((name, package_installer.upgrade_package(name)))
+                succeeded.append(
+                    (name, package_installer.upgrade_package(name, channel_url))
+                )
             except package_installer.InstallError as e:
                 logger.warning(f"update of {name} failed: {e}")
                 failed.append((name, str(e)))
+
         return succeeded, failed

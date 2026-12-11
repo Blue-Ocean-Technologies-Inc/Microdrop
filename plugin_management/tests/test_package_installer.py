@@ -593,3 +593,13 @@ def test_known_channel_urls_survives_installed_channels_error(monkeypatch):
     )
 
     assert package_installer.known_channel_urls() == [PLUGIN_CHANNEL_URL]
+
+
+def test_plugin_channel_normalizes_package_name(monkeypatch):
+    monkeypatch.setattr(
+        package_installer,
+        "installed_package_channels",
+        lambda cwd=None: {"lab-plugin": LAB},
+    )
+
+    assert package_installer.plugin_channel("lab_plugin") == LAB

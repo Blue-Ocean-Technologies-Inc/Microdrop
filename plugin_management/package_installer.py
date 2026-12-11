@@ -540,7 +540,13 @@ def plugin_channel(name, cwd=None):
 
         return PLUGIN_CHANNEL_URL
 
-    return installed.get(name, PLUGIN_CHANNEL_URL)
+    target = _normalized_package_name(name)
+
+    for pkg_name, url in installed.items():
+        if _normalized_package_name(pkg_name) == target:
+            return url
+
+    return PLUGIN_CHANNEL_URL
 
 
 def _remove_channel_if_unused(channel_url, cwd):
