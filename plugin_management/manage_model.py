@@ -291,8 +291,10 @@ class ManagePluginsModel(HasTraits):
     def apply_channel_data(self, by_channel):
         """GUI-thread: refresh each row's available versions from freshly
         fetched per-channel data (the result of ``do_search_channel``)."""
+        public = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
+
         for row in self.installed_rows:
-            packages = by_channel.get(row.channel_url, ())
+            packages = by_channel.get(row.channel_url or public, ())
             row.available_versions = _available_versions(
                 row.dist_name, packages, row.version
             )
