@@ -237,3 +237,28 @@ def test_available_versions_normalizes_dist_and_conda_names(monkeypatch):
 
     assert len(model.installed_rows) == 1
     assert model.installed_rows[0].available_versions == ["0.2.0", "0.1.0"]
+
+
+def test_apply_channel_data_falls_back_to_public_when_channel_unknown(monkeypatch):
+    monkeypatch.setattr(
+        package_installer,
+        "installed_plugin_dists",
+        lambda: {"heater-microdrop-plugin": "1.0.0", "lab-plugin": "0.1.0"},
+    )
+    monkeypatch.setattr(package_installer, "read_cached_index", lambda url: [])
+    monkeypatch.setattr(package_installer, "documentation_url", lambda name: "")
+
+    model = ManagePluginsModel(manager=_FakeManager())
+    assert all(row.channel_url == "" for row in model.installed_rows)
+
+    model.apply_channel_data(
+        {
+            PLUGIN_CHANNEL_URL: [
+                {"name": "heater-microdrop-plugin", "version": "1.3.0"},
+            ]
+        }
+    )
+    by_name = {row.dist_name: row for row in model.installed_rows}
+
+    assert by_name["heater-microdrop-plugin"].available_versions == ["1.3.0", "1.0.0"]
+    assert by_name["lab-plugin"].available_versions == ["0.1.0"]
