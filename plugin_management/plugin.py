@@ -58,7 +58,11 @@ from .consts import (
 )
 from .i_plugin_group_manager import IPluginGroupManager
 from .update_controller import show_update_dialog
-from .update_model import compute_update_report
+from .update_model import (
+    compute_channels_update_report,
+    fetch_added_channel_lists,
+    installed_plugin_channels,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -387,7 +391,7 @@ class PluginManagementPlugin(Plugin):
 
     @observe("application:application_initialized")
     def _check_plugin_updates_on_launch(self, event):
-        """Fetch the plugins channel in the background and, when an
+        """Fetch every plugin channel in the background and, when an
         installed package has an update or new plugins appeared since the
         last launch, show the update dialog. Never blocks launch; offline
         (or any fetch failure) is silent. Colon-observe for the same
@@ -411,10 +415,21 @@ class PluginManagementPlugin(Plugin):
         @dramatiq.actor(max_retries=0, queue_name=SESSION_LISTENER_QUEUE)
         def plugin_update_check():
             try:
+                public, *added = package_installer.known_channel_urls()
+
                 # Read the previous launch's copy BEFORE the fetch rewrites it.
-                old = package_installer.read_cached_index()
-                new = package_installer.search_channel()
+                old = package_installer.read_cached_index(public)
+                new = package_installer.search_channel(public)
                 installed = package_installer.installed_plugin_dists()
+
+                # Plugins from added channels are checked against their own
+                # channel; one that cannot be listed is only left out.
+                report = compute_channels_update_report(
+                    [(public, old, new), *fetch_added_channel_lists(added)],
+                    installed,
+                    installed_plugin_channels(),
+                )
+
             except package_installer.InstallError as e:
                 logger.info(f"plugin update check skipped: {e}")
                 return
@@ -424,7 +439,7 @@ class PluginManagementPlugin(Plugin):
                 # read-only app home), which is not an InstallError.
                 logger.exception("plugin update check failed unexpectedly")
                 return
-            report = compute_update_report(old, new, installed)
+
             if not report.has_content:
                 logger.info("plugin update check: everything up to date")
                 return

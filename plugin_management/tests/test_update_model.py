@@ -8,33 +8,44 @@
 #
 # Thanks for using Microdrop open source!
 
-"""compute_update_report is a pure function — these run Qt-free."""
-from plugin_management.update_model import compute_update_report
+"""The update report is pure logic — these run Qt-free."""
+
+# Microdrop package imports.
+from plugin_management import package_installer
+from plugin_management.update_model import (
+    compute_channels_update_report,
+    compute_update_report,
+    fetch_added_channel_lists,
+)
 
 
 def _pkg(name, version):
     return {"name": name, "version": version}
 
 
-OLD = [_pkg("heater-microdrop-plugin", "1.0.0"),
-       _pkg("magnet-microdrop-plugin", "1.0.0")]
-NEW = [_pkg("heater-microdrop-plugin", "1.0.0"),
-       _pkg("heater-microdrop-plugin", "1.0.2"),
-       _pkg("magnet-microdrop-plugin", "1.0.0"),
-       _pkg("shiny-new-plugin", "0.1.0")]
+OLD = [
+    _pkg("heater-microdrop-plugin", "1.0.0"),
+    _pkg("magnet-microdrop-plugin", "1.0.0"),
+]
+NEW = [
+    _pkg("heater-microdrop-plugin", "1.0.0"),
+    _pkg("heater-microdrop-plugin", "1.0.2"),
+    _pkg("magnet-microdrop-plugin", "1.0.0"),
+    _pkg("shiny-new-plugin", "0.1.0"),
+]
 
 
 def test_update_detected_for_installed_older_version():
-    report = compute_update_report(
-        OLD, NEW, {"heater-microdrop-plugin": "1.0.0"})
-    assert report.updates == [
-        ("heater-microdrop-plugin", "1.0.0", "1.0.2")]
+    report = compute_update_report(OLD, NEW, {"heater-microdrop-plugin": "1.0.0"})
+    assert report.updates == [("heater-microdrop-plugin", "1.0.0", "1.0.2")]
 
 
 def test_no_update_when_installed_is_current_or_newer():
     report = compute_update_report(
-        OLD, NEW, {"heater-microdrop-plugin": "1.0.2",
-                   "magnet-microdrop-plugin": "2.0.0"})
+        OLD,
+        NEW,
+        {"heater-microdrop-plugin": "1.0.2", "magnet-microdrop-plugin": "2.0.0"},
+    )
     assert report.updates == []
 
 
@@ -46,8 +57,7 @@ def test_new_plugin_is_absent_from_old_cache_and_not_installed():
 def test_first_launch_baseline_reports_no_new_plugins():
     report = compute_update_report([], NEW, {"heater-microdrop-plugin": "1.0.0"})
     assert report.new_plugins == []
-    assert report.updates == [
-        ("heater-microdrop-plugin", "1.0.0", "1.0.2")]
+    assert report.updates == [("heater-microdrop-plugin", "1.0.0", "1.0.2")]
 
 
 def test_installed_but_gone_from_channel_is_ignored():
@@ -58,3 +68,57 @@ def test_installed_but_gone_from_channel_is_ignored():
 def test_has_content():
     assert not compute_update_report(OLD, OLD, {}).has_content
     assert compute_update_report(OLD, NEW, {}).has_content
+
+
+# --- every channel, each plugin against its own ---
+
+PUBLIC = "https://prefix.dev/microdrop-plugins"
+LAB = "https://prefix.dev/lab"
+
+
+def test_each_plugin_is_checked_against_its_own_channel():
+    lab_old = [_pkg("lab-plugin", "1.0.0")]
+    lab_new = [
+        _pkg("lab-plugin", "1.1.0"),
+        _pkg("heater-microdrop-plugin", "9.0.0"),
+        _pkg("lab-only-new", "0.1.0"),
+    ]
+    installed = {"heater-microdrop-plugin": "1.0.0", "lab-plugin": "1.0.0"}
+
+    report = compute_channels_update_report(
+        [(PUBLIC, OLD, NEW), (LAB, lab_old, lab_new)],
+        installed,
+        {"lab-plugin": LAB},
+    )
+
+    assert report.updates == [
+        ("heater-microdrop-plugin", "1.0.0", "1.0.2"),
+        ("lab-plugin", "1.0.0", "1.1.0"),
+    ]
+    assert report.new_plugins == [
+        ("lab-only-new", "0.1.0"),
+        ("shiny-new-plugin", "0.1.0"),
+    ]
+
+
+def test_plugin_installed_elsewhere_is_never_new():
+    lab_new = [_pkg("lab-plugin", "1.0.0"), _pkg("heater-microdrop-plugin", "1.0.0")]
+
+    report = compute_channels_update_report(
+        [(PUBLIC, OLD, OLD), (LAB, [_pkg("lab-plugin", "1.0.0")], lab_new)],
+        {"heater-microdrop-plugin": "1.0.0"},
+        {},
+    )
+
+    assert not report.has_content
+
+
+def test_added_channel_that_cannot_be_listed_is_left_out(monkeypatch, caplog):
+    def refuse(channel_url):
+        raise package_installer.ChannelAccessError("401 Unauthorized", 401)
+
+    monkeypatch.setattr(package_installer, "read_cached_index", lambda url: [])
+    monkeypatch.setattr(package_installer, "search_channel", refuse)
+
+    assert fetch_added_channel_lists([LAB]) == []
+    assert "refused access (HTTP 401)" in caplog.text

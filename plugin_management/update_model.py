@@ -8,29 +8,31 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Model for the launch update-check dialog: the diff between the fresh
-channel list, the previous launch's cached copy, and the installed set —
+"""Model for the launch update-check dialog: the diff between each channel's
+fresh list, the previous launch's cached copy, and the installed set —
 plus the worker-safe bulk update.
 
 Qt-free (project MVC rule): nothing here imports Qt/pyface or mutates
 traits off the GUI thread; ``do_update_all`` only returns data.
 """
+
+# Standard library imports.
 import html
 
+# Enthought library imports.
 from traits.api import Bool, HasTraits, Instance, List, Str, Tuple
 
-from logger.logger_service import get_logger
-
+# Local imports.
 from . import package_installer
 from .browse_model import _version_key
+
+# Logger import.
+from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
 #: Hint appended under the new-plugins list (install path lives elsewhere).
-NEW_PLUGINS_HINT = (
-    "<br><i>Install new plugins via Tools ▸ Manage Plugins ▸ "
-    "Browse.</i>"
-)
+NEW_PLUGINS_HINT = "<br><i>Install new plugins via Tools ▸ Manage Plugins ▸ Browse.</i>"
 
 
 def _latest_by_name(packages) -> dict:
@@ -75,17 +77,87 @@ def compute_update_report(old, new, installed) -> UpdateReport:
     updates = [
         (name, installed[name], latest)
         for name, latest in sorted(new_latest.items())
-        if name in installed
-        and _version_key(latest) > _version_key(installed[name])
+        if name in installed and _version_key(latest) > _version_key(installed[name])
     ]
     new_plugins = []
-    if old_names:                       # first launch: baseline only
+    if old_names:  # first launch: baseline only
         new_plugins = [
             (name, latest)
             for name, latest in sorted(new_latest.items())
             if name not in installed and name not in old_names
         ]
     return UpdateReport(updates=updates, new_plugins=new_plugins)
+
+
+def compute_channels_update_report(channel_lists, installed, installed_channels):
+    """Merge :func:`compute_update_report` over several channels.
+
+    ``channel_lists`` holds ``(channel URL, old list, new list)`` with the
+    public channel first; ``installed_channels`` maps a package name to the
+    channel it was installed from (``installed_package_channels``). Each
+    installed plugin is checked against its own channel only — one whose
+    channel is unknown against the public channel — so a newer build of the
+    same name elsewhere is never offered as its update. A plugin installed
+    from any channel is never new."""
+    public_url = channel_lists[0][0]
+    updates, new_plugins = [], {}
+
+    for channel_url, old, new in channel_lists:
+        own = {
+            name: version
+            for name, version in installed.items()
+            if installed_channels.get(name, public_url) == channel_url
+        }
+        report = compute_update_report(old, new, own)
+        updates.extend(report.updates)
+
+        for name, version in report.new_plugins:
+            if name not in installed:
+                new_plugins.setdefault(name, version)
+
+    return UpdateReport(
+        updates=sorted(updates), new_plugins=sorted(new_plugins.items())
+    )
+
+
+def fetch_added_channel_lists(channel_urls):
+    """Worker thread: ``(channel URL, old list, new list)`` for each added
+    channel in ``channel_urls``, reading its cache before the fetch rewrites
+    it. A channel that cannot be listed is left out with a warning."""
+    channel_lists = []
+
+    for channel_url in channel_urls:
+        old = package_installer.read_cached_index(channel_url)
+
+        try:
+            new = package_installer.search_channel(channel_url)
+
+        except package_installer.ChannelAccessError as e:
+            logger.warning(
+                f"plugin update check: {channel_url} refused access (HTTP {e.status})"
+            )
+            continue
+
+        except (package_installer.InstallError, OSError) as e:
+            logger.warning(f"plugin update check could not list {channel_url}: {e}")
+            continue
+
+        channel_lists.append((channel_url, old, new))
+
+    return channel_lists
+
+
+def installed_plugin_channels():
+    """Worker thread: the channel each installed package came from, or {}
+    when pixi cannot tell — every plugin is then checked against the public
+    channel, as before channels could be added."""
+    try:
+        return package_installer.installed_package_channels()
+
+    except package_installer.InstallError as e:
+        logger.warning(f"could not tell which channel each plugin came from: {e}")
+
+        return {}
 
 
 class UpdateDialogModel(HasTraits):
@@ -108,10 +180,13 @@ class UpdateDialogModel(HasTraits):
             for name, installed, latest in report.updates
         )
         if report.new_plugins:
-            self.new_plugins_html = "<br>".join(
-                f"<b>{html.escape(name)}</b> (v{html.escape(version)})"
-                for name, version in report.new_plugins
-            ) + NEW_PLUGINS_HINT
+            self.new_plugins_html = (
+                "<br>".join(
+                    f"<b>{html.escape(name)}</b> (v{html.escape(version)})"
+                    for name, version in report.new_plugins
+                )
+                + NEW_PLUGINS_HINT
+            )
 
     def do_update_all(self):
         """Worker-thread safe: upgrade every listed update to the latest
