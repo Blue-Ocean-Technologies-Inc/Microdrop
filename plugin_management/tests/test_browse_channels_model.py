@@ -14,9 +14,9 @@
 import pytest
 
 # Microdrop package imports.
-from plugin_management import paths
+from plugin_management import package_installer, paths
 from plugin_management.browse_channels_model import BrowseChannelsModel
-from plugin_management.channels import plugin_channels_preferences
+from plugin_management.channels import channel_index_file, plugin_channels_preferences
 
 LAB = "https://prefix.dev/lab"
 
@@ -25,6 +25,7 @@ LAB = "https://prefix.dev/lab"
 def channels_file(tmp_path, monkeypatch):
     """The added channels' file, and every cache file, under ``tmp_path``."""
     monkeypatch.setattr(paths, "plugin_index_file", lambda: tmp_path / "index.json")
+    monkeypatch.setattr(package_installer, "installed_plugin_dists", lambda: {})
 
     return tmp_path / "plugin_channels.ini"
 
@@ -94,3 +95,38 @@ def test_token_is_never_saved(channels_file):
     model.add_channel("https://prefix.dev/other")
 
     assert "s3cret" not in channels_file.read_text(encoding="utf-8")
+
+
+def test_remove_channel_keeps_cache_while_plugin_installed_from_it(
+    channels_file, monkeypatch
+):
+    monkeypatch.setattr(
+        package_installer, "installed_plugin_dists", lambda: {"lab_plugin": "1.0.0"}
+    )
+    monkeypatch.setattr(
+        package_installer,
+        "installed_package_channels",
+        lambda cwd=None: {"lab-plugin": LAB},
+    )
+    cache = channel_index_file(LAB)
+    cache.write_text('[{"name": "lab-plugin", "version": "1.0.0"}]', encoding="utf-8")
+
+    model = _model(channels_file)
+    tab = model.add_channel(LAB)
+    model.remove_channel(tab)
+
+    assert cache.exists()
+
+
+def test_remove_channel_deletes_cache_when_no_plugin_installed_from_it(
+    channels_file, monkeypatch
+):
+    monkeypatch.setattr(package_installer, "installed_plugin_dists", lambda: {})
+    cache = channel_index_file(LAB)
+    cache.write_text('[{"name": "lab-plugin", "version": "1.0.0"}]', encoding="utf-8")
+
+    model = _model(channels_file)
+    tab = model.add_channel(LAB)
+    model.remove_channel(tab)
+
+    assert not cache.exists()

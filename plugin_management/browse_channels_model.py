@@ -16,10 +16,12 @@ channel saves the list at once; a token is never part of it."""
 from traits.api import HasTraits, Instance, List, Str
 
 # Local imports.
+from . import package_installer
 from .browse_model import BrowsePluginsModel
 from .channels import (
     PluginChannelsPreferences,
     channel_index_file,
+    normalize_channel_url,
     plugin_channels_preferences,
     validate_channel_url,
 )
@@ -77,8 +79,9 @@ class BrowseChannelsModel(HasTraits):
         return tab
 
     def remove_channel(self, tab):
-        """Forget an added channel: drop its tab, saved URL and cached list.
-        Plugins installed from it stay installed. The public tab stays."""
+        """Forget an added channel: drop its tab and saved URL, and remove its
+        cached list unless an installed plugin still comes from it. Plugins
+        installed from it stay installed. The public tab stays."""
 
         if not tab.removable or tab not in self.tabs:
             return
@@ -87,12 +90,42 @@ class BrowseChannelsModel(HasTraits):
         self._save()
         self.selected_tab = self.tabs[0]
 
+        if self._has_installed_plugin_from(tab.channel_url):
+            return
+
         try:
             channel_index_file(tab.channel_url).unlink(missing_ok=True)
         except OSError as e:
             logger.warning(
                 f"could not delete the cached list of {tab.channel_url}: {e}"
             )
+
+    def _has_installed_plugin_from(self, channel_url):
+        """True when any installed plugin still comes from ``channel_url``."""
+        target = normalize_channel_url(channel_url)
+        plugin_names = {
+            package_installer._normalized_package_name(name)
+            for name in package_installer.installed_plugin_dists()
+        }
+
+        if not plugin_names:
+            return False
+
+        try:
+            installed = package_installer.installed_package_channels()
+        except package_installer.InstallError as e:
+            logger.warning(
+                f"could not check installed plugin channels before dropping "
+                f"cache of {channel_url}: {e}"
+            )
+
+            return True
+
+        return any(
+            normalize_channel_url(url) == target
+            for name, url in installed.items()
+            if package_installer._normalized_package_name(name) in plugin_names
+        )
 
     def _added_channel_urls(self):
         return [tab.channel_url for tab in self.tabs if tab.removable]
