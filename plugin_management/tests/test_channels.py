@@ -16,6 +16,7 @@ import pytest
 # Microdrop package imports.
 from plugin_management import paths
 from plugin_management.channels import (
+    channel_access_host,
     channel_access_status,
     channel_host,
     channel_index_file,
@@ -123,6 +124,26 @@ def test_missing_file_means_no_added_channels(tmp_path):
 )
 def test_channel_access_status(message, status):
     assert channel_access_status(message) == status
+
+
+@pytest.mark.parametrize(
+    "message, host",
+    [
+        (
+            "HTTP status client error (401 Unauthorized) for url "
+            "(https://prefix.dev/lab/noarch/repodata.json)",
+            "prefix.dev",
+        ),
+        (
+            "HTTP status client error (403 Forbidden) for url\n"
+            "  │   (https://prefix.dev\n  │   /lab/noarch/repodata.json)",
+            "prefix.dev",
+        ),
+        ("HTTP status client error (403 Forbidden)", ""),
+    ],
+)
+def test_channel_access_host(message, host):
+    assert channel_access_host(message) == host
 
 
 def test_public_channel_keeps_plugin_index_json(tmp_path, monkeypatch):
