@@ -352,6 +352,33 @@ def test_reinstall_failure_rolls_back_and_rematerializes(tmp_path, monkeypatch):
 
     assert (tmp_path / "pyproject.toml").read_text(encoding="utf-8") == "orig"
     assert ["install"] in calls
+    assert not package_installer._registered_channels
+
+
+def test_retry_after_a_rolled_back_install_adds_the_channel_again(
+    tmp_path, monkeypatch
+):
+    """The rollback restores a manifest that may not list the channel, so
+    the memo must not skip `pixi workspace channel add` on the retry."""
+    (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
+    calls = []
+    failures = [package_installer.InstallError("solve failed")]
+
+    def fake_run(args, cwd=None):
+        calls.append(list(args))
+
+        if args[:1] == ["add"] and failures:
+            raise failures.pop()
+
+    monkeypatch.setattr(package_installer, "_run", fake_run)
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+
+    with pytest.raises(package_installer.InstallError):
+        package_installer.install_from_channel("lab-plugin", LAB, cwd=tmp_path)
+
+    package_installer.install_from_channel("lab-plugin", LAB, cwd=tmp_path)
+
+    assert calls.count(["workspace", "channel", "add", LAB]) == 2
 
 
 # --- each installed plugin keeps its channel ---

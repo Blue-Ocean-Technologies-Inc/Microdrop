@@ -196,6 +196,10 @@ def install_from_channel(
         _run(["install"], cwd=cwd)
     except Exception:
         _restore(cwd, snapshot)
+
+        # The restored manifest may predate the channel: a retry must add it.
+        _registered_channels.discard((channel_url, str(cwd)))
+
         raise
     diff = _diff_or_none(before, _try_snapshot(cwd))
     logger.info(f"installed plugin '{spec}' from {channel_url}")
@@ -245,6 +249,10 @@ def reinstall_from_channel(
         _run(["install"], cwd=cwd)
     except Exception:
         _restore(cwd, snapshot)
+
+        # The restored manifest may predate the channel: a retry must add it.
+        _registered_channels.discard((channel_url, str(cwd)))
+
         try:
             _run(["install"], cwd=cwd)
         except InstallError as e:
