@@ -124,7 +124,7 @@ class UpdatePlan(HasTraits):
     about them before it starts."""
 
     #: The ``update_steps``, as ``(argv, cwd, plugin_name)`` triples
-    #: (``plugin_name`` is ``""`` for required steps, or the plugin name for
+    #: (``plugin_name`` is None for required steps, or the plugin name for
     #: best-effort added-channel re-adds).
     steps = List(Tuple())
 
@@ -242,13 +242,14 @@ def update_steps(
     branch=FALLBACK_BRANCH,
     added_channel_reinstall_arguments=(),
 ):
-    """The update as ``[(argv, cwd, plugin_name), ...]`` triples (empty
-    ``plugin_name`` for required steps, non-empty for best-effort added-channel
-    re-adds): log and reset the launcher ``repository``, check out ``branch``
-    (off a detached HEAD), pull it, run ``reinstall_arguments`` (public
-    plugins) then ``added_channel_reinstall_arguments`` (added-channel plugins,
-    duplicates dropped) in the ``workspace``, then install ``environment``
-    (pixi's default when None) from the result."""
+    """The update as ``[(argv, cwd, plugin_name), ...]`` triples
+    (``plugin_name`` is None for required steps, or the plugin name for
+    best-effort added-channel re-adds): log and reset the launcher
+    ``repository``, check out ``branch`` (off a detached HEAD), pull it, run
+    ``reinstall_arguments`` (public plugins) then
+    ``added_channel_reinstall_arguments`` (``(arguments, plugin_name)`` pairs
+    for added-channel plugins, duplicates dropped) in the ``workspace``, then
+    install ``environment`` (pixi's default when None) from the result."""
     repository = Path(repository)
     workspace = Path(workspace)
     install = ["pixi", "install"]
@@ -259,29 +260,24 @@ def update_steps(
     reinstall = dict.fromkeys(tuple(arguments) for arguments in reinstall_arguments)
     added_reinstall = {}
 
-    for item in added_channel_reinstall_arguments:
-        if item and isinstance(item[0], (list, tuple)):
-            arguments, plugin_name = item
-        else:
-            arguments, plugin_name = item, ""
-
+    for arguments, plugin_name in added_channel_reinstall_arguments:
         key = tuple(arguments)
 
         if key not in reinstall and key not in added_reinstall:
-            added_reinstall[key] = plugin_name or True
+            added_reinstall[key] = plugin_name
 
     return [
-        (list(GIT_STATUS_COMMAND), repository, ""),
-        (list(GIT_RESET_COMMAND), repository, ""),
+        (list(GIT_STATUS_COMMAND), repository, None),
+        (list(GIT_RESET_COMMAND), repository, None),
         # No --force: the reset just left the tree clean.
-        (["git", "checkout", branch], repository, ""),
-        (list(GIT_PULL_COMMAND), repository, ""),
-        *((["pixi", *arguments], workspace, "") for arguments in reinstall),
+        (["git", "checkout", branch], repository, None),
+        (list(GIT_PULL_COMMAND), repository, None),
+        *((["pixi", *arguments], workspace, None) for arguments in reinstall),
         *(
-            (["pixi", *arguments], workspace, label)
-            for arguments, label in added_reinstall.items()
+            (["pixi", *arguments], workspace, plugin_name)
+            for arguments, plugin_name in added_reinstall.items()
         ),
-        (install, workspace, ""),
+        (install, workspace, None),
     ]
 
 
@@ -355,7 +351,9 @@ def locate_update(prefix=None, plugins_provider=None):
 
 def manual_update_commands(steps):
     """``steps`` as shell lines a user can run by hand."""
-    return "\n".join(f'cd "{cwd}" && {" ".join(argv)}' for argv, cwd, *_rest in steps)
+    return "\n".join(
+        f'cd "{cwd}" && {" ".join(argv)}' for argv, cwd, _plugin_name in steps
+    )
 
 
 def _auth_warning_host(output, argv):
@@ -419,20 +417,17 @@ def run_update_steps(steps):
     EnvironmentUpdateError naming the first required command that could not
     start or exited non-zero; the steps after it do not run.
 
-    A best-effort step (3-tuple ``(argv, cwd, plugin_name_or_True)``, used for
-    added-channel re-adds) logs and records one user-facing warning per plugin
-    instead of aborting, so the rest of the update — including the final
-    ``pixi install`` — completes. Returns the list of recorded warning lines
-    (empty when every step succeeded)."""
+    A best-effort step (``(argv, cwd, plugin_name)`` with a non-None
+    ``plugin_name``, used for added-channel re-adds) logs and records one
+    user-facing warning per plugin instead of aborting, so the rest of the
+    update — including the final ``pixi install`` — completes. Returns the list
+    of recorded warning lines (empty when every step succeeded)."""
     # A pull that needs credentials fails instead of waiting on a prompt
     # nobody can see.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     warnings_by_key = {}
 
-    for step in steps:
-        argv, cwd, *rest = step
-        best_effort = bool(rest and rest[0])
-        plugin_name = rest[0] if rest and isinstance(rest[0], str) else ""
+    for argv, cwd, plugin_name in steps:
         command = " ".join(argv)
         logger.info(f"Environment update: running `{command}` in {cwd}")
 
@@ -451,7 +446,7 @@ def run_update_steps(steps):
         except OSError as e:
             message = f"`{command}` could not start: {e}"
 
-            if best_effort:
+            if plugin_name is not None:
                 logger.warning(f"Environment update: {message}")
                 _record_best_effort_warning(warnings_by_key, plugin_name, "", argv)
 
@@ -473,7 +468,7 @@ def run_update_steps(steps):
         if code != 0:
             message = f"`{command}` exited with code {code}"
 
-            if best_effort:
+            if plugin_name is not None:
                 logger.warning(f"Environment update: {message}")
                 _record_best_effort_warning(
                     warnings_by_key, plugin_name, "\n".join(tail), argv

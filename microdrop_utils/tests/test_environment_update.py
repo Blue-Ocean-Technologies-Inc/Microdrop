@@ -116,11 +116,11 @@ def test_locates_the_launcher_checkout_and_environment(tmp_path):
     plan = locate_update(prefix, provider)
 
     assert plan.steps == [
-        (["git", "status", "--porcelain"], repository, ""),
-        (["git", "reset", "--hard", "--no-recurse-submodules"], repository, ""),
-        (["git", "checkout", "master"], repository, ""),
-        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository, ""),
-        (["pixi", "install", "--environment", "prod"], workspace, ""),
+        (["git", "status", "--porcelain"], repository, None),
+        (["git", "reset", "--hard", "--no-recurse-submodules"], repository, None),
+        (["git", "checkout", "master"], repository, None),
+        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository, None),
+        (["pixi", "install", "--environment", "prod"], workspace, None),
     ]
     assert plan.plugins == []
     assert plan.branch == "master"
@@ -136,16 +136,16 @@ def test_the_installed_plugins_are_re_added_between_the_pull_and_install(
 
     assert plan.plugins == PLUGINS
     assert plan.steps == [
-        (["git", "status", "--porcelain"], repository, ""),
-        (["git", "reset", "--hard", "--no-recurse-submodules"], repository, ""),
-        (["git", "checkout", "master"], repository, ""),
-        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository, ""),
+        (["git", "status", "--porcelain"], repository, None),
+        (["git", "reset", "--hard", "--no-recurse-submodules"], repository, None),
+        (["git", "checkout", "master"], repository, None),
+        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository, None),
         # One channel registration covers every plugin from that channel.
-        (["pixi", "workspace", "channel", "add", CHANNEL], workspace, ""),
-        (["pixi", "add", "heater-microdrop-plugin"], workspace, ""),
-        (["pixi", "add", "magnet-microdrop-plugin==1.2.0"], workspace, ""),
-        (["pixi", "add", "gamepad-microdrop-plugin"], workspace, ""),
-        (["pixi", "install", "--environment", "prod"], workspace, ""),
+        (["pixi", "workspace", "channel", "add", CHANNEL], workspace, None),
+        (["pixi", "add", "heater-microdrop-plugin"], workspace, None),
+        (["pixi", "add", "magnet-microdrop-plugin==1.2.0"], workspace, None),
+        (["pixi", "add", "gamepad-microdrop-plugin"], workspace, None),
+        (["pixi", "install", "--environment", "prod"], workspace, None),
     ]
 
 
@@ -261,9 +261,13 @@ def test_manual_commands_name_every_step_and_folder(tmp_path):
 def test_a_failing_step_stops_the_update_with_its_output(tmp_path):
     never_run = tmp_path / "never_run"
     steps = [
-        ([sys.executable, "-c", "print('pulled')"], tmp_path),
-        ([sys.executable, "-c", "print('lock broken'); raise SystemExit(3)"], tmp_path),
-        ([sys.executable, "-c", f"open({str(never_run)!r}, 'w')"], tmp_path),
+        ([sys.executable, "-c", "print('pulled')"], tmp_path, None),
+        (
+            [sys.executable, "-c", "print('lock broken'); raise SystemExit(3)"],
+            tmp_path,
+            None,
+        ),
+        ([sys.executable, "-c", f"open({str(never_run)!r}, 'w')"], tmp_path, None),
     ]
 
     with pytest.raises(EnvironmentUpdateError, match="exited with code 3") as raised:
@@ -285,15 +289,15 @@ def test_public_plugins_are_re_added_before_added_channel_plugins(tmp_path):
 
     assert [p.name for p in plan.plugins] == ["heater-microdrop-plugin", "lab-plugin"]
     assert plan.steps == [
-        (["git", "status", "--porcelain"], repository, ""),
-        (["git", "reset", "--hard", "--no-recurse-submodules"], repository, ""),
-        (["git", "checkout", "master"], repository, ""),
-        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository, ""),
-        (["pixi", "workspace", "channel", "add", CHANNEL], workspace, ""),
-        (["pixi", "add", "heater-microdrop-plugin"], workspace, ""),
+        (["git", "status", "--porcelain"], repository, None),
+        (["git", "reset", "--hard", "--no-recurse-submodules"], repository, None),
+        (["git", "checkout", "master"], repository, None),
+        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository, None),
+        (["pixi", "workspace", "channel", "add", CHANNEL], workspace, None),
+        (["pixi", "add", "heater-microdrop-plugin"], workspace, None),
         (["pixi", "workspace", "channel", "add", lab], workspace, "lab-plugin"),
         (["pixi", "add", "lab-plugin"], workspace, "lab-plugin"),
-        (["pixi", "install", "--environment", "prod"], workspace, ""),
+        (["pixi", "install", "--environment", "prod"], workspace, None),
     ]
 
 
@@ -304,7 +308,7 @@ def test_a_failing_added_channel_step_continues_to_the_final_install(tmp_path, c
         "(https://prefix.dev/lab/noarch/repodata.json)"
     )
     steps = [
-        ([sys.executable, "-c", "print('public ok')"], tmp_path),
+        ([sys.executable, "-c", "print('public ok')"], tmp_path, None),
         (
             [sys.executable, "-c", "print('channel fail'); raise SystemExit(1)"],
             tmp_path,
@@ -315,7 +319,7 @@ def test_a_failing_added_channel_step_continues_to_the_final_install(tmp_path, c
             tmp_path,
             "lab-plugin",
         ),
-        ([sys.executable, "-c", f"open({str(final_ran)!r}, 'w')"], tmp_path),
+        ([sys.executable, "-c", f"open({str(final_ran)!r}, 'w')"], tmp_path, None),
     ]
 
     warnings = run_update_steps(steps)
@@ -347,7 +351,7 @@ def test_failing_added_channel_non_auth_reports_one_line_per_plugin(tmp_path):
 
 
 def test_a_missing_program_is_an_update_error(tmp_path):
-    steps = [(["definitely-not-a-real-program-xyz"], tmp_path)]
+    steps = [(["definitely-not-a-real-program-xyz"], tmp_path, None)]
 
     with pytest.raises(EnvironmentUpdateError, match="could not start"):
         run_update_steps(steps)

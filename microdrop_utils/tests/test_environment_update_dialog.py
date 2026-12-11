@@ -37,10 +37,10 @@ from microdrop_utils.environment_update import (
 )
 
 STEPS = [
-    (["git", "reset", "--hard"], Path("launcher")),
-    (["git", "pull"], Path("launcher")),
-    (["pixi", "add", "heater-microdrop-plugin"], Path("ws")),
-    (["pixi", "install"], Path("ws")),
+    (["git", "reset", "--hard"], Path("launcher"), None),
+    (["git", "pull"], Path("launcher"), None),
+    (["pixi", "add", "heater-microdrop-plugin"], Path("ws"), None),
+    (["pixi", "install"], Path("ws"), None),
 ]
 
 PLUGINS = [
