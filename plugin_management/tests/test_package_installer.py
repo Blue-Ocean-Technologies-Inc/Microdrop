@@ -120,6 +120,32 @@ def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch
         assert "HTTP status client error" not in str(excinfo.value)
 
 
+def test_404_is_access_error_only_in_search_channel(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
+    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+    monkeypatch.setattr(
+        package_installer.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(
+            returncode=1,
+            stdout="",
+            stderr="HTTP status client error (404 Not Found) for url "
+            "(https://prefix.dev/lab/noarch/repodata.json)",
+        ),
+    )
+
+    with pytest.raises(package_installer.ChannelAccessError) as excinfo:
+        package_installer.search_channel(LAB)
+
+    assert excinfo.value.status == 404
+
+    with pytest.raises(package_installer.InstallError) as excinfo:
+        package_installer.install_from_channel("p", LAB, cwd=tmp_path)
+
+    assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
+
+
 def test_search_channel_other_failures_stay_install_errors(monkeypatch):
     def offline(*args, **kwargs):
         raise package_installer.InstallError("dns error")

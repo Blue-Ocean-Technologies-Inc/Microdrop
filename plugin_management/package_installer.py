@@ -149,7 +149,7 @@ def _run(args, *, cwd=None):
         output = proc.stderr.strip() or proc.stdout.strip()
         status = channels.channel_access_status(output)
 
-        if status is not None:
+        if status in (401, 403):
             logger.warning(
                 f"`pixi {' '.join(args)}` refused access (HTTP {status}): {output}"
             )
@@ -434,7 +434,19 @@ def search_channel(channel_url: str = PLUGIN_CHANNEL_URL, *, cwd=None) -> list[d
     result, write it to the channel's app-data cache, and return the package
     list. Raises ChannelAccessError when the channel answered 401/403/404,
     InstallError on any other subprocess or parse failure."""
-    proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd)
+    try:
+        proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd)
+    except InstallError as e:
+        if not isinstance(e, ChannelAccessError):
+            status = channels.channel_access_status(str(e))
+
+            if status == 404:
+                raise ChannelAccessError(
+                    _access_error_message(str(e), status), status
+                ) from e
+
+        raise
+
     packages = _parse_search_json(proc.stdout)
     channels.channel_index_file(channel_url).write_text(
         json.dumps(packages), encoding="utf-8"
