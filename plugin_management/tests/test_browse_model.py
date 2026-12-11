@@ -159,7 +159,7 @@ def test_show_access_error_asks_for_a_token():
     assert model.access_message == CHANNEL_SIGN_IN_MESSAGE
 
 
-def test_rejected_token_is_logged_out_and_cleared(monkeypatch):
+def test_rejected_token_is_cleared_but_never_logged_out(monkeypatch):
     signed_in, signed_out = [], []
     monkeypatch.setattr(
         channel_auth,
@@ -178,7 +178,7 @@ def test_rejected_token_is_logged_out_and_cleared(monkeypatch):
     with pytest.raises(package_installer.ChannelAccessError):
         model.do_sign_in(token)
 
-    assert signed_in == [(LAB, "s3cret")] and signed_out == [LAB]
+    assert signed_in == [(LAB, "s3cret")] and signed_out == []
 
     model.show_access_error(after_sign_in=True)
 

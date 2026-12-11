@@ -232,17 +232,12 @@ class BrowsePluginsModel(HasTraits):
     def do_sign_in(self, token):
         """Worker-thread safe: store ``token`` for the channel's host and
         list the channel again; return (packages, False). A token the
-        channel still refuses is signed out again, so nothing is kept, and
-        the ChannelAccessError propagates."""
+        channel still refuses is not signed out: pixi keeps one credential
+        per host, so a logout could not restore the token it replaced. The
+        ChannelAccessError propagates so the tab asks again."""
         channel_auth.sign_in_to_channel(self.channel_url, token)
 
-        try:
-            return package_installer.search_channel(self.channel_url), False
-
-        except package_installer.ChannelAccessError:
-            channel_auth.sign_out_of_channel(self.channel_url)
-
-            raise
+        return package_installer.search_channel(self.channel_url), False
 
     def take_token(self):
         """GUI thread: return the typed token, stripped, and clear the
