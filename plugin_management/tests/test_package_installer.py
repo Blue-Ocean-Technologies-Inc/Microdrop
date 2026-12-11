@@ -794,5 +794,45 @@ def test_known_channel_urls_start_with_the_public_channel(monkeypatch):
         "plugin_channels_preferences",
         lambda: SimpleNamespace(channel_urls=[LAB, PLUGIN_CHANNEL_URL + "/"]),
     )
+    monkeypatch.setattr(package_installer, "installed_plugin_dists", lambda: {})
 
     assert package_installer.known_channel_urls() == [PLUGIN_CHANNEL_URL, LAB]
+
+
+def test_known_channel_urls_includes_installed_plugin_channels_not_deps(monkeypatch):
+    monkeypatch.setattr(
+        channels,
+        "plugin_channels_preferences",
+        lambda: SimpleNamespace(channel_urls=[]),
+    )
+    monkeypatch.setattr(
+        package_installer, "installed_plugin_dists", lambda: {"lab_plugin": "1.0.0"}
+    )
+    monkeypatch.setattr(
+        package_installer,
+        "installed_package_channels",
+        lambda cwd=None: {
+            "lab-plugin": LAB,
+            "numpy": "https://conda.anaconda.org/conda-forge",
+        },
+    )
+
+    assert package_installer.known_channel_urls() == [PLUGIN_CHANNEL_URL, LAB]
+
+
+def test_known_channel_urls_survives_installed_channels_error(monkeypatch):
+    monkeypatch.setattr(
+        channels,
+        "plugin_channels_preferences",
+        lambda: SimpleNamespace(channel_urls=[]),
+    )
+    monkeypatch.setattr(
+        package_installer, "installed_plugin_dists", lambda: {"lab-plugin": "1.0.0"}
+    )
+    monkeypatch.setattr(
+        package_installer,
+        "installed_package_channels",
+        lambda cwd=None: (_ for _ in ()).throw(package_installer.InstallError("boom")),
+    )
+
+    assert package_installer.known_channel_urls() == [PLUGIN_CHANNEL_URL]
