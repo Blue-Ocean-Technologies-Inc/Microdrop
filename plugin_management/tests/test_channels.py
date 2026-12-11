@@ -36,11 +36,39 @@ def test_normalise_strips_slash_and_lowercases_host_only():
 
 @pytest.mark.parametrize(
     "url",
-    ["prefix.dev/lab", "ftp://prefix.dev/lab", "https://prefix.dev", "https:///lab"],
+    [
+        "prefix.dev/lab",
+        "ftp://prefix.dev/lab",
+        "http://prefix.dev/lab",
+        "https://prefix.dev",
+        "https:///lab",
+    ],
 )
 def test_validate_rejects_non_channel_urls(url):
-    with pytest.raises(ValueError, match=r"http\(s\) channel URL"):
+    with pytest.raises(ValueError, match="Enter an https channel URL"):
         validate_channel_url(url, [])
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://user:S3cret@prefix.dev/lab",
+        "https://S3cret@prefix.dev/lab",
+        "https://prefix.dev/lab?token=S3cret",
+        "https://prefix.dev/lab#S3cret",
+        "https://conda.anaconda.org/t/S3cret/lab",
+        "http://user:S3cret@prefix.dev/lab",
+    ],
+)
+def test_validate_rejects_credentials_without_echoing_them(url):
+    with pytest.raises(ValueError, match="bare channel URL") as refused:
+        validate_channel_url(url, [])
+
+    assert "S3cret" not in str(refused.value)
+
+
+def test_validate_accepts_a_channel_named_t():
+    assert validate_channel_url("https://prefix.dev/t", []) == "https://prefix.dev/t"
 
 
 def test_validate_returns_the_normalised_url():

@@ -29,7 +29,13 @@ from .consts import PLUGIN_CHANNEL_URL, PLUGIN_CHANNELS_PREFERENCES_PATH
 
 #: Why a typed channel URL was refused.
 INVALID_CHANNEL_URL_MESSAGE = (
-    "Enter an http(s) channel URL, e.g. https://prefix.dev/my-channel."
+    "Enter an https channel URL, e.g. https://prefix.dev/my-channel."
+)
+CREDENTIALS_IN_CHANNEL_URL_MESSAGE = (
+    "A channel URL cannot carry a token, user name or password, which would "
+    "be saved in plain text. Add the bare channel URL, e.g. "
+    "https://prefix.dev/my-channel, and paste the token when the channel's "
+    "tab asks for it."
 )
 DUPLICATE_CHANNEL_MESSAGE = "This channel is already added."
 
@@ -55,14 +61,31 @@ def normalize_channel_url(url):
     )
 
 
+def _carries_credentials(url):
+    """True when ``url`` has user info, a query string, a fragment or an
+    anaconda-style ``/t/<token>/`` path segment — any place a token hides."""
+    parts = urlsplit(url)
+    segments = [segment for segment in parts.path.split("/") if segment]
+    token_segment = any(
+        segment == "t" and index + 1 < len(segments)
+        for index, segment in enumerate(segments)
+    )
+
+    return "@" in parts.netloc or "?" in url or "#" in url or token_segment
+
+
 def validate_channel_url(url, existing):
-    """Return ``url`` normalised, or raise ValueError when it is not an
-    http(s) channel URL or names the public channel or one of ``existing``.
-    """
+    """Return ``url`` normalised, or raise ValueError when it is not a bare
+    https channel URL or names the public channel or one of ``existing``.
+    Credentials are refused before anything is lowercased, and no message
+    repeats the URL."""
+    if _carries_credentials(url.strip()):
+        raise ValueError(CREDENTIALS_IN_CHANNEL_URL_MESSAGE)
+
     normalized = normalize_channel_url(url)
     parts = urlsplit(normalized)
 
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    if parts.scheme != "https" or not parts.hostname:
         raise ValueError(INVALID_CHANNEL_URL_MESSAGE)
 
     if not channel_name(normalized):
