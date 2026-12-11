@@ -20,9 +20,11 @@ those Events land here, where dialogs + threading are allowed.
 """
 
 # Standard library imports.
+import threading
 import webbrowser
 
 # Enthought library imports.
+from pyface.api import GUI
 from pyface.qt.QtCore import QTimer
 from pyface.qt.QtWidgets import QSplitter, QWidget
 from pyface.tasks.api import Task
@@ -83,7 +85,22 @@ class ManagePluginsController(SafeCancelTableController):
         super().init(info)  # Escape deselects instead of closing
         style_icon_toolbar(info.ui.control)
         self._tighten_splitters(info.ui.control)
+
+        if self.model.installed_rows and not self.model.has_installed_channels_cache():
+            self._refresh_installed_channels()
+
         return True
+
+    def _refresh_installed_channels(self):
+        """Fetch installed package channels on a daemon worker and apply on
+        the GUI thread so `pixi list --json` never blocks the UI."""
+        model = self.model
+
+        def _worker():
+            installed_channels = model.fetch_installed_channels()
+            GUI.invoke_later(model.apply_installed_channels, installed_channels)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     # --- details-pane collapse ---
     @observe("toggle_details")
@@ -132,15 +149,25 @@ class ManagePluginsController(SafeCancelTableController):
         # requiring the user to close and reopen this dialog.
         self.model.refresh()
         self.model.refresh_installed()
+        self._refresh_installed_channels()
 
     # --- Refresh Versions: re-fetch the channel, update the dropdowns ---
     def refresh_versions(self, info):
         model = info.object
+
+        def _work():
+            return model.fetch_installed_channels(), model.do_search_channel()
+
+        def _done(result):
+            installed_channels, by_channel = result
+            model.apply_installed_channels(installed_channels)
+            model.apply_channel_data(by_channel)
+
         self._run(
-            model.do_search_channel,
+            _work,
             title="Refreshing versions",
             message="Searching the plugin channel…",
-            done=lambda data: model.apply_channel_data(data),
+            done=_done,
         )
 
     def do_close(self, info):
@@ -257,6 +284,7 @@ class ManagePluginsController(SafeCancelTableController):
             done=lambda r: (
                 self.model.refresh(),
                 self.model.refresh_installed(),
+                self._refresh_installed_channels(),
                 finish_change(
                     self.task,
                     f"Uninstalled <b>{_esc(label)}</b>.",
@@ -305,6 +333,7 @@ class ManagePluginsController(SafeCancelTableController):
         )
         self.model.refresh()
         self.model.refresh_installed()
+        self._refresh_installed_channels()
         finish_change(self.task, msg_html, reason is None, reason or "")
 
     def _set_row_version(self, row, version):
