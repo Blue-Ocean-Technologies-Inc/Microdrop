@@ -123,7 +123,9 @@ class UpdatePlan(HasTraits):
     """A planned update: the commands to run and what the user is told
     about them before it starts."""
 
-    #: The ``update_steps``, as ``(argv, cwd)`` pairs.
+    #: The ``update_steps``, as ``(argv, cwd, plugin_name)`` triples
+    #: (``plugin_name`` is ``""`` for required steps, or the plugin name for
+    #: best-effort added-channel re-adds).
     steps = List(Tuple())
 
     #: The external plugins the steps re-add after the reset.
@@ -240,13 +242,13 @@ def update_steps(
     branch=FALLBACK_BRANCH,
     added_channel_reinstall_arguments=(),
 ):
-    """The update as ``[(argv, cwd), ...]`` (or ``(argv, cwd, True)`` for
-    best-effort added-channel re-adds): log and reset the launcher
-    ``repository``, check out ``branch`` (off a detached HEAD), pull it, run
-    ``reinstall_arguments`` (public plugins) then
-    ``added_channel_reinstall_arguments`` (added-channel plugins, duplicates
-    dropped) in the ``workspace``, then install ``environment`` (pixi's
-    default when None) from the result."""
+    """The update as ``[(argv, cwd, plugin_name), ...]`` triples (empty
+    ``plugin_name`` for required steps, non-empty for best-effort added-channel
+    re-adds): log and reset the launcher ``repository``, check out ``branch``
+    (off a detached HEAD), pull it, run ``reinstall_arguments`` (public
+    plugins) then ``added_channel_reinstall_arguments`` (added-channel plugins,
+    duplicates dropped) in the ``workspace``, then install ``environment``
+    (pixi's default when None) from the result."""
     repository = Path(repository)
     workspace = Path(workspace)
     install = ["pixi", "install"]
@@ -269,17 +271,17 @@ def update_steps(
             added_reinstall[key] = plugin_name or True
 
     return [
-        (list(GIT_STATUS_COMMAND), repository),
-        (list(GIT_RESET_COMMAND), repository),
+        (list(GIT_STATUS_COMMAND), repository, ""),
+        (list(GIT_RESET_COMMAND), repository, ""),
         # No --force: the reset just left the tree clean.
-        (["git", "checkout", branch], repository),
-        (list(GIT_PULL_COMMAND), repository),
-        *((["pixi", *arguments], workspace) for arguments in reinstall),
+        (["git", "checkout", branch], repository, ""),
+        (list(GIT_PULL_COMMAND), repository, ""),
+        *((["pixi", *arguments], workspace, "") for arguments in reinstall),
         *(
             (["pixi", *arguments], workspace, label)
             for arguments, label in added_reinstall.items()
         ),
-        (install, workspace),
+        (install, workspace, ""),
     ]
 
 

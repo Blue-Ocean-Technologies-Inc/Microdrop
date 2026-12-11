@@ -116,11 +116,11 @@ def test_locates_the_launcher_checkout_and_environment(tmp_path):
     plan = locate_update(prefix, provider)
 
     assert plan.steps == [
-        (["git", "status", "--porcelain"], repository),
-        (["git", "reset", "--hard", "--no-recurse-submodules"], repository),
-        (["git", "checkout", "master"], repository),
-        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository),
-        (["pixi", "install", "--environment", "prod"], workspace),
+        (["git", "status", "--porcelain"], repository, ""),
+        (["git", "reset", "--hard", "--no-recurse-submodules"], repository, ""),
+        (["git", "checkout", "master"], repository, ""),
+        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository, ""),
+        (["pixi", "install", "--environment", "prod"], workspace, ""),
     ]
     assert plan.plugins == []
     assert plan.branch == "master"
@@ -136,16 +136,16 @@ def test_the_installed_plugins_are_re_added_between_the_pull_and_install(
 
     assert plan.plugins == PLUGINS
     assert plan.steps == [
-        (["git", "status", "--porcelain"], repository),
-        (["git", "reset", "--hard", "--no-recurse-submodules"], repository),
-        (["git", "checkout", "master"], repository),
-        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository),
+        (["git", "status", "--porcelain"], repository, ""),
+        (["git", "reset", "--hard", "--no-recurse-submodules"], repository, ""),
+        (["git", "checkout", "master"], repository, ""),
+        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository, ""),
         # One channel registration covers every plugin from that channel.
-        (["pixi", "workspace", "channel", "add", CHANNEL], workspace),
-        (["pixi", "add", "heater-microdrop-plugin"], workspace),
-        (["pixi", "add", "magnet-microdrop-plugin==1.2.0"], workspace),
-        (["pixi", "add", "gamepad-microdrop-plugin"], workspace),
-        (["pixi", "install", "--environment", "prod"], workspace),
+        (["pixi", "workspace", "channel", "add", CHANNEL], workspace, ""),
+        (["pixi", "add", "heater-microdrop-plugin"], workspace, ""),
+        (["pixi", "add", "magnet-microdrop-plugin==1.2.0"], workspace, ""),
+        (["pixi", "add", "gamepad-microdrop-plugin"], workspace, ""),
+        (["pixi", "install", "--environment", "prod"], workspace, ""),
     ]
 
 
@@ -153,7 +153,7 @@ def test_the_reset_keeps_untracked_files_and_the_submodule(tmp_path):
     _repository, _workspace, prefix = _launcher(tmp_path)
 
     steps = locate_update(prefix, FakePluginsProvider(PLUGINS)).steps
-    git_commands = [argv for argv, _cwd in steps if argv[0] == "git"]
+    git_commands = [argv for argv, _cwd, _plugin in steps if argv[0] == "git"]
 
     assert ["git", "reset", "--hard", "--no-recurse-submodules"] in git_commands
     assert not any("clean" in argv for argv in git_commands)
@@ -165,7 +165,7 @@ def test_the_default_branch_is_checked_out_before_the_pull(tmp_path, monkeypatch
     asked = _fake_git(monkeypatch, returncode=0, stdout="origin/main\n")
 
     plan = locate_update(prefix, FakePluginsProvider())
-    git_commands = [argv for argv, _cwd in plan.steps if argv[0] == "git"]
+    git_commands = [argv for argv, _cwd, _plugin in plan.steps if argv[0] == "git"]
 
     assert plan.branch == "main"
     assert git_commands[1:4] == [
@@ -285,15 +285,15 @@ def test_public_plugins_are_re_added_before_added_channel_plugins(tmp_path):
 
     assert [p.name for p in plan.plugins] == ["heater-microdrop-plugin", "lab-plugin"]
     assert plan.steps == [
-        (["git", "status", "--porcelain"], repository),
-        (["git", "reset", "--hard", "--no-recurse-submodules"], repository),
-        (["git", "checkout", "master"], repository),
-        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository),
-        (["pixi", "workspace", "channel", "add", CHANNEL], workspace),
-        (["pixi", "add", "heater-microdrop-plugin"], workspace),
+        (["git", "status", "--porcelain"], repository, ""),
+        (["git", "reset", "--hard", "--no-recurse-submodules"], repository, ""),
+        (["git", "checkout", "master"], repository, ""),
+        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository, ""),
+        (["pixi", "workspace", "channel", "add", CHANNEL], workspace, ""),
+        (["pixi", "add", "heater-microdrop-plugin"], workspace, ""),
         (["pixi", "workspace", "channel", "add", lab], workspace, "lab-plugin"),
         (["pixi", "add", "lab-plugin"], workspace, "lab-plugin"),
-        (["pixi", "install", "--environment", "prod"], workspace),
+        (["pixi", "install", "--environment", "prod"], workspace, ""),
     ]
 
 

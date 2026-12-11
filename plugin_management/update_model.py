@@ -105,11 +105,11 @@ def compute_channels_update_report(channel_lists, installed, installed_channels)
     never new."""
     public_url = channel_lists[0][0]
     normalized_channels = {
-        package_installer._normalized_package_name(name): url
+        package_installer.normalize_package_name(name): url
         for name, url in installed_channels.items()
     }
     installed_normalized = {
-        package_installer._normalized_package_name(name) for name in installed
+        package_installer.normalize_package_name(name) for name in installed
     }
     updates, new_plugins = [], []
     update_channels = {}
@@ -119,7 +119,7 @@ def compute_channels_update_report(channel_lists, installed, installed_channels)
             name: version
             for name, version in installed.items()
             if normalized_channels.get(
-                package_installer._normalized_package_name(name), public_url
+                package_installer.normalize_package_name(name), public_url
             )
             == channel_url
         }
@@ -133,7 +133,7 @@ def compute_channels_update_report(channel_lists, installed, installed_channels)
             new_plugins = [
                 (name, version)
                 for name, version in report.new_plugins
-                if package_installer._normalized_package_name(name)
+                if package_installer.normalize_package_name(name)
                 not in installed_normalized
             ]
 

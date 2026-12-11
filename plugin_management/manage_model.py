@@ -218,7 +218,7 @@ class ManagePluginsModel(HasTraits):
             return None
 
         return {
-            package_installer._normalized_package_name(name): (
+            package_installer.normalize_package_name(name): (
                 channels.normalize_channel_url(url)
             )
             for name, url in installed.items()
@@ -254,7 +254,7 @@ class ManagePluginsModel(HasTraits):
 
         for manifest_name, label, dist_name, group_names in self.installed_plugins():
             current = dists.get(dist_name, "")
-            norm_name = package_installer._normalized_package_name(dist_name)
+            norm_name = package_installer.normalize_package_name(dist_name)
             channel_url = installed_channels.get(
                 norm_name, public if channels_known else ""
             )
@@ -286,18 +286,10 @@ class ManagePluginsModel(HasTraits):
     def apply_channel_data(self, by_channel):
         """GUI-thread: refresh each row's available versions from freshly
         fetched per-channel data (the result of ``do_search_channel``)."""
-        if isinstance(by_channel, dict):
-            for row in self.installed_rows:
-                packages = by_channel.get(row.channel_url, ())
-                row.available_versions = _available_versions(
-                    row.dist_name, packages, row.version
-                )
-
-            return
-
         for row in self.installed_rows:
+            packages = by_channel.get(row.channel_url, ())
             row.available_versions = _available_versions(
-                row.dist_name, by_channel, row.version
+                row.dist_name, packages, row.version
             )
 
     # --- worker-thread safe ops (no trait mutation) ---
