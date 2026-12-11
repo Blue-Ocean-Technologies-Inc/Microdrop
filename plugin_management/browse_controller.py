@@ -176,7 +176,20 @@ class BrowseChannelsController(SafeCancelTableController):
         if confirm(parent=None, title="Remove channel?", message=message) != YES:
             return
 
-        self.model.remove_channel(tab)
+        channel_url = tab.channel_url
+
+        if self.model.remove_channel(tab):
+            return
+
+        run_with_wait(
+            self.model.fetch_installed_channels,
+            title="Removing channel",
+            message=f"Checking installed plugins for {tab.title}…",
+            on_success=lambda installed: self.model.drop_channel_cache_if_unused(
+                channel_url, installed
+            ),
+            on_error=lambda _e: None,
+        )
 
     @observe("model:tabs:items:sign_in")
     def _on_sign_in(self, event):

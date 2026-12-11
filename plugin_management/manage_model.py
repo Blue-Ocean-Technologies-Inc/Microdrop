@@ -38,6 +38,15 @@ logger = get_logger(__name__)
 _installed_channels_cache = None
 
 
+def cached_installed_channels():
+    """A copy of the session cache of installed package channels, or None
+    before it has been loaded."""
+    if _installed_channels_cache is None:
+        return None
+
+    return dict(_installed_channels_cache)
+
+
 def _available_versions(dist_name, channel, current=""):
     """Versions of ``dist_name`` present in the cached ``channel`` package list,
     newest first. Always includes the currently-installed ``current`` version
