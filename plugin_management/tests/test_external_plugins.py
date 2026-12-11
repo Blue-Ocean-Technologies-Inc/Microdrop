@@ -138,9 +138,9 @@ def test_installed_external_plugins_carry_their_source_channel(tmp_path, monkeyp
 
     plugins = external_plugins.installed_external_plugins(tmp_path)
 
-    assert [(p.name, p.channel) for p in plugins] == [
-        ("heater-microdrop-plugin", PLUGIN_CHANNEL_URL),
-        ("lab-plugin", LAB),
+    assert [(p.name, p.channel, p.from_added_channel) for p in plugins] == [
+        ("heater-microdrop-plugin", PLUGIN_CHANNEL_URL, False),
+        ("lab-plugin", LAB, True),
     ]
 
 

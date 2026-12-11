@@ -273,6 +273,50 @@ def test_a_failing_step_stops_the_update_with_its_output(tmp_path):
     assert not never_run.exists()
 
 
+def test_public_plugins_are_re_added_before_added_channel_plugins(tmp_path):
+    repository, workspace, prefix = _launcher(tmp_path)
+    lab = "https://prefix.dev/lab"
+    mixed = [
+        ExternalPlugin(name="lab-plugin", channel=lab, from_added_channel=True),
+        ExternalPlugin(name="heater-microdrop-plugin", channel=CHANNEL),
+    ]
+
+    plan = locate_update(prefix, FakePluginsProvider(mixed))
+
+    assert [p.name for p in plan.plugins] == ["heater-microdrop-plugin", "lab-plugin"]
+    assert plan.steps == [
+        (["git", "status", "--porcelain"], repository),
+        (["git", "reset", "--hard", "--no-recurse-submodules"], repository),
+        (["git", "checkout", "master"], repository),
+        (["git", "pull", "--ff-only", "--no-recurse-submodules"], repository),
+        (["pixi", "workspace", "channel", "add", CHANNEL], workspace),
+        (["pixi", "add", "heater-microdrop-plugin"], workspace),
+        (["pixi", "workspace", "channel", "add", lab], workspace, True),
+        (["pixi", "add", "lab-plugin"], workspace, True),
+        (["pixi", "install", "--environment", "prod"], workspace),
+    ]
+
+
+def test_a_failing_added_channel_step_continues_to_the_final_install(tmp_path, caplog):
+    final_ran = tmp_path / "installed"
+    steps = [
+        ([sys.executable, "-c", "print('public ok')"], tmp_path),
+        (
+            [sys.executable, "-c", "print('401 Unauthorized'); raise SystemExit(1)"],
+            tmp_path,
+            True,
+        ),
+        ([sys.executable, "-c", f"open({str(final_ran)!r}, 'w')"], tmp_path),
+    ]
+
+    warnings = run_update_steps(steps)
+
+    assert final_ran.exists()
+    assert len(warnings) == 1
+    assert "exited with code 1" in warnings[0]
+    assert "exited with code 1" in caplog.text
+
+
 def test_a_missing_program_is_an_update_error(tmp_path):
     steps = [(["definitely-not-a-real-program-xyz"], tmp_path)]
 

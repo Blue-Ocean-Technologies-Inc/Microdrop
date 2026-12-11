@@ -28,7 +28,7 @@ from microdrop_utils.environment_update import (
 )
 
 # Local imports.
-from . import package_installer
+from . import channels, package_installer
 from .consts import PLUGIN_CHANNEL_URL
 
 
@@ -98,12 +98,15 @@ def installed_external_plugins(workspace=package_installer.WORKSPACE_DIR):
         return []
 
     sources = package_installer.installed_package_channels(workspace)
+    public_channel = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
 
     return [
         ExternalPlugin(
             name=name,
             version=_pinned_version(spec),
-            channel=sources.get(name, PLUGIN_CHANNEL_URL),
+            channel=(channel := sources.get(name, PLUGIN_CHANNEL_URL)),
+            from_added_channel=channels.normalize_channel_url(channel)
+            != public_channel,
         )
         for name, spec in declared
     ]
