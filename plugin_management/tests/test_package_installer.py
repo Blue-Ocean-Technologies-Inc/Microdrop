@@ -330,7 +330,7 @@ def test_reinstall_diffs_across_the_whole_cycle(tmp_path, monkeypatch):
     )
 
     assert ["remove", "my-plugin"] in fake.calls
-    assert ["add", "my-plugin==2.0"] in fake.calls
+    assert ["add", "https://c::my-plugin==2.0"] in fake.calls
     assert result.diff.changed == {
         "my-plugin": ("1.0", "2.0"),
         "scipy": ("1.10", "1.11"),
@@ -440,7 +440,7 @@ def test_version_pick_of_undeclared_plugin_adds_without_remove(tmp_path, monkeyp
 
     assert ["remove", "heater-microdrop-plugin"] not in fake.calls
     assert not any(call[:1] == ["update"] for call in fake.calls)
-    assert ["add", "heater-microdrop-plugin==1.13.1"] in fake.calls
+    assert ["add", "https://c::heater-microdrop-plugin==1.13.1"] in fake.calls
 
 
 def test_noop_upgrade_of_undeclared_plugin_raises_and_restores(tmp_path, monkeypatch):
@@ -655,6 +655,20 @@ def test_upgrade_uses_the_installed_source_channel(tmp_path, monkeypatch):
     package_installer.upgrade_package("lab-plugin", cwd=tmp_path)
 
     assert ["workspace", "channel", "add", LAB] in fake.calls
+    assert ["add", f"{LAB}::lab-plugin"] in fake.calls
+
+
+def test_install_from_added_channel_pins_the_channel(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(
+        package_installer, "_run", lambda args, cwd=None: calls.append(list(args))
+    )
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+
+    package_installer.install_from_channel("lab-plugin", LAB + "/", cwd=tmp_path)
+
+    assert ["add", f"{LAB}::lab-plugin"] in calls
 
 
 def test_uninstall_drops_an_orphaned_private_channel(tmp_path, monkeypatch):

@@ -92,5 +92,7 @@ class ExternalPluginsProvider(HasTraits):
         """Register the plugin's channel, then add it as it was installed."""
         return [
             package_installer.channel_add_arguments(plugin.channel),
-            package_installer.add_arguments(plugin.name, plugin.version or None),
+            package_installer.add_arguments(
+                plugin.name, plugin.version or None, plugin.channel
+            ),
         ]

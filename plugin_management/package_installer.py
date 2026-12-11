@@ -161,9 +161,18 @@ def channel_add_arguments(channel_url):
     return ["workspace", "channel", "add", channel_url]
 
 
-def add_arguments(name, version=None):
-    """The pixi arguments adding ``name``, pinned to ``version`` when given."""
-    return ["add", f"{name}=={version}" if version else name]
+def add_arguments(name, version=None, channel_url=None):
+    """The pixi arguments adding ``name``, pinned to ``version`` when given
+    and to ``channel_url`` when it is not the public channel."""
+    spec = f"{name}=={version}" if version else name
+
+    if channel_url:
+        normalized = channels.normalize_channel_url(channel_url)
+
+        if normalized != channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+            spec = f"{normalized}::{spec}"
+
+    return ["add", spec]
 
 
 def _ensure_channel_registered(channel_url, cwd):
@@ -198,7 +207,7 @@ def install_from_channel(
     spec = f"{name}=={version}" if version else name
     try:
         _ensure_channel_registered(channel_url, cwd)
-        _run(add_arguments(name, version), cwd=cwd)
+        _run(add_arguments(name, version, channel_url), cwd=cwd)
         _run(["install"], cwd=cwd)
     except Exception:
         _restore(cwd, snapshot)
@@ -280,7 +289,7 @@ def reinstall_from_channel(
         _ensure_channel_registered(channel_url, cwd)
 
         if is_declared or version:
-            _run(add_arguments(name, version), cwd=cwd)
+            _run(add_arguments(name, version, channel_url), cwd=cwd)
         else:
             _run(["update", name], cwd=cwd)
 
@@ -521,12 +530,21 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
                 dep_channel = installed_channels.get(dep_name, PLUGIN_CHANNEL_URL)
                 _ensure_channel_registered(dep_channel, cwd)
                 spec = f"{dep_name}>={dep_version}" if dep_version else dep_name
+                normalized = channels.normalize_channel_url(dep_channel)
+
+                if normalized != channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+                    spec = f"{normalized}::{spec}"
+
                 _run(["add", spec], cwd=cwd)
 
             _run(["remove", name], cwd=cwd)
             _run(["install"], cwd=cwd)
         except Exception:
             _restore(cwd, snapshot)
+
+            for dep_name in keep:
+                dep_channel = installed_channels.get(dep_name, PLUGIN_CHANNEL_URL)
+                _registered_channels.discard((dep_channel, str(cwd)))
 
             try:
                 _run(["install"], cwd=cwd)

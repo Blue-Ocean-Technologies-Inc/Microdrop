@@ -151,5 +151,5 @@ def test_reinstall_arguments_register_the_plugin_channel():
         ExternalPlugin(name="lab-plugin", channel=LAB)
     ) == [
         ["workspace", "channel", "add", LAB],
-        ["add", "lab-plugin"],
+        ["add", f"{LAB}::lab-plugin"],
     ]
