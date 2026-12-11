@@ -81,7 +81,7 @@ def test_do_update_all_skips_already_latest_and_upgrades_older(monkeypatch):
         requires_relaunch=False,
     )
 
-    def _fake_upgrade(name):
+    def _fake_upgrade(name, channel_url=None):
         upgraded.append(name)
         return app_result
 
@@ -128,7 +128,7 @@ def test_do_update_all_falls_back_when_installed_dists_raises(monkeypatch):
     def _fail_dists():
         raise InstallError("boom")
 
-    def _fake_upgrade(name):
+    def _fake_upgrade(name, channel_url=None):
         upgraded.append(name)
         return result
 
@@ -192,3 +192,33 @@ def test_added_channel_that_cannot_be_listed_is_left_out(monkeypatch, caplog):
 
     assert fetch_added_channel_lists([LAB]) == []
     assert "refused access (HTTP 401)" in caplog.text
+
+
+def test_channels_update_report_normalizes_names_and_passes_channel_on_upgrade(
+    monkeypatch,
+):
+    lab_old = [_pkg("lab_plugin", "1.0.0")]
+    lab_new = [_pkg("lab_plugin", "1.1.0")]
+
+    report = compute_channels_update_report(
+        [(PUBLIC, OLD, NEW), (LAB, lab_old, lab_new)],
+        {"lab_plugin": "1.0.0"},
+        {"lab-plugin": LAB},
+    )
+
+    assert report.updates == [("lab_plugin", "1.0.0", "1.1.0")]
+    assert report.update_channels == {"lab_plugin": LAB}
+
+    upgraded = []
+    monkeypatch.setattr(
+        package_installer,
+        "upgrade_package",
+        lambda name, channel_url=None: upgraded.append((name, channel_url)) or "ok",
+    )
+
+    model = UpdateDialogModel(report=report)
+    succeeded, failed = model.do_update_all()
+
+    assert failed == []
+    assert succeeded == [("lab_plugin", "ok")]
+    assert upgraded == [("lab_plugin", LAB)]

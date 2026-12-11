@@ -66,6 +66,7 @@ logger = get_logger(__name__)
 #: HSplit handle width and the pane layout spacing are both set to this.
 INSTALLED_SPLIT_GAP = 4
 
+
 def _esc(s):
     return escape_html_multiline(str(s))
 
@@ -197,7 +198,9 @@ class ManagePluginsController(SafeCancelTableController):
             self.model.manager, self.model.application, row.manifest_name, dist
         )
         self._run(
-            lambda: self.model.do_install_version(dist, new_version),
+            lambda: self.model.do_install_version(
+                dist, new_version, channel_url=row.channel_url
+            ),
             title="Installing version",
             message=f"Installing {label} {new_version}…",
             done=lambda r: self._finish_install_change(
@@ -228,7 +231,7 @@ class ManagePluginsController(SafeCancelTableController):
             self.model.manager, self.model.application, row.manifest_name, dist
         )
         self._run(
-            lambda: self.model.do_upgrade(dist),
+            lambda: self.model.do_upgrade(dist, channel_url=row.channel_url),
             title="Upgrading plugin",
             message=f"Upgrading {label}…",
             done=lambda r: self._finish_install_change(

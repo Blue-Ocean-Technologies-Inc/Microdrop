@@ -266,13 +266,15 @@ class ManagePluginsModel(HasTraits):
             )
 
     # --- worker-thread safe ops (no trait mutation) ---
-    def do_install_version(self, dist_name, version):
+    def do_install_version(self, dist_name, version, channel_url=None):
         """Replace a package with a specific version (version dropdown select)."""
-        return package_installer.reinstall_from_channel(dist_name, version=version)
+        return package_installer.reinstall_from_channel(
+            dist_name, channel_url, version=version
+        )
 
-    def do_upgrade(self, dist_name):
+    def do_upgrade(self, dist_name, channel_url=None):
         """Upgrade a package to the latest channel version (upgrade button)."""
-        return package_installer.upgrade_package(dist_name)
+        return package_installer.upgrade_package(dist_name, channel_url)
 
     def do_search_channel(self):
         """Re-fetch every channel's package list (Refresh Versions). Returns
