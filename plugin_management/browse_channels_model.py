@@ -104,7 +104,7 @@ class BrowseChannelsModel(HasTraits):
         """True when any installed plugin still comes from ``channel_url``."""
         target = normalize_channel_url(channel_url)
         plugin_names = {
-            package_installer._normalized_package_name(name)
+            package_installer.normalize_package_name(name)
             for name in package_installer.installed_plugin_dists()
         }
 
@@ -124,7 +124,7 @@ class BrowseChannelsModel(HasTraits):
         return any(
             normalize_channel_url(url) == target
             for name, url in installed.items()
-            if package_installer._normalized_package_name(name) in plugin_names
+            if package_installer.normalize_package_name(name) in plugin_names
         )
 
     def _added_channel_urls(self):

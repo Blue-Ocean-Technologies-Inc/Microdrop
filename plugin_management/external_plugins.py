@@ -13,7 +13,6 @@ Plugins, and how an environment update re-adds them, each from the channel
 it was installed from."""
 
 # Standard library imports.
-import re
 import tomllib
 from pathlib import Path
 
@@ -30,13 +29,6 @@ from microdrop_utils.environment_update import (
 # Local imports.
 from . import channels, package_installer
 from .consts import PLUGIN_CHANNEL_URL
-
-
-def _normalized_name(name):
-    """``name`` in PEP 503 normal form, so a conda package name matches its
-    Python distribution name (``heater-microdrop-plugin`` and
-    ``heater_microdrop_plugin`` are one package)."""
-    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def declared_dependencies(workspace=package_installer.WORKSPACE_DIR):
@@ -86,12 +78,13 @@ def installed_external_plugins(workspace=package_installer.WORKSPACE_DIR):
     own features are not external, so they are left out. Raises
     InstallError when the manifest or the environment cannot be read."""
     installed = {
-        _normalized_name(name) for name in package_installer.installed_plugin_dists()
+        package_installer.normalize_package_name(name)
+        for name in package_installer.installed_plugin_dists()
     }
     declared = [
         (name, spec)
         for name, spec in declared_dependencies(workspace).items()
-        if _normalized_name(name) in installed
+        if package_installer.normalize_package_name(name) in installed
     ]
 
     if not declared:
@@ -99,17 +92,21 @@ def installed_external_plugins(workspace=package_installer.WORKSPACE_DIR):
 
     sources = package_installer.installed_package_channels(workspace)
     public_channel = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
+    plugins = []
 
-    return [
-        ExternalPlugin(
-            name=name,
-            version=_pinned_version(spec),
-            channel=(channel := sources.get(name, PLUGIN_CHANNEL_URL)),
-            from_added_channel=channels.normalize_channel_url(channel)
-            != public_channel,
+    for name, spec in declared:
+        channel = sources.get(name, PLUGIN_CHANNEL_URL)
+        plugins.append(
+            ExternalPlugin(
+                name=name,
+                version=_pinned_version(spec),
+                channel=channel,
+                from_added_channel=channels.normalize_channel_url(channel)
+                != public_channel,
+            )
         )
-        for name, spec in declared
-    ]
+
+    return plugins
 
 
 @provides(IExternalPluginsProvider)

@@ -419,7 +419,7 @@ def read_cached_index(channel_url=PLUGIN_CHANNEL_URL) -> list[dict]:
         return []
 
 
-def _normalized_package_name(name):
+def normalize_package_name(name):
     """PEP 503 normal form so dist names match conda package names."""
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -429,7 +429,7 @@ def known_channel_urls():
     channel an installed plugin came from (so removing a channel tab does
     not orphan its installed plugins)."""
     added = channels.plugin_channels_preferences().channel_urls
-    plugin_names = {_normalized_package_name(name) for name in installed_plugin_dists()}
+    plugin_names = {normalize_package_name(name) for name in installed_plugin_dists()}
     installed = []
 
     if plugin_names:
@@ -437,7 +437,7 @@ def known_channel_urls():
             installed = [
                 url
                 for name, url in installed_package_channels().items()
-                if _normalized_package_name(name) in plugin_names
+                if normalize_package_name(name) in plugin_names
             ]
         except InstallError as e:
             logger.warning(f"could not read installed package channels: {e}")
@@ -552,10 +552,10 @@ def plugin_channel(name, cwd=None):
 
         return PLUGIN_CHANNEL_URL
 
-    target = _normalized_package_name(name)
+    target = normalize_package_name(name)
 
     for pkg_name, url in installed.items():
-        if _normalized_package_name(pkg_name) == target:
+        if normalize_package_name(pkg_name) == target:
             return url
 
     return PLUGIN_CHANNEL_URL
