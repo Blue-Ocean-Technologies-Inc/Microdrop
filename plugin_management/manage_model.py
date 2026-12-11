@@ -14,13 +14,19 @@ One row per plugin group (with its enable state) plus the enable/uninstall
 operations the controller invokes. No Qt, no dialogs, no threading — the
 controller (a Handler) owns those.
 """
+
+# Standard library imports.
 import html
 
+# Enthought library imports.
 from traits.api import Any, Bool, Event, HasTraits, Instance, List, Str, observe
 
+# Local imports.
 from . import package_installer
-from .browse_model import _version_key, _DETAILS_CSS
+from .browse_model import _DETAILS_CSS, _version_key
 from .group_manager import PluginGroupManager
+
+# Logger import.
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
@@ -31,9 +37,11 @@ def _available_versions(dist_name, channel, current=""):
     newest first. Always includes the currently-installed ``current`` version
     so the dropdown can preselect it even when the channel cache is stale or
     missing that build."""
-    versions = {str(pkg.get("version", ""))
-                for pkg in channel
-                if pkg.get("name") == dist_name and pkg.get("version")}
+    versions = {
+        str(pkg.get("version", ""))
+        for pkg in channel
+        if pkg.get("name") == dist_name and pkg.get("version")
+    }
     if current:
         versions.add(current)
     return sorted((v for v in versions if v), key=_version_key, reverse=True)
@@ -41,6 +49,7 @@ def _available_versions(dist_name, channel, current=""):
 
 class GroupRow(HasTraits):
     """One toggleable plugin group as shown in the dialog."""
+
     name = Str()
     label = Str()
     enabled = Bool(False)
@@ -53,15 +62,16 @@ class InstalledPackageRow(HasTraits):
     and installs the chosen build. The three Events are fired by the table's
     glyph columns; the controller observes them to open docs / upgrade /
     uninstall. Qt-free."""
-    name = Str()            # package (distribution) name, shown in the table
-    dist_name = Str()       # join key for versions + docs (== name here)
-    label = Str()           # friendly manifest label, used in dialogs
+
+    name = Str()  # package (distribution) name, shown in the table
+    dist_name = Str()  # join key for versions + docs (== name here)
+    label = Str()  # friendly manifest label, used in dialogs
     manifest_name = Str()
     group_names = List(Str)
 
-    version = Str()                 # current / selected version
+    version = Str()  # current / selected version
     available_versions = List(Str)  # dropdown choices, newest first
-    doc_url = Str()                 # repo/docs URL, "" until the plugin re-releases
+    doc_url = Str()  # repo/docs URL, "" until the plugin re-releases
 
     open_docs = Event()
     upgrade = Event()
@@ -71,8 +81,9 @@ class InstalledPackageRow(HasTraits):
         """True when the channel offers a newer version than the installed
         one. ``available_versions`` is newest-first and always contains the
         current version, so a differing head is exactly 'newer exists'."""
-        return (bool(self.available_versions)
-                and self.available_versions[0] != self.version)
+        return (
+            bool(self.available_versions) and self.available_versions[0] != self.version
+        )
 
 
 def format_installed_details_html(row):
@@ -80,11 +91,15 @@ def format_installed_details_html(row):
     The documentation URL is a real ``<a href>`` the HTMLEditor opens in the
     system browser; every value is HTML-escaped. Reuses the browse panel's CSS
     so both details views look the same in light/dark."""
+
     def esc(value):
         return html.escape(str(value if value is not None else ""))
 
-    doc = (f'<a href="{esc(row.doc_url)}">{esc(row.doc_url)}</a>' if row.doc_url
-           else "<i>Available after the plugin's next release.</i>")
+    doc = (
+        f'<a href="{esc(row.doc_url)}">{esc(row.doc_url)}</a>'
+        if row.doc_url
+        else "<i>Available after the plugin's next release.</i>"
+    )
     versions = ", ".join(esc(v) for v in row.available_versions) or esc(row.version)
     groups = ", ".join(esc(g) for g in row.group_names) or "—"
     detail_rows = [
@@ -94,12 +109,15 @@ def format_installed_details_html(row):
         ("Documentation", doc),
         ("Plugin groups", groups),
     ]
-    row_html = "".join(f"<tr><th>{label}</th><td>{value}</td></tr>"
-                       for label, value in detail_rows)
-    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
-            f"<style>{_DETAILS_CSS}</style></head><body>"
-            f"<h2>{esc(row.label or row.dist_name)}</h2><table>{row_html}</table>"
-            f"</body></html>")
+    row_html = "".join(
+        f"<tr><th>{label}</th><td>{value}</td></tr>" for label, value in detail_rows
+    )
+    return (
+        f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        f"<style>{_DETAILS_CSS}</style></head><body>"
+        f"<h2>{esc(row.label or row.dist_name)}</h2><table>{row_html}</table>"
+        f"</body></html>"
+    )
 
 
 class ManagePluginsModel(HasTraits):
@@ -124,7 +142,9 @@ class ManagePluginsModel(HasTraits):
         nothing is selected)."""
         self.installed_details_text = (
             format_installed_details_html(self.installed_selected)
-            if self.installed_selected else "")
+            if self.installed_selected
+            else ""
+        )
 
     def _rows_default(self):
         return self._build_rows()
@@ -145,12 +165,14 @@ class ManagePluginsModel(HasTraits):
         keep = self.installed_selected.dist_name if self.installed_selected else ""
         self.installed_rows = self._build_installed_rows()
         self.installed_selected = next(
-            (r for r in self.installed_rows if r.dist_name == keep), None)
+            (r for r in self.installed_rows if r.dist_name == keep), None
+        )
 
     def _build_rows(self):
         return [
-            GroupRow(name=group.name, label=group.label or group.name,
-                     enabled=group.loaded)
+            GroupRow(
+                name=group.name, label=group.label or group.name, enabled=group.loaded
+            )
             for group in self.manager.groups.values()
         ]
 
@@ -171,22 +193,28 @@ class ManagePluginsModel(HasTraits):
         """One row per installed plugin package, joining the manager's
         installed-plugin list with each dist's current version
         (``installed_plugin_dists``), available versions (cached channel index),
-        and documentation URL (``documentation_url``)."""
+        and documentation URL (``documentation_url``). Versions come from the
+        cached lists of every channel, so a plugin from an added channel
+        offers its versions too."""
         dists = package_installer.installed_plugin_dists()
-        channel = package_installer.read_cached_index()
+        channel = package_installer.read_cached_indexes(
+            package_installer.known_channel_urls()
+        )
         rows = []
         for manifest_name, label, dist_name, group_names in self.installed_plugins():
             current = dists.get(dist_name, "")
-            rows.append(InstalledPackageRow(
-                name=dist_name,
-                dist_name=dist_name,
-                label=label,
-                manifest_name=manifest_name,
-                group_names=list(group_names),
-                version=current,
-                available_versions=_available_versions(dist_name, channel, current),
-                doc_url=package_installer.documentation_url(dist_name),
-            ))
+            rows.append(
+                InstalledPackageRow(
+                    name=dist_name,
+                    dist_name=dist_name,
+                    label=label,
+                    manifest_name=manifest_name,
+                    group_names=list(group_names),
+                    version=current,
+                    available_versions=_available_versions(dist_name, channel, current),
+                    doc_url=package_installer.documentation_url(dist_name),
+                )
+            )
         return rows
 
     def apply_channel_data(self, channel):
@@ -194,23 +222,36 @@ class ManagePluginsModel(HasTraits):
         fetched ``channel`` data (the result of ``do_search_channel``)."""
         for row in self.installed_rows:
             row.available_versions = _available_versions(
-                row.dist_name, channel, row.version)
+                row.dist_name, channel, row.version
+            )
 
     # --- worker-thread safe ops (no trait mutation) ---
     def do_install_version(self, dist_name, version):
         """Replace a package with a specific version (version dropdown select)
         — a full remove + add, so nothing of the old build survives on disk."""
-        return package_installer.reinstall_from_channel(dist_name,
-                                                        version=version)
+        return package_installer.reinstall_from_channel(dist_name, version=version)
 
     def do_upgrade(self, dist_name):
         """Upgrade a package to the latest channel version (upgrade button)."""
         return package_installer.upgrade_package(dist_name)
 
     def do_search_channel(self):
-        """Re-fetch the channel package list (Refresh Versions). Returns the
-        data; the controller applies it on the GUI thread."""
-        return package_installer.search_channel()
+        """Re-fetch every channel's package list (Refresh Versions). Returns
+        the data; the controller applies it on the GUI thread. The public
+        channel's failure raises as before; an added channel that cannot be
+        listed contributes its cached list instead."""
+        public, *added = package_installer.known_channel_urls()
+        packages = list(package_installer.search_channel(public))
+
+        for channel_url in added:
+            try:
+                packages.extend(package_installer.search_channel(channel_url))
+
+            except package_installer.InstallError as e:
+                logger.warning(f"could not refresh {channel_url}, using its cache: {e}")
+                packages.extend(package_installer.read_cached_index(channel_url))
+
+        return packages
 
     def do_uninstall(self, dist_name):
         """Worker-thread safe: remove the package (no trait mutation)."""

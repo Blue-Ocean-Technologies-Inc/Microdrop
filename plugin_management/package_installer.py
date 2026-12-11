@@ -372,6 +372,20 @@ def read_cached_index(channel_url=PLUGIN_CHANNEL_URL) -> list[dict]:
         return []
 
 
+def known_channel_urls():
+    """The public channel's URL, then every channel the user added."""
+    added = channels.plugin_channels_preferences().channel_urls
+    urls = (channels.normalize_channel_url(url) for url in (PLUGIN_CHANNEL_URL, *added))
+
+    return list(dict.fromkeys(urls))
+
+
+def read_cached_indexes(channel_urls):
+    """The cached package lists of every channel in ``channel_urls``, in
+    one list."""
+    return [package for url in channel_urls for package in read_cached_index(url)]
+
+
 def installed_plugin_dists() -> dict[str, str]:
     """{distribution name: version} for every installed distribution that
     exposes a ``microdrop.plugins`` entry point — i.e. every installed

@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import pytest
 
 # Microdrop package imports.
-from plugin_management import package_installer, paths
+from plugin_management import channels, package_installer, paths
 from plugin_management.consts import PLUGIN_CHANNEL_URL
 
 LAB = "https://prefix.dev/lab"
@@ -449,3 +449,29 @@ def test_uninstall_channel_remove_failure_is_only_a_warning(
     package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
 
     assert "could not remove the unused channel" in caplog.text
+
+
+# --- versions from every channel ---
+
+
+def test_read_cached_indexes_concatenates_channels(tmp_path, monkeypatch):
+    public = tmp_path / "plugin_index.json"
+    public.write_text(json.dumps([{"name": "a"}]), encoding="utf-8")
+    monkeypatch.setattr(paths, "plugin_index_file", lambda: public)
+    channels.channel_index_file(LAB).write_text(
+        json.dumps([{"name": "lab-plugin"}]), encoding="utf-8"
+    )
+
+    packages = package_installer.read_cached_indexes([PLUGIN_CHANNEL_URL, LAB])
+
+    assert {package["name"] for package in packages} == {"a", "lab-plugin"}
+
+
+def test_known_channel_urls_start_with_the_public_channel(monkeypatch):
+    monkeypatch.setattr(
+        channels,
+        "plugin_channels_preferences",
+        lambda: SimpleNamespace(channel_urls=[LAB, PLUGIN_CHANNEL_URL + "/"]),
+    )
+
+    assert package_installer.known_channel_urls() == [PLUGIN_CHANNEL_URL, LAB]
