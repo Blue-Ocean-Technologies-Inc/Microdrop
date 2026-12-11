@@ -880,3 +880,39 @@ def test_reinstall_passes_conda_name_to_remove_and_add(tmp_path, monkeypatch):
 
     assert ["remove", "lab-plugin"] in fake_upgrade.calls
     assert ["add", f"{LAB}::lab-plugin"] in fake_upgrade.calls
+
+
+def test_uninstall_deletes_kept_cache_of_removed_channel(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "plugin_index_file", lambda: tmp_path / "index.json")
+    monkeypatch.setattr(
+        channels,
+        "plugin_channels_preferences",
+        lambda: SimpleNamespace(channel_urls=[]),
+    )
+    cache = channels.channel_index_file(LAB)
+    cache.write_text('[{"name": "lab-plugin", "version": "1.0"}]', encoding="utf-8")
+
+    before = [_source("lab-plugin", LAB)]
+    _channels_run(monkeypatch, before, before, [], [])
+
+    package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
+
+    assert not cache.exists()
+
+
+def test_uninstall_keeps_cache_of_saved_channel(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "plugin_index_file", lambda: tmp_path / "index.json")
+    monkeypatch.setattr(
+        channels,
+        "plugin_channels_preferences",
+        lambda: SimpleNamespace(channel_urls=[LAB]),
+    )
+    cache = channels.channel_index_file(LAB)
+    cache.write_text('[{"name": "lab-plugin", "version": "1.0"}]', encoding="utf-8")
+
+    before = [_source("lab-plugin", LAB)]
+    _channels_run(monkeypatch, before, before, [], [])
+
+    package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
+
+    assert cache.exists()
