@@ -78,13 +78,72 @@ def sign_in_to_channel(channel_url, token):
     logger.info(f"signed in to {host}")
 
 
-def sign_in_to_channel_with_browser(channel_url):
+def _terminate_process(proc):
+    """Best-effort termination of a running auth subprocess."""
+    if proc.poll() is not None:
+        return
+
+    try:
+        proc.terminate()
+    except OSError:
+        # Process already exited between poll() and terminate().
+        pass
+
+
+def _run_auth_popen(arguments, *, timeout=None, cancel=None):
+    """Run ``pixi auth <arguments>`` via Popen so ``cancel`` can terminate it.
+
+    Return (succeeded, combined output). Raises InstallError when pixi cannot
+    be found.
+    """
+    if cancel is not None and cancel.cancelled:
+        return False, ""
+
+    try:
+        proc = subprocess.Popen(
+            [package_installer._pixi_executable(), "auth", *arguments],
+            cwd=str(package_installer.WORKSPACE_DIR),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except OSError as e:
+        return False, str(e)
+
+    if cancel is not None:
+        cancel.add_callback(lambda: _terminate_process(proc))
+
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+        proc.communicate()
+
+        return False, f"no answer within {timeout} seconds"
+
+    return proc.returncode == 0, ((stderr or "").strip() or (stdout or "").strip())
+
+
+def sign_in_to_channel_with_browser(channel_url, *, cancel=None):
     """Sign in to ``channel_url``'s host in the user's browser and store the
-    resulting credential. Blocks until the browser sign-in finishes or
-    BROWSER_SIGN_IN_TIMEOUT_S passes. Raises InstallError when it fails."""
+    resulting credential. Blocks until the browser sign-in finishes,
+    ``cancel`` terminates the process, or BROWSER_SIGN_IN_TIMEOUT_S passes.
+    Raises InstallError when it fails."""
     host = channel_host(channel_url)
     arguments = ["login", host, "--oauth", "--oauth-flow", "auth-code"]
-    succeeded, output = _run_auth(arguments, timeout=BROWSER_SIGN_IN_TIMEOUT_S)
+    succeeded, output = _run_auth_popen(
+        arguments, timeout=BROWSER_SIGN_IN_TIMEOUT_S, cancel=cancel
+    )
+
+    if cancel is not None and cancel.cancelled:
+        logger.info(f"cancelled browser sign-in to {host}")
+
+        return
 
     if not succeeded:
         logger.error(f"pixi auth login {host} in the browser failed")

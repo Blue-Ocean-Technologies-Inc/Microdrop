@@ -39,7 +39,10 @@ from microdrop_application.dialogs.pyface_wrapper import (
 
 # Microdrop utils imports.
 from microdrop_utils.icon_toolbar import style_icon_toolbar
-from microdrop_utils.threaded_progress import run_with_wait
+from microdrop_utils.threaded_progress import (
+    run_with_cancellable_wait,
+    run_with_wait,
+)
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
@@ -111,6 +114,7 @@ class BrowseChannelsController(SafeCancelTableController):
 
         if tab is not None and not tab.loaded:
             GUI.invoke_later(self._load, tab, message="Fetching available plugins…")
+
     def refresh(self, info):
         """Re-fetch the shown tab's plugin list from its channel."""
         self._load(self.model.selected_tab, message="Refreshing plugin list…")
@@ -217,8 +221,8 @@ class BrowseChannelsController(SafeCancelTableController):
     def _sign_in_with_browser(self, tab):
         """Sign in to the tab's host in the browser on a worker (pixi waits,
         up to its timeout, for the browser to finish), then list the channel
-        again."""
-        run_with_wait(
+        again. Cancellable and not stay-on-top so the browser stays usable."""
+        run_with_cancellable_wait(
             tab.do_sign_in_with_browser,
             title="Signing in",
             message=f"Finish signing in to {tab.host} in your web browser…",
