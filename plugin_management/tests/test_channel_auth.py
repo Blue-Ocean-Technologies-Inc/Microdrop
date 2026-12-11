@@ -22,7 +22,39 @@ import pytest
 from plugin_management import channel_auth, package_installer
 from plugin_management.consts import BROWSER_SIGN_IN_TIMEOUT_S
 
+# Microdrop utils imports.
+from microdrop_utils.threaded_progress import CancelHandle
+
 LAB = "https://prefix.dev/lab"
+
+
+class _FakePopen:
+    def __init__(self, returncode=0, stdout="", stderr="", *, on_communicate=None):
+        self.returncode = returncode
+        self._stdout = stdout
+        self._stderr = stderr
+        self._on_communicate = on_communicate
+        self.terminated = False
+        self.killed = False
+        self.timeout_seen = None
+
+    def poll(self):
+        return None if not (self.terminated or self.killed) else self.returncode
+
+    def terminate(self):
+        self.terminated = True
+
+    def kill(self):
+        self.killed = True
+
+    def communicate(self, timeout=None):
+        if timeout is not None:
+            self.timeout_seen = timeout
+
+        if self._on_communicate is not None and timeout is not None:
+            return self._on_communicate(self, timeout)
+
+        return self._stdout, self._stderr
 
 
 @pytest.fixture
@@ -41,6 +73,24 @@ def fake_pixi(monkeypatch):
     fake_pixi.result = SimpleNamespace(returncode=0, stdout="", stderr="")
 
     return fake_pixi
+
+
+@pytest.fixture
+def fake_popen(monkeypatch):
+    """Record every Popen argv; each call returns ``fake_popen.proc``."""
+    calls = []
+
+    def popen(argv, **kwargs):
+        calls.append((argv, kwargs))
+
+        return fake_popen.proc
+
+    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(channel_auth.subprocess, "Popen", popen)
+    fake_popen.calls = calls
+    fake_popen.proc = _FakePopen()
+
+    return fake_popen
 
 
 def test_sign_in_passes_the_token_as_one_argv_item(fake_pixi):
@@ -65,10 +115,10 @@ def test_login_failure_never_exposes_the_token(fake_pixi, caplog):
     assert "s3cret" not in caplog.text
 
 
-def test_browser_sign_in_runs_the_oauth_auth_code_flow_with_a_timeout(fake_pixi):
+def test_browser_sign_in_runs_the_oauth_auth_code_flow_with_a_timeout(fake_popen):
     channel_auth.sign_in_to_channel_with_browser(LAB)
 
-    argv, kwargs = fake_pixi.calls[0]
+    argv, kwargs = fake_popen.calls[0]
     assert argv[1:] == [
         "auth",
         "login",
@@ -77,26 +127,51 @@ def test_browser_sign_in_runs_the_oauth_auth_code_flow_with_a_timeout(fake_pixi)
         "--oauth-flow",
         "auth-code",
     ]
-    assert kwargs["timeout"] == BROWSER_SIGN_IN_TIMEOUT_S == 120
+    assert fake_popen.proc.timeout_seen == BROWSER_SIGN_IN_TIMEOUT_S == 120
     assert kwargs["stdin"] == subprocess.DEVNULL and not kwargs.get("shell")
 
 
-def test_browser_sign_in_failure_raises(fake_pixi):
-    fake_pixi.result = SimpleNamespace(returncode=1, stdout="", stderr="denied")
+def test_browser_sign_in_failure_raises(fake_popen):
+    fake_popen.proc = _FakePopen(returncode=1, stderr="denied")
 
     with pytest.raises(package_installer.InstallError, match="denied"):
         channel_auth.sign_in_to_channel_with_browser(LAB)
 
 
-def test_browser_sign_in_timeout_raises(monkeypatch):
-    def run(argv, **kwargs):
-        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+def test_browser_sign_in_timeout_kills_and_raises(fake_popen):
+    def raise_timeout(proc, timeout):
+        raise subprocess.TimeoutExpired(["pixi"], timeout)
 
-    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
-    monkeypatch.setattr(channel_auth.subprocess, "run", run)
+    fake_popen.proc = _FakePopen(on_communicate=raise_timeout)
 
     with pytest.raises(package_installer.InstallError, match="no answer within"):
         channel_auth.sign_in_to_channel_with_browser(LAB)
+
+    assert fake_popen.proc.killed
+
+
+def test_browser_sign_in_cancel_terminates_process(fake_popen):
+    handle = CancelHandle()
+
+    def cancel_mid_wait(proc, timeout):
+        handle.cancel()
+
+        return "", "terminated"
+
+    fake_popen.proc = _FakePopen(returncode=1, on_communicate=cancel_mid_wait)
+
+    channel_auth.sign_in_to_channel_with_browser(LAB, cancel=handle)
+
+    assert fake_popen.proc.terminated
+
+
+def test_browser_sign_in_skips_popen_when_already_cancelled(fake_popen):
+    handle = CancelHandle()
+    handle.cancel()
+
+    channel_auth.sign_in_to_channel_with_browser(LAB, cancel=handle)
+
+    assert fake_popen.calls == []
 
 
 def test_sign_out_failure_is_only_a_warning(fake_pixi, caplog):

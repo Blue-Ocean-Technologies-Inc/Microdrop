@@ -265,11 +265,20 @@ class BrowsePluginsModel(HasTraits):
 
         return package_installer.search_channel(self.channel_url), False
 
-    def do_sign_in_with_browser(self):
+    def do_sign_in_with_browser(self, cancel=None):
         """Worker-thread safe: sign in to the channel's host in the browser
-        and list the channel again; return (packages, False). A channel the
-        signed-in account still cannot see raises ChannelAccessError."""
-        channel_auth.sign_in_to_channel_with_browser(self.channel_url)
+        and list the channel again; return (packages, False), or None if
+        cancelled. A channel the signed-in account still cannot see raises
+        ChannelAccessError."""
+        if cancel is None:
+            channel_auth.sign_in_to_channel_with_browser(self.channel_url)
+        else:
+            channel_auth.sign_in_to_channel_with_browser(
+                self.channel_url, cancel=cancel
+            )
+
+        if cancel is not None and cancel.cancelled:
+            return None
 
         return package_installer.search_channel(self.channel_url), False
 
