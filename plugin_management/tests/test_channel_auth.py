@@ -77,7 +77,7 @@ def test_browser_sign_in_runs_the_oauth_auth_code_flow_with_a_timeout(fake_pixi)
         "--oauth-flow",
         "auth-code",
     ]
-    assert kwargs["timeout"] == BROWSER_SIGN_IN_TIMEOUT_S
+    assert kwargs["timeout"] == BROWSER_SIGN_IN_TIMEOUT_S == 120
     assert kwargs["stdin"] == subprocess.DEVNULL and not kwargs.get("shell")
 
 
