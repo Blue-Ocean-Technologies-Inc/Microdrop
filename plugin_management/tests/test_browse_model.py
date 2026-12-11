@@ -205,6 +205,28 @@ def test_browser_sign_in_to_an_account_without_access_says_so(monkeypatch):
     assert model.access_message == CHANNEL_ACCOUNT_REJECTED_MESSAGE
 
 
+def test_sign_out_of_a_private_channel_asks_for_a_sign_in_again(monkeypatch):
+    signed_out = []
+    monkeypatch.setattr(channel_auth, "sign_out_of_channel", signed_out.append)
+    monkeypatch.setattr(package_installer, "search_channel", _refuse(401))
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+
+    with pytest.raises(package_installer.ChannelAccessError):
+        model.do_sign_out()
+
+    assert signed_out == [LAB]
+
+
+def test_sign_out_of_a_public_channel_lists_it_again(monkeypatch):
+    monkeypatch.setattr(channel_auth, "sign_out_of_channel", lambda url: None)
+    monkeypatch.setattr(
+        package_installer, "search_channel", lambda url: [{"name": "a"}]
+    )
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+
+    assert model.do_sign_out() == ([{"name": "a"}], False)
+
+
 def test_rejected_token_is_cleared_but_never_logged_out(monkeypatch):
     signed_in, signed_out = [], []
     monkeypatch.setattr(

@@ -97,7 +97,12 @@ channel_page_view = View(
                 editor=HTMLEditor(open_externally=True),
             ),
         ),
-        HGroup(spring, UItem("remove_channel"), visible_when="removable"),
+        HGroup(
+            spring,
+            UItem("sign_out"),
+            UItem("remove_channel"),
+            visible_when="removable",
+        ),
     ),
 )
 

@@ -205,6 +205,9 @@ class BrowsePluginsModel(HasTraits):
     #: Sign in to the channel's host in the browser and list it again.
     sign_in_with_browser = Button("Sign in with browser")
 
+    #: Sign this computer out of the channel's host and list it again.
+    sign_out = Button("Sign out")
+
     #: Forget this added channel (its installed plugins stay installed).
     remove_channel = Button("Remove channel")
 
@@ -269,6 +272,15 @@ class BrowsePluginsModel(HasTraits):
         channel_auth.sign_in_to_channel_with_browser(self.channel_url)
 
         return package_installer.search_channel(self.channel_url), False
+
+    def do_sign_out(self):
+        """Worker-thread safe: remove the credential of the channel's host —
+        for every channel on it — and list the channel again, like
+        ``fetch_data``. A private channel then raises ChannelAccessError, so
+        the tab asks for a sign-in."""
+        channel_auth.sign_out_of_channel(self.channel_url)
+
+        return self.fetch_data()
 
     def take_token(self):
         """GUI thread: return the typed token, stripped, and clear the

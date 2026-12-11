@@ -10,12 +10,13 @@
 
 """Controller of the tabbed Browse Plugins window: list each channel when its
 tab is first shown, install the selected package of the shown tab, add and
-remove channels, and sign in to a channel that refused access. The models
-hold state/logic; this holds the flow (dialogs, worker-thread progress).
+remove channels, and sign in to a channel that refused access or out of its
+host. The models hold state/logic; this holds the flow (dialogs,
+worker-thread progress).
 
 Worker callables (fetch_data / do_install / do_sign_in /
-do_sign_in_with_browser) must not touch model
-traits — they return data and the GUI-thread callbacks apply it (models are
+do_sign_in_with_browser / do_sign_out) must not touch model traits — they
+return data and the GUI-thread callbacks apply it (models are
 mutated on the GUI thread only). The token is taken out of its field before
 the worker starts and is never put into a message here."""
 
@@ -223,6 +224,31 @@ class BrowseChannelsController(SafeCancelTableController):
             message=f"Finish signing in to {tab.host} in your web browser…",
             on_success=lambda result: self._after_fetch(tab, result),
             on_error=lambda e: self._sign_in_failed(tab, e, by_browser=True),
+        )
+
+    @observe("model:tabs:items:sign_out")
+    def _on_sign_out(self, event):
+        GUI.invoke_later(self._sign_out, event.object)
+
+    def _sign_out(self, tab):
+        """After confirming, remove the credential of the tab's host on a
+        worker and list the channel again; a private one then asks for a
+        sign-in."""
+        host = escape_html_multiline(tab.host)
+        message = (
+            f"Sign this computer out of <b>{host}</b>? This signs out of every "
+            f"channel on {host}, not only this one."
+        )
+
+        if confirm(parent=None, title="Sign out?", message=message) != YES:
+            return
+
+        run_with_wait(
+            tab.do_sign_out,
+            title="Signing out",
+            message=f"Signing out of {tab.host}…",
+            on_success=lambda result: self._after_fetch(tab, result),
+            on_error=lambda e: self._fetch_failed(tab, e),
         )
 
     # --- install ----------------------------------------------------------
