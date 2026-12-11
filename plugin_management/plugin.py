@@ -49,7 +49,7 @@ from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 from microdrop_utils.tasks_runtime_helpers import restore_saved_task_layout
 
 # Local imports.
-from . import package_installer
+from . import external_plugins, package_installer
 from .consts import (
     LOAD_STATUS_SECTION_ID,
     PKG,
@@ -225,7 +225,7 @@ class PluginManagementPlugin(Plugin):
             ),
             ServiceOffer(
                 protocol=IExternalPluginsProvider,
-                factory=package_installer.ExternalPluginsProvider,
+                factory=external_plugins.ExternalPluginsProvider,
             ),
         ]
 

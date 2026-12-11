@@ -25,19 +25,9 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-# Enthought library imports.
-from traits.api import HasTraits, provides
-
 # Microdrop package imports.
 from plugin_management import channels
 from plugin_management.consts import ENTRY_POINT_GROUP, PLUGIN_CHANNEL_URL
-
-# Microdrop utils imports.
-from microdrop_utils.environment_update import (
-    EnvironmentUpdateError,
-    ExternalPlugin,
-    IExternalPluginsProvider,
-)
 
 # Local imports.
 from .plugin_dependencies import (
@@ -222,9 +212,7 @@ def install_from_channel(
     )
 
 
-def upgrade_package(
-    name, channel_url=PLUGIN_CHANNEL_URL, *, cwd=None
-) -> EnvChangeResult:
+def upgrade_package(name, channel_url=None, *, cwd=None) -> EnvChangeResult:
     """Upgrade a plugin to the latest channel version. Thin wrapper over
     :func:`reinstall_from_channel`."""
     return reinstall_from_channel(name, channel_url, cwd=cwd)
@@ -240,7 +228,7 @@ def _snapshot_version(snapshot, target):
 
 
 def reinstall_from_channel(
-    name, channel_url=PLUGIN_CHANNEL_URL, *, cwd=None, version=None
+    name, channel_url=None, *, cwd=None, version=None
 ) -> EnvChangeResult:
     """Replace an installed package, then `pixi install`.
 
@@ -266,8 +254,12 @@ def reinstall_from_channel(
     a harmless addition while its old version is still imported.
 
     Rolls back pyproject + lock on failure and best-effort re-materializes
-    the env, so a failed reinstall does not leave the removed state on disk."""
+    the env, so a failed reinstall does not leave the removed state on disk.
+
+    ``channel_url`` None means the channel the package was installed from
+    (:func:`plugin_channel`)."""
     cwd = Path(cwd or WORKSPACE_DIR)
+    channel_url = channel_url or plugin_channel(name, cwd)
     target = normalize_package_name(name)
     is_declared = target in {
         normalize_package_name(dep) for dep in declared_dependencies(cwd)
@@ -281,8 +273,9 @@ def reinstall_from_channel(
         if is_declared:
             _run(["remove", name], cwd=cwd)
 
+        _ensure_channel_registered(channel_url, cwd)
+
         if is_declared or version:
-            _ensure_channel_registered(channel_url, cwd)
             _run(add_arguments(name, version), cwd=cwd)
         else:
             _run(["update", name], cwd=cwd)
@@ -474,26 +467,37 @@ def documentation_url(dist_name) -> str:
 
 def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
     """`pixi remove <name>` + `pixi install`. When ``keep``
-    (``{name: version}``) is non-empty, registers the plugin channel and adds
-    each kept package to top-level dependencies with a ``>=<version>`` lower
-    bound (or unversioned when its version is empty) before removing ``name``,
+    (``{name: version}``) is non-empty, registers each kept package's channel
+    and adds it to top-level dependencies with a ``>=<version>`` lower bound
+    (or unversioned when its version is empty) before removing ``name``,
     rolling back the manifest and lock on failure.
 
     Raises InstallError on failure — swallowing it made a failed removal
     indistinguishable from a successful one that merely needs a relaunch, so
     the UI reported "Uninstalled X." for a package still on disk. InstallError
     names the failing pixi command, and the controllers' on_error path surfaces
-    it in an error dialog."""
+    it in an error dialog.
+
+    A private channel left without installed packages is dropped from the
+    manifest: while listed, every later solve would need its token."""
     cwd = Path(cwd or WORKSPACE_DIR)
+
+    try:
+        installed_channels = installed_package_channels(cwd)
+    except InstallError as e:
+        logger.warning(f"could not tell which channel '{name}' came from: {e}")
+        installed_channels = {}
+
+    channel_url = installed_channels.get(name, PLUGIN_CHANNEL_URL)
     before = _try_snapshot(cwd)
 
     if keep:
         snapshot = _snapshot(cwd)
 
         try:
-            _ensure_channel_registered(PLUGIN_CHANNEL_URL, cwd)
-
             for dep_name, dep_version in keep.items():
+                dep_channel = installed_channels.get(dep_name, PLUGIN_CHANNEL_URL)
+                _ensure_channel_registered(dep_channel, cwd)
                 spec = f"{dep_name}>={dep_version}" if dep_version else dep_name
                 _run(["add", spec], cwd=cwd)
 
@@ -515,6 +519,7 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
         _run(["remove", name], cwd=cwd)
         _run(["install"], cwd=cwd)
 
+    _remove_channel_if_unused(channel_url, cwd)
     diff = _diff_or_none(before, _try_snapshot(cwd))
 
     return EnvChangeResult(
@@ -537,60 +542,52 @@ def declared_dependencies(workspace=WORKSPACE_DIR):
     return manifest.get("dependencies", {})
 
 
-def _pinned_version(spec):
-    """The version an install pinned (``==<version>``, as
-    ``install_from_channel`` records it), or "" for a range."""
-    if isinstance(spec, dict):
-        spec = spec.get("version", "")
+def installed_package_channels(cwd=None):
+    """{name: channel URL} of every package the workspace manifest asks for
+    by name, from the ``source`` of `pixi list --json`."""
+    proc = _run(["list", "--json"], cwd=cwd)
 
-    spec = str(spec).strip()
-
-    if spec.startswith("==") and "," not in spec:
-        return spec[2:].strip()
-
-    return ""
-
-
-def installed_external_plugins(workspace=WORKSPACE_DIR):
-    """The ExternalPlugins installed into ``workspace`` from the channel, in
-    manifest order: installed plugin distributions
-    (``installed_plugin_dists``) that the manifest's top-level dependencies
-    declare. Plugins the launcher ships in its own features are not
-    external, so they are left out. Raises InstallError when the manifest
-    cannot be read."""
-    installed = {normalize_package_name(name) for name in installed_plugin_dists()}
-    plugins = []
-
-    for name, spec in declared_dependencies(workspace).items():
-        if normalize_package_name(name) not in installed:
-            continue
-
-        plugins.append(
-            ExternalPlugin(
-                name=name, version=_pinned_version(spec), channel=PLUGIN_CHANNEL_URL
-            )
-        )
-
-    return plugins
+    return {
+        record["name"]: channels.normalize_channel_url(record["source"])
+        for record in _parse_list_json(proc.stdout)
+        if record.get("is_explicit")
+        and record.get("kind") == "conda"
+        and record.get("source")
+    }
 
 
-@provides(IExternalPluginsProvider)
-class ExternalPluginsProvider(HasTraits):
-    """The plugins an environment update must re-add, and how — the same
-    channel registration and ``pixi add`` an install from the channel runs."""
+def plugin_channel(name, cwd=None):
+    """The channel ``name`` was installed from; the public channel when it
+    cannot be told. Falling back is safe: a channel a package came from is
+    still registered with the workspace, so `pixi add` finds it there."""
+    try:
+        installed = installed_package_channels(cwd)
+    except InstallError as e:
+        logger.warning(f"could not tell which channel '{name}' came from: {e}")
 
-    def installed_external_plugins(self, workspace):
-        """``installed_external_plugins``, failing as the interface says."""
-        try:
-            return installed_external_plugins(workspace)
-        except InstallError as e:
-            raise EnvironmentUpdateError(
-                f"Could not tell which plugins are installed: {e}"
-            ) from e
+        return PLUGIN_CHANNEL_URL
 
-    def reinstall_arguments(self, plugin):
-        """Register the plugin's channel, then add it as it was installed."""
-        return [
-            channel_add_arguments(plugin.channel),
-            add_arguments(plugin.name, plugin.version or None),
-        ]
+    return installed.get(name, PLUGIN_CHANNEL_URL)
+
+
+def _remove_channel_if_unused(channel_url, cwd):
+    """`pixi workspace channel remove` a non-public channel no installed
+    package comes from any more. Best effort: a failure is only logged."""
+    channel_url = channels.normalize_channel_url(channel_url)
+
+    if channel_url == channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+        return
+
+    try:
+        if channel_url in installed_package_channels(cwd).values():
+            return
+
+        _run(["workspace", "channel", "remove", channel_url], cwd=cwd)
+
+    except InstallError as e:
+        logger.warning(f"could not remove the unused channel {channel_url}: {e}")
+
+        return
+
+    _registered_channels.discard((channel_url, str(cwd or WORKSPACE_DIR)))
+    logger.info(f"removed the unused channel {channel_url}")

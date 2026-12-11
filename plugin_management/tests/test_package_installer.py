@@ -21,8 +21,7 @@ import pytest
 from plugin_management import package_installer, paths
 from plugin_management.consts import PLUGIN_CHANNEL_URL
 
-# Microdrop utils imports.
-from microdrop_utils.environment_update import EnvironmentUpdateError, ExternalPlugin
+LAB = "https://prefix.dev/lab"
 
 SAMPLE_STDOUT = """ WARN some deprecation warning on stderr-ish text
 Using channels: https://prefix.dev/microdrop-plugins/
@@ -280,9 +279,9 @@ def test_install_snapshot_failure_still_installs_and_asks_relaunch(
 
 
 def test_uninstall_pure_removal_does_not_require_relaunch(tmp_path, monkeypatch):
-    fake = _FakeRun(
-        [_rec("numpy", "2.1.0"), _rec("my-plugin", "1.0.0")], [_rec("numpy", "2.1.0")]
-    )
+    before = [_rec("numpy", "2.1.0"), _rec("my-plugin", "1.0.0")]
+    # The first `pixi list` tells the plugin's channel, the next two snapshot.
+    fake = _FakeRun(before, before, [_rec("numpy", "2.1.0")])
     monkeypatch.setattr(package_installer, "_run", fake)
 
     result = package_installer.uninstall_package("my-plugin", cwd=tmp_path)
@@ -385,10 +384,12 @@ def test_upgrade_of_undeclared_plugin_updates_in_place(tmp_path, monkeypatch, na
     )
     fake = _FakeRun([_rec(name, "1.13.0")], [_rec(name, "1.13.1")])
     monkeypatch.setattr(package_installer, "_run", fake)
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     result = package_installer.upgrade_package(name, "https://c", cwd=tmp_path)
 
     assert not any(call[:1] in (["remove"], ["add"]) for call in fake.calls)
+    assert ["workspace", "channel", "add", "https://c"] in fake.calls
     assert ["update", name] in fake.calls
     assert result.diff.changed == {name: ("1.13.0", "1.13.1")}
 
@@ -438,6 +439,7 @@ def test_noop_upgrade_of_undeclared_plugin_raises_and_restores(tmp_path, monkeyp
         return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     with pytest.raises(package_installer.InstallError, match="1.13.0"):
         package_installer.upgrade_package(
@@ -477,6 +479,7 @@ def test_failing_update_of_undeclared_plugin_rolls_back_and_rematerializes(
         return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     with pytest.raises(package_installer.InstallError, match="update boom"):
         package_installer.upgrade_package(
@@ -490,112 +493,20 @@ def test_failing_update_of_undeclared_plugin_rolls_back_and_rematerializes(
     assert calls[-1] == ["install"]
 
 
-# --- external plugins an environment update re-adds ---
-
-LAUNCHER_MANIFEST = """
-[tool.pixi.dependencies]
-numpy = ">=2,<3"
-heater-microdrop-plugin = ">=1.10.1,<2"
-magnet-microdrop-plugin = "==1.2.0"
-gamepad-microdrop-plugin = { version = "==0.3.1" }
-
-[tool.pixi.feature.prod-plugins.dependencies]
-fluorescence-microdrop-plugin = ">=3.0.0,<4"
-"""
-
-
-def _installed_plugins(monkeypatch, *names):
-    monkeypatch.setattr(
-        package_installer,
-        "installed_plugin_dists",
-        lambda: {name: "1.0" for name in names},
-    )
-
-
-def test_installed_external_plugins_reads_the_top_level_dependencies(
-    tmp_path, monkeypatch
-):
-    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST)
-    # Dist names may use underscores; fluorescence is only a feature
-    # dependency the launcher ships, so it is not external.
-    _installed_plugins(
-        monkeypatch,
-        "heater_microdrop_plugin",
-        "magnet-microdrop-plugin",
-        "gamepad-microdrop-plugin",
-        "fluorescence-microdrop-plugin",
-    )
-
-    plugins = package_installer.installed_external_plugins(tmp_path)
-
-    assert [(p.name, p.version, p.channel) for p in plugins] == [
-        ("heater-microdrop-plugin", "", PLUGIN_CHANNEL_URL),
-        ("magnet-microdrop-plugin", "1.2.0", PLUGIN_CHANNEL_URL),
-        ("gamepad-microdrop-plugin", "0.3.1", PLUGIN_CHANNEL_URL),
-    ]
-
-
-def test_installed_external_plugins_skips_uninstalled_declarations(
-    tmp_path, monkeypatch
-):
-    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST)
-    _installed_plugins(monkeypatch)
-
-    assert package_installer.installed_external_plugins(tmp_path) == []
-
-
-def test_installed_external_plugins_unreadable_manifest_raises(tmp_path, monkeypatch):
-    (tmp_path / "pyproject.toml").write_text("[tool.pixi.dependencies")
-    _installed_plugins(monkeypatch, "heater-microdrop-plugin")
-
-    with pytest.raises(package_installer.InstallError, match="pixi manifest"):
-        package_installer.installed_external_plugins(tmp_path)
-
-    provider = package_installer.ExternalPluginsProvider()
-
-    with pytest.raises(EnvironmentUpdateError, match="Could not tell"):
-        provider.installed_external_plugins(tmp_path)
-
-
-def test_reinstall_arguments_match_an_install_from_the_channel(monkeypatch):
-    calls = []
-    monkeypatch.setattr(
-        package_installer, "_run", lambda args, cwd=None: calls.append(args)
-    )
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
-    monkeypatch.setattr(package_installer, "_try_snapshot", lambda cwd: None)
-    monkeypatch.setattr(package_installer, "_snapshot", lambda cwd: {})
-
-    package_installer.install_from_channel("magnet-microdrop-plugin", version="1.2.0")
-    plugin = ExternalPlugin(
-        name="magnet-microdrop-plugin", version="1.2.0", channel=PLUGIN_CHANNEL_URL
-    )
-    provider = package_installer.ExternalPluginsProvider()
-
-    assert (
-        provider.reinstall_arguments(plugin)
-        == calls[:2]
-        == [
-            ["workspace", "channel", "add", PLUGIN_CHANNEL_URL],
-            ["add", "magnet-microdrop-plugin==1.2.0"],
-        ]
-    )
-    assert provider.reinstall_arguments(
-        ExternalPlugin(name="heater-microdrop-plugin", channel=PLUGIN_CHANNEL_URL)
-    )[1] == ["add", "heater-microdrop-plugin"]
-
-
 # --- keeping dependencies on uninstall ---
 
 
 def test_uninstall_with_keep_adds_lower_bound_before_remove(tmp_path, monkeypatch):
-    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        DECLARED_PLUGIN_MANIFEST, encoding="utf-8"
+    )
     (tmp_path / "pixi.lock").write_text("lock", encoding="utf-8")
     kept = [
         _rec("heater-microdrop-plugin", "1.10.1"),
         _rec("unversioned-plugin", "0.1.0"),
     ]
-    fake = _FakeRun([_rec("lights-and-heater", "1.0.0"), *kept], kept)
+    before = [_rec("lights-and-heater", "1.0.0"), *kept]
+    fake = _FakeRun(before, before, kept)
     monkeypatch.setattr(package_installer, "_registered_channels", set())
     monkeypatch.setattr(package_installer, "_run", fake)
 
@@ -605,7 +516,7 @@ def test_uninstall_with_keep_adds_lower_bound_before_remove(tmp_path, monkeypatc
         keep={"heater-microdrop-plugin": "1.10.1", "unversioned-plugin": ""},
     )
 
-    assert fake.calls[1:-1] == [
+    assert fake.calls[2:-1] == [
         ["workspace", "channel", "add", PLUGIN_CHANNEL_URL],
         ["add", "heater-microdrop-plugin>=1.10.1"],
         ["add", "unversioned-plugin"],
@@ -654,7 +565,8 @@ def test_uninstall_with_keep_failure_restores_manifest(tmp_path, monkeypatch):
 
 
 def test_uninstall_without_keep_issues_same_commands_as_before(tmp_path, monkeypatch):
-    fake = _FakeRun([_rec("my-plugin", "1.0.0")], [])
+    before = [_rec("my-plugin", "1.0.0")]
+    fake = _FakeRun(before, before, [])
     monkeypatch.setattr(package_installer, "_registered_channels", set())
     monkeypatch.setattr(package_installer, "_run", fake)
 
@@ -662,7 +574,108 @@ def test_uninstall_without_keep_issues_same_commands_as_before(tmp_path, monkeyp
 
     assert fake.calls == [
         ["list", "--json"],
+        ["list", "--json"],
         ["remove", "my-plugin"],
         ["install"],
         ["list", "--json"],
     ]
+
+
+# --- each installed plugin keeps its channel ---
+
+
+def _source(name, source, explicit=True):
+    return {**_rec(name, "1.0"), "source": source, "is_explicit": explicit}
+
+
+def _channels_run(monkeypatch, *payloads):
+    """A _FakeRun serving ``payloads`` to successive `pixi list` calls."""
+    fake = _FakeRun(*payloads)
+    monkeypatch.setattr(package_installer, "_run", fake)
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+
+    return fake
+
+
+def test_installed_package_channels_reads_explicit_sources(monkeypatch):
+    _channels_run(
+        monkeypatch,
+        [
+            _source("lab-plugin", LAB + "/"),
+            _source("numpy", "https://conda.anaconda.org/conda-forge", False),
+        ],
+    )
+
+    assert package_installer.installed_package_channels() == {"lab-plugin": LAB}
+
+
+def test_plugin_channel_falls_back_to_the_public_channel(monkeypatch):
+    def broken(args, cwd=None):
+        raise package_installer.InstallError("list exploded")
+
+    monkeypatch.setattr(package_installer, "_run", broken)
+
+    assert package_installer.plugin_channel("lab-plugin") == PLUGIN_CHANNEL_URL
+
+
+def test_upgrade_uses_the_installed_source_channel(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pixi.dependencies]\nlab-plugin = "*"\n', encoding="utf-8"
+    )
+    installed = [_source("lab-plugin", LAB)]
+    fake = _channels_run(monkeypatch, installed, installed, installed)
+
+    package_installer.upgrade_package("lab-plugin", cwd=tmp_path)
+
+    assert ["workspace", "channel", "add", LAB] in fake.calls
+
+
+def test_uninstall_drops_an_orphaned_private_channel(tmp_path, monkeypatch):
+    before = [_source("lab-plugin", LAB)]
+    fake = _channels_run(monkeypatch, before, before, [], [])
+
+    package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
+
+    assert ["workspace", "channel", "remove", LAB] in fake.calls
+
+
+def test_uninstall_keeps_a_channel_still_in_use(tmp_path, monkeypatch):
+    before = [_source("lab-plugin", LAB), _source("other-lab-plugin", LAB)]
+    after = [_source("other-lab-plugin", LAB)]
+    fake = _channels_run(monkeypatch, before, before, after, after)
+
+    package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
+
+    assert not any(
+        call[:3] == ["workspace", "channel", "remove"] for call in fake.calls
+    )
+
+
+def test_uninstall_never_drops_the_public_channel(tmp_path, monkeypatch):
+    before = [_source("heater-microdrop-plugin", PLUGIN_CHANNEL_URL)]
+    fake = _channels_run(monkeypatch, before, before, [])
+
+    package_installer.uninstall_package("heater-microdrop-plugin", cwd=tmp_path)
+
+    assert not any(
+        call[:3] == ["workspace", "channel", "remove"] for call in fake.calls
+    )
+
+
+def test_uninstall_channel_remove_failure_is_only_a_warning(
+    tmp_path, monkeypatch, caplog
+):
+    before = [_source("lab-plugin", LAB)]
+    fake = _channels_run(monkeypatch, before, before, [], [])
+
+    def run(args, cwd=None):
+        if args[:3] == ["workspace", "channel", "remove"]:
+            raise package_installer.InstallError("locked")
+
+        return fake(args, cwd)
+
+    monkeypatch.setattr(package_installer, "_run", run)
+
+    package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
+
+    assert "could not remove the unused channel" in caplog.text
