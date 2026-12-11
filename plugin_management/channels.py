@@ -63,11 +63,16 @@ def normalize_channel_url(url):
 
 
 def _carries_credentials(url):
-    """True when ``url`` has user info, a query string or a fragment — any
-    place a token hides."""
+    """True when ``url`` has user info, a query string, a fragment or an
+    anaconda-style ``/t/<token>/`` path segment — any place a token hides."""
     parts = urlsplit(url)
+    segments = [segment for segment in parts.path.split("/") if segment]
+    token_segment = any(
+        segment == "t" and index + 1 < len(segments)
+        for index, segment in enumerate(segments)
+    )
 
-    return "@" in parts.netloc or "?" in url or "#" in url
+    return "@" in parts.netloc or "?" in url or "#" in url or token_segment
 
 
 def validate_channel_url(url, existing):
