@@ -193,9 +193,13 @@ class ManagePluginsModel(HasTraits):
         """One row per installed plugin package, joining the manager's
         installed-plugin list with each dist's current version
         (``installed_plugin_dists``), available versions (cached channel index),
-        and documentation URL (``documentation_url``)."""
+        and documentation URL (``documentation_url``). Versions come from the
+        cached lists of every channel, so a plugin from an added channel
+        offers its versions too."""
         dists = package_installer.installed_plugin_dists()
-        channel = package_installer.read_cached_index()
+        channel = package_installer.read_cached_indexes(
+            package_installer.known_channel_urls()
+        )
         rows = []
         for manifest_name, label, dist_name, group_names in self.installed_plugins():
             current = dists.get(dist_name, "")
@@ -231,9 +235,22 @@ class ManagePluginsModel(HasTraits):
         return package_installer.upgrade_package(dist_name)
 
     def do_search_channel(self):
-        """Re-fetch the channel package list (Refresh Versions). Returns the
-        data; the controller applies it on the GUI thread."""
-        return package_installer.search_channel()
+        """Re-fetch every channel's package list (Refresh Versions). Returns
+        the data; the controller applies it on the GUI thread. The public
+        channel's failure raises as before; an added channel that cannot be
+        listed contributes its cached list instead."""
+        public, *added = package_installer.known_channel_urls()
+        packages = list(package_installer.search_channel(public))
+
+        for channel_url in added:
+            try:
+                packages.extend(package_installer.search_channel(channel_url))
+
+            except package_installer.InstallError as e:
+                logger.warning(f"could not refresh {channel_url}, using its cache: {e}")
+                packages.extend(package_installer.read_cached_index(channel_url))
+
+        return packages
 
     def removable_plugin_dependencies(self, dist_name):
         """Plugin packages pixi would remove alongside ``dist_name``."""
