@@ -190,6 +190,24 @@ def test_update_runs_the_steps_then_imports_the_package(flow):
     assert message == "Update complete. <strong>X</strong> can continue."
 
 
+def test_added_channel_readd_warnings_are_reported_at_the_end(flow, monkeypatch):
+    monkeypatch.setattr(
+        environment_update_dialog,
+        "run_update_steps",
+        lambda steps: ["`pixi add https://prefix.dev/lab::p` exited with code 1"],
+    )
+
+    ready = environment_update_dialog.offer_environment_update(
+        "X", "pkg", Application()
+    )
+
+    assert ready is True
+    [(_parent, message)] = flow["informed"]
+    assert "Update complete" in message
+    assert "could not be re-added" in message
+    assert "pixi add https://prefix.dev/lab::p" in message
+
+
 def test_a_package_that_will_not_import_asks_for_a_restart(flow, monkeypatch):
     def unimportable(package):
         raise EnvironmentUpdateError(f"{package} could not be imported")

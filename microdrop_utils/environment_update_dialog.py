@@ -159,6 +159,20 @@ def _external_plugins_provider(application):
     return application.get_service(IExternalPluginsProvider)
 
 
+def _readd_warnings_html(warnings):
+    """HTML note naming added-channel plugin re-adds that failed, or ""."""
+    if not warnings:
+        return ""
+
+    lines = "<br>".join(f"- {escape_html_multiline(item)}" for item in warnings)
+
+    return (
+        "<br><br>Some plugins from added channels could not be re-added "
+        "automatically (reinstall them from Manage Plugins after signing "
+        f"in):<br>{lines}"
+    )
+
+
 def _update_in_place(feature, package, plan, commands):
     """Run the ``plan`` behind the progress dialog and wait for it, then
     import ``package`` into the running app. Returns whether ``feature`` can
@@ -166,8 +180,8 @@ def _update_in_place(feature, package, plan, commands):
     finished = []
     waiting = QtCore.QEventLoop()
 
-    def finish(succeeded):
-        finished.append(succeeded)
+    def finish(succeeded, warnings=()):
+        finished.append((succeeded, list(warnings or ())))
         waiting.quit()
 
     def fail(exception):
@@ -178,7 +192,7 @@ def _update_in_place(feature, package, plan, commands):
         lambda: run_update_steps(plan.steps),
         title=UPDATE_TITLE,
         message=UPDATE_MESSAGE,
-        on_success=lambda _result: finish(True),
+        on_success=lambda warnings: finish(True, warnings),
         on_error=fail,
     )
 
@@ -187,8 +201,12 @@ def _update_in_place(feature, package, plan, commands):
     if not finished:
         waiting.exec()
 
-    if not finished[0]:
+    succeeded, warnings = finished[0]
+
+    if not succeeded:
         return False
+
+    warning_note = _readd_warnings_html(warnings)
 
     try:
         make_importable(package)
@@ -198,7 +216,7 @@ def _update_in_place(feature, package, plan, commands):
             None,
             f"The environment is up to date, but <strong>{package}</strong> "
             "could not be loaded into the running MicroDrop. Restart MicroDrop "
-            "to use it.",
+            f"to use it.{warning_note}",
             title="Update complete",
             cancel=False,
         )
@@ -207,7 +225,7 @@ def _update_in_place(feature, package, plan, commands):
 
     information(
         None,
-        f"Update complete. <strong>{feature}</strong> can continue.",
+        f"Update complete. <strong>{feature}</strong> can continue.{warning_note}",
         title="Update complete",
         cancel=False,
     )

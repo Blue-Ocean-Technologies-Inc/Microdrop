@@ -45,7 +45,7 @@ from collections import deque
 from pathlib import Path
 
 # Enthought library imports.
-from traits.api import HasTraits, Instance, Interface, List, Str, Tuple
+from traits.api import Bool, HasTraits, Instance, Interface, List, Str, Tuple
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -103,6 +103,11 @@ class ExternalPlugin(HasTraits):
 
     #: Channel the package was installed from.
     channel = Str()
+
+    #: True when ``channel`` is an added (non-public) channel: re-added after
+    #: public plugins, and a failure is reported at the end instead of
+    #: aborting the update.
+    from_added_channel = Bool(False)
 
 
 class UpdatePlan(HasTraits):
@@ -224,10 +229,13 @@ def update_steps(
     environment=None,
     reinstall_arguments=(),
     branch=FALLBACK_BRANCH,
+    added_channel_reinstall_arguments=(),
 ):
-    """The update as ``[(argv, cwd), ...]``: log and reset the launcher
+    """The update as ``[(argv, cwd), ...]`` (or ``(argv, cwd, True)`` for
+    best-effort added-channel re-adds): log and reset the launcher
     ``repository``, check out ``branch`` (off a detached HEAD), pull it, run
-    each of ``reinstall_arguments`` (pixi argument lists, duplicates
+    ``reinstall_arguments`` (public plugins) then
+    ``added_channel_reinstall_arguments`` (added-channel plugins, duplicates
     dropped) in the ``workspace``, then install ``environment`` (pixi's
     default when None) from the result."""
     repository = Path(repository)
@@ -238,6 +246,11 @@ def update_steps(
         install += ["--environment", environment]
 
     reinstall = dict.fromkeys(tuple(arguments) for arguments in reinstall_arguments)
+    added_reinstall = dict.fromkeys(
+        tuple(arguments)
+        for arguments in added_channel_reinstall_arguments
+        if tuple(arguments) not in reinstall
+    )
 
     return [
         (list(GIT_STATUS_COMMAND), repository),
@@ -246,6 +259,7 @@ def update_steps(
         (["git", "checkout", branch], repository),
         (list(GIT_PULL_COMMAND), repository),
         *((["pixi", *arguments], workspace) for arguments in reinstall),
+        *((["pixi", *arguments], workspace, True) for arguments in added_reinstall),
         (install, workspace),
     ]
 
@@ -290,9 +304,18 @@ def locate_update(prefix=None, plugins_provider=None):
         )
 
     plugins = list(plugins_provider.installed_external_plugins(workspace))
+    public_plugins = [plugin for plugin in plugins if not plugin.from_added_channel]
+    added_plugins = [plugin for plugin in plugins if plugin.from_added_channel]
+    ordered_plugins = [*public_plugins, *added_plugins]
+
     reinstall_arguments = [
         arguments
-        for plugin in plugins
+        for plugin in public_plugins
+        for arguments in plugins_provider.reinstall_arguments(plugin)
+    ]
+    added_reinstall_arguments = [
+        arguments
+        for plugin in added_plugins
         for arguments in plugins_provider.reinstall_arguments(plugin)
     ]
 
@@ -303,25 +326,34 @@ def locate_update(prefix=None, plugins_provider=None):
         pixi_environment_name(prefix),
         reinstall_arguments,
         branch,
+        added_reinstall_arguments,
     )
 
-    return UpdatePlan(steps=steps, plugins=plugins, branch=branch)
+    return UpdatePlan(steps=steps, plugins=ordered_plugins, branch=branch)
 
 
 def manual_update_commands(steps):
     """``steps`` as shell lines a user can run by hand."""
-    return "\n".join(f'cd "{cwd}" && {" ".join(argv)}' for argv, cwd in steps)
+    return "\n".join(f'cd "{cwd}" && {" ".join(argv)}' for argv, cwd, *_rest in steps)
 
 
 def run_update_steps(steps):
     """Run ``steps`` in order, logging every line they print. Raises
-    EnvironmentUpdateError naming the first command that could not start or
-    exited non-zero; the steps after it do not run."""
+    EnvironmentUpdateError naming the first required command that could not
+    start or exited non-zero; the steps after it do not run.
+
+    A best-effort step (3-tuple ``(argv, cwd, True)``, used for added-channel
+    re-adds) logs and records its failure instead of aborting, so the rest of
+    the update — including the final ``pixi install`` — completes. Returns
+    the list of recorded failure messages (empty when every step succeeded)."""
     # A pull that needs credentials fails instead of waiting on a prompt
     # nobody can see.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    warnings = []
 
-    for argv, cwd in steps:
+    for step in steps:
+        argv, cwd, *rest = step
+        best_effort = bool(rest and rest[0])
         command = " ".join(argv)
         logger.info(f"Environment update: running `{command}` in {cwd}")
 
@@ -338,7 +370,15 @@ def run_update_steps(steps):
                 errors="replace",
             )
         except OSError as e:
-            raise EnvironmentUpdateError(f"`{command}` could not start: {e}") from e
+            message = f"`{command}` could not start: {e}"
+
+            if best_effort:
+                logger.warning(f"Environment update: {message}")
+                warnings.append(message)
+
+                continue
+
+            raise EnvironmentUpdateError(message) from e
 
         tail = deque(maxlen=OUTPUT_TAIL_LINES)
 
@@ -352,11 +392,19 @@ def run_update_steps(steps):
         code = process.wait()
 
         if code != 0:
-            raise EnvironmentUpdateError(
-                f"`{command}` exited with code {code}", "\n".join(tail)
-            )
+            message = f"`{command}` exited with code {code}"
+
+            if best_effort:
+                logger.warning(f"Environment update: {message}")
+                warnings.append(message)
+
+                continue
+
+            raise EnvironmentUpdateError(message, "\n".join(tail))
 
     logger.info("Environment update finished")
+
+    return warnings
 
 
 def make_importable(package):
