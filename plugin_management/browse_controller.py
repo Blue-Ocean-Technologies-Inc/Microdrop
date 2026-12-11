@@ -8,18 +8,21 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Handler for the Browse Plugins window: fetch the channel list on open and
-install the selected package. The selected row's details fill automatically
-(the model observes ``selected``). The model holds state/logic; this holds the
-flow (dialogs, worker-thread progress).
+"""Controller of the tabbed Browse Plugins window: list each channel when its
+tab is first shown, install the selected package of the shown tab, add and
+remove channels, and sign in to a channel that refused access. The models
+hold state/logic; this holds the flow (dialogs, worker-thread progress).
 
-Worker callables (fetch_data / do_install) must not touch model traits — they
-return data and the GUI-thread callbacks apply it (model is mutated on the GUI
-thread only)."""
+Worker callables (fetch_data / do_install / do_sign_in) must not touch model
+traits — they return data and the GUI-thread callbacks apply it (models are
+mutated on the GUI thread only). The token is taken out of its field before
+the worker starts and is never put into a message here."""
 
 # Enthought library imports.
+from pyface.api import GUI
+from pyface.qt import QtWidgets
 from pyface.tasks.api import Task
-from traits.api import Instance
+from traits.api import Instance, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
@@ -28,15 +31,22 @@ from microdrop_application.dialogs.pyface_wrapper import (
     escape_html_multiline,
     information,
 )
-from microdrop_application.dialogs.pyface_wrapper import error as error_dialog
-from plugin_management.hot_load import hot_load_installed
-from plugin_management.i_plugin_group_manager import IPluginGroupManager
-from plugin_management.relaunch import finish_change
+from microdrop_application.dialogs.pyface_wrapper import (
+    error as error_dialog,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.icon_toolbar import style_icon_toolbar
 from microdrop_utils.threaded_progress import run_with_wait
-from microdrop_utils.traitsui_qt_helpers import SafeCancelTableHandler
+from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
+
+# Local imports.
+from .browse_channels_model import ChannelUrlEntry
+from .browse_view import add_channel_view
+from .hot_load import hot_load_installed
+from .i_plugin_group_manager import IPluginGroupManager
+from .package_installer import ChannelAccessError
+from .relaunch import finish_change
 
 
 def _consent_html(pkg):
@@ -45,6 +55,7 @@ def _consent_html(pkg):
         ", ".join(escape_html_multiline(d) for d in pkg.raw.get("depends", []))
         or "none"
     )
+
     return (
         f"<b>{name}</b> (v{escape_html_multiline(pkg.version)})<br><br>"
         f"Dependencies: {deps}<br><br>"
@@ -53,80 +64,188 @@ def _consent_html(pkg):
     )
 
 
-class BrowsePluginsHandler(SafeCancelTableHandler):
-    """Fetches the channel list and installs the selected package."""
+def _stale_message(tab):
+    if tab.is_public:
+        return "Could not reach the plugin channel — showing the last cached list."
+
+    return (
+        f"Could not reach the channel {escape_html_multiline(tab.title)} — "
+        f"showing the last cached list."
+    )
+
+
+class BrowseChannelsController(SafeCancelTableController):
+    """Lists each channel tab, installs from the shown one, and adds,
+    removes and signs in to channels (``model`` is a BrowseChannelsModel)."""
 
     task = Instance(Task)
 
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
-        style_icon_toolbar(info.ui.control)
-        self._load(info.object, message="Fetching available plugins…")
+        style_icon_toolbar(getattr(info.ui, "control", None))
+        self._hide_single_tab_bar(info)
+        self._load(self.model.selected_tab, message="Fetching available plugins…")
+
         return True
 
-    def refresh(self, info):
-        """Re-fetch the available-plugins list from the channel (the repo)."""
-        self._load(info.object, message="Refreshing plugin list…")
+    def _hide_single_tab_bar(self, info):
+        """Show the tab bar only once a channel has been added, so the
+        window of a user with no added channel looks as it always did."""
+        control = getattr(info.ui, "control", None)
 
-    def _load(self, model, *, message):
+        if control is None:
+            return
+
+        for tabs in control.findChildren(QtWidgets.QTabWidget):
+            tabs.setTabBarAutoHide(True)
+
+    # --- listing ----------------------------------------------------------
+
+    @observe("model:selected_tab")
+    def _load_shown_tab(self, event):
+        """List a tab the first time it is shown. Deferred: the tab change
+        arrives from inside the notebook's own signal."""
+        tab = event.new
+
+        if tab is not None and not tab.loaded:
+            GUI.invoke_later(self._load, tab, message="Fetching available plugins…")
+    def refresh(self, info):
+        """Re-fetch the shown tab's plugin list from its channel."""
+        self._load(self.model.selected_tab, message="Refreshing plugin list…")
+
+    def _load(self, tab, *, message):
         """Run the channel fetch on a worker, applying the result on the GUI
-        thread. Shared by the initial open and the Refresh button."""
+        thread. Shared by the first showing of a tab and the Refresh button."""
         run_with_wait(
-            model.fetch_data,
+            tab.fetch_data,
             title="Loading plugins",
             message=message,
-            on_success=lambda result: self._after_fetch(model, result),
-            on_error=lambda e: error_dialog(
-                parent=None, title="Could not load plugins", message=str(e)
-            ),
+            on_success=lambda result: self._after_fetch(tab, result),
+            on_error=lambda e: self._fetch_failed(tab, e),
         )
 
-    def _after_fetch(self, model, result):
+    def _after_fetch(self, tab, result):
         data, stale = result
-        model.set_packages(data, stale)  # GUI thread
+        tab.set_packages(data, stale)  # GUI thread
+
         if stale:
+            information(parent=None, title="Offline", message=_stale_message(tab))
+
+    def _fetch_failed(self, tab, e):
+        if isinstance(e, ChannelAccessError):
+            tab.show_access_error()
+
+            return
+
+        error_dialog(parent=None, title="Could not load plugins", message=str(e))
+
+    # --- channels ---------------------------------------------------------
+
+    def add_channel(self, info):
+        """Ask for a channel URL and add a tab for it; the new tab is shown,
+        which lists it."""
+        entry = ChannelUrlEntry()
+        ui = entry.edit_traits(view=add_channel_view, kind="livemodal")
+
+        if not ui.result:
+            return
+
+        try:
+            self.model.add_channel(entry.url)
+        except ValueError as e:
+            error_dialog(parent=None, title="Cannot add channel", message=str(e))
+
+    @observe("model:tabs:items:remove_channel")
+    def _on_remove_channel(self, event):
+        # Deferred: removing the tab destroys the button that fired this.
+        GUI.invoke_later(self._remove_channel, event.object)
+
+    def _remove_channel(self, tab):
+        title = escape_html_multiline(tab.title)
+        message = (
+            f"Remove the channel <b>{title}</b> from Browse Plugins? Plugins "
+            f"already installed from it stay installed."
+        )
+
+        if confirm(parent=None, title="Remove channel?", message=message) != YES:
+            return
+
+        self.model.remove_channel(tab)
+
+    @observe("model:tabs:items:sign_in")
+    def _on_sign_in(self, event):
+        GUI.invoke_later(self._sign_in, event.object)
+
+    def _sign_in(self, tab):
+        """Sign in with the typed token on a worker, then list the channel
+        again; a refused token asks again."""
+        token = tab.take_token()
+
+        if not token:
             information(
                 parent=None,
-                title="Offline",
-                message="Could not reach the plugin channel — showing the "
-                "last cached list.",
+                title="No token",
+                message="Paste the access token for this channel first.",
             )
 
+            return
+
+        run_with_wait(
+            lambda: tab.do_sign_in(token),
+            title="Signing in",
+            message=f"Signing in to {tab.title}…",
+            on_success=lambda result: self._after_fetch(tab, result),
+            on_error=lambda e: self._sign_in_failed(tab, e),
+        )
+
+    def _sign_in_failed(self, tab, e):
+        if isinstance(e, ChannelAccessError):
+            tab.show_access_error(after_sign_in=True)
+
+            return
+
+        error_dialog(parent=None, title="Sign-in failed", message=str(e))
+
+    # --- install ----------------------------------------------------------
+
     def install_selected(self, info):
-        model = info.object
-        pkg = model.selected
+        tab = self.model.selected_tab
+        pkg = tab.selected
+
         if pkg is None:
             information(
                 parent=None, title="No selection", message="Select a plugin to install."
             )
             return
-        if (
-            confirm(
-                parent=None,
-                title="Install Plugin?",
-                message=_consent_html(pkg),
-                cancel=False,
-            )
-            != YES
-        ):
+
+        consent = confirm(
+            parent=None,
+            title="Install Plugin?",
+            message=_consent_html(pkg),
+            cancel=False,
+        )
+
+        if consent != YES:
             return
+
         run_with_wait(
-            lambda: model.do_install(pkg.name, pkg.version),
+            lambda: tab.do_install(pkg.name, pkg.version),
             title="Installing plugin",
             message=f"Installing {pkg.name} {pkg.version}…",
-            on_success=lambda r: self._finish_install(pkg, model, r),
+            on_success=lambda r: self._finish_install(pkg, tab, r),
             on_error=lambda e: error_dialog(
                 parent=None, title="Install failed", message=str(e)
             ),
         )
 
-    def _finish_install(self, pkg, model, result):
+    def _finish_install(self, pkg, tab, result):
         """GUI thread: try to apply the install live, drop the now-installed
         row, then report — naming the refusal reason when a relaunch is
         still needed."""
         reason = self._hot_load(pkg.name, result)
         ok = reason is None
-        model.drop_installed()
+        tab.drop_installed()
+
         name = escape_html_multiline(pkg.name)
         version = escape_html_multiline(pkg.version)
         verb = "Installed and enabled" if ok else "Installed"
@@ -137,11 +256,15 @@ class BrowsePluginsHandler(SafeCancelTableHandler):
         whenever the live application or its group manager is unreachable —
         e.g. the standalone installer demo."""
         application = getattr(getattr(self.task, "window", None), "application", None)
+
         if application is None:
             return "no running application to load it into"
+
         manager = application.get_service(IPluginGroupManager)
+
         if manager is None:
             return "the plugin-group manager is unavailable"
+
         return hot_load_installed(application, manager, dist_name, result.diff)
 
     def do_close(self, info):

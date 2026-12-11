@@ -43,8 +43,8 @@ from microdrop_utils.threaded_progress import run_with_wait
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
-from .browse_controller import BrowsePluginsHandler
-from .browse_model import BrowsePluginsModel
+from .browse_channels_model import BrowseChannelsModel
+from .browse_controller import BrowseChannelsController
 from .browse_view import browse_view
 from .consts import UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE
 from .hot_load import (
@@ -65,7 +65,6 @@ logger = get_logger(__name__)
 #: Even, minimal gap (px) around the Installed Packages collapse button — the
 #: HSplit handle width and the pane layout spacing are both set to this.
 INSTALLED_SPLIT_GAP = 4
-
 
 def _esc(s):
     return escape_html_multiline(str(s))
@@ -131,14 +130,10 @@ class ManagePluginsController(SafeCancelTableController):
             logger.exception("apply enable/disable failed")
             error_dialog(parent=None, title="Apply failed", message=str(e))
 
-    # --- Install: open the Browse Plugins dialog (lists the remote channel) ---
+    # --- Install: open the Browse Plugins dialog (a tab per channel) ---
     def install_plugin(self, info):
-        model = BrowsePluginsModel()
-        model.edit_traits(
-            view=browse_view,
-            handler=BrowsePluginsHandler(task=self.task),
-            kind="livemodal",
-        )
+        browse = BrowseChannelsController(model=BrowseChannelsModel(), task=self.task)
+        browse.edit_traits(view=browse_view, kind="livemodal")
         # Browse's own hot-load may have registered + enabled a new plugin
         # live; refresh so the Installed Packages table reflects it without
         # requiring the user to close and reopen this dialog.
@@ -217,6 +212,7 @@ class ManagePluginsController(SafeCancelTableController):
         latest = row.available_versions[0] if row.available_versions else ""
         label, dist = row.label, row.dist_name
         target = f" (<b>{_esc(latest)}</b>)" if latest else ""
+
         if (
             confirm(
                 parent=None,
@@ -227,6 +223,7 @@ class ManagePluginsController(SafeCancelTableController):
             != YES
         ):
             return
+
         unload_for_change(
             self.model.manager, self.model.application, row.manifest_name, dist
         )
