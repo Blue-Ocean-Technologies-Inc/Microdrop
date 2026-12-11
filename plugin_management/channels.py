@@ -16,6 +16,7 @@ subprocess. An access token is never part of anything here.
 """
 
 # Standard library imports.
+import re
 from urllib.parse import urlsplit, urlunsplit
 
 # Enthought library imports.
@@ -31,6 +32,11 @@ INVALID_CHANNEL_URL_MESSAGE = (
     "Enter an http(s) channel URL, e.g. https://prefix.dev/my-channel."
 )
 DUPLICATE_CHANNEL_MESSAGE = "This channel is already added."
+
+#: pixi's report of a refused channel request, e.g. ``HTTP status client
+#: error (401 Unauthorized) for url (...)``. pixi wraps long error lines,
+#: so the reason may continue after a newline and a ``│`` gutter.
+_HTTP_ACCESS_STATUS = re.compile(r"\((401|403|404)\s[A-Za-z\s│]+\)")
 
 
 def normalize_channel_url(url):
@@ -80,6 +86,30 @@ def channel_name(url):
 def channel_host(url):
     """The host ``pixi auth`` stores the channel's credential under."""
     return urlsplit(url).hostname or ""
+
+
+def channel_access_status(message):
+    """The HTTP status (401, 403 or 404) pixi reported in ``message`` for a
+    refused channel request, or None when it reported something else."""
+    match = _HTTP_ACCESS_STATUS.search(message)
+
+    return int(match.group(1)) if match else None
+
+
+def channel_index_file(channel_url):
+    """The cache file of ``channel_url``'s last fetched package list. The
+    public channel keeps ``plugin_index.json``, which the launch update check
+    compares against; every other channel gets a file of its own."""
+    normalized = normalize_channel_url(channel_url)
+    public_index = paths.plugin_index_file()
+
+    if normalized == normalize_channel_url(PLUGIN_CHANNEL_URL):
+        return public_index
+
+    without_scheme = normalized.split("://", 1)[-1]
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", without_scheme).strip("_")
+
+    return public_index.with_name(f"plugin_index_{slug}.json")
 
 
 class PluginChannelsPreferences(PreferencesHelper):
