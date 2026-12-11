@@ -62,7 +62,7 @@ CHANNEL_TOKEN_REJECTED_MESSAGE = (
 PREFIX_DEV_HOST = "prefix.dev"
 
 #: Seconds a browser sign-in may take before pixi is stopped.
-BROWSER_SIGN_IN_TIMEOUT_S = 300
+BROWSER_SIGN_IN_TIMEOUT_S = 120
 
 #: What a prefix.dev channel's tab says when listing it failed, before and
 #: after a browser sign-in was tried.
