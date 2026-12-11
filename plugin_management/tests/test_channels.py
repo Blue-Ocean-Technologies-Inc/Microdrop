@@ -1,0 +1,76 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Tests for the channel URL rules and the saved channel list."""
+
+# Third-party imports.
+import pytest
+
+# Microdrop package imports.
+from plugin_management.channels import (
+    channel_host,
+    channel_name,
+    normalize_channel_url,
+    plugin_channels_preferences,
+    validate_channel_url,
+)
+from plugin_management.consts import PLUGIN_CHANNEL_URL
+
+
+def test_normalise_strips_slash_and_lowercases_host_only():
+    assert (
+        normalize_channel_url(" https://Prefix.dev/Lab-Plugins/ ")
+        == "https://prefix.dev/Lab-Plugins"
+    )
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["prefix.dev/lab", "ftp://prefix.dev/lab", "https://prefix.dev", "https:///lab"],
+)
+def test_validate_rejects_non_channel_urls(url):
+    with pytest.raises(ValueError, match=r"http\(s\) channel URL"):
+        validate_channel_url(url, [])
+
+
+def test_validate_returns_the_normalised_url():
+    assert (
+        validate_channel_url("https://Prefix.dev/lab/", []) == "https://prefix.dev/lab"
+    )
+
+
+def test_validate_rejects_duplicates_after_normalising():
+    with pytest.raises(ValueError, match="already added"):
+        validate_channel_url("https://PREFIX.dev/lab/", ["https://prefix.dev/lab"])
+
+    with pytest.raises(ValueError, match="already added"):
+        validate_channel_url(PLUGIN_CHANNEL_URL + "/", [])
+
+
+def test_channel_name_and_host():
+    assert channel_name("https://prefix.dev/lab-plugins") == "lab-plugins"
+    assert channel_host("https://prefix.dev/lab-plugins") == "prefix.dev"
+
+
+def test_channel_urls_round_trip_through_their_own_file(tmp_path):
+    file = tmp_path / "plugin_channels.ini"
+    preferences = plugin_channels_preferences(file)
+
+    preferences.channel_urls = ["https://prefix.dev/a", "https://prefix.dev/b"]
+    preferences.preferences.flush()
+
+    assert plugin_channels_preferences(file).channel_urls == [
+        "https://prefix.dev/a",
+        "https://prefix.dev/b",
+    ]
+
+
+def test_missing_file_means_no_added_channels(tmp_path):
+    assert plugin_channels_preferences(tmp_path / "none.ini").channel_urls == []

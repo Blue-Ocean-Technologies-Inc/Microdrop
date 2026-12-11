@@ -36,6 +36,25 @@ MANIFEST_RESOURCE = "microdrop_plugin.toml"
 # The hosted conda channel Browse Plugins installs from.
 PLUGIN_CHANNEL_URL = "https://prefix.dev/microdrop-plugins"
 
+#: Browse Plugins tab label of PLUGIN_CHANNEL_URL; added channels are
+#: labelled by the last segment of their URL.
+DEFAULT_CHANNEL_TAB_LABEL = "MicroDrop"
+
+#: Preferences node of the user's added channels, in their own file
+#: (paths.plugin_channels_file), never the application's preferences.ini.
+PLUGIN_CHANNELS_PREFERENCES_PATH = f"microdrop.{PKG}"
+
+#: What an added channel's tab says when listing it failed with HTTP
+#: 401/403/404, before and after a token was tried.
+CHANNEL_SIGN_IN_MESSAGE = (
+    "This channel was not found or needs a token. If you were given an "
+    "access token, paste it here and click Sign in."
+)
+CHANNEL_TOKEN_REJECTED_MESSAGE = (
+    "That token was not accepted for this channel. Check the token and the "
+    "channel URL, then try again."
+)
+
 # Built-in toggleable plugin groups: groups whose code ships inside the app
 # itself. Every other group (heater, magnet/Z-Stage, ...) comes from an
 # installed package's microdrop_plugin.toml manifest, discovered via the
