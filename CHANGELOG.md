@@ -1,3 +1,15 @@
+## [v1.60.1](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.60.1) (2026-12-11)
+
+### Fix
+
+- **plugin_management**: apply icon font directly to refresh toolbar button ([`a42d4fc`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a42d4fcbc0bfa56ed5c4094307b526b18a640df1))
+- **protocol-tree**: raise IndexError for paths through a step ([`6373f9d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6373f9d873952a3181935189da20d7b4e040a07c))
+- **dropbot**: publish capacitance as plain text (#1270) ([`4f4d0a7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/4f4d0a7ecd5e7c05213774e7c9db12abb5680fee))
+
+### Refactor
+
+- **plugin_management**: move icon toolbar helper to microdrop_utils ([`e47be18`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/e47be18a1f22e4d5bbea1993dfdd8a6de621ff99))
+
 ## [v1.60.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.60.0) (2026-12-10)
 
 ### Feat
