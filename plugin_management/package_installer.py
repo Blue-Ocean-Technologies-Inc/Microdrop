@@ -578,6 +578,18 @@ def installed_package_channels(cwd=None):
     }
 
 
+def _package_sources(cwd=None):
+    """The channel URLs of every conda package in the environment —
+    dependencies included, not only the ones the manifest names."""
+    proc = _run(["list", "--json"], cwd=cwd)
+
+    return {
+        channels.normalize_channel_url(record["source"])
+        for record in _parse_list_json(proc.stdout)
+        if record.get("kind") == "conda" and record.get("source")
+    }
+
+
 def plugin_channel(name, cwd=None):
     """The channel ``name`` was installed from; the public channel when it
     cannot be told. Falling back is safe: a channel a package came from is
@@ -594,14 +606,15 @@ def plugin_channel(name, cwd=None):
 
 def _remove_channel_if_unused(channel_url, cwd):
     """`pixi workspace channel remove` a non-public channel no installed
-    package comes from any more. Best effort: a failure is only logged."""
+    package comes from any more — a dependency of another plugin counts.
+    Best effort: a failure is only logged."""
     channel_url = channels.normalize_channel_url(channel_url)
 
     if channel_url == channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
         return
 
     try:
-        if channel_url in installed_package_channels(cwd).values():
+        if channel_url in _package_sources(cwd):
             return
 
         _run(["workspace", "channel", "remove", channel_url], cwd=cwd)
