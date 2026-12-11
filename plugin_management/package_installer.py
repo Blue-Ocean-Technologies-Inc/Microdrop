@@ -589,9 +589,27 @@ def plugin_channel(name, cwd=None):
     return PLUGIN_CHANNEL_URL
 
 
+def _delete_removed_channel_cache(channel_url):
+    """Delete ``channel_url``'s cached index when the channel is no longer in
+    the saved channel list. Best effort: failures are only logged."""
+    saved = {
+        channels.normalize_channel_url(url)
+        for url in channels.plugin_channels_preferences().channel_urls
+    }
+
+    if channel_url in saved:
+        return
+
+    try:
+        channels.channel_index_file(channel_url).unlink(missing_ok=True)
+    except OSError as e:
+        logger.warning(f"could not delete the cached list of {channel_url}: {e}")
+
+
 def _remove_channel_if_unused(channel_url, cwd):
     """`pixi workspace channel remove` a non-public channel no installed
     package comes from any more — a dependency of another plugin counts.
+    Also drops its kept cache file if the channel is no longer saved.
     Best effort: a failure is only logged."""
     channel_url = channels.normalize_channel_url(channel_url)
 
@@ -602,6 +620,7 @@ def _remove_channel_if_unused(channel_url, cwd):
         if channel_url in _package_sources(cwd):
             return
 
+        _delete_removed_channel_cache(channel_url)
         _run(["workspace", "channel", "remove", channel_url], cwd=cwd)
 
     except InstallError as e:
