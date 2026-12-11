@@ -10,8 +10,15 @@
 
 """Tests for BrowsePluginsModel fetch/fallback and row building."""
 
+# Third-party imports.
+import pytest
+
 # Microdrop package imports.
-from plugin_management import browse_model, package_installer
+from plugin_management import browse_model, channel_auth, package_installer
+from plugin_management.consts import (
+    CHANNEL_SIGN_IN_MESSAGE,
+    CHANNEL_TOKEN_REJECTED_MESSAGE,
+)
 
 
 def test_fetch_data_success(monkeypatch):
@@ -105,3 +112,89 @@ def test_drop_installed_keeps_an_unaffected_selection(monkeypatch):
 
     assert model.selected is not None
     assert model.selected.name == "b"
+
+
+# --- channel tabs ---
+
+LAB = "https://prefix.dev/lab"
+
+
+def _refuse(status):
+    def search(url):
+        raise package_installer.ChannelAccessError("refused", status)
+
+    return search
+
+
+def test_public_tab_title_is_microdrop():
+    assert browse_model.BrowsePluginsModel().title == "MicroDrop"
+    assert browse_model.BrowsePluginsModel(channel_url=LAB).title == "lab"
+
+
+@pytest.mark.parametrize("status", [401, 403, 404])
+def test_added_channel_access_error_propagates_instead_of_cache(monkeypatch, status):
+    monkeypatch.setattr(package_installer, "search_channel", _refuse(status))
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+
+    with pytest.raises(package_installer.ChannelAccessError):
+        model.fetch_data()
+
+
+def test_public_channel_never_asks_for_a_token(monkeypatch):
+    monkeypatch.setattr(package_installer, "search_channel", _refuse(401))
+    monkeypatch.setattr(
+        package_installer, "read_cached_index", lambda url=None: [{"name": "a"}]
+    )
+
+    assert browse_model.BrowsePluginsModel().fetch_data() == ([{"name": "a"}], True)
+
+
+def test_show_access_error_asks_for_a_token():
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+    model.set_packages([{"name": "a", "version": "1.0"}], False)
+
+    model.show_access_error()
+
+    assert model.needs_sign_in and model.packages == []
+    assert model.access_message == CHANNEL_SIGN_IN_MESSAGE
+
+
+def test_rejected_token_is_logged_out_and_cleared(monkeypatch):
+    signed_in, signed_out = [], []
+    monkeypatch.setattr(
+        channel_auth,
+        "sign_in_to_channel",
+        lambda url, token: signed_in.append((url, token)),
+    )
+    monkeypatch.setattr(channel_auth, "sign_out_of_channel", signed_out.append)
+    monkeypatch.setattr(package_installer, "search_channel", _refuse(401))
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+    model.token = " s3cret "
+
+    token = model.take_token()
+
+    assert token == "s3cret" and model.token == ""
+
+    with pytest.raises(package_installer.ChannelAccessError):
+        model.do_sign_in(token)
+
+    assert signed_in == [(LAB, "s3cret")] and signed_out == [LAB]
+
+    model.show_access_error(after_sign_in=True)
+
+    assert model.access_message == CHANNEL_TOKEN_REJECTED_MESSAGE
+
+
+def test_accepted_token_lists_the_channel(monkeypatch):
+    monkeypatch.setattr(channel_auth, "sign_in_to_channel", lambda url, token: None)
+    monkeypatch.setattr(
+        package_installer, "search_channel", lambda url: [{"name": "a"}]
+    )
+    monkeypatch.setattr(package_installer, "installed_plugin_dists", lambda: {})
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+    model.show_access_error()
+
+    model.set_packages(*model.do_sign_in("s3cret"))
+
+    assert model.loaded and not model.needs_sign_in and model.access_message == ""
+    assert [p.name for p in model.packages] == ["a"]

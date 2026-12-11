@@ -1,0 +1,96 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Tests for the Browse Plugins channel tabs and their saved list."""
+
+# Third-party imports.
+import pytest
+
+# Microdrop package imports.
+from plugin_management import paths
+from plugin_management.browse_channels_model import BrowseChannelsModel
+from plugin_management.channels import plugin_channels_preferences
+
+LAB = "https://prefix.dev/lab"
+
+
+@pytest.fixture
+def channels_file(tmp_path, monkeypatch):
+    """The added channels' file, and every cache file, under ``tmp_path``."""
+    monkeypatch.setattr(paths, "plugin_index_file", lambda: tmp_path / "index.json")
+
+    return tmp_path / "plugin_channels.ini"
+
+
+def _model(channels_file):
+    return BrowseChannelsModel(preferences=plugin_channels_preferences(channels_file))
+
+
+def _saved(channels_file):
+    return plugin_channels_preferences(channels_file).channel_urls
+
+
+def test_no_saved_channels_gives_only_the_public_tab(channels_file):
+    model = _model(channels_file)
+
+    assert [tab.title for tab in model.tabs] == ["MicroDrop"]
+    assert model.selected_tab is model.tabs[0]
+    assert not model.tabs[0].removable
+
+
+def test_saved_channels_come_back_as_removable_tabs(channels_file):
+    _model(channels_file).add_channel(LAB)
+
+    model = _model(channels_file)
+
+    assert [tab.title for tab in model.tabs] == ["MicroDrop", "lab"]
+    assert model.tabs[1].removable and model.tabs[1].channel_url == LAB
+
+
+def test_add_channel_saves_normalised_url_and_selects_it(channels_file):
+    model = _model(channels_file)
+
+    tab = model.add_channel("https://prefix.dev/lab/")
+
+    assert _saved(channels_file) == [LAB]
+    assert model.selected_tab is tab
+
+
+def test_add_duplicate_raises_and_saves_nothing(channels_file):
+    model = _model(channels_file)
+    model.add_channel(LAB)
+
+    with pytest.raises(ValueError, match="already added"):
+        model.add_channel("https://PREFIX.dev/lab/")
+
+    assert _saved(channels_file) == [LAB]
+    assert len(model.tabs) == 2
+
+
+def test_remove_channel_forgets_it_but_not_the_public_tab(channels_file):
+    model = _model(channels_file)
+    tab = model.add_channel(LAB)
+
+    model.remove_channel(tab)
+    model.remove_channel(model.tabs[0])
+
+    assert _saved(channels_file) == []
+    assert [t.title for t in model.tabs] == ["MicroDrop"]
+    assert model.selected_tab is model.tabs[0]
+
+
+def test_token_is_never_saved(channels_file):
+    model = _model(channels_file)
+    tab = model.add_channel(LAB)
+    tab.token = "s3cret"
+
+    model.add_channel("https://prefix.dev/other")
+
+    assert "s3cret" not in channels_file.read_text(encoding="utf-8")

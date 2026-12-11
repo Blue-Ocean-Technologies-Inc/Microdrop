@@ -10,19 +10,42 @@
 
 """Qt-free model for the Browse Plugins window.
 
-Lists the packages available in the remote plugin channel (one row per
-package), formats a package's full metadata for the details panel, and
-delegates fetch/install to ``package_installer``. No Qt, no dialogs, no
-threading — the controller (a Handler) owns those.
+Lists the packages available in one conda channel (one row per package),
+formats a package's full metadata for the details panel, and delegates
+fetch/install/sign-in to ``package_installer`` and ``channel_auth``. No Qt,
+no dialogs, no threading — the controller owns those.
 """
+
+# Standard library imports.
 import html
 import re
 from datetime import datetime, timezone
 
-from traits.api import Dict, HasTraits, Instance, List, Str, Bool, observe
+# Enthought library imports.
+from traits.api import (
+    Bool,
+    Button,
+    Dict,
+    HasTraits,
+    Instance,
+    List,
+    Password,
+    Property,
+    Str,
+    observe,
+)
 
-from plugin_management import package_installer
-from plugin_management.consts import PLUGIN_CHANNEL_URL
+# Microdrop package imports.
+from plugin_management import channel_auth, package_installer
+from plugin_management.channels import channel_name, normalize_channel_url
+from plugin_management.consts import (
+    CHANNEL_SIGN_IN_MESSAGE,
+    CHANNEL_TOKEN_REJECTED_MESSAGE,
+    DEFAULT_CHANNEL_TAB_LABEL,
+    PLUGIN_CHANNEL_URL,
+)
+
+# Logger import.
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
@@ -40,7 +63,8 @@ def _format_timestamp(ms) -> str:
     if not ms:
         return ""
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime(
-        "%Y-%m-%d %H:%M:%S UTC")
+        "%Y-%m-%d %H:%M:%S UTC"
+    )
 
 
 def _version_key(version: str) -> tuple:
@@ -80,11 +104,14 @@ def format_details_html(raw: dict) -> str:
 
     The URL is a real ``<a href>`` (the HTMLEditor opens it in the system
     browser); long values (hashes, URL) wrap. Every value is HTML-escaped."""
+
     def esc(value):
         return html.escape(str(value if value is not None else ""))
 
     fn = raw.get("fn", "") or ""
-    header = fn[:-len(".conda")] if fn.endswith(".conda") else (raw.get("name", "") or "")
+    header = (
+        fn[: -len(".conda")] if fn.endswith(".conda") else (raw.get("name", "") or "")
+    )
     url = raw.get("url", "") or ""
     url_html = f'<a href="{esc(url)}">{esc(url)}</a>' if url else ""
     rows = [
@@ -100,23 +127,27 @@ def format_details_html(raw: dict) -> str:
         ("MD5", esc(raw.get("md5", ""))),
         ("SHA256", esc(raw.get("sha256", ""))),
     ]
-    row_html = "".join(f"<tr><th>{label}</th><td>{value}</td></tr>"
-                       for label, value in rows)
+    row_html = "".join(
+        f"<tr><th>{label}</th><td>{value}</td></tr>" for label, value in rows
+    )
     depends = raw.get("depends") or []
     deps_html = ""
     if depends:
         items = "".join(f"<li>{esc(d)}</li>" for d in depends)
         deps_html = f"<h3>Dependencies</h3><ul class='deps'>{items}</ul>"
-    return (f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
-            f"<style>{_DETAILS_CSS}</style></head><body>"
-            f"<h2>{esc(header)}</h2><table>{row_html}</table>{deps_html}"
-            f"</body></html>")
+    return (
+        f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        f"<style>{_DETAILS_CSS}</style></head><body>"
+        f"<h2>{esc(header)}</h2><table>{row_html}</table>{deps_html}"
+        f"</body></html>"
+    )
 
 
 class AvailablePackage(HasTraits):
     """One package available in the channel: name + its metadata. ``version`` is
     the version selected for install (defaults to the latest); ``available_versions``
     lists every channel version (newest first) for the version dropdown."""
+
     name = Str()
     version = Str()
     available_versions = List(Str)
@@ -124,7 +155,8 @@ class AvailablePackage(HasTraits):
 
 
 class BrowsePluginsModel(HasTraits):
-    """The packages available in the remote channel + fetch/install operations."""
+    """The packages available in one channel — one Browse Plugins tab — plus
+    its fetch/install/sign-in operations."""
 
     channel_url = Str(PLUGIN_CHANNEL_URL)
     packages = List(Instance(AvailablePackage))
@@ -132,31 +164,121 @@ class BrowsePluginsModel(HasTraits):
     details_text = Str()
     stale = Bool(False)
 
+    #: The tab label: "MicroDrop" for the public channel, else the channel's
+    #: name (the last segment of its URL).
+    title = Property(Str, observe="channel_url")
+
+    #: True for a channel the user added; the public channel stays.
+    removable = Bool(False)
+
+    #: True once a listing (live or cached) has been shown in the tab.
+    loaded = Bool(False)
+
+    #: True while an added channel refused its listing (HTTP 401/403/404):
+    #: the tab then asks for an access token.
+    needs_sign_in = Bool(False)
+
+    #: Why the tab asks for a token.
+    access_message = Str()
+
+    #: The token being typed. Never saved, logged or put in a message; the
+    #: controller takes it out (``take_token``) before signing in.
+    token = Password(transient=True)
+
+    #: Sign in with ``token`` and list the channel again.
+    sign_in = Button("Sign in")
+
+    #: Forget this added channel (its installed plugins stay installed).
+    remove_channel = Button("Remove channel")
+
     #: The raw channel payload behind ``packages``, kept so the rows can be
     #: rebuilt against a CHANGED INSTALLED SET without re-fetching. An install
     #: does not change what the channel offers, only what is already installed.
     _channel_data = List(Dict)
 
+    def _get_title(self):
+        if self.is_public:
+            return DEFAULT_CHANNEL_TAB_LABEL
+
+        return channel_name(self.channel_url)
+
+    @property
+    def is_public(self):
+        """True for the public MicroDrop channel, which never asks for a
+        token."""
+        return normalize_channel_url(self.channel_url) == normalize_channel_url(
+            PLUGIN_CHANNEL_URL
+        )
+
     def fetch_data(self):
         """Worker-thread safe: return (packages, stale). Does NOT touch traits.
-        Tries the channel; on failure falls back to the app-data cache."""
+        Tries the channel; on failure falls back to its app-data cache —
+        except when an added channel refused access (ChannelAccessError
+        propagates, so the tab can ask for a token)."""
         try:
             return package_installer.search_channel(self.channel_url), False
+
+        except package_installer.ChannelAccessError:
+            if not self.is_public:
+                raise
+
+            logger.warning(f"{self.channel_url} refused access, using cached list")
+
         except package_installer.InstallError as e:
             logger.warning(f"channel search failed, using cached list: {e}")
-            return package_installer.read_cached_index(), True
+
+        return package_installer.read_cached_index(self.channel_url), True
+
+    def do_sign_in(self, token):
+        """Worker-thread safe: store ``token`` for the channel's host and
+        list the channel again; return (packages, False). A token the
+        channel still refuses is signed out again, so nothing is kept, and
+        the ChannelAccessError propagates."""
+        channel_auth.sign_in_to_channel(self.channel_url, token)
+
+        try:
+            return package_installer.search_channel(self.channel_url), False
+
+        except package_installer.ChannelAccessError:
+            channel_auth.sign_out_of_channel(self.channel_url)
+
+            raise
+
+    def take_token(self):
+        """GUI thread: return the typed token, stripped, and clear the
+        field."""
+        token = self.token.strip()
+        self.token = ""
+
+        return token
+
+    def show_access_error(self, after_sign_in=False):
+        """GUI thread: the channel refused its listing — empty the list and
+        ask for a token, saying so when a token was just refused."""
+        self.packages = []
+        self.selected = None
+        self.loaded = True
+        self.needs_sign_in = True
+        self.access_message = (
+            CHANNEL_TOKEN_REJECTED_MESSAGE if after_sign_in else CHANNEL_SIGN_IN_MESSAGE
+        )
 
     @observe("selected")
     def _update_details(self, event):
         """Auto-fill the details panel for the selected row (selection happens
         on the GUI thread). Blank when nothing is selected."""
-        self.details_text = format_details_html(self.selected.raw) if self.selected else ""
+        self.details_text = (
+            format_details_html(self.selected.raw) if self.selected else ""
+        )
 
     def set_packages(self, data, stale):
         """GUI thread: build one row per not-yet-installed package + flags."""
         self.stale = stale
         self._channel_data = list(data)
         self.packages = self._rows_from(data)
+        self.loaded = True
+        self.needs_sign_in = False
+        self.access_message = ""
 
     def drop_installed(self):
         """GUI thread: rebuild the rows against the CURRENT installed set.
@@ -171,8 +293,7 @@ class BrowsePluginsModel(HasTraits):
         would drop a selection that is still perfectly valid."""
         keep = self.selected.name if self.selected else ""
         self.packages = self._rows_from(self._channel_data)
-        self.selected = next(
-            (p for p in self.packages if p.name == keep), None)
+        self.selected = next((p for p in self.packages if p.name == keep), None)
 
     def _rows_from(self, data):
         """One AvailablePackage per channel package name, **excluding packages
@@ -188,20 +309,25 @@ class BrowsePluginsModel(HasTraits):
             by_name.setdefault(name, []).append(pkg)
         rows = []
         for name in sorted(by_name):
-            pkgs = sorted(by_name[name],
-                          key=lambda p: _version_key(p.get("version", "")),
-                          reverse=True)
+            pkgs = sorted(
+                by_name[name],
+                key=lambda p: _version_key(p.get("version", "")),
+                reverse=True,
+            )
             latest = pkgs[0]
-            rows.append(AvailablePackage(
-                name=name,
-                version=str(latest.get("version", "")),
-                available_versions=[str(p.get("version", "")) for p in pkgs],
-                raw=latest,
-            ))
+            rows.append(
+                AvailablePackage(
+                    name=name,
+                    version=str(latest.get("version", "")),
+                    available_versions=[str(p.get("version", "")) for p in pkgs],
+                    raw=latest,
+                )
+            )
         return rows
 
     def do_install(self, name, version=None):
         """Worker-thread safe: install the package (optionally a specific
         version) via package_installer (no trait mutation)."""
         return package_installer.install_from_channel(
-            name, self.channel_url, version=version)
+            name, self.channel_url, version=version
+        )
