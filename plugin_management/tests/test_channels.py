@@ -14,8 +14,11 @@
 import pytest
 
 # Microdrop package imports.
+from plugin_management import paths
 from plugin_management.channels import (
+    channel_access_status,
     channel_host,
+    channel_index_file,
     channel_name,
     normalize_channel_url,
     plugin_channels_preferences,
@@ -74,3 +77,35 @@ def test_channel_urls_round_trip_through_their_own_file(tmp_path):
 
 def test_missing_file_means_no_added_channels(tmp_path):
     assert plugin_channels_preferences(tmp_path / "none.ini").channel_urls == []
+
+
+@pytest.mark.parametrize(
+    "message, status",
+    [
+        (
+            "HTTP status client error (401 Unauthorized) for url "
+            "(https://prefix.dev/lab/noarch/repodata.json)",
+            401,
+        ),
+        ("HTTP status client error (403 Forbidden) for url (...)", 403),
+        ("HTTP status client error (404 Not Found) for url (...)", 404),
+        ("HTTP status client error (403\n  │   Forbidden) for url (...)", 403),
+        ("error sending request for url (...): dns error", None),
+    ],
+)
+def test_channel_access_status(message, status):
+    assert channel_access_status(message) == status
+
+
+def test_public_channel_keeps_plugin_index_json(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        paths, "plugin_index_file", lambda: tmp_path / "plugin_index.json"
+    )
+
+    assert (
+        channel_index_file(PLUGIN_CHANNEL_URL + "/") == tmp_path / "plugin_index.json"
+    )
+    assert (
+        channel_index_file("https://prefix.dev/lab")
+        == tmp_path / "plugin_index_prefix_dev_lab.json"
+    )

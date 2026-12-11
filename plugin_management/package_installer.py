@@ -30,7 +30,7 @@ from pathlib import Path
 from traits.api import HasTraits, provides
 
 # Microdrop package imports.
-from plugin_management import paths
+from plugin_management import channels
 from plugin_management.consts import ENTRY_POINT_GROUP, PLUGIN_CHANNEL_URL
 
 # Microdrop utils imports.
@@ -51,6 +51,15 @@ WORKSPACE_DIR = Path(__file__).resolve().parents[2]
 
 class InstallError(Exception):
     """A pixi command failed or a channel package could not be installed."""
+
+
+class ChannelAccessError(InstallError):
+    """The channel refused the listing with HTTP ``status`` (401, 403 or
+    404): it may be private and need a token, or not exist."""
+
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass
@@ -339,17 +348,31 @@ def _diff_or_none(before, after):
 
 def search_channel(channel_url: str = PLUGIN_CHANNEL_URL, *, cwd=None) -> list[dict]:
     """Run `pixi search "*" -c <channel_url> --json`, parse + flatten the
-    result, write it to the app-data cache, and return the package list.
-    Raises InstallError on subprocess or parse failure."""
-    proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd)
+    result, write it to the channel's app-data cache, and return the package
+    list. Raises ChannelAccessError when the channel answered 401/403/404,
+    InstallError on any other subprocess or parse failure."""
+    try:
+        proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd)
+    except InstallError as e:
+        status = channels.channel_access_status(str(e))
+
+        if status is None:
+            raise
+
+        raise ChannelAccessError(str(e), status) from e
+
     packages = _parse_search_json(proc.stdout)
-    paths.plugin_index_file().write_text(json.dumps(packages), encoding="utf-8")
+    channels.channel_index_file(channel_url).write_text(
+        json.dumps(packages), encoding="utf-8"
+    )
+
     return packages
 
 
-def read_cached_index() -> list[dict]:
-    """Return the last cached channel package list, or [] if absent/unreadable."""
-    fp = paths.plugin_index_file()
+def read_cached_index(channel_url=PLUGIN_CHANNEL_URL) -> list[dict]:
+    """Return ``channel_url``'s last cached package list, or [] if
+    absent/unreadable."""
+    fp = channels.channel_index_file(channel_url)
     if not fp.exists():
         return []
     try:

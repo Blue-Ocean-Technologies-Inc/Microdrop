@@ -68,6 +68,50 @@ def test_search_channel_writes_cache(tmp_path, monkeypatch):
     assert json.loads(cache.read_text(encoding="utf-8"))[0]["name"] == "scipy_analysis"
 
 
+def test_search_channel_raises_access_error_with_status(monkeypatch):
+    def refused(*args, **kwargs):
+        raise package_installer.InstallError(
+            "`pixi search * -c https://prefix.dev/lab --json` failed (exit 1): "
+            "HTTP status client error (403 Forbidden) for url (...)"
+        )
+
+    monkeypatch.setattr(package_installer, "_run", refused)
+
+    with pytest.raises(package_installer.ChannelAccessError) as excinfo:
+        package_installer.search_channel("https://prefix.dev/lab")
+
+    assert excinfo.value.status == 403
+
+
+def test_search_channel_other_failures_stay_install_errors(monkeypatch):
+    def offline(*args, **kwargs):
+        raise package_installer.InstallError("dns error")
+
+    monkeypatch.setattr(package_installer, "_run", offline)
+
+    with pytest.raises(package_installer.InstallError) as excinfo:
+        package_installer.search_channel("https://prefix.dev/lab")
+
+    assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
+
+
+def test_added_channel_uses_its_own_cache(tmp_path, monkeypatch):
+    public = tmp_path / "plugin_index.json"
+    public.write_text(json.dumps([{"name": "public"}]), encoding="utf-8")
+    monkeypatch.setattr(paths, "plugin_index_file", lambda: public)
+
+    class _Proc:
+        stdout = SAMPLE_STDOUT
+
+    monkeypatch.setattr(package_installer, "_run", lambda *a, **k: _Proc())
+
+    package_installer.search_channel("https://prefix.dev/lab")
+
+    assert package_installer.read_cached_index() == [{"name": "public"}]
+    lab = package_installer.read_cached_index("https://prefix.dev/lab")
+    assert lab[0]["name"] == "scipy_analysis"
+
+
 def test_read_cached_index_missing_returns_empty(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "plugin_index_file", lambda: tmp_path / "missing.json")
     assert package_installer.read_cached_index() == []
