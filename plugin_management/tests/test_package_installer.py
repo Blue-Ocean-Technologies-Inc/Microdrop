@@ -68,18 +68,56 @@ def test_search_channel_writes_cache(tmp_path, monkeypatch):
 
 
 def test_search_channel_raises_access_error_with_status(monkeypatch):
-    def refused(*args, **kwargs):
-        raise package_installer.InstallError(
-            "`pixi search * -c https://prefix.dev/lab --json` failed (exit 1): "
-            "HTTP status client error (403 Forbidden) for url (...)"
-        )
-
-    monkeypatch.setattr(package_installer, "_run", refused)
+    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(
+        package_installer.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(
+            returncode=1,
+            stdout="",
+            stderr="HTTP status client error (403 Forbidden) for url "
+            "(https://prefix.dev/lab/noarch/repodata.json)",
+        ),
+    )
 
     with pytest.raises(package_installer.ChannelAccessError) as excinfo:
         package_installer.search_channel("https://prefix.dev/lab")
 
     assert excinfo.value.status == 403
+    assert "sign in to prefix.dev again" in str(excinfo.value).lower()
+    assert "HTTP status client error" not in str(excinfo.value)
+
+
+def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
+    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+
+    def fake_subprocess(argv, **kwargs):
+        if argv[1:2] == ["list"]:
+            return SimpleNamespace(returncode=0, stdout="[]", stderr="")
+
+        return SimpleNamespace(
+            returncode=1,
+            stdout="",
+            stderr="HTTP status client error (401 Unauthorized) for url "
+            "(https://prefix.dev/lab/noarch/repodata.json)",
+        )
+
+    monkeypatch.setattr(package_installer.subprocess, "run", fake_subprocess)
+
+    for action in (
+        lambda: package_installer.install_from_channel("p", LAB, cwd=tmp_path),
+        lambda: package_installer.upgrade_package("p", LAB, cwd=tmp_path),
+        lambda: package_installer.reinstall_from_channel("p", LAB, cwd=tmp_path),
+        lambda: package_installer.uninstall_package("p", cwd=tmp_path),
+    ):
+        with pytest.raises(package_installer.ChannelAccessError) as excinfo:
+            action()
+
+        assert excinfo.value.status == 401
+        assert "sign in to prefix.dev again" in str(excinfo.value).lower()
+        assert "HTTP status client error" not in str(excinfo.value)
 
 
 def test_search_channel_other_failures_stay_install_errors(monkeypatch):

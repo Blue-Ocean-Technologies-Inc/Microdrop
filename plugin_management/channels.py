@@ -43,6 +43,7 @@ DUPLICATE_CHANNEL_MESSAGE = "This channel is already added."
 #: error (401 Unauthorized) for url (...)``. pixi wraps long error lines,
 #: so the reason may continue after a newline and a ``│`` gutter.
 _HTTP_ACCESS_STATUS = re.compile(r"\((401|403|404)\s[A-Za-z\s│]+\)")
+_HTTP_ACCESS_URL = re.compile(r"for url[\s│]*\(([^)]+)\)", re.DOTALL)
 
 
 def normalize_channel_url(url):
@@ -117,6 +118,19 @@ def channel_access_status(message):
     match = _HTTP_ACCESS_STATUS.search(message)
 
     return int(match.group(1)) if match else None
+
+
+def channel_access_host(message):
+    """The host of the URL pixi reported in ``message`` (``for url (...)``),
+    or "" when no URL is present."""
+    match = _HTTP_ACCESS_URL.search(message)
+
+    if not match:
+        return ""
+
+    url = re.sub(r"[\s│]+", "", match.group(1))
+
+    return channel_host(url)
 
 
 def channel_index_file(channel_url):

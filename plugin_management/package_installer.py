@@ -110,6 +110,22 @@ def _pixi_executable():
     raise InstallError("pixi was found neither on PATH nor in ~/.pixi/bin")
 
 
+def _access_error_message(output, status):
+    """User-facing message for a refused channel request."""
+    host = channels.channel_access_host(output)
+
+    if host:
+        return (
+            f"Access to {host} was refused (HTTP {status}). "
+            f"Sign in to {host} again in Manage Plugins > Install."
+        )
+
+    return (
+        f"Access to the channel was refused (HTTP {status}). "
+        "Sign in to the channel's host again in Manage Plugins > Install."
+    )
+
+
 def _run(args, *, cwd=None):
     try:
         proc = subprocess.run(
@@ -123,10 +139,20 @@ def _run(args, *, cwd=None):
         raise InstallError(f"`pixi {' '.join(args)}` could not run: {e}") from e
 
     if proc.returncode != 0:
+        output = proc.stderr.strip() or proc.stdout.strip()
+        status = channels.channel_access_status(output)
+
+        if status is not None:
+            logger.warning(
+                f"`pixi {' '.join(args)}` refused access (HTTP {status}): {output}"
+            )
+
+            raise ChannelAccessError(_access_error_message(output, status), status)
+
         raise InstallError(
-            f"`pixi {' '.join(args)}` failed (exit {proc.returncode}): "
-            f"{proc.stderr.strip() or proc.stdout.strip()}"
+            f"`pixi {' '.join(args)}` failed (exit {proc.returncode}): {output}"
         )
+
     return proc
 
 
@@ -358,16 +384,7 @@ def search_channel(channel_url: str = PLUGIN_CHANNEL_URL, *, cwd=None) -> list[d
     result, write it to the channel's app-data cache, and return the package
     list. Raises ChannelAccessError when the channel answered 401/403/404,
     InstallError on any other subprocess or parse failure."""
-    try:
-        proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd)
-    except InstallError as e:
-        status = channels.channel_access_status(str(e))
-
-        if status is None:
-            raise
-
-        raise ChannelAccessError(str(e), status) from e
-
+    proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd)
     packages = _parse_search_json(proc.stdout)
     channels.channel_index_file(channel_url).write_text(
         json.dumps(packages), encoding="utf-8"
