@@ -155,9 +155,18 @@ def channel_add_arguments(channel_url):
     return ["workspace", "channel", "add", channel_url]
 
 
-def add_arguments(name, version=None):
-    """The pixi arguments adding ``name``, pinned to ``version`` when given."""
-    return ["add", f"{name}=={version}" if version else name]
+def add_arguments(name, version=None, channel_url=None):
+    """The pixi arguments adding ``name``, pinned to ``version`` when given
+    and to ``channel_url`` when it is not the public channel."""
+    spec = f"{name}=={version}" if version else name
+
+    if channel_url:
+        normalized = channels.normalize_channel_url(channel_url)
+
+        if normalized != channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+            spec = f"{normalized}::{spec}"
+
+    return ["add", spec]
 
 
 def _ensure_channel_registered(channel_url, cwd):
@@ -192,7 +201,7 @@ def install_from_channel(
     spec = f"{name}=={version}" if version else name
     try:
         _ensure_channel_registered(channel_url, cwd)
-        _run(add_arguments(name, version), cwd=cwd)
+        _run(add_arguments(name, version, channel_url), cwd=cwd)
         _run(["install"], cwd=cwd)
     except Exception:
         _restore(cwd, snapshot)
@@ -245,7 +254,7 @@ def reinstall_from_channel(
     try:
         _run(["remove", name], cwd=cwd)
         _ensure_channel_registered(channel_url, cwd)
-        _run(add_arguments(name, version), cwd=cwd)
+        _run(add_arguments(name, version, channel_url), cwd=cwd)
         _run(["install"], cwd=cwd)
     except Exception:
         _restore(cwd, snapshot)
