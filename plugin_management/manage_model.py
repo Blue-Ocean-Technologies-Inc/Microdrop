@@ -22,8 +22,9 @@ import html
 from traits.api import Any, Bool, Event, HasTraits, Instance, List, Str, observe
 
 # Local imports.
-from . import package_installer, plugin_dependencies
+from . import channels, package_installer, plugin_dependencies
 from .browse_model import _DETAILS_CSS, _version_key
+from .consts import PLUGIN_CHANNEL_URL
 from .group_manager import PluginGroupManager
 
 # Logger import.
@@ -71,6 +72,7 @@ class InstalledPackageRow(HasTraits):
 
     version = Str()  # current / selected version
     available_versions = List(Str)  # dropdown choices, newest first
+    channel_url = Str(PLUGIN_CHANNEL_URL)  # channel the package came from
     doc_url = Str()  # repo/docs URL, "" until the plugin re-releases
 
     open_docs = Event()
@@ -189,20 +191,45 @@ class ManagePluginsModel(HasTraits):
         uninstallable (non-bundled) plugins."""
         return self.manager.installed_plugins()
 
+    def _installed_channels(self):
+        """{normalized_name: normalized channel URL} of installed packages,
+        or {} when pixi cannot tell."""
+        try:
+            installed = package_installer.installed_package_channels()
+        except package_installer.InstallError as e:
+            logger.warning(f"could not read installed package channels: {e}")
+
+            return {}
+
+        return {
+            package_installer._normalized_package_name(name): (
+                channels.normalize_channel_url(url)
+            )
+            for name, url in installed.items()
+        }
+
     def _build_installed_rows(self):
         """One row per installed plugin package, joining the manager's
         installed-plugin list with each dist's current version
-        (``installed_plugin_dists``), available versions (cached channel index),
-        and documentation URL (``documentation_url``). Versions come from the
-        cached lists of every channel, so a plugin from an added channel
-        offers its versions too."""
+        (``installed_plugin_dists``), available versions from its own channel's
+        cache, and documentation URL (``documentation_url``)."""
         dists = package_installer.installed_plugin_dists()
-        channel = package_installer.read_cached_indexes(
-            package_installer.known_channel_urls()
-        )
+        installed_channels = self._installed_channels()
+        public = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
+        cache_by_channel = {}
         rows = []
+
         for manifest_name, label, dist_name, group_names in self.installed_plugins():
             current = dists.get(dist_name, "")
+            channel_url = installed_channels.get(
+                package_installer._normalized_package_name(dist_name), public
+            )
+
+            if channel_url not in cache_by_channel:
+                cache_by_channel[channel_url] = package_installer.read_cached_index(
+                    channel_url
+                )
+
             rows.append(
                 InstalledPackageRow(
                     name=dist_name,
@@ -211,18 +238,31 @@ class ManagePluginsModel(HasTraits):
                     manifest_name=manifest_name,
                     group_names=list(group_names),
                     version=current,
-                    available_versions=_available_versions(dist_name, channel, current),
+                    available_versions=_available_versions(
+                        dist_name, cache_by_channel[channel_url], current
+                    ),
+                    channel_url=channel_url,
                     doc_url=package_installer.documentation_url(dist_name),
                 )
             )
+
         return rows
 
-    def apply_channel_data(self, channel):
+    def apply_channel_data(self, by_channel):
         """GUI-thread: refresh each row's available versions from freshly
-        fetched ``channel`` data (the result of ``do_search_channel``)."""
+        fetched per-channel data (the result of ``do_search_channel``)."""
+        if isinstance(by_channel, dict):
+            for row in self.installed_rows:
+                packages = by_channel.get(row.channel_url, ())
+                row.available_versions = _available_versions(
+                    row.dist_name, packages, row.version
+                )
+
+            return
+
         for row in self.installed_rows:
             row.available_versions = _available_versions(
-                row.dist_name, channel, row.version
+                row.dist_name, by_channel, row.version
             )
 
     # --- worker-thread safe ops (no trait mutation) ---
@@ -236,21 +276,25 @@ class ManagePluginsModel(HasTraits):
 
     def do_search_channel(self):
         """Re-fetch every channel's package list (Refresh Versions). Returns
-        the data; the controller applies it on the GUI thread. The public
-        channel's failure raises as before; an added channel that cannot be
-        listed contributes its cached list instead."""
+        ``{channel_url: packages}``; the controller applies it on the GUI
+        thread. The public channel's failure raises as before; an added
+        channel that cannot be listed contributes its cached list instead."""
         public, *added = package_installer.known_channel_urls()
-        packages = list(package_installer.search_channel(public))
+        by_channel = {public: list(package_installer.search_channel(public))}
 
         for channel_url in added:
             try:
-                packages.extend(package_installer.search_channel(channel_url))
+                by_channel[channel_url] = list(
+                    package_installer.search_channel(channel_url)
+                )
 
             except package_installer.InstallError as e:
                 logger.warning(f"could not refresh {channel_url}, using its cache: {e}")
-                packages.extend(package_installer.read_cached_index(channel_url))
+                by_channel[channel_url] = package_installer.read_cached_index(
+                    channel_url
+                )
 
-        return packages
+        return by_channel
 
     def removable_plugin_dependencies(self, dist_name):
         """Plugin packages pixi would remove alongside ``dist_name``."""
