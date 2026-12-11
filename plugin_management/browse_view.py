@@ -11,7 +11,8 @@
 """TraitsUI layout for the Browse Plugins window: one tab per channel, each
 a table of the channel's packages (name/version) + a read-only details panel
 that fills automatically for the selected row, plus — for an added channel —
-its URL, a token prompt when it refused access, and a Remove button. Pure
+its URL, a sign-in prompt when it refused access ("Sign in with browser" on
+prefix.dev, an access token everywhere), and a Remove button. Pure
 presentation — the controller handles the buttons; the models supply the
 data.
 """
@@ -23,6 +24,7 @@ from traitsui.api import (
     HSplit,
     HTMLEditor,
     Item,
+    Label,
     ListEditor,
     OKCancelButtons,
     TableEditor,
@@ -75,6 +77,12 @@ channel_page_view = View(
         ),
         VGroup(
             UItem("access_message", style="readonly"),
+            HGroup(
+                UItem("sign_in_with_browser"),
+                spring,
+                visible_when="browser_sign_in_available",
+            ),
+            Label("Use a token instead:", visible_when="browser_sign_in_available"),
             HGroup(
                 Item("token", label="Access token"),
                 UItem("sign_in"),

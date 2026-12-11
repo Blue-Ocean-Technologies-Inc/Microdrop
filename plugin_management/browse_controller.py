@@ -13,7 +13,8 @@ tab is first shown, install the selected package of the shown tab, add and
 remove channels, and sign in to a channel that refused access. The models
 hold state/logic; this holds the flow (dialogs, worker-thread progress).
 
-Worker callables (fetch_data / do_install / do_sign_in) must not touch model
+Worker callables (fetch_data / do_install / do_sign_in /
+do_sign_in_with_browser) must not touch model
 traits — they return data and the GUI-thread callbacks apply it (models are
 mutated on the GUI thread only). The token is taken out of its field before
 the worker starts and is never put into a message here."""
@@ -198,13 +199,31 @@ class BrowseChannelsController(SafeCancelTableController):
             on_error=lambda e: self._sign_in_failed(tab, e),
         )
 
-    def _sign_in_failed(self, tab, e):
+    def _sign_in_failed(self, tab, e, by_browser=False):
         if isinstance(e, ChannelAccessError):
-            tab.show_access_error(after_sign_in=True)
+            tab.show_access_error(
+                after_sign_in=not by_browser, after_browser_sign_in=by_browser
+            )
 
             return
 
         error_dialog(parent=None, title="Sign-in failed", message=str(e))
+
+    @observe("model:tabs:items:sign_in_with_browser")
+    def _on_sign_in_with_browser(self, event):
+        GUI.invoke_later(self._sign_in_with_browser, event.object)
+
+    def _sign_in_with_browser(self, tab):
+        """Sign in to the tab's host in the browser on a worker (pixi waits,
+        up to its timeout, for the browser to finish), then list the channel
+        again."""
+        run_with_wait(
+            tab.do_sign_in_with_browser,
+            title="Signing in",
+            message=f"Finish signing in to {tab.host} in your web browser…",
+            on_success=lambda result: self._after_fetch(tab, result),
+            on_error=lambda e: self._sign_in_failed(tab, e, by_browser=True),
+        )
 
     # --- install ----------------------------------------------------------
 

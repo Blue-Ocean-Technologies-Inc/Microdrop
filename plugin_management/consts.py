@@ -58,6 +58,26 @@ CHANNEL_TOKEN_REJECTED_MESSAGE = (
     "channel URL, then try again."
 )
 
+#: The host whose channels offer "Sign in with browser" (pixi's OAuth login).
+PREFIX_DEV_HOST = "prefix.dev"
+
+#: Seconds a browser sign-in may take before pixi is stopped.
+BROWSER_SIGN_IN_TIMEOUT_S = 300
+
+#: What a prefix.dev channel's tab says when listing it failed, before and
+#: after a browser sign-in was tried.
+CHANNEL_BROWSER_SIGN_IN_MESSAGE = (
+    "This channel was not found or needs you to sign in. Click Sign in with "
+    "browser to sign in with your prefix.dev account, or use an access token "
+    "instead. This computer keeps one sign-in per channel host: signing in "
+    "replaces the one already saved for prefix.dev."
+)
+CHANNEL_ACCOUNT_REJECTED_MESSAGE = (
+    "You are signed in to prefix.dev, but this channel is still not available. "
+    "Check the channel URL and that your account has access to it, or use an "
+    "access token instead."
+)
+
 # Built-in toggleable plugin groups: groups whose code ships inside the app
 # itself. Every other group (heater, magnet/Z-Stage, ...) comes from an
 # installed package's microdrop_plugin.toml manifest, discovered via the
