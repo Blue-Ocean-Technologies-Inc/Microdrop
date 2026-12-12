@@ -19,7 +19,7 @@ controller (a Handler) owns those.
 import html
 
 # Enthought library imports.
-from traits.api import Any, Bool, Dict, Event, HasTraits, Instance, List, Str, observe
+from traits.api import Any, Bool, Event, HasTraits, Instance, List, Str, observe
 
 # Local imports.
 from . import channels, package_installer, plugin_dependencies
@@ -31,11 +31,6 @@ from .group_manager import PluginGroupManager
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
-
-#: Session cache of {normalized_package_name: normalized_channel_url},
-#: populated on a worker thread so opening/refreshing Manage Plugins never
-#: blocks the GUI thread on `pixi list --json`. None until loaded.
-_installed_channels_cache = None
 
 
 def _available_versions(dist_name, channel, current=""):
@@ -148,16 +143,6 @@ class ManagePluginsModel(HasTraits):
     #: The Envisage application the Apply reconciles against.
     application = Any()
 
-    #: {normalized_name: normalized_channel_url} loaded off the GUI thread.
-    _installed_channels = Dict(Str, Str)
-
-    def __installed_channels_default(self):
-        return dict(_installed_channels_cache) if _installed_channels_cache else {}
-
-    def has_installed_channels_cache(self):
-        """True once installed package channels have been loaded this session."""
-        return _installed_channels_cache is not None
-
     @observe("installed_selected")
     def _update_installed_details(self, event):
         """Fill the details pane for the selected installed package (blank when
@@ -211,10 +196,10 @@ class ManagePluginsModel(HasTraits):
         uninstallable (non-bundled) plugins."""
         return self.manager.installed_plugins()
 
-    def fetch_installed_channels(self):
-        """Worker-thread safe: return {normalized_name: normalized channel URL}
-        of installed packages, or None when pixi cannot tell (logging a
-        warning instead of silently assuming the public channel)."""
+    def _installed_channels(self):
+        """Return {normalized_name: normalized channel URL} of installed
+        packages from conda-meta, or None when conda-meta cannot be read
+        (logging a warning instead of silently assuming the public channel)."""
         try:
             installed = package_installer.installed_package_channels()
         except package_installer.InstallError as e:
@@ -229,30 +214,13 @@ class ManagePluginsModel(HasTraits):
             for name, url in installed.items()
         }
 
-    def apply_installed_channels(self, installed_channels):
-        """GUI-thread: apply worker-fetched installed package channels,
-        updating the session cache and rebuilding rows. None means the lookup
-        failed — keep existing state instead of assuming the public channel."""
-        global _installed_channels_cache
-
-        if installed_channels is None:
-            return
-
-        _installed_channels_cache = dict(installed_channels)
-        self._installed_channels = dict(installed_channels)
-        self.refresh_installed()
-
     def _build_installed_rows(self):
         """One row per installed plugin package, joining the manager's
         installed-plugin list with each dist's current version
         (``installed_plugin_dists``), available versions from its own channel's
-        cache, and documentation URL (``documentation_url``). Never invokes
-        pixi on the GUI thread."""
+        cache, and documentation URL (``documentation_url``)."""
         dists = package_installer.installed_plugin_dists()
-        installed_channels = self._installed_channels
-        channels_known = _installed_channels_cache is not None or bool(
-            installed_channels
-        )
+        installed_channels = self._installed_channels()
         public = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
         cache_by_channel = {}
         rows = []
@@ -260,9 +228,12 @@ class ManagePluginsModel(HasTraits):
         for manifest_name, label, dist_name, group_names in self.installed_plugins():
             current = dists.get(dist_name, "")
             norm_name = package_installer.normalize_package_name(dist_name)
-            channel_url = installed_channels.get(
-                norm_name, public if channels_known else ""
-            )
+
+            if installed_channels is None:
+                channel_url = ""
+            else:
+                channel_url = installed_channels.get(norm_name, public)
+
             cache_url = channel_url or public
 
             if cache_url not in cache_by_channel:

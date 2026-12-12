@@ -21,6 +21,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -399,27 +400,94 @@ def _parse_search_json(stdout: str) -> list[dict]:
     return packages
 
 
-def _parse_list_json(stdout: str) -> list[dict]:
-    """Parse `pixi list --json` stdout (which may be preceded by warning
-    lines) into the package record list."""
-    start = stdout.find("[")
-    if start == -1:
-        raise InstallError("no JSON array in pixi list output")
+#: Known conda subdir names that may trail a record's ``channel`` URL.
+_CONDA_SUBDIRS = frozenset(
+    {
+        "noarch",
+        "win-64",
+        "win-32",
+        "win-arm64",
+        "linux-64",
+        "linux-aarch64",
+        "linux-armv7l",
+        "linux-ppc64le",
+        "osx-64",
+        "osx-arm64",
+    }
+)
+
+
+def _conda_meta_dir(cwd=None):
+    """The ``conda-meta`` directory of ``cwd``'s default pixi environment,
+    or of the running interpreter (``sys.prefix``) when ``cwd`` is None or
+    the default workspace."""
+    if cwd is None or Path(cwd).resolve() == WORKSPACE_DIR:
+        return Path(sys.prefix) / "conda-meta"
+
+    return Path(cwd) / ".pixi" / "envs" / "default" / "conda-meta"
+
+
+def _record_channel_url(record):
+    """Normalised channel URL from a conda-meta record, or '' when absent.
+
+    Strips any trailing subdir segment (e.g. ``/noarch``, ``/win-64``) and
+    trailing slashes before normalising with ``channels.normalize_channel_url``
+    so the result compares equal to saved channel URLs."""
+    raw = record.get("channel")
+
+    if not raw or not isinstance(raw, str):
+        return ""
+
+    url = raw.strip().rstrip("/")
+    subdir = (record.get("subdir") or "").strip("/")
+
+    if subdir and url.endswith(f"/{subdir}"):
+        url = url[: -(len(subdir) + 1)]
+    else:
+        last_segment = url.rsplit("/", 1)[-1]
+
+        if last_segment in _CONDA_SUBDIRS:
+            url = url[: -(len(last_segment) + 1)]
+
+    return channels.normalize_channel_url(url)
+
+
+def _read_conda_meta(cwd=None):
+    """Read every package JSON record in the environment's ``conda-meta``.
+
+    Raises InstallError when the directory is missing or unreadable;
+    malformed individual files are skipped with a warning."""
+    meta_dir = _conda_meta_dir(cwd)
+
+    if not meta_dir.is_dir():
+        raise InstallError(f"conda-meta directory not found: {meta_dir}")
+
     try:
-        return json.loads(stdout[start:])
-    except ValueError as e:
-        raise InstallError(f"could not parse pixi list JSON: {e}") from e
+        entries = sorted(meta_dir.glob("*.json"))
+    except OSError as e:
+        raise InstallError(f"could not list {meta_dir}: {e}") from e
+
+    records = []
+
+    for path in entries:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            logger.warning(f"could not read conda-meta record {path}: {e}")
+            continue
+
+        if isinstance(data, dict) and data.get("name"):
+            records.append(data)
+
+    return records
 
 
 def env_snapshot(*, cwd=None) -> dict:
-    """{name: (version, build, kind)} for every package in the workspace env.
-
-    `pixi list` defaults to the platform best matching this machine — the
-    same platform, and the same prefix, the running interpreter uses."""
-    proc = _run(["list", "--json"], cwd=cwd)
+    """{name: (version, build, "conda")} for every conda package in the
+    environment's ``conda-meta`` directory."""
     return {
-        r["name"]: (r["version"], r["build"], r["kind"])
-        for r in _parse_list_json(proc.stdout)
+        r["name"]: (str(r.get("version", "")), str(r.get("build", "")), "conda")
+        for r in _read_conda_meta(cwd)
     }
 
 
@@ -663,29 +731,23 @@ def declared_dependencies(workspace=WORKSPACE_DIR):
 
 
 def installed_package_channels(cwd=None):
-    """{name: channel URL} of every package the workspace manifest asks for
-    by name, from the ``source`` of `pixi list --json`."""
-    proc = _run(["list", "--json"], cwd=cwd)
+    """{name: channel URL} of every conda package in the environment, read
+    from ``conda-meta/*.json``."""
+    result = {}
 
-    return {
-        record["name"]: channels.normalize_channel_url(record["source"])
-        for record in _parse_list_json(proc.stdout)
-        if record.get("is_explicit")
-        and record.get("kind") == "conda"
-        and record.get("source")
-    }
+    for record in _read_conda_meta(cwd):
+        channel_url = _record_channel_url(record)
+
+        if channel_url:
+            result[record["name"]] = channel_url
+
+    return result
 
 
 def _package_sources(cwd=None):
     """The channel URLs of every conda package in the environment —
     dependencies included, not only the ones the manifest names."""
-    proc = _run(["list", "--json"], cwd=cwd)
-
-    return {
-        channels.normalize_channel_url(record["source"])
-        for record in _parse_list_json(proc.stdout)
-        if record.get("kind") == "conda" and record.get("source")
-    }
+    return set(installed_package_channels(cwd).values())
 
 
 def plugin_channel(name, cwd=None):
