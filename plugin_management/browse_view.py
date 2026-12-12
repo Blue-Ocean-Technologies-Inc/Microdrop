@@ -42,6 +42,9 @@ from microdrop_style.icons.icons import ICON_REFRESH
 # Microdrop utils imports.
 from microdrop_utils.traitsui_qt_helpers import EnumSelectColumn, ObjectColumn
 
+# Local imports.
+from .consts import CHANNEL_URL_TOOLTIP
+
 # The Refresh action's label is the Material Symbols refresh glyph; the
 # controller renders it by applying the icon font to the toolbar.
 refresh_action = Action(
@@ -131,7 +134,7 @@ add_channel_view = View(
     Item(
         "url",
         label="Channel URL",
-        tooltip="For example https://prefix.dev/my-channel",
+        tooltip=CHANNEL_URL_TOOLTIP,
     ),
     buttons=OKCancelButtons,
     title="Add Plugin Channel",
