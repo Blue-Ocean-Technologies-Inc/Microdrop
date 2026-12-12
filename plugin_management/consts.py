@@ -45,10 +45,10 @@ DEFAULT_CHANNEL_TAB_LABEL = "MicroDrop"
 PLUGIN_CHANNELS_PREFERENCES_PATH = f"microdrop.{PKG}"
 
 #: What an added channel's tab says when listing it failed with HTTP
-#: 401/403/404, before and after a token was tried. pixi keeps one token per
+#: 401/403, before and after a token was tried. pixi keeps one token per
 #: host, so the sign-in prompt says a new one replaces the saved one.
 CHANNEL_SIGN_IN_MESSAGE = (
-    "This channel was not found or needs a token. If you were given an "
+    "This channel needs a token. If you were given an "
     "access token, paste it here and click Sign in. This computer keeps one "
     "token per channel host (e.g. prefix.dev): signing in replaces the one "
     "already saved for that host."
@@ -67,7 +67,7 @@ BROWSER_SIGN_IN_TIMEOUT_S = 120
 #: What a prefix.dev channel's tab says when listing it failed, before and
 #: after a browser sign-in was tried.
 CHANNEL_BROWSER_SIGN_IN_MESSAGE = (
-    "This channel was not found or needs you to sign in. Click Sign in with "
+    "This channel needs you to sign in. Click Sign in with "
     "browser to sign in with your prefix.dev account, or use an access token "
     "instead. This computer keeps one sign-in per channel host: signing in "
     "replaces the one already saved for prefix.dev."
@@ -76,6 +76,13 @@ CHANNEL_ACCOUNT_REJECTED_MESSAGE = (
     "You are signed in to prefix.dev, but this channel is still not available. "
     "Check the channel URL and that your account has access to it, or use an "
     "access token instead."
+)
+
+#: How to correct a channel address that answered HTTP 404; the tab then
+#: offers removing the channel, not a sign-in.
+CHANNEL_ADDRESS_HINT = (
+    "Check the address; for prefix.dev use https://prefix.dev/<owner>/<channel>. "
+    "Remove this channel and add it again with the right address."
 )
 
 # Built-in toggleable plugin groups: groups whose code ships inside the app

@@ -27,7 +27,11 @@ from pathlib import Path
 
 # Microdrop package imports.
 from plugin_management import channels
-from plugin_management.consts import ENTRY_POINT_GROUP, PLUGIN_CHANNEL_URL
+from plugin_management.consts import (
+    CHANNEL_ADDRESS_HINT,
+    ENTRY_POINT_GROUP,
+    PLUGIN_CHANNEL_URL,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -43,12 +47,17 @@ class InstallError(Exception):
 
 
 class ChannelAccessError(InstallError):
-    """The channel refused the listing with HTTP ``status`` (401, 403 or
-    404): it may be private and need a token, or not exist."""
+    """The channel refused the request with HTTP ``status`` (401 or 403):
+    it is private and needs a sign-in."""
 
     def __init__(self, message, status):
         super().__init__(message)
         self.status = status
+
+
+class ChannelNotFoundError(InstallError):
+    """Listing the channel answered HTTP 404: nothing is at its address,
+    so signing in cannot help."""
 
 
 @dataclass
@@ -125,6 +134,11 @@ def _access_error_message(output, status):
         f"Access to the channel was refused (HTTP {status}). "
         "Sign in to the channel's host again in Manage Plugins > Install."
     )
+
+
+def _not_found_message(channel_url):
+    """User-facing message for a channel address that answered 404."""
+    return f"No channel found at {channel_url}. {CHANNEL_ADDRESS_HINT}"
 
 
 def _run(args, *, cwd=None):
@@ -399,18 +413,16 @@ def _diff_or_none(before, after):
 def search_channel(channel_url: str = PLUGIN_CHANNEL_URL, *, cwd=None) -> list[dict]:
     """Run `pixi search "*" -c <channel_url> --json`, parse + flatten the
     result, write it to the channel's app-data cache, and return the package
-    list. Raises ChannelAccessError when the channel answered 401/403/404,
-    InstallError on any other subprocess or parse failure."""
+    list. Raises ChannelAccessError when the channel answered 401/403,
+    ChannelNotFoundError when it answered 404, InstallError on any other
+    subprocess or parse failure."""
     try:
         proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd)
+    except ChannelAccessError:
+        raise
     except InstallError as e:
-        if not isinstance(e, ChannelAccessError):
-            status = channels.channel_access_status(str(e))
-
-            if status == 404:
-                raise ChannelAccessError(
-                    _access_error_message(str(e), status), status
-                ) from e
+        if channels.channel_access_status(str(e)) == 404:
+            raise ChannelNotFoundError(_not_found_message(channel_url)) from e
 
         raise
 

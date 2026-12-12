@@ -12,7 +12,8 @@
 a table of the channel's packages (name/version) + a read-only details panel
 that fills automatically for the selected row, plus — for an added channel —
 its URL, a sign-in prompt when it refused access ("Sign in with browser" on
-prefix.dev, an access token everywhere), and a Remove button. Pure
+prefix.dev, an access token everywhere) or a note when nothing is at its
+address, and a Remove button. Pure
 presentation — the controller handles the buttons; the models supply the
 data.
 """
@@ -75,8 +76,8 @@ channel_page_view = View(
         Item(
             "channel_url", label="Channel", style="readonly", visible_when="removable"
         ),
+        UItem("access_message", style="readonly", visible_when="access_message"),
         VGroup(
-            UItem("access_message", style="readonly"),
             HGroup(
                 UItem("sign_in_with_browser"),
                 spring,

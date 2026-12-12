@@ -134,13 +134,45 @@ def test_public_tab_title_is_microdrop():
     assert browse_model.BrowsePluginsModel(channel_url=LAB).title == "lab"
 
 
-@pytest.mark.parametrize("status", [401, 403, 404])
+@pytest.mark.parametrize("status", [401, 403])
 def test_added_channel_access_error_propagates_instead_of_cache(monkeypatch, status):
     monkeypatch.setattr(package_installer, "search_channel", _refuse(status))
     model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
 
     with pytest.raises(package_installer.ChannelAccessError):
         model.fetch_data()
+
+
+def _not_found(url):
+    raise package_installer.ChannelNotFoundError(f"No channel found at {url}.")
+
+
+def test_added_channel_not_found_propagates_instead_of_cache(monkeypatch):
+    monkeypatch.setattr(package_installer, "search_channel", _not_found)
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+
+    with pytest.raises(package_installer.ChannelNotFoundError):
+        model.fetch_data()
+
+
+def test_public_channel_not_found_uses_the_cache(monkeypatch):
+    monkeypatch.setattr(package_installer, "search_channel", _not_found)
+    monkeypatch.setattr(
+        package_installer, "read_cached_index", lambda url=None: [{"name": "a"}]
+    )
+
+    assert browse_model.BrowsePluginsModel().fetch_data() == ([{"name": "a"}], True)
+
+
+def test_show_not_found_says_so_without_a_sign_in():
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+    model.show_access_error()
+
+    model.show_not_found("No channel found at x.")
+
+    assert model.loaded and model.packages == []
+    assert not model.needs_sign_in
+    assert model.access_message == "No channel found at x."
 
 
 def test_public_channel_never_asks_for_a_token(monkeypatch):
