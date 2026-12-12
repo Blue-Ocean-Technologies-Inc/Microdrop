@@ -36,6 +36,16 @@ MANIFEST_RESOURCE = "microdrop_plugin.toml"
 # The hosted conda channel Browse Plugins installs from.
 PLUGIN_CHANNEL_URL = "https://prefix.dev/microdrop-plugins"
 
+#: The form of a (namespaced) prefix.dev channel's conda URL, shown where a
+#: channel URL is asked for.
+CHANNEL_URL_EXAMPLE = "https://prefix.dev/<owner>/<channel>"
+
+#: Tooltip of the Add Channel dialog's URL field.
+CHANNEL_URL_TOOLTIP = (
+    f"For example {CHANNEL_URL_EXAMPLE}. A prefix.dev channel page such as "
+    "https://prefix.dev/channels/@<owner>/<channel> works too."
+)
+
 #: Browse Plugins tab label of PLUGIN_CHANNEL_URL; added channels are
 #: labelled by the last segment of their URL.
 DEFAULT_CHANNEL_TAB_LABEL = "MicroDrop"
@@ -81,7 +91,7 @@ CHANNEL_ACCOUNT_REJECTED_MESSAGE = (
 #: How to correct a channel address that answered HTTP 404; the tab then
 #: offers removing the channel, not a sign-in.
 CHANNEL_ADDRESS_HINT = (
-    "Check the address; for prefix.dev use https://prefix.dev/<owner>/<channel>. "
+    f"Check the address; for prefix.dev use {CHANNEL_URL_EXAMPLE}. "
     "Remove this channel and add it again with the right address."
 )
 

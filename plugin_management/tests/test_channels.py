@@ -38,6 +38,37 @@ def test_normalise_strips_slash_and_lowercases_host_only():
 @pytest.mark.parametrize(
     "url",
     [
+        "https://prefix.dev/channels/@vigne-hub/private-plugins",
+        "https://prefix.dev/channels/@vigne-hub/private-plugins/",
+        "https://prefix.dev/channels/@vigne-hub/private-plugins/packages/heater",
+        "https://Prefix.dev/@vigne-hub/private-plugins",
+        "https://prefix.dev/vigne-hub/private-plugins/",
+    ],
+)
+def test_prefix_dev_website_page_becomes_the_conda_url(url):
+    expected = "https://prefix.dev/vigne-hub/private-plugins"
+
+    assert normalize_channel_url(url) == expected
+    assert validate_channel_url(url, []) == expected
+
+
+def test_website_page_paths_are_kept_on_other_hosts():
+    url = "https://conda.example.org/channels/@lab/plugins"
+
+    assert normalize_channel_url(url) == url
+
+
+def test_website_page_duplicates_an_added_channel():
+    with pytest.raises(ValueError, match="already added"):
+        validate_channel_url(
+            "https://prefix.dev/channels/@lab/plugins",
+            ["https://prefix.dev/lab/plugins"],
+        )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
         "prefix.dev/lab",
         "ftp://prefix.dev/lab",
         "http://prefix.dev/lab",

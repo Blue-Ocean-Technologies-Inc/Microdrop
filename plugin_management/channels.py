@@ -25,16 +25,19 @@ from traits.api import List, Str
 
 # Local imports.
 from . import paths
-from .consts import PLUGIN_CHANNEL_URL, PLUGIN_CHANNELS_PREFERENCES_PATH
+from .consts import (
+    CHANNEL_URL_EXAMPLE,
+    PLUGIN_CHANNEL_URL,
+    PLUGIN_CHANNELS_PREFERENCES_PATH,
+    PREFIX_DEV_HOST,
+)
 
 #: Why a typed channel URL was refused.
-INVALID_CHANNEL_URL_MESSAGE = (
-    "Enter an https channel URL, e.g. https://prefix.dev/my-channel."
-)
+INVALID_CHANNEL_URL_MESSAGE = f"Enter an https channel URL, e.g. {CHANNEL_URL_EXAMPLE}."
 CREDENTIALS_IN_CHANNEL_URL_MESSAGE = (
     "A channel URL cannot carry a token, user name or password, which would "
     "be saved in plain text. Add the bare channel URL, e.g. "
-    "https://prefix.dev/my-channel, and paste the token when the channel's "
+    f"{CHANNEL_URL_EXAMPLE}, and paste the token when the channel's "
     "tab asks for it."
 )
 DUPLICATE_CHANNEL_MESSAGE = "This channel is already added."
@@ -45,17 +48,32 @@ DUPLICATE_CHANNEL_MESSAGE = "This channel is already added."
 _HTTP_ACCESS_STATUS = re.compile(r"\((401|403|404)\s[A-Za-z\s│]+\)")
 _HTTP_ACCESS_URL = re.compile(r"for url[\s│]*\(([^)]+)\)", re.DOTALL)
 
+#: The path of a prefix.dev website page of a namespaced channel, e.g.
+#: ``/channels/@owner/channel/packages/name`` or ``/@owner/channel``; its
+#: conda URL path is ``/owner/channel``.
+_PREFIX_DEV_WEBSITE_PATH = re.compile(r"^/(?:channels/)?@([^/]+)/([^/]+)(?:/.*)?$")
+
 
 def normalize_channel_url(url):
     """``url`` without surrounding whitespace or trailing slashes, with its
-    scheme and host lowercased (the path keeps its case)."""
+    scheme and host lowercased (the path keeps its case). A prefix.dev
+    website page of a channel becomes the channel's conda URL."""
     parts = urlsplit(url.strip())
+    host = parts.netloc.lower()
+    path = parts.path.rstrip("/")
+    website_page = (
+        _PREFIX_DEV_WEBSITE_PATH.match(path) if host == PREFIX_DEV_HOST else None
+    )
+
+    if website_page:
+        owner, channel = website_page.groups()
+        path = f"/{owner}/{channel}"
 
     return urlunsplit(
         (
             parts.scheme.lower(),
-            parts.netloc.lower(),
-            parts.path.rstrip("/"),
+            host,
+            path,
             parts.query,
             parts.fragment,
         )
