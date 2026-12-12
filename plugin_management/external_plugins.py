@@ -31,19 +31,16 @@ from . import channels, package_installer
 from .consts import PLUGIN_CHANNEL_URL
 
 
-def declared_dependencies(workspace=package_installer.WORKSPACE_DIR):
-    """{name: spec} of the workspace manifest's top-level conda dependencies
-    — the table a plain `pixi add` writes to, so the record of every plugin
-    installed from the channel. Raises InstallError when the manifest
-    cannot be read."""
+def _pixi_manifest(workspace):
+    """The pixi tables of the workspace manifest: all of ``pixi.toml``, or
+    ``[tool.pixi]`` of ``pyproject.toml``. Raises InstallError when the
+    manifest cannot be read."""
     workspace = Path(workspace)
     pixi_toml = workspace / "pixi.toml"
 
     try:
         if pixi_toml.exists():
-            return tomllib.loads(pixi_toml.read_text(encoding="utf-8")).get(
-                "dependencies", {}
-            )
+            return tomllib.loads(pixi_toml.read_text(encoding="utf-8"))
 
         pyproject = tomllib.loads(
             (workspace / "pyproject.toml").read_text(encoding="utf-8")
@@ -53,7 +50,32 @@ def declared_dependencies(workspace=package_installer.WORKSPACE_DIR):
             f"could not read the pixi manifest in {workspace}: {e}"
         ) from e
 
-    return pyproject.get("tool", {}).get("pixi", {}).get("dependencies", {})
+    return pyproject.get("tool", {}).get("pixi", {})
+
+
+def declared_dependencies(workspace=package_installer.WORKSPACE_DIR):
+    """{name: spec} of the workspace manifest's top-level conda dependencies
+    — the table a plain `pixi add` writes to, so the record of every plugin
+    installed from the channel. Raises InstallError when the manifest
+    cannot be read."""
+    return _pixi_manifest(workspace).get("dependencies", {})
+
+
+def workspace_channel_urls(workspace=package_installer.WORKSPACE_DIR):
+    """The normalised channels the workspace manifest lists, in order — the
+    list `pixi workspace channel add` writes to. Raises InstallError when the
+    manifest cannot be read."""
+    manifest = _pixi_manifest(workspace)
+    workspace_table = manifest.get("workspace") or manifest.get("project") or {}
+    urls = []
+
+    for entry in workspace_table.get("channels", []):
+        url = entry.get("channel", "") if isinstance(entry, dict) else entry
+
+        if url:
+            urls.append(channels.normalize_channel_url(str(url)))
+
+    return urls
 
 
 def _pinned_version(spec):

@@ -14,7 +14,7 @@
 import pytest
 
 # Microdrop package imports.
-from plugin_management import manage_model, package_installer, paths
+from plugin_management import external_plugins, package_installer, paths
 from plugin_management.browse_channels_model import BrowseChannelsModel
 from plugin_management.channels import channel_index_file, plugin_channels_preferences
 
@@ -26,7 +26,7 @@ def channels_file(tmp_path, monkeypatch):
     """The added channels' file, and every cache file, under ``tmp_path``."""
     monkeypatch.setattr(paths, "plugin_index_file", lambda: tmp_path / "index.json")
     monkeypatch.setattr(package_installer, "installed_plugin_dists", lambda: {})
-    monkeypatch.setattr(manage_model, "_installed_channels_cache", None)
+    monkeypatch.setattr(external_plugins, "workspace_channel_urls", lambda: [])
 
     return tmp_path / "plugin_channels.ini"
 
@@ -98,71 +98,57 @@ def test_token_is_never_saved(channels_file):
     assert "s3cret" not in channels_file.read_text(encoding="utf-8")
 
 
-def test_remove_channel_keeps_cache_while_plugin_installed_from_it(
-    channels_file, monkeypatch
-):
-    monkeypatch.setattr(
-        package_installer, "installed_plugin_dists", lambda: {"lab_plugin": "1.0.0"}
-    )
-    monkeypatch.setattr(manage_model, "_installed_channels_cache", {"lab-plugin": LAB})
-    monkeypatch.setattr(
-        package_installer,
-        "installed_package_channels",
-        lambda cwd=None: pytest.fail(
-            "must not run pixi list when session cache exists"
-        ),
-    )
+def _remove_with_cache(channels_file):
+    """Add LAB, write its cache file, remove the channel; return the cache."""
     cache = channel_index_file(LAB)
     cache.write_text('[{"name": "lab-plugin", "version": "1.0.0"}]', encoding="utf-8")
 
     model = _model(channels_file)
-    tab = model.add_channel(LAB)
-    settled = model.remove_channel(tab)
+    model.remove_channel(model.add_channel(LAB))
 
-    assert settled is True
-    assert cache.exists()
+    return cache
 
 
-def test_remove_channel_deletes_cache_when_no_plugin_installed_from_it(
-    channels_file, monkeypatch
-):
-    monkeypatch.setattr(package_installer, "installed_plugin_dists", lambda: {})
-    cache = channel_index_file(LAB)
-    cache.write_text('[{"name": "lab-plugin", "version": "1.0.0"}]', encoding="utf-8")
+def test_remove_channel_keeps_cache_while_manifest_lists_it(channels_file, monkeypatch):
+    monkeypatch.setattr(
+        external_plugins, "workspace_channel_urls", lambda: ["conda-forge", LAB]
+    )
 
-    model = _model(channels_file)
-    tab = model.add_channel(LAB)
-    settled = model.remove_channel(tab)
-
-    assert settled is True
-    assert not cache.exists()
+    assert _remove_with_cache(channels_file).exists()
 
 
-def test_remove_channel_defers_cache_check_without_session_cache(
+def test_remove_channel_deletes_cache_when_manifest_does_not_list_it(
     channels_file, monkeypatch
 ):
     monkeypatch.setattr(
-        package_installer, "installed_plugin_dists", lambda: {"other_plugin": "1.0.0"}
+        external_plugins, "workspace_channel_urls", lambda: ["conda-forge"]
     )
-    calls = []
-    monkeypatch.setattr(
-        package_installer,
-        "installed_package_channels",
-        lambda cwd=None: (
-            calls.append(cwd) or {"other-plugin": "https://prefix.dev/other"}
-        ),
+
+    assert not _remove_with_cache(channels_file).exists()
+
+
+def test_remove_channel_keeps_cache_when_manifest_unreadable(
+    channels_file, monkeypatch, caplog
+):
+    def unreadable():
+        raise package_installer.InstallError("could not read the pixi manifest")
+
+    monkeypatch.setattr(external_plugins, "workspace_channel_urls", unreadable)
+
+    assert _remove_with_cache(channels_file).exists()
+    assert "could not read the pixi manifest" in caplog.text
+
+
+def test_workspace_channel_urls_reads_and_normalises_the_manifest(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pixi.workspace]\n"
+        'channels = ["conda-forge", "https://PREFIX.dev/lab/", '
+        '{ channel = "https://prefix.dev/other", priority = 1 }]\n',
+        encoding="utf-8",
     )
-    cache = channel_index_file(LAB)
-    cache.write_text('[{"name": "lab-plugin", "version": "1.0.0"}]', encoding="utf-8")
 
-    model = _model(channels_file)
-    tab = model.add_channel(LAB)
-    settled = model.remove_channel(tab)
-
-    assert settled is False
-    assert calls == []
-    assert cache.exists()
-
-    installed = model.fetch_installed_channels()
-    assert model.drop_channel_cache_if_unused(LAB, installed) is True
-    assert not cache.exists()
+    assert external_plugins.workspace_channel_urls(tmp_path) == [
+        "conda-forge",
+        LAB,
+        "https://prefix.dev/other",
+    ]
