@@ -9,14 +9,17 @@
 # Thanks for using Microdrop open source!
 
 """Tests for the pixi environment snapshot + diff that gates hot-loading."""
+
+# Standard library imports.
 import json
+import logging
 
+# Third-party imports.
 import pytest
-from types import SimpleNamespace
 
+# Microdrop package imports.
 from plugin_management import package_installer
-from plugin_management.package_installer import (
-    EnvDiff, diff_snapshots, env_snapshot)
+from plugin_management.package_installer import EnvDiff, diff_snapshots, env_snapshot
 
 
 def _snap(**pkgs):
@@ -73,25 +76,45 @@ def test_empty_diff_is_both_pure_addition_and_pure_removal():
     assert empty.is_pure_removal is True
 
 
-def test_env_snapshot_parses_records(monkeypatch):
-    payload = [{"name": "numpy", "version": "2.1.0", "build": "py313h0",
-                "kind": "conda"}]
-    monkeypatch.setattr(package_installer, "_run",
-                        lambda a, cwd=None: SimpleNamespace(
-                            stdout=json.dumps(payload)))
-    assert env_snapshot() == {"numpy": ("2.1.0", "py313h0", "conda")}
+def _write_meta(workspace, filename, record):
+    meta_dir = workspace / ".pixi" / "envs" / "default" / "conda-meta"
+    meta_dir.mkdir(parents=True, exist_ok=True)
+    (meta_dir / filename).write_text(json.dumps(record), encoding="utf-8")
 
 
-def test_env_snapshot_tolerates_leading_warnings(monkeypatch):
-    """pixi prints warnings before the JSON, exactly as `search` does."""
-    payload = [{"name": "numpy", "version": "2.1.0", "build": "b0",
-                "kind": "conda"}]
-    stdout = f" WARN something deprecated\n{json.dumps(payload)}"
-    monkeypatch.setattr(package_installer, "_run",
-                        lambda a, cwd=None: SimpleNamespace(stdout=stdout))
-    assert env_snapshot()["numpy"][0] == "2.1.0"
+def test_env_snapshot_reads_conda_meta(tmp_path):
+    _write_meta(
+        tmp_path,
+        "numpy-2.1.0-py313h0.json",
+        {
+            "name": "numpy",
+            "version": "2.1.0",
+            "build": "py313h0",
+            "channel": "https://conda.anaconda.org/conda-forge/",
+            "subdir": "win-64",
+        },
+    )
+
+    assert env_snapshot(cwd=tmp_path) == {"numpy": ("2.1.0", "py313h0", "conda")}
 
 
-def test_parse_list_json_without_array_raises():
-    with pytest.raises(package_installer.InstallError):
-        package_installer._parse_list_json("no json here")
+def test_env_snapshot_skips_malformed_record(tmp_path, caplog):
+    _write_meta(
+        tmp_path,
+        "numpy-2.1.0-b0.json",
+        {"name": "numpy", "version": "2.1.0", "build": "b0"},
+    )
+    meta_dir = tmp_path / ".pixi" / "envs" / "default" / "conda-meta"
+    (meta_dir / "broken.json").write_text("not valid json {{{", encoding="utf-8")
+    (meta_dir / "history").write_text("==> 2026-01-01 <==\n", encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING):
+        snap = env_snapshot(cwd=tmp_path)
+
+    assert snap == {"numpy": ("2.1.0", "b0", "conda")}
+    assert "broken.json" in caplog.text
+
+
+def test_env_snapshot_missing_conda_meta_raises(tmp_path):
+    with pytest.raises(package_installer.InstallError, match="conda-meta"):
+        env_snapshot(cwd=tmp_path)

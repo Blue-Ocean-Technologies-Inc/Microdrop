@@ -274,32 +274,52 @@ def test_installed_plugin_dists_shape():
         assert version and isinstance(version, str)
 
 
-def _rec(name, version, build="b0", kind="conda"):
-    return {"name": name, "version": version, "build": build, "kind": kind}
+def _rec(name, version, build="b0", channel=None, subdir="noarch"):
+    rec = {"name": name, "version": version, "build": build, "subdir": subdir}
+
+    if channel is not None:
+        rec["channel"] = channel
+
+    return rec
+
+
+def _write_conda_meta(cwd, records):
+    """Replace ``cwd/.pixi/envs/default/conda-meta`` with JSON files for
+    ``records``."""
+    meta_dir = cwd / ".pixi" / "envs" / "default" / "conda-meta"
+    meta_dir.mkdir(parents=True, exist_ok=True)
+
+    for existing in meta_dir.glob("*.json"):
+        existing.unlink()
+
+    for rec in records:
+        filename = f"{rec['name']}-{rec['version']}-{rec['build']}.json"
+        (meta_dir / filename).write_text(json.dumps(rec), encoding="utf-8")
 
 
 class _FakeRun:
     """Stands in for package_installer._run.
 
-    Serves a different `pixi list --json` payload on each successive `list`
-    call, so an install can be made to look purely additive or not."""
+    When ``after_install`` is given, rewrites ``cwd``'s conda-meta when
+    `pixi install` runs, simulating the environment changing on disk."""
 
-    def __init__(self, *list_payloads):
-        self.payloads = list(list_payloads)
+    def __init__(self, after_install=None):
+        self.after_install = after_install
         self.calls = []
 
     def __call__(self, args, cwd=None):
         self.calls.append(list(args))
-        if args[:1] == ["list"]:
-            return SimpleNamespace(stdout=json.dumps(self.payloads.pop(0)))
+
+        if args[:1] == ["install"] and self.after_install is not None and cwd:
+            _write_conda_meta(cwd, self.after_install)
+
         return None
 
 
 def test_install_pure_addition_does_not_require_relaunch(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
-    fake = _FakeRun(
-        [_rec("numpy", "2.1.0")], [_rec("numpy", "2.1.0"), _rec("my-plugin", "1.0.0")]
-    )
+    _write_conda_meta(tmp_path, [_rec("numpy", "2.1.0")])
+    fake = _FakeRun(after_install=[_rec("numpy", "2.1.0"), _rec("my-plugin", "1.0.0")])
     monkeypatch.setattr(package_installer, "_run", fake)
 
     result = package_installer.install_from_channel(
@@ -312,9 +332,8 @@ def test_install_pure_addition_does_not_require_relaunch(tmp_path, monkeypatch):
 
 def test_install_that_bumps_a_dep_requires_relaunch(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
-    fake = _FakeRun(
-        [_rec("numpy", "2.1.0")], [_rec("numpy", "2.2.0"), _rec("my-plugin", "1.0.0")]
-    )
+    _write_conda_meta(tmp_path, [_rec("numpy", "2.1.0")])
+    fake = _FakeRun(after_install=[_rec("numpy", "2.2.0"), _rec("my-plugin", "1.0.0")])
     monkeypatch.setattr(package_installer, "_run", fake)
 
     result = package_installer.install_from_channel(
@@ -328,16 +347,10 @@ def test_install_that_bumps_a_dep_requires_relaunch(tmp_path, monkeypatch):
 def test_install_snapshot_failure_still_installs_and_asks_relaunch(
     tmp_path, monkeypatch
 ):
-    """A broken `pixi list` must never break the install — it degrades to the
-    relaunch prompt."""
+    """A missing conda-meta dir must never break the install — it degrades to
+    the relaunch prompt."""
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
-
-    def fake_run(args, cwd=None):
-        if args[:1] == ["list"]:
-            raise package_installer.InstallError("list exploded")
-        return None
-
-    monkeypatch.setattr(package_installer, "_run", fake_run)
+    monkeypatch.setattr(package_installer, "_run", lambda args, cwd=None: None)
 
     result = package_installer.install_from_channel(
         "my-plugin", "https://c", cwd=tmp_path
@@ -349,9 +362,8 @@ def test_install_snapshot_failure_still_installs_and_asks_relaunch(
 
 
 def test_uninstall_pure_removal_does_not_require_relaunch(tmp_path, monkeypatch):
-    before = [_rec("numpy", "2.1.0"), _rec("my-plugin", "1.0.0")]
-    # The first `pixi list` tells the plugin's channel, the next two snapshot.
-    fake = _FakeRun(before, before, [_rec("numpy", "2.1.0")])
+    _write_conda_meta(tmp_path, [_rec("numpy", "2.1.0"), _rec("my-plugin", "1.0.0")])
+    fake = _FakeRun(after_install=[_rec("numpy", "2.1.0")])
     monkeypatch.setattr(package_installer, "_run", fake)
 
     result = package_installer.uninstall_package("my-plugin", cwd=tmp_path)
@@ -365,11 +377,13 @@ def test_uninstall_failure_raises(tmp_path, monkeypatch):
     it indistinguishable from success-needing-relaunch, so the UI reported
     'Uninstalled X.' for a package still on disk. The controllers' on_error
     path turns the raise into an error dialog."""
+    _write_conda_meta(tmp_path, [_rec("numpy", "2.1.0")])
 
     def fake_run(args, cwd=None):
         if args[:1] == ["remove"]:
             raise package_installer.InstallError("boom")
-        return SimpleNamespace(stdout=json.dumps([_rec("numpy", "2.1.0")]))
+
+        return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
 
@@ -381,10 +395,8 @@ def test_reinstall_diffs_across_the_whole_cycle(tmp_path, monkeypatch):
     """The diff must span pre-remove -> post-add: a plugin-only dep that left
     and came back at a DIFFERENT version is a change (its old build may still
     be imported), never a harmless addition against the post-remove trough."""
-    fake = _FakeRun(
-        [_rec("my-plugin", "1.0"), _rec("scipy", "1.10")],
-        [_rec("my-plugin", "2.0"), _rec("scipy", "1.11")],
-    )
+    _write_conda_meta(tmp_path, [_rec("my-plugin", "1.0"), _rec("scipy", "1.10")])
+    fake = _FakeRun(after_install=[_rec("my-plugin", "2.0"), _rec("scipy", "1.11")])
     monkeypatch.setattr(package_installer, "_run", fake)
     monkeypatch.setattr(package_installer, "_registered_channels", set())
 
@@ -404,14 +416,15 @@ def test_reinstall_failure_rolls_back_and_rematerializes(tmp_path, monkeypatch):
     """A failed add must restore pyproject/lock AND re-run `pixi install`, so
     the env is not left at the post-remove trough."""
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
+    _write_conda_meta(tmp_path, [_rec("my-plugin", "1.0")])
     calls = []
 
     def fake_run(args, cwd=None):
         calls.append(list(args))
+
         if args[:1] == ["add"]:
             raise package_installer.InstallError("boom")
-        if args[:1] == ["list"]:
-            return SimpleNamespace(stdout=json.dumps([_rec("my-plugin", "1.0")]))
+
         return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
@@ -454,43 +467,71 @@ def test_retry_after_a_rolled_back_install_adds_the_channel_again(
 # --- each installed plugin keeps its channel ---
 
 
-def _source(name, source, explicit=True):
-    return {**_rec(name, "1.0"), "source": source, "is_explicit": explicit}
+def _source(name, channel, subdir="noarch"):
+    return _rec(name, "1.0", channel=channel, subdir=subdir)
 
 
-def _channels_run(monkeypatch, *payloads):
-    """A _FakeRun serving ``payloads`` to successive `pixi list` calls."""
-    fake = _FakeRun(*payloads)
+def _channels_run(tmp_path, monkeypatch, before, after=None):
+    """Populate ``tmp_path``'s conda-meta with ``before`` and install a
+    _FakeRun that transitions conda-meta to ``after`` on `pixi install`."""
+    _write_conda_meta(tmp_path, before)
+    fake = _FakeRun(after_install=after)
     monkeypatch.setattr(package_installer, "_run", fake)
     monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     return fake
 
 
-def test_installed_package_channels_reads_explicit_sources(monkeypatch):
-    _channels_run(
-        monkeypatch,
+def test_installed_package_channels_reads_and_normalizes_conda_meta(tmp_path):
+    _write_conda_meta(
+        tmp_path,
         [
             _source("lab-plugin", LAB + "/"),
-            _source("numpy", "https://conda.anaconda.org/conda-forge", False),
+            _source("private-plugin", "https://prefix.dev/vigne-hub/private/noarch/"),
+            _source(
+                "numpy",
+                "https://conda.anaconda.org/conda-forge/win-64",
+                subdir="win-64",
+            ),
+            _rec("no-channel", "1.0"),
         ],
     )
+
+    assert package_installer.installed_package_channels(tmp_path) == {
+        "lab-plugin": LAB,
+        "private-plugin": "https://prefix.dev/vigne-hub/private",
+        "numpy": "https://conda.anaconda.org/conda-forge",
+    }
+
+
+def test_installed_package_channels_uses_sys_prefix_by_default(tmp_path, monkeypatch):
+    meta_dir = tmp_path / "conda-meta"
+    meta_dir.mkdir()
+    (meta_dir / "lab-plugin-1.0-b0.json").write_text(
+        json.dumps(_source("lab-plugin", LAB + "/")), encoding="utf-8"
+    )
+    monkeypatch.setattr(package_installer.sys, "prefix", str(tmp_path))
 
     assert package_installer.installed_package_channels() == {"lab-plugin": LAB}
 
 
-def test_plugin_channel_falls_back_to_the_public_channel(monkeypatch):
-    def broken(args, cwd=None):
-        raise package_installer.InstallError("list exploded")
+def test_plugin_channel_falls_back_to_the_public_channel(tmp_path):
+    # Missing conda-meta directory -> InstallError -> fallback to public.
+    assert (
+        package_installer.plugin_channel("lab-plugin", tmp_path) == PLUGIN_CHANNEL_URL
+    )
 
-    monkeypatch.setattr(package_installer, "_run", broken)
-
-    assert package_installer.plugin_channel("lab-plugin") == PLUGIN_CHANNEL_URL
+    # Editable/pip-installed package absent from conda-meta -> fallback to public.
+    _write_conda_meta(tmp_path, [_source("other-plugin", LAB)])
+    assert (
+        package_installer.plugin_channel("editable-plugin", tmp_path)
+        == PLUGIN_CHANNEL_URL
+    )
 
 
 def test_upgrade_uses_the_installed_source_channel(tmp_path, monkeypatch):
     installed = [_source("lab-plugin", LAB)]
-    fake = _channels_run(monkeypatch, installed, installed, installed)
+    fake = _channels_run(tmp_path, monkeypatch, installed, installed)
 
     package_installer.upgrade_package("lab-plugin", cwd=tmp_path)
 
@@ -513,7 +554,7 @@ def test_install_from_added_channel_pins_the_channel(tmp_path, monkeypatch):
 
 def test_uninstall_drops_an_orphaned_private_channel(tmp_path, monkeypatch):
     before = [_source("lab-plugin", LAB)]
-    fake = _channels_run(monkeypatch, before, before, [], [])
+    fake = _channels_run(tmp_path, monkeypatch, before, [])
 
     package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
 
@@ -523,7 +564,7 @@ def test_uninstall_drops_an_orphaned_private_channel(tmp_path, monkeypatch):
 def test_uninstall_keeps_a_channel_still_in_use(tmp_path, monkeypatch):
     before = [_source("lab-plugin", LAB), _source("other-lab-plugin", LAB)]
     after = [_source("other-lab-plugin", LAB)]
-    fake = _channels_run(monkeypatch, before, before, after, after)
+    fake = _channels_run(tmp_path, monkeypatch, before, after)
 
     package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
 
@@ -533,9 +574,9 @@ def test_uninstall_keeps_a_channel_still_in_use(tmp_path, monkeypatch):
 
 
 def test_uninstall_keeps_a_channel_a_dependency_still_comes_from(tmp_path, monkeypatch):
-    before = [_source("lab-plugin", LAB), _source("lab-runtime", LAB, False)]
-    after = [_source("lab-runtime", LAB + "/", False)]
-    fake = _channels_run(monkeypatch, before, before, after, after)
+    before = [_source("lab-plugin", LAB), _source("lab-runtime", LAB)]
+    after = [_source("lab-runtime", LAB + "/")]
+    fake = _channels_run(tmp_path, monkeypatch, before, after)
 
     package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
 
@@ -546,7 +587,7 @@ def test_uninstall_keeps_a_channel_a_dependency_still_comes_from(tmp_path, monke
 
 def test_uninstall_never_drops_the_public_channel(tmp_path, monkeypatch):
     before = [_source("heater-microdrop-plugin", PLUGIN_CHANNEL_URL)]
-    fake = _channels_run(monkeypatch, before, before, [])
+    fake = _channels_run(tmp_path, monkeypatch, before, [])
 
     package_installer.uninstall_package("heater-microdrop-plugin", cwd=tmp_path)
 
@@ -559,7 +600,7 @@ def test_uninstall_channel_remove_failure_is_only_a_warning(
     tmp_path, monkeypatch, caplog
 ):
     before = [_source("lab-plugin", LAB)]
-    fake = _channels_run(monkeypatch, before, before, [], [])
+    fake = _channels_run(tmp_path, monkeypatch, before, [])
 
     def run(args, cwd=None):
         if args[:3] == ["workspace", "channel", "remove"]:
@@ -639,7 +680,7 @@ def test_plugin_channel_normalizes_package_name(monkeypatch):
 
 def test_reinstall_passes_conda_name_to_remove_and_add(tmp_path, monkeypatch):
     installed = [_source("lab-plugin", LAB)]
-    fake = _channels_run(monkeypatch, installed, installed)
+    fake = _channels_run(tmp_path, monkeypatch, installed, installed)
 
     package_installer.reinstall_from_channel(
         "lab_plugin", LAB, cwd=tmp_path, version="2.0"
@@ -648,7 +689,7 @@ def test_reinstall_passes_conda_name_to_remove_and_add(tmp_path, monkeypatch):
     assert ["remove", "lab-plugin"] in fake.calls
     assert ["add", f"{LAB}::lab-plugin==2.0"] in fake.calls
 
-    fake_upgrade = _channels_run(monkeypatch, installed, installed, installed)
+    fake_upgrade = _channels_run(tmp_path, monkeypatch, installed, installed)
     package_installer.upgrade_package("lab_plugin", cwd=tmp_path)
 
     assert ["remove", "lab-plugin"] in fake_upgrade.calls
@@ -666,7 +707,7 @@ def test_uninstall_deletes_kept_cache_of_removed_channel(tmp_path, monkeypatch):
     cache.write_text('[{"name": "lab-plugin", "version": "1.0"}]', encoding="utf-8")
 
     before = [_source("lab-plugin", LAB)]
-    _channels_run(monkeypatch, before, before, [], [])
+    _channels_run(tmp_path, monkeypatch, before, [])
 
     package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
 
@@ -684,7 +725,7 @@ def test_uninstall_keeps_cache_of_saved_channel(tmp_path, monkeypatch):
     cache.write_text('[{"name": "lab-plugin", "version": "1.0"}]', encoding="utf-8")
 
     before = [_source("lab-plugin", LAB)]
-    _channels_run(monkeypatch, before, before, [], [])
+    _channels_run(tmp_path, monkeypatch, before, [])
 
     package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
 
