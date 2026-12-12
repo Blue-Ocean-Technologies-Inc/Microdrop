@@ -12,6 +12,9 @@
 Plugins, and how an environment update re-adds them, each from the channel
 it was installed from."""
 
+# Standard library imports.
+import tomllib
+
 # Enthought library imports.
 from traits.api import HasTraits, provides
 
@@ -25,7 +28,34 @@ from microdrop_utils.environment_update import (
 # Local imports.
 from . import channels, package_installer
 from .consts import PLUGIN_CHANNEL_URL
-from .plugin_dependencies import WORKSPACE_DIR, normalize_package_name
+from .plugin_dependencies import (
+    WORKSPACE_DIR,
+    normalize_package_name,
+    read_pixi_manifest,
+)
+
+
+def workspace_channel_urls(workspace=WORKSPACE_DIR):
+    """The normalised channels the workspace manifest lists, in order — the
+    list `pixi workspace channel add` writes to. Raises InstallError when the
+    manifest cannot be read."""
+    try:
+        manifest = read_pixi_manifest(workspace)
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise package_installer.InstallError(
+            f"could not read the pixi manifest in {workspace}: {e}"
+        ) from e
+
+    workspace_table = manifest.get("workspace") or manifest.get("project") or {}
+    urls = []
+
+    for entry in workspace_table.get("channels", []):
+        url = entry.get("channel", "") if isinstance(entry, dict) else entry
+
+        if url:
+            urls.append(channels.normalize_channel_url(str(url)))
+
+    return urls
 
 
 def _pinned_version(spec):

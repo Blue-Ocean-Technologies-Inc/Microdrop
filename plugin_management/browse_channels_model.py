@@ -16,7 +16,7 @@ channel saves the list at once; a token is never part of it."""
 from traits.api import HasTraits, Instance, List, Str
 
 # Local imports.
-from . import manage_model, package_installer
+from . import external_plugins, package_installer
 from .browse_model import BrowsePluginsModel
 from .channels import (
     PluginChannelsPreferences,
@@ -80,65 +80,35 @@ class BrowseChannelsModel(HasTraits):
 
     def remove_channel(self, tab):
         """Forget an added channel: drop its tab and saved URL, and remove its
-        cached list unless an installed plugin still comes from it. Plugins
-        installed from it stay installed. The public tab stays.
-
-        Never runs ``pixi list`` on the GUI thread: uses the session channel
-        cache when available and returns True when cache cleanup is settled,
-        or False when the caller must fetch installed channels off-thread and
-        pass them to :meth:`drop_channel_cache_if_unused`."""
-
+        cached list unless the workspace manifest still lists the channel —
+        uninstalling its last plugin drops it from the manifest and deletes
+        the cache then. Plugins installed from it stay installed. The public
+        tab stays."""
         if not tab.removable or tab not in self.tabs:
-            return True
+            return
 
         self.tabs.remove(tab)
         self._save()
         self.selected_tab = self.tabs[0]
+        self._drop_channel_cache_unless_in_manifest(tab.channel_url)
 
-        return self.drop_channel_cache_if_unused(
-            tab.channel_url, manage_model.cached_installed_channels()
-        )
-
-    def fetch_installed_channels(self):
-        """Worker-thread safe: return {name: channel URL} from pixi, or None
-        when pixi cannot tell."""
+    def _drop_channel_cache_unless_in_manifest(self, channel_url):
+        """Delete ``channel_url``'s cached list when the workspace manifest no
+        longer lists the channel. An unreadable manifest keeps the cache."""
         try:
-            return package_installer.installed_package_channels()
+            listed = external_plugins.workspace_channel_urls()
         except package_installer.InstallError as e:
-            logger.warning(
-                f"could not check installed plugin channels before dropping cache: {e}"
-            )
+            logger.warning(f"keeping the cached list of {channel_url}: {e}")
 
-            return None
+            return
 
-    def drop_channel_cache_if_unused(self, channel_url, installed_channels):
-        """Delete ``channel_url``'s cached list unless an installed plugin
-        still comes from it. Returns False when ``installed_channels`` is None
-        and installed plugins exist, meaning the check could not be settled."""
-        plugin_names = {
-            package_installer.normalize_package_name(name)
-            for name in package_installer.installed_plugin_dists()
-        }
-
-        if plugin_names:
-            if installed_channels is None:
-                return False
-
-            target = normalize_channel_url(channel_url)
-
-            if any(
-                normalize_channel_url(url) == target
-                for name, url in installed_channels.items()
-                if package_installer.normalize_package_name(name) in plugin_names
-            ):
-                return True
+        if normalize_channel_url(channel_url) in listed:
+            return
 
         try:
             channel_index_file(channel_url).unlink(missing_ok=True)
         except OSError as e:
             logger.warning(f"could not delete the cached list of {channel_url}: {e}")
-
-        return True
 
     def _added_channel_urls(self):
         return [tab.channel_url for tab in self.tabs if tab.removable]
