@@ -181,11 +181,11 @@ class BrowsePluginsModel(HasTraits):
     #: True once a listing (live or cached) has been shown in the tab.
     loaded = Bool(False)
 
-    #: True while an added channel refused its listing (HTTP 401/403/404):
+    #: True while an added channel refused its listing (HTTP 401/403):
     #: the tab then asks for an access token.
     needs_sign_in = Bool(False)
 
-    #: Why the tab asks for a token.
+    #: Why the tab asks for a token, or why nothing is listed (HTTP 404).
     access_message = Str()
 
     #: The token being typed. Never saved, logged or put in a message; the
@@ -240,15 +240,19 @@ class BrowsePluginsModel(HasTraits):
         """Worker-thread safe: return (packages, stale). Does NOT touch traits.
         Tries the channel; on failure falls back to its app-data cache —
         except when an added channel refused access (ChannelAccessError
-        propagates, so the tab can ask for a token)."""
+        propagates, so the tab can ask for a token) or was not found
+        (ChannelNotFoundError propagates, so the tab can say so)."""
         try:
             return package_installer.search_channel(self.channel_url), False
 
-        except package_installer.ChannelAccessError:
+        except (
+            package_installer.ChannelAccessError,
+            package_installer.ChannelNotFoundError,
+        ) as e:
             if not self.is_public:
                 raise
 
-            logger.warning(f"{self.channel_url} refused access, using cached list")
+            logger.warning(f"{self.channel_url} could not be listed, using cache: {e}")
 
         except package_installer.InstallError as e:
             logger.warning(f"channel search failed, using cached list: {e}")
@@ -315,6 +319,15 @@ class BrowsePluginsModel(HasTraits):
             self.access_message = CHANNEL_BROWSER_SIGN_IN_MESSAGE
         else:
             self.access_message = CHANNEL_SIGN_IN_MESSAGE
+
+    def show_not_found(self, message):
+        """GUI thread: nothing is at the channel's address — empty the list
+        and show ``message``, without a sign-in prompt."""
+        self.packages = []
+        self.selected = None
+        self.loaded = True
+        self.needs_sign_in = False
+        self.access_message = message
 
     @observe("selected")
     def _update_details(self, event):

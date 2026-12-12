@@ -50,7 +50,7 @@ from .browse_channels_model import ChannelUrlEntry
 from .browse_view import add_channel_view
 from .hot_load import hot_load_installed
 from .i_plugin_group_manager import IPluginGroupManager
-from .package_installer import ChannelAccessError
+from .package_installer import ChannelAccessError, ChannelNotFoundError
 from .relaunch import finish_change
 
 
@@ -143,6 +143,11 @@ class BrowseChannelsController(SafeCancelTableController):
 
             return
 
+        if isinstance(e, ChannelNotFoundError):
+            tab.show_not_found(str(e))
+
+            return
+
         error_dialog(parent=None, title="Could not load plugins", message=str(e))
 
     # --- channels ---------------------------------------------------------
@@ -222,6 +227,11 @@ class BrowseChannelsController(SafeCancelTableController):
             tab.show_access_error(
                 after_sign_in=not by_browser, after_browser_sign_in=by_browser
             )
+
+            return
+
+        if isinstance(e, ChannelNotFoundError):
+            tab.show_not_found(str(e))
 
             return
 

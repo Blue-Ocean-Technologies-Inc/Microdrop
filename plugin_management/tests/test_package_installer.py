@@ -120,7 +120,7 @@ def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch
         assert "HTTP status client error" not in str(excinfo.value)
 
 
-def test_404_is_access_error_only_in_search_channel(tmp_path, monkeypatch):
+def test_404_is_not_found_only_in_search_channel(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
     monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
     monkeypatch.setattr(package_installer, "_registered_channels", set())
@@ -135,15 +135,21 @@ def test_404_is_access_error_only_in_search_channel(tmp_path, monkeypatch):
         ),
     )
 
-    with pytest.raises(package_installer.ChannelAccessError) as excinfo:
+    with pytest.raises(package_installer.ChannelNotFoundError) as excinfo:
         package_installer.search_channel(LAB)
 
-    assert excinfo.value.status == 404
+    message = str(excinfo.value)
+
+    assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
+    assert message.startswith(f"No channel found at {LAB}.")
+    assert "https://prefix.dev/<owner>/<channel>" in message
+    assert "sign in" not in message.lower()
 
     with pytest.raises(package_installer.InstallError) as excinfo:
         package_installer.install_from_channel("p", LAB, cwd=tmp_path)
 
     assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
+    assert not isinstance(excinfo.value, package_installer.ChannelNotFoundError)
 
 
 def test_search_channel_other_failures_stay_install_errors(monkeypatch):
