@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tomllib
 from dataclasses import dataclass
+from email.parser import HeaderParser
 from pathlib import Path
 
 # Microdrop package imports.
@@ -417,14 +418,45 @@ _CONDA_SUBDIRS = frozenset(
 )
 
 
-def _conda_meta_dir(cwd=None):
-    """The ``conda-meta`` directory of ``cwd``'s default pixi environment,
-    or of the running interpreter (``sys.prefix``) when ``cwd`` is None or
-    the default workspace."""
+def _env_prefix(cwd=None):
+    """The default pixi environment prefix for ``cwd``, or ``sys.prefix``
+    when ``cwd`` is None or the default workspace."""
     if cwd is None or Path(cwd).resolve() == WORKSPACE_DIR:
-        return Path(sys.prefix) / "conda-meta"
+        return Path(sys.prefix)
 
-    return Path(cwd) / ".pixi" / "envs" / "default" / "conda-meta"
+    return Path(cwd) / ".pixi" / "envs" / "default"
+
+
+def _conda_meta_dir(cwd=None):
+    """The ``conda-meta`` directory of ``cwd``'s default pixi environment."""
+    return _env_prefix(cwd) / "conda-meta"
+
+
+def _site_packages_dir(cwd=None):
+    """The ``site-packages`` directory of ``cwd``'s default pixi environment.
+
+    Raises InstallError when the directory cannot be found."""
+    prefix = _env_prefix(cwd)
+
+    if os.name == "nt":
+        candidate = prefix / "Lib" / "site-packages"
+
+        if candidate.is_dir():
+            return candidate
+
+        raise InstallError(f"site-packages directory not found: {candidate}")
+
+    lib_dir = prefix / "lib"
+
+    try:
+        matches = sorted(p for p in lib_dir.glob("python*/site-packages") if p.is_dir())
+    except OSError as e:
+        raise InstallError(f"could not search {lib_dir} for site-packages: {e}") from e
+
+    if not matches:
+        raise InstallError(f"site-packages directory not found under {lib_dir}")
+
+    return matches[0]
 
 
 def _record_channel_url(record):
@@ -482,13 +514,77 @@ def _read_conda_meta(cwd=None):
     return records
 
 
+def _read_pypi_dist_info(cwd=None):
+    """{normalized_name: version} for non-conda ``*.dist-info`` directories in
+    the environment's ``site-packages``.
+
+    Skips distributions whose ``INSTALLER`` file says ``conda``. Raises
+    InstallError when ``site-packages`` is missing/unreadable or any dist-info
+    record cannot be read so the caller treats the snapshot as unknown."""
+    site_packages = _site_packages_dir(cwd)
+
+    try:
+        entries = sorted(p for p in site_packages.glob("*.dist-info") if p.is_dir())
+    except OSError as e:
+        raise InstallError(f"could not list {site_packages}: {e}") from e
+
+    records = {}
+
+    for dist_info in entries:
+        installer_file = dist_info / "INSTALLER"
+
+        if installer_file.exists():
+            try:
+                installer = installer_file.read_text(encoding="utf-8").strip().lower()
+            except (OSError, UnicodeDecodeError) as e:
+                logger.warning(
+                    f"could not read dist-info installer {installer_file}: {e}"
+                )
+                raise InstallError(f"could not read {installer_file}: {e}") from e
+
+            if installer == "conda":
+                continue
+
+        metadata_file = dist_info / "METADATA"
+
+        try:
+            raw = metadata_file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            logger.warning(f"could not read dist-info metadata {metadata_file}: {e}")
+            raise InstallError(f"could not read {metadata_file}: {e}") from e
+
+        headers = HeaderParser().parsestr(raw)
+        name = (headers.get("Name") or "").strip()
+        version = (headers.get("Version") or "").strip()
+
+        if not name or not version:
+            logger.warning(
+                f"dist-info metadata missing Name or Version: {metadata_file}"
+            )
+            raise InstallError(
+                f"dist-info metadata missing Name or Version: {metadata_file}"
+            )
+
+        records[normalize_package_name(name)] = version
+
+    return records
+
+
 def env_snapshot(*, cwd=None) -> dict:
-    """{name: (version, build, "conda")} for every conda package in the
-    environment's ``conda-meta`` directory."""
-    return {
+    """{name: (version, build, kind)} for every conda and PyPI package in the
+    environment (``conda-meta`` plus non-conda ``site-packages/*.dist-info``).
+    Conda records take precedence when a package appears in both."""
+    snapshot = {
         r["name"]: (str(r.get("version", "")), str(r.get("build", "")), "conda")
         for r in _read_conda_meta(cwd)
     }
+    conda_names = {normalize_package_name(name) for name in snapshot}
+
+    for name, version in _read_pypi_dist_info(cwd).items():
+        if name not in conda_names:
+            snapshot[name] = (version, "", "pypi")
+
+    return snapshot
 
 
 def diff_snapshots(before, after) -> EnvDiff:

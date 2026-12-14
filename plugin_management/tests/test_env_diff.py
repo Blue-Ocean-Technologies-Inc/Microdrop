@@ -13,6 +13,7 @@
 # Standard library imports.
 import json
 import logging
+import os
 
 # Third-party imports.
 import pytest
@@ -76,10 +77,36 @@ def test_empty_diff_is_both_pure_addition_and_pure_removal():
     assert empty.is_pure_removal is True
 
 
-def _write_meta(workspace, filename, record):
+def _site_packages(workspace):
+    prefix = workspace / ".pixi" / "envs" / "default"
+    rel = (
+        ("Lib", "site-packages")
+        if os.name == "nt"
+        else ("lib", "python3.12", "site-packages")
+    )
+    path = prefix.joinpath(*rel)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _write_meta(workspace, filename, record, *, with_site_packages=True):
     meta_dir = workspace / ".pixi" / "envs" / "default" / "conda-meta"
     meta_dir.mkdir(parents=True, exist_ok=True)
     (meta_dir / filename).write_text(json.dumps(record), encoding="utf-8")
+
+    if with_site_packages:
+        _site_packages(workspace)
+
+
+def _write_dist_info(workspace, dirname, metadata, installer=None):
+    dist_info = _site_packages(workspace) / dirname
+    dist_info.mkdir(parents=True, exist_ok=True)
+
+    if metadata is not None:
+        (dist_info / "METADATA").write_text(metadata, encoding="utf-8")
+
+    if installer is not None:
+        (dist_info / "INSTALLER").write_text(installer, encoding="utf-8")
 
 
 def test_env_snapshot_reads_conda_meta(tmp_path):
@@ -118,3 +145,80 @@ def test_env_snapshot_skips_malformed_record(tmp_path, caplog):
 def test_env_snapshot_missing_conda_meta_raises(tmp_path):
     with pytest.raises(package_installer.InstallError, match="conda-meta"):
         env_snapshot(cwd=tmp_path)
+
+
+def test_env_snapshot_reads_pypi_dist_info(tmp_path):
+    _write_meta(
+        tmp_path,
+        "numpy-2.1.0-b0.json",
+        {"name": "numpy", "version": "2.1.0", "build": "b0"},
+    )
+    _write_dist_info(
+        tmp_path,
+        "PySide6-6.8.1.dist-info",
+        "Metadata-Version: 2.1\nName: PySide6\nVersion: 6.8.1\n\nBody text.\n",
+        installer="uv\n",
+    )
+    _write_dist_info(
+        tmp_path,
+        "opencv_python-4.10.0.dist-info",
+        "Metadata-Version: 2.1\nName: opencv_python\nVersion: 4.10.0\n",
+    )
+
+    assert env_snapshot(cwd=tmp_path) == {
+        "numpy": ("2.1.0", "b0", "conda"),
+        "pyside6": ("6.8.1", "", "pypi"),
+        "opencv-python": ("4.10.0", "", "pypi"),
+    }
+
+
+def test_env_snapshot_skips_conda_installer_and_prefers_conda_on_collision(tmp_path):
+    _write_meta(
+        tmp_path,
+        "foo_bar-1.0.0-b0.json",
+        {"name": "foo_bar", "version": "1.0.0", "build": "b0"},
+    )
+    _write_dist_info(
+        tmp_path,
+        "conda_only-2.0.0.dist-info",
+        "Metadata-Version: 2.1\nName: conda-only\nVersion: 2.0.0\n",
+        installer="conda\n",
+    )
+    _write_dist_info(
+        tmp_path,
+        "foo_bar-9.9.9.dist-info",
+        "Metadata-Version: 2.1\nName: Foo-Bar\nVersion: 9.9.9\n",
+        installer="pip\n",
+    )
+
+    assert env_snapshot(cwd=tmp_path) == {"foo_bar": ("1.0.0", "b0", "conda")}
+
+
+def test_env_snapshot_missing_site_packages_raises_and_degrades(tmp_path):
+    _write_meta(
+        tmp_path,
+        "numpy-2.1.0-b0.json",
+        {"name": "numpy", "version": "2.1.0", "build": "b0"},
+        with_site_packages=False,
+    )
+
+    with pytest.raises(package_installer.InstallError, match="site-packages"):
+        env_snapshot(cwd=tmp_path)
+
+    assert package_installer._try_snapshot(tmp_path) is None
+
+
+def test_env_snapshot_unreadable_dist_info_warns_and_raises(tmp_path, caplog):
+    _write_meta(
+        tmp_path,
+        "numpy-2.1.0-b0.json",
+        {"name": "numpy", "version": "2.1.0", "build": "b0"},
+    )
+    _write_dist_info(tmp_path, "broken-1.0.dist-info", metadata=None)
+
+    with caplog.at_level(logging.WARNING):
+        with pytest.raises(package_installer.InstallError):
+            env_snapshot(cwd=tmp_path)
+
+    assert "broken-1.0.dist-info" in caplog.text
+    assert package_installer._try_snapshot(tmp_path) is None

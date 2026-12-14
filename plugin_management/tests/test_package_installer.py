@@ -12,6 +12,7 @@
 
 # Standard library imports.
 import json
+import os
 from types import SimpleNamespace
 
 # Third-party imports.
@@ -285,9 +286,16 @@ def _rec(name, version, build="b0", channel=None, subdir="noarch"):
 
 def _write_conda_meta(cwd, records):
     """Replace ``cwd/.pixi/envs/default/conda-meta`` with JSON files for
-    ``records``."""
-    meta_dir = cwd / ".pixi" / "envs" / "default" / "conda-meta"
+    ``records`` and ensure ``site-packages`` exists for snapshotting."""
+    prefix = cwd / ".pixi" / "envs" / "default"
+    meta_dir = prefix / "conda-meta"
     meta_dir.mkdir(parents=True, exist_ok=True)
+    site_rel = (
+        ("Lib", "site-packages")
+        if os.name == "nt"
+        else ("lib", "python3.12", "site-packages")
+    )
+    prefix.joinpath(*site_rel).mkdir(parents=True, exist_ok=True)
 
     for existing in meta_dir.glob("*.json"):
         existing.unlink()
