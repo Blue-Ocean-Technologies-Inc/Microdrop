@@ -1,0 +1,261 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Tests for PluginJobsModel FIFO queue and notification card payloads."""
+
+# Standard library imports.
+import logging
+import threading
+
+# Enthought library imports.
+from traits.api import HasTraits, Instance, List, observe
+
+# Microdrop package imports.
+from notifications.consts import (
+    CATEGORY_PLUGINS,
+    SEVERITY_ERROR,
+    SEVERITY_INFO,
+    SEVERITY_SUCCESS,
+    NotificationMessage,
+)
+from plugin_management.consts import PKG, PLUGIN_CHANNEL_URL, PLUGIN_JOBS_CATEGORY_ID
+from plugin_management.errors import (
+    ChannelAccessError,
+    ChannelNotFoundError,
+    InstallError,
+)
+from plugin_management.job_cards import (
+    PluginJobCard,
+    channel_display_name,
+    install_success_detail,
+    short_error_cause,
+    uninstall_success_detail,
+)
+from plugin_management.jobs_model import PluginJobsModel
+
+# Microdrop utils imports.
+from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
+
+
+def _manual_dispatcher():
+    """Collect GUI-thread dispatches so tests run them deterministically."""
+    pending = []
+    ready = threading.Event()
+
+    def dispatch(fn, *args, **kwargs):
+        pending.append((fn, args, kwargs))
+        ready.set()
+
+    def drain_one(timeout=2.0):
+        assert ready.wait(timeout), "timed out waiting for GUI dispatch"
+        fn, args, kwargs = pending.pop(0)
+
+        if not pending:
+            ready.clear()
+
+        fn(*args, **kwargs)
+
+    return dispatch, pending, drain_one
+
+
+def test_fifo_order_and_non_overlapping_execution():
+    dispatch, _pending, drain_one = _manual_dispatcher()
+    model = PluginJobsModel(dispatch=dispatch)
+
+    started = []
+    finished = []
+    gate = threading.Event()
+    overlap = False
+    active = 0
+    lock = threading.Lock()
+
+    def make_work(name, wait_gate=False):
+        def work():
+            nonlocal active, overlap
+
+            with lock:
+                active += 1
+
+                if active > 1:
+                    overlap = True
+
+            started.append(name)
+
+            if wait_gate:
+                assert gate.wait(2.0)
+
+            with lock:
+                active -= 1
+
+            return f"ok:{name}"
+
+        return work
+
+    model.submit(
+        "Installing Heater 2.1…",
+        make_work("first", wait_gate=True),
+        on_success=lambda r: finished.append(r),
+    )
+    model.submit(
+        "Installing Magnet 1.0…",
+        make_work("second"),
+        on_success=lambda r: finished.append(r),
+    )
+
+    assert model.busy is True
+    assert model.current_label == "Installing Heater 2.1…"
+    assert model.pending_count == 1
+    assert model.status_text == "Installing Heater 2.1… (1 more queued)"
+
+    gate.set()
+    drain_one()
+
+    assert model.busy is True
+    assert model.current_label == "Installing Magnet 1.0…"
+    assert model.pending_count == 0
+    assert model.status_text == "Installing Magnet 1.0…"
+
+    drain_one()
+
+    assert overlap is False
+    assert started == ["first", "second"]
+    assert finished == ["ok:first", "ok:second"]
+    assert model.busy is False
+    assert model.current_label == ""
+    assert model.pending_count == 0
+    assert model.status_text == ""
+
+
+def test_traits_are_only_mutated_on_gui_thread():
+    dispatch, pending, drain_one = _manual_dispatcher()
+    model = PluginJobsModel(dispatch=dispatch)
+    done = threading.Event()
+
+    def work():
+        done.set()
+
+        return "value"
+
+    model.submit("Installing Heater…", work)
+    assert done.wait(2.0)
+    model._queue.join()
+
+    # Worker finished, but GUI dispatch has not run yet: traits stay busy.
+    assert model.busy is True
+    assert len(pending) == 1
+
+    class _Listener(HasTraits):
+        jobs = Instance(PluginJobsModel)
+        events = List()
+
+        @observe("jobs:completed")
+        def _on_completed(self, event):
+            self.events.append(event.new)
+
+    listener = _Listener(jobs=model)
+
+    drain_one()
+
+    assert model.busy is False
+    assert len(listener.events) == 1
+    assert listener.events[0].label == "Installing Heater…"
+    assert listener.events[0].succeeded is True
+    assert listener.events[0].result == "value"
+
+
+def test_worker_survives_exception_and_logs_error(caplog):
+    dispatch, _pending, drain_one = _manual_dispatcher()
+    model = PluginJobsModel(dispatch=dispatch)
+
+    errors = []
+    successes = []
+
+    def bad_work():
+        raise InstallError("pixi exploded")
+
+    def good_work():
+        return "recovered"
+
+    with caplog.at_level(logging.ERROR):
+        model.submit(
+            "Installing Broken…",
+            bad_work,
+            on_error=lambda e: errors.append(e),
+        )
+        model.submit(
+            "Installing Good…",
+            good_work,
+            on_success=lambda r: successes.append(r),
+        )
+
+        drain_one()
+        drain_one()
+
+    assert len(errors) == 1
+    assert isinstance(errors[0], InstallError)
+    assert successes == ["recovered"]
+    assert model.busy is False
+    assert "pixi exploded" in caplog.text
+
+
+def test_card_payloads_update_in_place_and_validate():
+    posted = []
+    card = PluginJobCard(post_notification=posted.append)
+
+    card.post_running("Installing Heater 2.1", channel_display_name(PLUGIN_CHANNEL_URL))
+    card.post_success("Heater 2.1 installed", install_success_detail(True))
+
+    assert len(posted) == 2
+
+    running, done = posted
+
+    assert running["thread_id"] == done["thread_id"]
+    assert running["severity"] == SEVERITY_INFO
+    assert running["pop_up"] is False
+    assert running["needs_attention"] is False
+    assert running["detail"] == "MicroDrop"
+    assert running["origin"] == SESSION_LISTENER_QUEUE
+    assert running["category"] == CATEGORY_PLUGINS
+    assert running["category_id"] == PLUGIN_JOBS_CATEGORY_ID
+    assert running["source"] == PKG
+
+    assert done["severity"] == SEVERITY_SUCCESS
+    assert done["pop_up"] is True
+    assert done["needs_attention"] is False
+    assert done["detail"] == "Enabled and ready to use."
+
+    for payload in posted:
+        NotificationMessage.model_validate(payload)
+
+
+def test_failure_card_error_formatting():
+    posted = []
+    card = PluginJobCard(post_notification=posted.append)
+
+    access_err = ChannelAccessError(
+        "prefix.dev refused the saved sign-in for the lab channel.", 401
+    )
+    card.post_failure("Heater installation failed", access_err)
+
+    not_found_err = ChannelNotFoundError("No channel found at https://prefix.dev/bad.")
+    card.post_failure("Heater installation failed", not_found_err)
+
+    long_err = InstallError("first line of failure\n" + "x" * 500)
+    card.post_failure("Heater installation failed", long_err)
+
+    assert posted[0]["severity"] == SEVERITY_ERROR
+    assert posted[0]["needs_attention"] is True
+    assert posted[0]["detail"] == str(access_err)
+    assert posted[1]["detail"] == str(not_found_err)
+    assert posted[2]["detail"] == "first line of failure"
+    assert len(short_error_cause(InstallError("a" * 300))) <= 200
+    assert "Relaunch MicroDrop" in install_success_detail(False, "numpy upgraded")
+    assert "numpy upgraded" in install_success_detail(False, "numpy upgraded")
+    assert uninstall_success_detail(True) == "Removed and unloaded."

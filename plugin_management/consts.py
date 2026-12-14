@@ -11,6 +11,9 @@
 # Standard library imports.
 from pathlib import Path
 
+# Microdrop package imports.
+from notifications.consts import TONE_COMPLETION, NotificationCategorySpec
+
 # Microdrop style imports.
 from microdrop_style.colors import ERROR_COLOR, GREY, INFO_COLOR, SUCCESS_COLOR
 from microdrop_style.icons.icons import ICON_CHECK, ICON_CLOSE, ICON_EXTENSION
@@ -173,3 +176,17 @@ PLACEHOLDER_TEXT_STYLE = "font-size: 13pt; padding: 12px;"
 #: removed; the first option is the default (least destructive).
 UNINSTALL_KEEP_DEPS_CHOICE = "Uninstall Only This"
 UNINSTALL_REMOVE_ALL_CHOICE = "Uninstall All"
+
+#: Declared notification category for background plugin install/upgrade/remove
+#: jobs, contributed to ``notifications.consts.NOTIFICATION_CATEGORIES``.
+PLUGIN_JOBS_CATEGORY_ID = f"{PKG}.jobs"
+PLUGIN_MANAGEMENT_CATEGORIES = [
+    NotificationCategorySpec(
+        id=PLUGIN_JOBS_CATEGORY_ID,
+        group="Plugins",
+        label="Plugin installs and updates",
+        description="Progress and results of background plugin changes.",
+        popup=True,
+        tone=TONE_COMPLETION,
+    ),
+]

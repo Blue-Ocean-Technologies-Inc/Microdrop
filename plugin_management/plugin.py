@@ -37,6 +37,7 @@ from traits.api import Any, Bool, Instance, List, Str, observe
 from microdrop_application.consts import PKG as microdrop_application_PKG
 from microdrop_status_bar.consts import STATUS_BAR_ICONS
 from notifications.consts import (
+    NOTIFICATION_CATEGORIES,
     NOTIFICATION_SECTIONS,
     NOTIFICATIONS_PLUGIN_ID,
     show_notifications_panel_publisher,
@@ -53,6 +54,7 @@ from . import external_plugins, package_installer
 from .consts import (
     LOAD_STATUS_SECTION_ID,
     PKG,
+    PLUGIN_MANAGEMENT_CATEGORIES,
     PLUGIN_MANAGEMENT_TUTORIAL_HTML_PATH,
     PKG_name,
 )
@@ -98,6 +100,14 @@ class PluginManagementPlugin(Plugin):
 
     #: The plugin load list as the notifications pane's top section.
     notification_sections = List(contributes_to=NOTIFICATION_SECTIONS)
+
+    #: Declared notification categories for background plugin jobs.
+    notification_categories = List(
+        PLUGIN_MANAGEMENT_CATEGORIES, contributes_to=NOTIFICATION_CATEGORIES
+    )
+
+    #: Plugin-owned FIFO job queue for background environment changes.
+    jobs = Instance("plugin_management.jobs_model.PluginJobsModel")
 
     #: Keeps the indicator in step with the application's load records.
     _load_status_indicator = Instance(
@@ -214,6 +224,11 @@ class PluginManagementPlugin(Plugin):
 
         self._load_status_indicator = None
         self._load_status_controller = None
+
+    def _jobs_default(self):
+        from .jobs_model import PluginJobsModel
+
+        return PluginJobsModel()
 
     def _notification_sections_default(self):
         from .load_status_section import PluginLoadStatusSection

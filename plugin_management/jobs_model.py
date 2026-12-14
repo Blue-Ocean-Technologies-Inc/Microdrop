@@ -1,0 +1,196 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Single-worker FIFO queue for background plugin environment changes.
+
+All pixi mutations (install, upgrade, reinstall, uninstall, bulk update,
+manifest channel cleanup) serialize through one worker thread so two commands
+never overlap on ``pyproject.toml`` / ``pixi.lock``. Every trait change and
+completion callback runs on the GUI thread via ``dispatch`` (``GUI.invoke_later``
+by default).
+"""
+
+# Standard library imports.
+import queue
+import threading
+from dataclasses import dataclass
+
+# Enthought library imports.
+from pyface.api import GUI
+from traits.api import Any, Bool, Callable, Event, HasTraits, Int, List, Str
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class JobCompleted:
+    """Payload carried by ``PluginJobsModel.completed`` when a job finishes."""
+
+    label: str
+    succeeded: bool
+    result: object = None
+    error: object = None
+
+
+@dataclass
+class _QueuedJob:
+    """One item on the worker queue."""
+
+    label: str
+    work: object
+    on_success: object = None
+    on_error: object = None
+
+
+def _format_status_text(current_label, pending_count):
+    """Inline status line for dialogs while jobs are active."""
+    if not current_label:
+        return ""
+
+    if pending_count > 0:
+        return f"{current_label} ({pending_count} more queued)"
+
+    return current_label
+
+
+class PluginJobsModel(HasTraits):
+    """Qt-free FIFO queue and single worker thread for plugin environment
+    changes."""
+
+    #: True while a plugin environment job is running or queued.
+    busy = Bool(False)
+
+    #: Human-readable description of the job currently running.
+    current_label = Str()
+
+    #: Number of jobs waiting in the queue behind the current one.
+    pending_count = Int(0)
+
+    #: Inline status line shown in plugin dialogs while ``busy`` is True.
+    status_text = Str()
+
+    #: Fired on the GUI thread when a job finishes, carrying a ``JobCompleted``.
+    completed = Event()
+
+    #: ``dispatch(callable, *args, **kwargs)`` schedules work on the GUI thread.
+    #: Defaults to ``pyface.api.GUI.invoke_later``; tests may inject a sync stub.
+    dispatch = Callable()
+
+    #: Labels of jobs queued behind ``current_label`` (GUI-thread state only).
+    _pending_labels = List(Str)
+
+    #: FIFO queue feeding the single worker thread.
+    _queue = Any()
+
+    #: Background worker thread, started lazily on the first ``submit``.
+    _worker = Any()
+
+    #: Guards lazy creation of ``_worker``.
+    _worker_lock = Any()
+
+    def _dispatch_default(self):
+        return GUI.invoke_later
+
+    def __queue_default(self):
+        return queue.Queue()
+
+    def __worker_lock_default(self):
+        return threading.Lock()
+
+    def submit(self, label, work, on_success=None, on_error=None):
+        """Enqueue ``work`` to run on the single background worker thread.
+
+        ``on_success(result)`` or ``on_error(exc)`` and all trait updates run
+        on the GUI thread via ``dispatch``. Call from the GUI thread.
+        """
+        job = _QueuedJob(
+            label=label,
+            work=work,
+            on_success=on_success,
+            on_error=on_error,
+        )
+
+        if not self.busy:
+            self.busy = True
+            self.current_label = label
+            self.pending_count = 0
+        else:
+            self._pending_labels.append(label)
+            self.pending_count = len(self._pending_labels)
+
+        self.status_text = _format_status_text(self.current_label, self.pending_count)
+        self._ensure_worker()
+        self._queue.put(job)
+
+    def _ensure_worker(self):
+        """Start the single daemon worker thread if it is not running yet."""
+        with self._worker_lock:
+            if self._worker is not None and self._worker.is_alive():
+                return
+
+            thread = threading.Thread(
+                target=self._worker_loop,
+                name="plugin-management-jobs",
+                daemon=True,
+            )
+            self._worker = thread
+            thread.start()
+
+    def _worker_loop(self):
+        """Run queued jobs one at a time; never let an exception kill the thread."""
+        while True:
+            job = self._queue.get()
+
+            try:
+                result = job.work()
+                error = None
+            except Exception as exc:
+                logger.error(f"Plugin job failed ({job.label}): {exc}")
+                result = None
+                error = exc
+            finally:
+                self._queue.task_done()
+
+            self.dispatch(self._finish_job, job, result, error)
+
+    def _finish_job(self, job, result, error):
+        """GUI thread: advance queue state, invoke callback, fire ``completed``."""
+        if self._pending_labels:
+            self.current_label = self._pending_labels.pop(0)
+            self.pending_count = len(self._pending_labels)
+            self.busy = True
+        else:
+            self.current_label = ""
+            self.pending_count = 0
+            self.busy = False
+
+        self.status_text = _format_status_text(self.current_label, self.pending_count)
+
+        if error is None and job.on_success is not None:
+            try:
+                job.on_success(result)
+            except Exception:
+                logger.exception(f"Plugin job on_success failed ({job.label})")
+
+        if error is not None and job.on_error is not None:
+            try:
+                job.on_error(error)
+            except Exception:
+                logger.exception(f"Plugin job on_error failed ({job.label})")
+
+        self.completed = JobCompleted(
+            label=job.label,
+            succeeded=error is None,
+            result=result,
+            error=error,
+        )
