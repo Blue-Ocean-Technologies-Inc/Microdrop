@@ -1,0 +1,173 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Theme-aware style-sheet helpers for plugin-management dialogs.
+
+Every colour and font resolves through ``microdrop_style`` against the live
+application palette so light and dark themes stay readable with no hard-coded
+colours or font names.
+"""
+
+# Enthought library imports.
+from pyface.qt import QtGui, QtWidgets
+
+# Microdrop style imports.
+from microdrop_style import colour_roles, panel_theme
+from microdrop_style.fonts.fontnames import TEXT_FONT_FAMILY
+from microdrop_style.palette_helpers import css, with_alpha
+from microdrop_style.typography import BODY_TEXT, META, SECTION_TITLE, SUBSECTION_TITLE
+
+_ROLE = QtGui.QPalette.ColorRole
+
+
+def current_palette():
+    """Return the active application palette, or a default palette when no
+    QApplication exists yet."""
+    if QtWidgets.QApplication.instance() is not None:
+        return panel_theme.theme_palette()
+
+    return QtGui.QPalette()
+
+
+def primary_button_css():
+    """Filled brand-green style for the primary action in a dialog or panel."""
+    return panel_theme.primary_button_style(current_palette())
+
+
+def quiet_button_css():
+    """Subtle outlined style for secondary actions such as Cancel or Later."""
+    return panel_theme.quiet_button_style(current_palette())
+
+
+def outlined_button_css():
+    """Link-coloured outlined button for recovery actions (Retry, Sign in)."""
+    return panel_theme.outlined_button_style(current_palette())
+
+
+def link_button_css():
+    """Inline clickable text button (e.g. 'Use an access token')."""
+    palette = current_palette()
+
+    return panel_theme.link_button_style(palette, panel_theme.link_color(palette))
+
+
+def icon_button_css(pixel_size=18):
+    """Borderless Material-glyph push button (e.g. Refresh, Copy, Overflow)."""
+    return panel_theme.icon_button_style(
+        current_palette(), pixel_size=pixel_size, selector="QPushButton"
+    )
+
+
+def section_title_css():
+    """Channel or pane title label style."""
+    palette = current_palette()
+    text = css(palette.color(_ROLE.Text))
+
+    return (
+        f"QLabel {{ font-family: '{TEXT_FONT_FAMILY}';"
+        f" font-size: {SECTION_TITLE.points}pt; font-weight: 600;"
+        f" color: {text}; }}"
+    )
+
+
+def subsection_title_css():
+    """Inline panel heading style."""
+    palette = current_palette()
+    text = css(palette.color(_ROLE.Text))
+
+    return (
+        f"QLabel {{ font-family: '{TEXT_FONT_FAMILY}';"
+        f" font-size: {SUBSECTION_TITLE.points}pt; font-weight: 600;"
+        f" color: {text}; }}"
+    )
+
+
+def muted_label_css():
+    """Secondary/muted metadata text (channel URL, counts, hints)."""
+    palette = current_palette()
+    muted = css(panel_theme.muted_text(palette))
+
+    return (
+        f"QLabel {{ font-family: '{TEXT_FONT_FAMILY}';"
+        f" font-size: {META.points}pt; color: {muted}; }}"
+    )
+
+
+def status_label_css(severity=None):
+    """Readable status text in a severity colour, or muted when ``severity`` is None."""
+    palette = current_palette()
+
+    if severity is None:
+        color = panel_theme.muted_text(palette)
+    else:
+        raw = panel_theme.role_color(palette, colour_roles.SEVERITY[severity])
+        color = panel_theme.readable_accent(raw, palette)
+
+    return (
+        f"QLabel {{ font-family: '{TEXT_FONT_FAMILY}';"
+        f" font-size: {BODY_TEXT.points}pt; font-weight: 600;"
+        f" color: {css(color)}; }}"
+    )
+
+
+def banner_style_sheet(severity=None):
+    """Subtle card surface for inline auth, offline, or not-found panels."""
+    palette = current_palette()
+    fill = css(panel_theme.card_fill(palette))
+
+    if severity is not None:
+        accent = panel_theme.role_color(palette, colour_roles.SEVERITY[severity])
+        border = css(with_alpha(accent, 0.45))
+    else:
+        border = css(panel_theme.card_border(palette))
+
+    return (
+        f"background-color: {fill}; border: 1px solid {border};"
+        " border-radius: 6px; padding: 8px 10px;"
+    )
+
+
+def html_theme_css():
+    """Theme-aware CSS for ``HTMLEditor`` panes derived from the live palette."""
+    palette = current_palette()
+    text = css(palette.color(_ROLE.Text))
+    bg = css(palette.color(_ROLE.Base))
+    muted = css(panel_theme.muted_text(palette))
+    link = css(panel_theme.readable_accent(panel_theme.link_color(palette), palette))
+    border = css(panel_theme.card_border(palette))
+    card = css(panel_theme.card_fill(palette))
+    warn = css(
+        panel_theme.readable_accent(
+            panel_theme.role_color(palette, colour_roles.SEVERITY["warning"]), palette
+        )
+    )
+
+    return (
+        f"body {{ font-family: '{TEXT_FONT_FAMILY}', sans-serif;"
+        f" font-size: {BODY_TEXT.points}pt; margin: 10px;"
+        f" color: {text}; background-color: {bg}; }}"
+        f" h2 {{ font-size: {SECTION_TITLE.points}pt; font-weight: 600;"
+        " margin: 0 0 4px; word-break: break-word; }"
+        f" h3 {{ font-size: {SUBSECTION_TITLE.points}pt; font-weight: 600;"
+        " margin: 12px 0 4px; }"
+        f" .meta {{ color: {muted}; font-size: {META.points}pt; margin: 0 0 10px; }}"
+        f" .notice {{ color: {warn}; margin: 6px 0; }}"
+        " table { border-collapse: collapse; width: 100%; }"
+        f" th {{ text-align: left; vertical-align: top; padding: 3px 12px 3px 0;"
+        f" font-weight: 600; white-space: nowrap; color: {muted}; }}"
+        " td { vertical-align: top; padding: 3px 0; word-break: break-word; }"
+        " td.mono { font-family: Consolas, 'Courier New', monospace; font-size: 9pt; }"
+        f" a {{ color: {link}; text-decoration: none; }}"
+        " a:hover { text-decoration: underline; }"
+        " ul.deps { margin: 4px 0; padding-left: 18px; }"
+        f" .chip {{ display: inline-block; padding: 1px 7px; border-radius: 10px;"
+        f" background: {card}; border: 1px solid {border};"
+        f" font-size: {META.points}pt; color: {muted}; }}"
+    )

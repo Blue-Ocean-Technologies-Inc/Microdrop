@@ -21,18 +21,18 @@ mutated on the GUI thread only). The token is taken out of its field before
 the worker starts and is never put into a message here."""
 
 # Standard library imports.
+import threading
 import weakref
 
 # Enthought library imports.
 from pyface.api import GUI
 from pyface.tasks.api import Task
-from traits.api import Any, Bool, Instance, observe
+from traits.api import Any, Bool, Dict, Instance, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
     YES,
     confirm,
-    escape_html_multiline,
     information,
 )
 from microdrop_application.dialogs.pyface_wrapper import (
@@ -40,13 +40,24 @@ from microdrop_application.dialogs.pyface_wrapper import (
 )
 
 # Microdrop utils imports.
-from microdrop_utils.icon_toolbar import style_icon_toolbar
-from microdrop_utils.threaded_progress import run_with_cancellable_wait
+from microdrop_utils.threaded_progress import CancelHandle
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
 from . import package_installer
 from .browse_channels_model import ChannelUrlEntry
+from .browse_messages import (
+    consent_html as _consent_html,
+)
+from .browse_messages import (
+    installed_plugins_on_host as _installed_plugins_on_host,
+)
+from .browse_messages import (
+    remove_channel_message as _remove_channel_message,
+)
+from .browse_messages import (
+    sign_out_message as _sign_out_message,
+)
 from .browse_qt_helpers import (
     configure_channel_tab_strip,
     copy_to_clipboard,
@@ -55,15 +66,9 @@ from .browse_qt_helpers import (
     sync_channel_tabs,
 )
 from .browse_view import add_channel_view
-from .channels import (
-    CREDENTIALS_IN_CHANNEL_URL_MESSAGE,
-    channel_host,
-    normalize_channel_url,
-)
-from .consts import PLUGIN_CHANNEL_URL
-from .errors import ChannelAccessError, ChannelNotFoundError, InstallError
+from .channels import CREDENTIALS_IN_CHANNEL_URL_MESSAGE
+from .errors import ChannelAccessError, ChannelNotFoundError
 from .job_runner import PluginJobRunner
-from .plugin_dependencies import normalize_package_name
 from .relaunch import finish_change
 from .tab_requests import TabRequestRunner
 
@@ -71,108 +76,6 @@ from .tab_requests import TabRequestRunner
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
-
-#: Maximum installed plugin names listed in the sign-out warning before
-#: collapsing the remainder into "and N more".
-_MAX_SIGN_OUT_PLUGINS_LISTED = 5
-
-
-def _consent_html(pkg):
-    name = escape_html_multiline(pkg.name)
-    deps = (
-        ", ".join(escape_html_multiline(d) for d in pkg.raw.get("depends", []))
-        or "none"
-    )
-
-    return (
-        f"<b>{name}</b> (v{escape_html_multiline(pkg.version)})<br><br>"
-        f"Dependencies: {deps}<br><br>"
-        f"<b>Warning:</b> installing runs third-party code that has not been "
-        f"verified. Only install plugins you trust.<br><br>Install this plugin?"
-    )
-
-
-def _installed_plugins_on_host(host):
-    """Sorted names of installed non-public plugins whose source channel lives
-    on ``host``."""
-    if not host:
-        return []
-
-    plugin_names = {
-        normalize_package_name(name): name
-        for name in package_installer.installed_plugin_dists()
-    }
-
-    if not plugin_names:
-        return []
-
-    try:
-        pkg_channels = package_installer.installed_package_channels()
-    except InstallError as e:
-        logger.warning(f"could not read installed package channels: {e}")
-
-        return []
-
-    public = normalize_channel_url(PLUGIN_CHANNEL_URL)
-    affected = []
-
-    for pkg_name, url in pkg_channels.items():
-        norm = normalize_package_name(pkg_name)
-
-        if norm not in plugin_names:
-            continue
-
-        if normalize_channel_url(url) == public:
-            continue
-
-        if channel_host(url) == host:
-            affected.append(plugin_names[norm])
-
-    return sorted(set(affected))
-
-
-def _sign_out_message(host, affected_plugins):
-    """Confirmation HTML for signing out of ``host``."""
-    escaped_host = escape_html_multiline(host)
-    base = (
-        f"Sign this computer out of <b>{escaped_host}</b>? This signs out of "
-        f"every channel on {escaped_host}, not only this one."
-    )
-
-    if not affected_plugins:
-        return base
-
-    shown = affected_plugins[:_MAX_SIGN_OUT_PLUGINS_LISTED]
-    extra = len(affected_plugins) - len(shown)
-    listed = ", ".join(escape_html_multiline(name) for name in shown)
-
-    if extra > 0:
-        listed = f"{listed}, and {extra} more"
-
-    return (
-        f"{base}<br><br>"
-        f"Installed plugins from {escaped_host}: <b>{listed}</b>. "
-        f"They cannot be updated or removed, and other plugin changes may "
-        f"fail, until you sign in to {escaped_host} again."
-    )
-
-
-def _remove_channel_message(tab, in_use):
-    """Confirmation HTML for removing ``tab`` from Browse Plugins."""
-    title = escape_html_multiline(tab.title)
-    message = (
-        f"Remove the channel <b>{title}</b> from Browse Plugins? Plugins "
-        f"already installed from it stay installed."
-    )
-
-    if in_use:
-        message = (
-            f"{message} Because a plugin from it is still installed, this "
-            f"tab will reappear next time you open Browse Plugins so you can "
-            f"still sign in to it."
-        )
-
-    return message
 
 
 class BrowseChannelsController(SafeCancelTableController):
@@ -195,6 +98,9 @@ class BrowseChannelsController(SafeCancelTableController):
 
     #: Root dialog widget, parent for the overflow menu.
     _control = Any()
+
+    #: Active CancelHandle per tab id for inline browser sign-in.
+    _browser_cancels = Dict()
 
     def __requests_default(self):
         return TabRequestRunner(get_tabs=lambda: self.model.tabs)
@@ -223,6 +129,11 @@ class BrowseChannelsController(SafeCancelTableController):
     def closed(self, info, is_ok):
         self._closed = True
         self._requests.closed = True
+
+        for handle in list(self._browser_cancels.values()):
+            handle.cancel()
+
+        self._browser_cancels.clear()
         self.model.jobs = None
 
     @observe("model:jobs:completed")
@@ -237,7 +148,6 @@ class BrowseChannelsController(SafeCancelTableController):
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
         self._control = getattr(info.ui, "control", None)
-        style_icon_toolbar(self._control)
         self._setup_channel_tabs(info)
 
         if self.model.selected_tab is not None and not self.model.selected_tab.loaded:
@@ -440,20 +350,73 @@ class BrowseChannelsController(SafeCancelTableController):
     def _on_sign_in_with_browser(self, event):
         GUI.invoke_later(self._sign_in_with_browser, event.object)
 
+    @observe("model:tabs:items:refresh_channel,model:tabs:items:retry_fetch")
+    def _on_tab_refresh(self, event):
+        tab = event.object
+
+        if tab is not None and not tab.signing_in and not tab.browser_sign_in_pending:
+            GUI.invoke_later(self._load, tab, message=f"Refreshing {tab.title}…")
+
+    @observe("model:tabs:items:copy_url")
+    def _on_copy_url(self, event):
+        tab = event.object
+
+        if tab is not None:
+            copy_to_clipboard(tab.channel_url)
+
+    @observe("model:tabs:items:cancel_browser_sign_in")
+    def _on_cancel_browser_sign_in(self, event):
+        tab = event.object
+        handle = self._browser_cancels.pop(id(tab), None)
+
+        if handle is not None:
+            handle.cancel()
+
+        tab.browser_sign_in_pending = False
+
     def _sign_in_with_browser(self, tab):
-        """Sign in to the tab's host in the browser on a worker (pixi waits,
-        up to its timeout, for the browser to finish), then list the channel
-        again. Cancellable and not stay-on-top so the browser stays usable."""
-        run_with_cancellable_wait(
-            tab.do_sign_in_with_browser,
-            title="Signing in",
-            message=f"Finish signing in to {tab.host} in your web browser…",
-            on_success=lambda result: self._after_fetch(tab, result),
-            on_error=lambda e: self._sign_in_failed(tab, e, by_browser=True),
-            on_late_success=lambda result: self._after_late_browser_sign_in(
-                tab, result
-            ),
-        )
+        """Sign in to the tab's host in the browser on a background thread,
+        showing an inline 'Finish signing in in your browser' banner with
+        Cancel instead of blocking the window."""
+        cancel = CancelHandle()
+        self._browser_cancels[id(tab)] = cancel
+        tab.browser_sign_in_pending = True
+
+        def worker():
+            try:
+                result = tab.do_sign_in_with_browser(cancel=cancel)
+                error = None
+            except Exception as exc:
+                result = None
+                error = exc
+
+            GUI.invoke_later(self._finish_browser_sign_in, tab, cancel, result, error)
+
+        threading.Thread(
+            target=worker, name="plugin-browser-sign-in", daemon=True
+        ).start()
+
+    def _finish_browser_sign_in(self, tab, cancel, result, error):
+        if self._browser_cancels.get(id(tab)) is cancel:
+            self._browser_cancels.pop(id(tab), None)
+
+        if self._closed or tab not in self.model.tabs:
+            return
+
+        tab.browser_sign_in_pending = False
+
+        if cancel.cancelled:
+            self._after_late_browser_sign_in(tab, result)
+
+            return
+
+        if error is not None:
+            self._sign_in_failed(tab, error, by_browser=True)
+
+            return
+
+        if result is not None:
+            self._after_fetch(tab, result)
 
     def _after_late_browser_sign_in(self, tab, result):
         """GUI thread: quietly reconcile a browser sign-in that beat Cancel."""

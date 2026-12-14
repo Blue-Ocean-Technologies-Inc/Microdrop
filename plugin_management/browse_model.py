@@ -16,11 +16,6 @@ fetch/install/sign-in to ``package_installer`` and ``channel_auth``. No Qt,
 no dialogs, no threading — the controller owns those.
 """
 
-# Standard library imports.
-import html
-import re
-from datetime import datetime, timezone
-
 # Enthought library imports.
 from traits.api import (
     Bool,
@@ -37,6 +32,21 @@ from traits.api import (
 
 # Microdrop package imports.
 from plugin_management import channel_auth, package_installer
+from plugin_management.browse_details import (
+    DEFAULT_DETAILS_CSS as _DETAILS_CSS,
+)
+from plugin_management.browse_details import (
+    format_details_html,
+)
+from plugin_management.browse_details import (
+    format_size as _format_size,
+)
+from plugin_management.browse_details import (
+    format_timestamp as _format_timestamp,
+)
+from plugin_management.browse_details import (
+    version_key as _version_key,
+)
 from plugin_management.channels import (
     channel_host,
     channel_name,
@@ -52,6 +62,7 @@ from plugin_management.consts import (
     CHANNEL_ACCESS_SIGN_IN_REQUIRED,
     CHANNEL_ACCESS_SIGNED_IN,
     CHANNEL_ACCOUNT_REJECTED_MESSAGE,
+    CHANNEL_ADDRESS_HINT,
     CHANNEL_BROWSER_SIGN_IN_MESSAGE,
     CHANNEL_SIGN_IN_MESSAGE,
     CHANNEL_TOKEN_REJECTED_MESSAGE,
@@ -70,97 +81,16 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-
-def _format_size(size) -> str:
-    """Bytes -> binary KiB string (matching pixi), or '' if unknown."""
-    if size is None:
-        return ""
-    return f"{size / 1024:.2f} KiB"
-
-
-def _format_timestamp(ms) -> str:
-    """Milliseconds since epoch -> 'YYYY-MM-DD HH:MM:SS UTC', or '' if unknown."""
-    if not ms:
-        return ""
-    return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime(
-        "%Y-%m-%d %H:%M:%S UTC"
-    )
-
-
-def _version_key(version: str) -> tuple:
-    """Sort key for version strings: tuple of leading integers per dotted part."""
-    parts = []
-    for part in str(version).split("."):
-        m = re.match(r"\d+", part)
-        parts.append(int(m.group()) if m else 0)
-    return tuple(parts)
-
-
-# CSS for the details panel. Colors adapt to the OS light/dark scheme via
-# prefers-color-scheme (QWebEngine follows it) so the panel matches the themed
-# app without the model needing any Qt dependency.
-_DETAILS_CSS = """
-  body { font-family: "Segoe UI", system-ui, sans-serif; font-size: 12px; margin: 8px; }
-  h2 { font-size: 14px; margin: 0 0 10px; word-break: break-all; }
-  h3 { font-size: 12px; margin: 14px 0 4px; }
-  table { border-collapse: collapse; width: 100%; }
-  th { text-align: left; vertical-align: top; padding: 2px 12px 2px 0;
-       font-weight: 600; white-space: nowrap; }
-  td { vertical-align: top; padding: 2px 0; word-break: break-all;
-       font-family: Consolas, "Courier New", monospace; }
-  ul.deps { margin: 4px 0; padding-left: 18px; }
-  ul.deps li { font-family: Consolas, "Courier New", monospace; }
-  body { color: #202020; background: #ffffff; }
-  th { color: #555; } a { color: #0a58ca; }
-  @media (prefers-color-scheme: dark) {
-    body { color: #e0e0e0; background: #2b2b2b; }
-    th { color: #9aa7b0; } a { color: #6cb6ff; }
-  }
-"""
-
-
-def format_details_html(raw: dict) -> str:
-    """Render a package's full metadata as a styled HTML details document.
-
-    The URL is a real ``<a href>`` (the HTMLEditor opens it in the system
-    browser); long values (hashes, URL) wrap. Every value is HTML-escaped."""
-
-    def esc(value):
-        return html.escape(str(value if value is not None else ""))
-
-    fn = raw.get("fn", "") or ""
-    header = (
-        fn[: -len(".conda")] if fn.endswith(".conda") else (raw.get("name", "") or "")
-    )
-    url = raw.get("url", "") or ""
-    url_html = f'<a href="{esc(url)}">{esc(url)}</a>' if url else ""
-    rows = [
-        ("Name", esc(raw.get("name", ""))),
-        ("Version", esc(raw.get("version", ""))),
-        ("Build", esc(raw.get("build", ""))),
-        ("Size", esc(_format_size(raw.get("size")))),
-        ("Timestamp", esc(_format_timestamp(raw.get("timestamp")))),
-        ("Subdir", esc(raw.get("subdir", ""))),
-        ("NoArch", esc(raw.get("noarch", "") or "")),
-        ("File Name", esc(fn)),
-        ("URL", url_html),
-        ("MD5", esc(raw.get("md5", ""))),
-        ("SHA256", esc(raw.get("sha256", ""))),
-    ]
-    row_html = "".join(
-        f"<tr><th>{label}</th><td>{value}</td></tr>" for label, value in rows
-    )
-    depends = raw.get("depends") or []
-    deps_html = ""
-    if depends:
-        items = "".join(f"<li>{esc(d)}</li>" for d in depends)
-        deps_html = f"<h3>Dependencies</h3><ul class='deps'>{items}</ul>"
-    return (
-        f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
-        f"<style>{_DETAILS_CSS}</style></head><body>"
-        f"<h2>{esc(header)}</h2><table>{row_html}</table>{deps_html}"
-        f"</body></html>"
-    )
+# Re-exported for tests and manage_model.
+__all__ = [
+    "AvailablePackage",
+    "BrowsePluginsModel",
+    "_DETAILS_CSS",
+    "_format_size",
+    "_format_timestamp",
+    "_version_key",
+    "format_details_html",
+]
 
 
 class AvailablePackage(HasTraits):
@@ -216,6 +146,48 @@ class BrowsePluginsModel(HasTraits):
     #: Derived access state driving the tab badge icon and channel header.
     access_state = Str(CHANNEL_ACCESS_PUBLIC)
 
+    #: Single-line status text shown beside the channel name in the header.
+    status_line = Str("Public channel")
+
+    #: Severity flags mirroring ``access_state`` for declarative header styling.
+    status_is_muted = Bool(True)
+    status_is_success = Bool(False)
+    status_is_warning = Bool(False)
+    status_is_error = Bool(False)
+    status_is_info = Bool(False)
+
+    #: Visibility flags for contextual inline panels under the channel header.
+    show_auth_panel = Bool(False)
+    show_token_field = Bool(False)
+    show_token_input = Bool(False)
+    show_offline_banner = Bool(False)
+    show_not_found_banner = Bool(False)
+    show_browser_pending_banner = Bool(False)
+
+    #: Toggle label for expanding/collapsing the masked token field on prefix.dev.
+    token_toggle_label = Str("Use an access token ▾")
+
+    #: Inline scope note under the sign-in controls.
+    auth_scope_note = Str()
+
+    #: Address correction guidance shown when a channel is not found.
+    not_found_guidance = Str(CHANNEL_ADDRESS_HINT)
+
+    #: Re-fetch this channel's package list (header refresh icon button).
+    refresh_channel = Button()
+
+    #: Copy this channel's URL to the clipboard.
+    copy_url = Button()
+
+    #: Retry fetching this channel after an offline or error state.
+    retry_fetch = Button("Retry")
+
+    #: Cancel an in-flight browser sign-in.
+    cancel_browser_sign_in = Button("Cancel")
+
+    #: Expand or collapse the masked access-token row on prefix.dev.
+    toggle_token_panel = Button()
+
     #: Inline status line shown on the tab while ``loading`` is True.
     loading_message = Str()
 
@@ -266,15 +238,26 @@ class BrowsePluginsModel(HasTraits):
     def traits_init(self):
         self._refresh_access_state()
 
+    @observe("toggle_token_panel")
+    def _on_toggle_token_panel(self, event):
+        self.show_token_field = not self.show_token_field
+        self.token_toggle_label = (
+            "Hide access token ▴" if self.show_token_field else "Use an access token ▾"
+        )
+        self.show_token_input = self.show_auth_panel and (
+            self.show_token_field or not self.browser_sign_in_available
+        )
+
     @observe(
         "channel_url,loading,stale,needs_sign_in,not_found,"
-        "credentials_rejected,browser_sign_in_pending,loaded"
+        "credentials_rejected,browser_sign_in_pending,loaded,show_token_field"
     )
     def _on_access_inputs_changed(self, event):
         self._refresh_access_state()
 
     def _refresh_access_state(self):
-        """Derive ``access_state`` from the tab's current status flags."""
+        """Derive ``access_state`` and header/banner display traits from the
+        tab's current status flags."""
         if self.browser_sign_in_pending:
             state = CHANNEL_ACCESS_BROWSER_PENDING
         elif self.loading:
@@ -295,6 +278,52 @@ class BrowsePluginsModel(HasTraits):
             state = CHANNEL_ACCESS_PUBLIC
 
         self.access_state = state
+
+        status_map = {
+            CHANNEL_ACCESS_PUBLIC: ("Public channel", "muted"),
+            CHANNEL_ACCESS_SIGNED_IN: ("✓ Signed in", "success"),
+            CHANNEL_ACCESS_SIGN_IN_REQUIRED: ("Sign-in required", "warning"),
+            CHANNEL_ACCESS_CREDENTIALS_REJECTED: ("Credentials rejected", "error"),
+            CHANNEL_ACCESS_NOT_FOUND: ("Channel not found", "error"),
+            CHANNEL_ACCESS_OFFLINE: ("Showing cached packages", "warning"),
+            CHANNEL_ACCESS_FETCHING: (
+                self.loading_message or "Refreshing…",
+                "info",
+            ),
+            CHANNEL_ACCESS_BROWSER_PENDING: (
+                "Finish signing in in your browser",
+                "info",
+            ),
+        }
+        line, tone = status_map[state]
+        self.status_line = line
+        self.status_is_muted = tone == "muted"
+        self.status_is_success = tone == "success"
+        self.status_is_warning = tone == "warning"
+        self.status_is_error = tone == "error"
+        self.status_is_info = tone == "info"
+
+        self.show_auth_panel = state in (
+            CHANNEL_ACCESS_SIGN_IN_REQUIRED,
+            CHANNEL_ACCESS_CREDENTIALS_REJECTED,
+        )
+        self.show_token_input = self.show_auth_panel and (
+            self.show_token_field or not self.browser_sign_in_available
+        )
+        self.show_offline_banner = state == CHANNEL_ACCESS_OFFLINE
+        self.show_not_found_banner = state == CHANNEL_ACCESS_NOT_FOUND
+        self.show_browser_pending_banner = state == CHANNEL_ACCESS_BROWSER_PENDING
+
+        if self.browser_sign_in_available:
+            self.auth_scope_note = (
+                f"Signing in replaces the saved account for {self.host}."
+            )
+        elif self.host:
+            self.auth_scope_note = (
+                f"Signing in replaces the saved token for {self.host}."
+            )
+        else:
+            self.auth_scope_note = ""
 
     def _get_title(self):
         if self.is_public:
@@ -407,6 +436,8 @@ class BrowsePluginsModel(HasTraits):
         if after_browser_sign_in:
             self.access_message = CHANNEL_ACCOUNT_REJECTED_MESSAGE
         elif after_sign_in:
+            self.show_token_field = True
+            self.token_toggle_label = "Hide access token ▴"
             self.access_message = CHANNEL_TOKEN_REJECTED_MESSAGE
         elif self.browser_sign_in_available:
             self.access_message = CHANNEL_BROWSER_SIGN_IN_MESSAGE
