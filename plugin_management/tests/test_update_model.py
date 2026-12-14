@@ -185,15 +185,49 @@ def test_plugin_installed_elsewhere_is_never_new():
     assert not report.has_content
 
 
-def test_added_channel_that_cannot_be_listed_is_left_out(monkeypatch, caplog):
+def test_added_channel_that_cannot_be_listed_is_reported(monkeypatch, caplog):
     def refuse(channel_url):
-        raise ChannelAccessError("401 Unauthorized", 401)
+        if channel_url == LAB:
+            raise ChannelAccessError("401 Unauthorized", 401)
 
+        raise InstallError("connection timed out")
+
+    other = "https://prefix.dev/research"
     monkeypatch.setattr(package_installer, "read_cached_index", lambda url: [])
     monkeypatch.setattr(package_installer, "search_channel", refuse)
 
-    assert fetch_added_channel_lists([LAB]) == []
+    lists, failed = fetch_added_channel_lists([LAB, other])
+
+    assert lists == []
+    assert failed == [("lab", True), ("research", False)]
     assert "refused access (HTTP 401)" in caplog.text
+
+
+def test_failed_channels_surface_in_report_and_dialog_model():
+    report = compute_channels_update_report(
+        [(PUBLIC, OLD, OLD)],
+        {},
+        {},
+        failed_channels=[("Research", True), ("Lab", False)],
+    )
+
+    assert report.has_content is True
+
+    model = UpdateDialogModel(report=report)
+
+    assert model.has_failed_channels is True
+    assert "Research could not be checked." in model.failed_channels_html
+    assert "Sign in from Manage Plugins &gt; Install." in model.failed_channels_html
+    assert "Lab could not be reached." in model.failed_channels_html
+    assert model.update_all_label == "Update All"
+
+    with_updates = UpdateDialogModel(
+        report=UpdateReport(
+            updates=[("a", "1.0", "2.0"), ("b", "1.0", "1.1")],
+        )
+    )
+
+    assert with_updates.update_all_label == "Update All (2)"
 
 
 def test_channels_update_report_normalizes_names_and_passes_channel_on_upgrade(

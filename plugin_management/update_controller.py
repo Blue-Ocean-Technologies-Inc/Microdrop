@@ -25,7 +25,7 @@ def show_update_dialog(report, application, jobs=None, job_runner=None):
     """Open the update dialog for a non-empty report. GUI thread only —
     schedule via ``GUI.invoke_later`` from workers."""
     from .update_model import UpdateDialogModel
-    from .update_view import update_view
+    from .update_view import make_update_view
 
     window = getattr(application, "active_window", None)
     task = getattr(window, "active_task", None)
@@ -41,7 +41,7 @@ def show_update_dialog(report, application, jobs=None, job_runner=None):
 
     model = UpdateDialogModel(**model_kwargs)
     model.edit_traits(
-        view=update_view,
+        view=make_update_view(len(report.updates)),
         handler=UpdateDialogHandler(
             task=task,
             application=application,

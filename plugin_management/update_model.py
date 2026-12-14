@@ -25,6 +25,7 @@ from traits.api import Bool, Dict, HasTraits, Instance, List, Str, Tuple, observ
 # Local imports.
 from . import package_installer
 from .browse_model import _version_key
+from .channels import channel_name
 from .env_snapshot import EnvDiff
 from .errors import ChannelAccessError, InstallError
 from .jobs_model import PluginJobsModel
@@ -56,15 +57,19 @@ class UpdateReport(HasTraits):
     """What the launch check found. ``updates`` rows are
     (name, installed_version, latest_version); ``new_plugins`` rows are
     (name, latest_version); ``update_channels`` maps each updated package name
-    to the channel URL it came from."""
+    to the channel URL it came from; ``failed_channels`` holds
+    (channel_name, access_refused) for channels whose listing failed."""
 
     updates = List(Tuple(Str, Str, Str))
     new_plugins = List(Tuple(Str, Str))
     update_channels = Dict(Str, Str)
 
+    #: Channels the update check could not list: ``(name, access_refused)``.
+    failed_channels = List(Tuple(Str, Bool))
+
     @property
     def has_content(self):
-        return bool(self.updates or self.new_plugins)
+        return bool(self.updates or self.new_plugins or self.failed_channels)
 
 
 def compute_update_report(old, new, installed) -> UpdateReport:
@@ -106,7 +111,9 @@ def compute_update_report(old, new, installed) -> UpdateReport:
     return UpdateReport(updates=updates, new_plugins=new_plugins)
 
 
-def compute_channels_update_report(channel_lists, installed, installed_channels):
+def compute_channels_update_report(
+    channel_lists, installed, installed_channels, failed_channels=()
+):
     """Merge :func:`compute_update_report` over several channels.
 
     ``channel_lists`` holds ``(channel URL, old list, new list)`` with the
@@ -155,17 +162,25 @@ def compute_channels_update_report(channel_lists, installed, installed_channels)
         updates=sorted(updates),
         new_plugins=sorted(new_plugins),
         update_channels=update_channels,
+        failed_channels=list(failed_channels),
     )
 
 
 def fetch_added_channel_lists(channel_urls):
-    """Worker thread: ``(channel URL, old list, new list)`` for each added
-    channel in ``channel_urls``, reading its cache before the fetch rewrites
-    it. A channel that cannot be listed is left out with a warning."""
+    """Worker thread: ``(channel_lists, failed_channels)`` for ``channel_urls``.
+
+    ``channel_lists`` holds ``(channel URL, old list, new list)`` for each
+    channel that succeeded (reading its cache before the fetch rewrites it);
+    ``failed_channels`` holds ``(channel_name, access_refused)`` for every
+    channel whose listing failed so its plugins are not silently treated as
+    up to date.
+    """
     channel_lists = []
+    failed_channels = []
 
     for channel_url in channel_urls:
         old = package_installer.read_cached_index(channel_url)
+        name = channel_name(channel_url)
 
         try:
             new = package_installer.search_channel(channel_url)
@@ -174,15 +189,17 @@ def fetch_added_channel_lists(channel_urls):
             logger.warning(
                 f"plugin update check: {channel_url} refused access (HTTP {e.status})"
             )
+            failed_channels.append((name, True))
             continue
 
         except (InstallError, OSError) as e:
             logger.warning(f"plugin update check could not list {channel_url}: {e}")
+            failed_channels.append((name, False))
             continue
 
         channel_lists.append((channel_url, old, new))
 
-    return channel_lists
+    return channel_lists, failed_channels
 
 
 def installed_plugin_channels():
@@ -205,8 +222,18 @@ class UpdateDialogModel(HasTraits):
 
     updates_html = Str()
     new_plugins_html = Str()
+
+    #: HTML lines reporting added channels the update check could not list.
+    failed_channels_html = Str()
+
     has_updates = Bool(False)
     has_new = Bool(False)
+
+    #: True when one or more added channels could not be checked.
+    has_failed_channels = Bool(False)
+
+    #: Label for the Update All button, naming how many plugins it will update.
+    update_all_label = Str("Update All")
 
     #: Shared FIFO job queue (plugin-owned in the app, standalone otherwise).
     jobs = Instance(PluginJobsModel)
@@ -236,11 +263,15 @@ class UpdateDialogModel(HasTraits):
         report = self.report
         self.has_updates = bool(report.updates)
         self.has_new = bool(report.new_plugins)
+        self.has_failed_channels = bool(report.failed_channels)
+        count = len(report.updates)
+        self.update_all_label = f"Update All ({count})" if count else "Update All"
         self.updates_html = "<br>".join(
             f"<b>{html.escape(name)}</b>: {html.escape(installed)} "
             f"--> {html.escape(latest)}"
             for name, installed, latest in report.updates
         )
+
         if report.new_plugins:
             self.new_plugins_html = (
                 "<br>".join(
@@ -249,6 +280,22 @@ class UpdateDialogModel(HasTraits):
                 )
                 + NEW_PLUGINS_HINT
             )
+
+        if report.failed_channels:
+            lines = []
+
+            for name, access_refused in report.failed_channels:
+                escaped = html.escape(name)
+
+                if access_refused:
+                    lines.append(
+                        f"{escaped} could not be checked. "
+                        f"Sign in from Manage Plugins &gt; Install."
+                    )
+                else:
+                    lines.append(f"{escaped} could not be reached.")
+
+            self.failed_channels_html = "<br>".join(lines)
 
     def do_update_all(self):
         """Worker-thread safe: upgrade every listed update to the latest

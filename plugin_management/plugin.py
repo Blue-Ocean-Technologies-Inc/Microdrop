@@ -479,11 +479,14 @@ class PluginManagementPlugin(Plugin):
                 installed = package_installer.installed_plugin_dists()
 
                 # Plugins from added channels are checked against their own
-                # channel; one that cannot be listed is only left out.
+                # channel; channels that fail to list are reported so they do
+                # not look up to date.
+                added_lists, failed_channels = fetch_added_channel_lists(added)
                 report = compute_channels_update_report(
-                    [(public, old, new), *fetch_added_channel_lists(added)],
+                    [(public, old, new), *added_lists],
                     installed,
                     installed_plugin_channels(),
+                    failed_channels=failed_channels,
                 )
 
             except InstallError as e:
@@ -501,7 +504,8 @@ class PluginManagementPlugin(Plugin):
                 return
             logger.info(
                 f"plugin update check: {len(report.updates)} update(s), "
-                f"{len(report.new_plugins)} new plugin(s)"
+                f"{len(report.new_plugins)} new plugin(s), "
+                f"{len(report.failed_channels)} unchecked channel(s)"
             )
             GUI.invoke_later(
                 show_update_dialog,
