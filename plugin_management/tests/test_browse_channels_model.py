@@ -271,3 +271,55 @@ def test_add_channel_reopens_with_typed_text_except_on_credentials(
     assert seen_initial == ["", "http://prefix.dev/lab", ""]
     assert len(errors) == 2
     assert [tab.channel_url for tab in model.tabs] == [PLUGIN_CHANNEL_URL, LAB]
+
+
+def test_token_sign_in_disables_refresh_and_is_never_dropped(
+    channels_file, monkeypatch
+):
+    model = _model(channels_file)
+    tab = model.add_channel(LAB)
+    controller = browse_controller.BrowseChannelsController(model=model)
+
+    started = []
+    dispatched = []
+
+    class _FakeThread:
+        def __init__(self, target, **kwargs):
+            self._target = target
+
+        def start(self):
+            started.append(self._target)
+
+    monkeypatch.setattr(browse_controller.threading, "Thread", _FakeThread)
+    monkeypatch.setattr(
+        browse_controller.GUI,
+        "invoke_later",
+        lambda fn, *args, **kwargs: dispatched.append((fn, args, kwargs)),
+    )
+
+    tab.token = "secret-token"
+    monkeypatch.setattr(
+        tab,
+        "do_sign_in",
+        lambda tok: ([{"name": "lab-plugin", "version": "1.0"}], False),
+    )
+
+    controller._sign_in(tab)
+
+    assert tab.signing_in is True
+    assert model.selected_tab_signing_in is True
+
+    # Refresh while signing in is ignored.
+    before_threads = len(started)
+    controller.refresh(info=None)
+    assert len(started) == before_threads
+
+    # Even if another request superseded the counter, sign-in still applies.
+    controller._tab_request_ids[id(tab)] += 1
+    started[-1]()
+    fn, args, kwargs = dispatched.pop()
+    fn(*args, **kwargs)
+
+    assert tab.signing_in is False
+    assert model.selected_tab_signing_in is False
+    assert [p.name for p in tab.packages] == ["lab-plugin"]

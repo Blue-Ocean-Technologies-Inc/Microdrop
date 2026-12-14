@@ -189,6 +189,9 @@ class BrowsePluginsModel(HasTraits):
     #: True while a channel listing, sign-in, or sign-out request is in flight.
     loading = Bool(False)
 
+    #: True while a token sign-in check is in flight (disables Refresh).
+    signing_in = Bool(False)
+
     #: Inline status line shown on the tab while ``loading`` is True.
     loading_message = Str()
 

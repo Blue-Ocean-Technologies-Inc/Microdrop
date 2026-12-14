@@ -51,6 +51,7 @@ refresh_action = Action(
     name=ICON_REFRESH,
     action="refresh",
     tooltip="Refresh the plugin list from the channel",
+    enabled_when="not object.selected_tab_signing_in",
 )
 add_channel_action = Action(
     name="Add Channel…",
@@ -102,8 +103,8 @@ channel_page_view = View(
             ),
             Label("Use a token instead:", visible_when="browser_sign_in_available"),
             HGroup(
-                Item("token", label="Access token"),
-                UItem("sign_in"),
+                Item("token", label="Access token", enabled_when="not signing_in"),
+                UItem("sign_in", enabled_when="not signing_in"),
             ),
             visible_when="needs_sign_in",
         ),

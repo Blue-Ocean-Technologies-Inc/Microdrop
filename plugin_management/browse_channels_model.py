@@ -96,6 +96,9 @@ class BrowseChannelsModel(HasTraits):
     #: Mirrored from ``jobs.status_text`` for the inline status line.
     status_text = Str()
 
+    #: True while the shown tab has a token sign-in in flight (gates Refresh).
+    selected_tab_signing_in = Bool(False)
+
     def _jobs_default(self):
         return PluginJobsModel()
 
@@ -117,6 +120,17 @@ class BrowseChannelsModel(HasTraits):
     @observe("jobs:status_text")
     def _on_jobs_status_text(self, event):
         self.status_text = event.new or ""
+
+    @observe("selected_tab")
+    def _on_selected_tab_changed(self, event):
+        tab = event.new
+        self.selected_tab_signing_in = (
+            bool(tab.signing_in) if tab is not None else False
+        )
+
+    @observe("selected_tab:signing_in")
+    def _on_selected_tab_signing_in(self, event):
+        self.selected_tab_signing_in = bool(event.new)
 
     def _preferences_default(self):
         return plugin_channels_preferences()
