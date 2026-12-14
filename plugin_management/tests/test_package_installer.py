@@ -1166,3 +1166,34 @@ def test_run_redacts_secrets_and_temp_auth_path_before_logging(
     assert "secret_auth_dir" not in caplog.text
     assert "u:p@" not in caplog.text
     assert "***" in caplog.text
+
+
+def test_channel_removal_preserves_browse_tab_added_during_pixi_call(
+    tmp_path, monkeypatch
+):
+    added_tab = "https://prefix.dev/concurrent-tab"
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.pixi.workspace]\nchannels = ["conda-forge", "{LAB}"]\n',
+        encoding="utf-8",
+    )
+    _write_conda_meta(tmp_path, [])
+
+    stale_prefs = channels.plugin_channels_preferences()
+    stale_prefs.channels_added_to_manifest = [LAB]
+    stale_prefs.preferences.flush()
+
+    def fake_run(args, cwd=None):
+        if args[:3] == ["workspace", "channel", "remove"]:
+            # Simulate a Browse tab saved while the slow pixi call ran.
+            concurrent = channels.plugin_channels_preferences()
+            concurrent.channel_urls = [added_tab]
+            concurrent.preferences.flush()
+
+    monkeypatch.setattr(package_installer, "_run", fake_run)
+
+    package_installer.remove_unused_added_channels(tmp_path, preferences=stale_prefs)
+
+    reloaded = channels.plugin_channels_preferences()
+
+    assert reloaded.channels_added_to_manifest == []
+    assert reloaded.channel_urls == [added_tab]

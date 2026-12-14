@@ -328,7 +328,53 @@ def _manifest_channels(cwd):
     return result
 
 
-def _record_channel_added_to_manifest(channel_url):
+def _prefs_filename(preferences):
+    """Return the backing file path of a preferences helper, or None."""
+    return getattr(getattr(preferences, "preferences", None), "filename", None)
+
+
+def _fresh_channel_preferences(preferences=None):
+    """Load a fresh ``PluginChannelsPreferences`` from disk (same file as
+    ``preferences`` when given, else the default channels file)."""
+    filename = _prefs_filename(preferences)
+
+    if filename:
+        return channels.plugin_channels_preferences(filename)
+
+    return channels.plugin_channels_preferences()
+
+
+def _update_channels_added_to_manifest(transform, *, preferences=None, action="update"):
+    """Freshly read, modify, and flush ``channels_added_to_manifest``.
+
+    Always re-reads from disk right before writing so keys changed elsewhere
+    (such as Browse tabs added during a slow pixi call) are never overwritten.
+    """
+    prefs = _fresh_channel_preferences(preferences)
+    recorded = getattr(prefs, "channels_added_to_manifest", None)
+
+    if recorded is None:
+        return
+
+    current = list(recorded)
+    updated = transform(current)
+
+    if updated == current:
+        return
+
+    prefs.channels_added_to_manifest = updated
+    backing = getattr(prefs, "preferences", None)
+
+    if backing is None:
+        return
+
+    try:
+        backing.flush()
+    except OSError as e:
+        logger.warning(f"could not {action}: {e}")
+
+
+def _record_channel_added_to_manifest(channel_url, preferences=None):
     """Remember ``channel_url`` in preferences as a channel MicroDrop added
     to the workspace manifest. Best effort: failures are only logged."""
     normalized = channels.normalize_channel_url(channel_url)
@@ -336,36 +382,25 @@ def _record_channel_added_to_manifest(channel_url):
     if normalized == channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
         return
 
-    prefs = channels.plugin_channels_preferences()
-    recorded = getattr(prefs, "channels_added_to_manifest", None)
-
-    if recorded is None or normalized in recorded:
-        return
-
-    prefs.channels_added_to_manifest = [*recorded, normalized]
-
-    try:
-        prefs.preferences.flush()
-    except OSError as e:
-        logger.warning(f"could not record added channel {normalized}: {e}")
+    _update_channels_added_to_manifest(
+        lambda recorded: (
+            recorded if normalized in recorded else [*recorded, normalized]
+        ),
+        preferences=preferences,
+        action=f"record added channel {normalized}",
+    )
 
 
 def _forget_channel_added_to_manifest(channel_url, preferences=None):
     """Drop ``channel_url`` from the preferences record of manifest channels
     MicroDrop added. Best effort: failures are only logged."""
     normalized = channels.normalize_channel_url(channel_url)
-    prefs = preferences or channels.plugin_channels_preferences()
-    recorded = getattr(prefs, "channels_added_to_manifest", None)
 
-    if not recorded or normalized not in recorded:
-        return
-
-    prefs.channels_added_to_manifest = [u for u in recorded if u != normalized]
-
-    try:
-        prefs.preferences.flush()
-    except OSError as e:
-        logger.warning(f"could not clear removed channel {normalized}: {e}")
+    _update_channels_added_to_manifest(
+        lambda recorded: [u for u in recorded if u != normalized],
+        preferences=preferences,
+        action=f"clear removed channel {normalized}",
+    )
 
 
 def _ensure_channel_registered(channel_url, cwd):
@@ -829,7 +864,7 @@ def _remove_channel_if_unused(channel_url, cwd, *, preferences=None):
     if channel_url == channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
         return
 
-    prefs = preferences or channels.plugin_channels_preferences()
+    prefs = _fresh_channel_preferences(preferences)
     recorded = {
         channels.normalize_channel_url(u)
         for u in (getattr(prefs, "channels_added_to_manifest", None) or ())
@@ -850,7 +885,7 @@ def _remove_channel_if_unused(channel_url, cwd, *, preferences=None):
 
         return
 
-    _forget_channel_added_to_manifest(channel_url, preferences=prefs)
+    _forget_channel_added_to_manifest(channel_url, preferences=preferences)
     logger.info(f"removed the unused channel {channel_url}")
 
 
@@ -858,7 +893,7 @@ def remove_unused_added_channels(cwd=None, *, exclude=(), preferences=None):
     """Retry removing any channel MicroDrop previously added to the workspace
     manifest that no installed package uses and no saved tab lists. Best
     effort: failures are only logged."""
-    prefs = preferences or channels.plugin_channels_preferences()
+    prefs = _fresh_channel_preferences(preferences)
     recorded = list(getattr(prefs, "channels_added_to_manifest", None) or [])
 
     if not recorded:
@@ -866,7 +901,6 @@ def remove_unused_added_channels(cwd=None, *, exclude=(), preferences=None):
 
     cwd = Path(cwd or WORKSPACE_DIR)
     skip = {channels.normalize_channel_url(u) for u in exclude}
-    saved_tabs = {channels.normalize_channel_url(u) for u in prefs.channel_urls}
     manifest = _manifest_channels(cwd)
 
     try:
@@ -876,6 +910,8 @@ def remove_unused_added_channels(cwd=None, *, exclude=(), preferences=None):
 
         return
 
+    stale_missing = []
+
     for url in recorded:
         normalized = channels.normalize_channel_url(url)
 
@@ -883,10 +919,25 @@ def remove_unused_added_channels(cwd=None, *, exclude=(), preferences=None):
             continue
 
         if manifest is not None and normalized not in manifest:
-            _forget_channel_added_to_manifest(normalized, preferences=prefs)
+            stale_missing.append(normalized)
             continue
+
+        saved_tabs = {
+            channels.normalize_channel_url(u)
+            for u in _fresh_channel_preferences(preferences).channel_urls
+        }
 
         if normalized in saved_tabs or normalized in in_use:
             continue
 
-        _remove_channel_if_unused(normalized, cwd, preferences=prefs)
+        _remove_channel_if_unused(normalized, cwd, preferences=preferences)
+
+    if stale_missing:
+        missing = set(stale_missing)
+        _update_channels_added_to_manifest(
+            lambda current: [
+                u for u in current if channels.normalize_channel_url(u) not in missing
+            ],
+            preferences=preferences,
+            action="clear already-removed channels",
+        )
