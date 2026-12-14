@@ -212,21 +212,29 @@ def install_from_channel(
 def upgrade_package(
     name, channel_url=PLUGIN_CHANNEL_URL, *, cwd=None
 ) -> EnvChangeResult:
-    """Upgrade a plugin to the latest channel version via a full
-    remove + add cycle. Thin wrapper over :func:`reinstall_from_channel`."""
+    """Upgrade a plugin to the latest channel version. Thin wrapper over
+    :func:`reinstall_from_channel`."""
     return reinstall_from_channel(name, channel_url, cwd=cwd)
 
 
 def reinstall_from_channel(
     name, channel_url=PLUGIN_CHANNEL_URL, *, cwd=None, version=None
 ) -> EnvChangeResult:
-    """Replace an installed package: `pixi remove <name>` then `pixi add`
-    (pinned when ``version`` is given) then `pixi install`.
+    """Replace an installed package, then `pixi install`.
 
-    A full remove + add rather than an in-place `pixi add <name>==<version>`
+    A package the manifest's top-level dependencies declare gets
+    `pixi remove <name>` then `pixi add` (pinned when ``version`` is given):
+    a full remove + add rather than an in-place `pixi add <name>==<version>`
     so NOTHING of the old build survives on disk — stale ``__pycache__`` or
     leftover dist-info from an in-place transaction can hand the import
     system old code under the new version's name.
+
+    A package the top level does not declare — pulled in by another plugin,
+    or declared only under a launcher feature — cannot be removed on its
+    own: `pixi remove` refuses it. It is moved in place instead: `pixi add
+    <name>==<version>` for a chosen version, else `pixi update <name>`, which
+    leaves the manifest alone so the package still leaves with whatever
+    pulled it in.
 
     The env is snapshotted BEFORE the remove and diffed against the state
     after the add — never against the post-remove trough, where a plugin-only
@@ -236,13 +244,24 @@ def reinstall_from_channel(
     Rolls back pyproject + lock on failure and best-effort re-materializes
     the env, so a failed reinstall does not leave the removed state on disk."""
     cwd = Path(cwd or WORKSPACE_DIR)
+    is_declared = _normalized_name(name) in {
+        _normalized_name(dep) for dep in declared_dependencies(cwd)
+    }
+
     snapshot = _snapshot(cwd)
     before = _try_snapshot(cwd)
     spec = f"{name}=={version}" if version else name
+
     try:
-        _run(["remove", name], cwd=cwd)
-        _ensure_channel_registered(channel_url, cwd)
-        _run(add_arguments(name, version), cwd=cwd)
+        if is_declared:
+            _run(["remove", name], cwd=cwd)
+
+        if is_declared or version:
+            _ensure_channel_registered(channel_url, cwd)
+            _run(add_arguments(name, version), cwd=cwd)
+        else:
+            _run(["update", name], cwd=cwd)
+
         _run(["install"], cwd=cwd)
     except Exception:
         _restore(cwd, snapshot)

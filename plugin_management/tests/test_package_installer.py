@@ -264,10 +264,17 @@ def test_uninstall_failure_raises(tmp_path, monkeypatch):
         package_installer.uninstall_package("my-plugin", cwd=tmp_path)
 
 
+DECLARED_PLUGIN_MANIFEST = """
+[tool.pixi.dependencies]
+my-plugin = "==1.0"
+"""
+
+
 def test_reinstall_diffs_across_the_whole_cycle(tmp_path, monkeypatch):
     """The diff must span pre-remove -> post-add: a plugin-only dep that left
     and came back at a DIFFERENT version is a change (its old build may still
     be imported), never a harmless addition against the post-remove trough."""
+    (tmp_path / "pyproject.toml").write_text(DECLARED_PLUGIN_MANIFEST, encoding="utf-8")
     fake = _FakeRun(
         [_rec("my-plugin", "1.0"), _rec("scipy", "1.10")],
         [_rec("my-plugin", "2.0"), _rec("scipy", "1.11")],
@@ -290,7 +297,7 @@ def test_reinstall_diffs_across_the_whole_cycle(tmp_path, monkeypatch):
 def test_reinstall_failure_rolls_back_and_rematerializes(tmp_path, monkeypatch):
     """A failed add must restore pyproject/lock AND re-run `pixi install`, so
     the env is not left at the post-remove trough."""
-    (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(DECLARED_PLUGIN_MANIFEST, encoding="utf-8")
     calls = []
 
     def fake_run(args, cwd=None):
@@ -307,8 +314,60 @@ def test_reinstall_failure_rolls_back_and_rematerializes(tmp_path, monkeypatch):
     with pytest.raises(package_installer.InstallError):
         package_installer.reinstall_from_channel("my-plugin", "https://c", cwd=tmp_path)
 
-    assert (tmp_path / "pyproject.toml").read_text(encoding="utf-8") == "orig"
+    assert (tmp_path / "pyproject.toml").read_text(
+        encoding="utf-8"
+    ) == DECLARED_PLUGIN_MANIFEST
     assert ["install"] in calls
+
+
+DEPENDENCY_PLUGIN_MANIFEST = """
+[tool.pixi.dependencies]
+lights-heater-board-microdrop-plugin = "==1.0.0"
+
+[tool.pixi.feature.prod-plugins.dependencies]
+fluorescence-microdrop-plugin = ">=3.0.0,<4"
+"""
+
+
+@pytest.mark.parametrize(
+    "name", ["heater-microdrop-plugin", "fluorescence-microdrop-plugin"]
+)
+def test_upgrade_of_undeclared_plugin_updates_in_place(tmp_path, monkeypatch, name):
+    """A plugin pulled in by another plugin, or declared only under a launcher
+    feature, is refused by `pixi remove`; an upgrade must `pixi update` it
+    and leave the manifest's dependencies alone."""
+    (tmp_path / "pyproject.toml").write_text(
+        DEPENDENCY_PLUGIN_MANIFEST, encoding="utf-8"
+    )
+    fake = _FakeRun([_rec(name, "1.13.0")], [_rec(name, "1.13.1")])
+    monkeypatch.setattr(package_installer, "_run", fake)
+
+    result = package_installer.upgrade_package(name, "https://c", cwd=tmp_path)
+
+    assert not any(call[:1] in (["remove"], ["add"]) for call in fake.calls)
+    assert ["update", name] in fake.calls
+    assert result.diff.changed == {name: ("1.13.0", "1.13.1")}
+
+
+def test_version_pick_of_undeclared_plugin_adds_without_remove(tmp_path, monkeypatch):
+    """Choosing a version of a dependency plugin pins it with `pixi add`,
+    skipping the `pixi remove` the manifest would refuse."""
+    (tmp_path / "pyproject.toml").write_text(
+        DEPENDENCY_PLUGIN_MANIFEST, encoding="utf-8"
+    )
+    fake = _FakeRun(
+        [_rec("heater-microdrop-plugin", "1.13.0")],
+        [_rec("heater-microdrop-plugin", "1.13.1")],
+    )
+    monkeypatch.setattr(package_installer, "_run", fake)
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+
+    package_installer.reinstall_from_channel(
+        "heater-microdrop-plugin", "https://c", cwd=tmp_path, version="1.13.1"
+    )
+
+    assert ["remove", "heater-microdrop-plugin"] not in fake.calls
+    assert ["add", "heater-microdrop-plugin==1.13.1"] in fake.calls
 
 
 # --- external plugins an environment update re-adds ---
