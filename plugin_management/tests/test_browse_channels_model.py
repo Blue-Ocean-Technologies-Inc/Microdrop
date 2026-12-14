@@ -24,7 +24,7 @@ from plugin_management import (
     paths,
 )
 from plugin_management.browse_channels_model import BrowseChannelsModel
-from plugin_management.browse_model import AvailablePackage, BrowsePluginsModel
+from plugin_management.browse_model import BrowsePluginsModel
 from plugin_management.channels import channel_index_file, plugin_channels_preferences
 from plugin_management.consts import PLUGIN_CHANNEL_URL
 from plugin_management.errors import InstallError
@@ -228,11 +228,9 @@ def test_finish_install_drops_installed_plugin_from_every_loaded_tab(
     monkeypatch.setattr(
         package_installer, "installed_plugin_dists", lambda: {"shared-plugin": "1.0.0"}
     )
-    monkeypatch.setattr(browse_controller, "finish_change", lambda *args: None)
 
-    controller = browse_controller.BrowseChannelsController(model=model)
-    pkg = AvailablePackage(name="shared-plugin", version="1.0.0")
-    controller._finish_install(pkg, result=None)
+    browse_controller.BrowseChannelsController(model=model)
+    model.jobs.completed = "install"
 
     assert model.tabs[0].packages == []
     assert other.packages == []

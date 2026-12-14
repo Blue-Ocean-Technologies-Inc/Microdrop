@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import pytest
 
 # Microdrop package imports.
-from plugin_management import channels, package_installer, paths
+from plugin_management import channels, env_snapshot, package_installer, paths
 from plugin_management.consts import PLUGIN_CHANNEL_URL
 from plugin_management.errors import (
     ChannelAccessError,
@@ -820,7 +820,7 @@ def test_installed_package_channels_uses_sys_prefix_by_default(tmp_path, monkeyp
     (meta_dir / "lab-plugin-1.0-b0.json").write_text(
         json.dumps(_source("lab-plugin", LAB + "/")), encoding="utf-8"
     )
-    monkeypatch.setattr(package_installer.sys, "prefix", str(tmp_path))
+    monkeypatch.setattr(env_snapshot.sys, "prefix", str(tmp_path))
 
     assert package_installer.installed_package_channels() == {"lab-plugin": LAB}
 

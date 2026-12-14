@@ -48,18 +48,19 @@ from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 def _manual_dispatcher():
     """Collect GUI-thread dispatches so tests run them deterministically."""
     pending = []
-    ready = threading.Event()
+    cond = threading.Condition()
 
     def dispatch(fn, *args, **kwargs):
-        pending.append((fn, args, kwargs))
-        ready.set()
+        with cond:
+            pending.append((fn, args, kwargs))
+            cond.notify()
 
     def drain_one(timeout=2.0):
-        assert ready.wait(timeout), "timed out waiting for GUI dispatch"
-        fn, args, kwargs = pending.pop(0)
-
-        if not pending:
-            ready.clear()
+        with cond:
+            assert cond.wait_for(lambda: bool(pending), timeout), (
+                "timed out waiting for GUI dispatch"
+            )
+            fn, args, kwargs = pending.pop(0)
 
         fn(*args, **kwargs)
 
