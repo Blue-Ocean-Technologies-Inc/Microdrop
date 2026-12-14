@@ -13,7 +13,10 @@ to the LIVE app instead of relaunching?"""
 
 # Standard library imports.
 import importlib
+import importlib.metadata as importlib_metadata
 import sys
+from pathlib import PurePath
+from types import SimpleNamespace
 
 # Third-party imports.
 import pytest
@@ -533,3 +536,95 @@ def test_unload_removed_dependencies_returns_reason_on_failure(monkeypatch, dep_
 
     assert reason is not None
     assert DEP_DIST in reason
+
+
+def test_unload_removed_dependencies_purges_captured_modules_without_record(
+    monkeypatch, dep_module
+):
+    """Captured modules let an uninstalled dependency purge helper packages even
+    after pixi has deleted its distribution RECORD."""
+    helper_pkg = "hotload_dep_helper"
+    helper_sub = f"{helper_pkg}.sub"
+    monkeypatch.setitem(sys.modules, helper_pkg, SimpleNamespace())
+    monkeypatch.setitem(sys.modules, helper_sub, SimpleNamespace())
+
+    fake_dist = SimpleNamespace(
+        files=[
+            PurePath(f"{dep_module}.py"),
+            PurePath(f"{helper_pkg}/__init__.py"),
+            PurePath(f"{DEP_DIST}.dist-info/RECORD"),
+        ]
+    )
+    monkeypatch.setattr(
+        hot_load.importlib_metadata, "distribution", lambda _: fake_dist
+    )
+
+    captured = hot_load.capture_dist_top_modules([DEP_DIST])
+
+    assert captured == {DEP_DIST: {dep_module, helper_pkg}}
+
+    def _missing(name):
+        raise importlib_metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(hot_load.importlib_metadata, "distribution", _missing)
+
+    app, manager = FakeApp(), PluginGroupManager()
+    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
+    manager.enable(app, "dep_group")
+
+    diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0", DEP_DIST: "1.0"})
+    reason = hot_load.unload_removed_dependencies(
+        manager, app, diff, DIST, captured_modules=captured
+    )
+
+    assert reason is None
+    assert dep_module not in sys.modules
+    assert helper_pkg not in sys.modules
+    assert helper_sub not in sys.modules
+
+
+def test_unload_removed_dependencies_without_captured_modules_keeps_default_purge(
+    monkeypatch, dep_module
+):
+    """Omitting captured_modules purges only spec-derived (and RECORD) modules."""
+    helper_pkg = "hotload_dep_helper"
+    monkeypatch.setitem(sys.modules, helper_pkg, SimpleNamespace())
+
+    def _missing(name):
+        raise importlib_metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(hot_load.importlib_metadata, "distribution", _missing)
+
+    app, manager = FakeApp(), PluginGroupManager()
+    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
+    manager.enable(app, "dep_group")
+
+    diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0", DEP_DIST: "1.0"})
+    reason = hot_load.unload_removed_dependencies(manager, app, diff, DIST)
+
+    assert reason is None
+    assert dep_module not in sys.modules
+    assert helper_pkg in sys.modules
+
+
+def test_unload_removed_dependencies_fails_when_plugin_remains_in_application(
+    monkeypatch, dep_module
+):
+    """If disable() swallows a teardown error and leaves the dependency's plugin
+    in the application, unload_removed_dependencies reports a failure reason."""
+    app, manager = FakeApp(), PluginGroupManager()
+    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
+    manager.enable(app, "dep_group")
+
+    def _fail_remove(plugin):
+        raise RuntimeError("remove failed")
+
+    monkeypatch.setattr(app, "remove_plugin", _fail_remove)
+
+    diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0", DEP_DIST: "1.0"})
+    reason = hot_load.unload_removed_dependencies(manager, app, diff, DIST)
+
+    assert reason is not None
+    assert "could not unload removed dependencies" in reason
+    assert DEP_DIST in reason
+    assert len(app.plugin_manager) == 1

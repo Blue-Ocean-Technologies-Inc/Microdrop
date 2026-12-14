@@ -106,15 +106,35 @@ def _dist_top_modules(dist_name):
     return tops
 
 
-def purge_plugin_modules(plugin_specs, dist_name=""):
+def capture_dist_top_modules(dist_names):
+    """Return ``{normalised_dist_name: set_of_top_level_modules}`` from each
+    distribution's installed RECORD.
+
+    Call before pixi removes packages so ``unload_removed_dependencies`` can
+    still purge helper packages whose RECORD is gone by the time it runs."""
+    norm = PluginGroupManager._norm_dist
+    captured = {}
+
+    for dist_name in dist_names:
+        key = norm(dist_name)
+
+        if not key:
+            continue
+
+        captured.setdefault(key, set()).update(_dist_top_modules(dist_name))
+
+    return captured
+
+
+def purge_plugin_modules(plugin_specs, dist_name="", extra_modules=None):
     """Drop the plugin's top-level modules (and all their submodules) from
     ``sys.modules`` so a later install re-imports FRESH code from disk instead
     of binding to the cached, now-stale module objects.
 
-    Purges the union of the spec-derived tops and — when ``dist_name`` is
-    given and still installed — every top-level module the distribution's
-    RECORD ships, so helper packages outside the specs cannot survive as
-    stale code.
+    Purges the union of the spec-derived tops, any ``extra_modules`` captured
+    beforehand, and — when ``dist_name`` is given and still installed — every
+    top-level module the distribution's RECORD ships, so helper packages
+    outside the specs cannot survive as stale code.
 
     Call only after the plugin's groups are disabled and deregistered. Safe
     because MicroDrop plugins are fully isolated (decoupled via dramatiq
@@ -124,6 +144,10 @@ def purge_plugin_modules(plugin_specs, dist_name=""):
     install → uninstall → reinstall cycle, and an in-place version change,
     hot-load instead of demanding a relaunch."""
     tops = _top_modules(plugin_specs) | _dist_top_modules(dist_name)
+
+    if extra_modules:
+        tops |= set(extra_modules)
+
     purged = [name for name in list(sys.modules) if name.split(".")[0] in tops]
     for name in purged:
         del sys.modules[name]
@@ -134,9 +158,16 @@ def purge_plugin_modules(plugin_specs, dist_name=""):
     return purged
 
 
-def unload_for_change(manager, application, manifest_name, dist_name=""):
+def unload_for_change(
+    manager, application, manifest_name, dist_name="", extra_modules=None
+):
     """Hot-unload + deregister a plugin's groups, then purge its modules
-    from ``sys.modules``, before its package is removed or replaced.
+    from ``sys.modules``.
+
+    Called before a package is removed or replaced, and also after removal
+    for dependency plugins pixi removed alongside it (pass ``extra_modules``
+    captured beforehand, since the uninstalled distribution's RECORD is
+    already gone).
 
     GUI THREAD ONLY: disabling groups mutates the manager's traits and
     withdraws TASK_EXTENSIONS.
@@ -155,15 +186,21 @@ def unload_for_change(manager, application, manifest_name, dist_name=""):
         if manager.is_loaded(name):
             manager.disable(application, name)
     manager.deregister_plugin(manifest_name)
-    purge_plugin_modules(specs, dist_name)
+    purge_plugin_modules(specs, dist_name, extra_modules=extra_modules)
 
 
-def unload_removed_dependencies(manager, application, diff, uninstalled_dist):
+def unload_removed_dependencies(
+    manager, application, diff, uninstalled_dist, captured_modules=None
+):
     """Unload, deregister and purge any plugin dependencies pixi removed
     alongside ``uninstalled_dist``.
 
     GUI THREAD ONLY: disabling groups mutates the manager's traits and
     withdraws TASK_EXTENSIONS.
+
+    ``captured_modules`` is an optional ``{normalised_dist: set_of_tops}``
+    mapping from :func:`capture_dist_top_modules` taken before pixi ran, so
+    helper packages shipped by a now-uninstalled dependency are still purged.
 
     Tolerates ``diff`` being None (no-op; the caller already prompts a
     relaunch in that case) and never raises. Returns None when everything
@@ -199,7 +236,35 @@ def unload_removed_dependencies(manager, application, diff, uninstalled_dist):
 
     for manifest_name, dist in targets:
         try:
-            unload_for_change(manager, application, manifest_name, dist)
+            loaded_plugin_ids = {
+                getattr(plugin, "id", plugin)
+                for group in manager.groups.values()
+                if group.manifest_name == manifest_name and group.loaded
+                for plugin in group.instances
+            }
+            extra = captured_modules.get(norm(dist)) if captured_modules else None
+            unload_for_change(
+                manager, application, manifest_name, dist, extra_modules=extra
+            )
+
+            # PluginGroupManager.disable catches and logs teardown exceptions,
+            # so verify that none of the dependency's plugins remained live.
+            if loaded_plugin_ids:
+                remaining = loaded_plugin_ids & {
+                    getattr(plugin, "id", plugin)
+                    for plugin in application.plugin_manager
+                }
+
+                if remaining:
+                    logger.error(
+                        f"hot-unload of removed dependency '{dist}' "
+                        f"(manifest '{manifest_name}') left plugins "
+                        f"registered: {sorted(str(pid) for pid in remaining)}"
+                    )
+                    failed.append(dist)
+
+                    continue
+
             unloaded.append(dist)
         except Exception:
             logger.exception(

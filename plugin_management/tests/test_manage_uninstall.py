@@ -298,8 +298,8 @@ def test_finish_uninstall_change_unloads_removed_dependencies(monkeypatch):
     monkeypatch.setattr(
         manage_controller,
         "unload_removed_dependencies",
-        lambda mgr, app, diff, dist: (
-            unload_calls.append((mgr, app, diff, dist)) or None
+        lambda mgr, app, diff, dist, captured_modules=None: (
+            unload_calls.append((mgr, app, diff, dist, captured_modules)) or None
         ),
     )
     monkeypatch.setattr(
@@ -312,7 +312,9 @@ def test_finish_uninstall_change_unloads_removed_dependencies(monkeypatch):
     result = EnvChangeResult(name="top-plugin", diff=diff, requires_relaunch=False)
     controller._finish_uninstall_change("Uninstalled.", "top-plugin", result)
 
-    assert unload_calls == [(model.manager, model.application, diff, "top-plugin")]
+    assert unload_calls == [
+        (model.manager, model.application, diff, "top-plugin", None)
+    ]
     assert model.refreshed == 1
     assert model.refreshed_installed == 1
     assert finished == [("Uninstalled.", True, "")]
@@ -328,8 +330,8 @@ def test_finish_uninstall_change_refusal_reason_requires_relaunch(monkeypatch):
     monkeypatch.setattr(
         manage_controller,
         "unload_removed_dependencies",
-        lambda mgr, app, diff, dist: (
-            unload_calls.append((mgr, app, diff, dist)) or reason
+        lambda mgr, app, diff, dist, captured_modules=None: (
+            unload_calls.append((mgr, app, diff, dist, captured_modules)) or reason
         ),
     )
     monkeypatch.setattr(
@@ -342,7 +344,105 @@ def test_finish_uninstall_change_refusal_reason_requires_relaunch(monkeypatch):
     result = EnvChangeResult(name="top-plugin", diff=diff, requires_relaunch=False)
     controller._finish_uninstall_change("Uninstalled.", "top-plugin", result)
 
-    assert unload_calls == [(model.manager, model.application, diff, "top-plugin")]
+    assert unload_calls == [
+        (model.manager, model.application, diff, "top-plugin", None)
+    ]
     assert model.refreshed == 1
     assert model.refreshed_installed == 1
     assert finished == [("Uninstalled.", False, reason)]
+
+
+def test_uninstall_remove_all_captures_dep_modules_before_uninstall(monkeypatch):
+    deps = {"mid-plugin": "2.0.0", "leaf-plugin": "0.5.1"}
+    model = _FakeModel(
+        dependencies=deps,
+        installed_plugins=[
+            ("leaf", "Leaf", "leaf-plugin", ["leaf_group"]),
+            ("mid", "Mid", "mid-plugin", ["mid_group"]),
+        ],
+    )
+    controller = ManagePluginsController(model=model)
+    captured = _capture_run(monkeypatch)
+    events = []
+    captured_map = {"mid-plugin": {"mid_helper"}}
+    unload_calls = []
+
+    def _capture_modules(names):
+        events.append(("capture", list(names)))
+
+        return captured_map
+
+    def _do_uninstall(dist_name, keep=None):
+        events.append(("uninstall", dist_name, keep))
+
+        return EnvChangeResult(
+            name=dist_name,
+            diff=EnvDiff({}, {}, {dist_name: "1.0.0", "mid-plugin": "2.0.0"}),
+            requires_relaunch=False,
+        )
+
+    monkeypatch.setattr(
+        manage_controller, "choose", lambda **kw: UNINSTALL_REMOVE_ALL_CHOICE
+    )
+    monkeypatch.setattr(manage_controller, "capture_dist_top_modules", _capture_modules)
+    monkeypatch.setattr(manage_controller, "unload_for_change", lambda *a, **kw: None)
+    monkeypatch.setattr(model, "do_uninstall", _do_uninstall)
+    monkeypatch.setattr(
+        manage_controller,
+        "unload_removed_dependencies",
+        lambda mgr, app, diff, dist, captured_modules=None: (
+            unload_calls.append(captured_modules) or None
+        ),
+    )
+    monkeypatch.setattr(manage_controller, "finish_change", lambda *a, **kw: None)
+
+    controller._on_uninstall(
+        SimpleNamespace(object=_row(label="Top", dist="top-plugin", manifest="top"))
+    )
+    result = captured["work"]()
+    captured["done"](result)
+
+    assert events == [
+        ("capture", ["mid-plugin", "leaf-plugin"]),
+        ("uninstall", "top-plugin", None),
+    ]
+    assert unload_calls == [captured_map]
+
+
+def test_uninstall_keep_others_does_not_capture_dep_modules(monkeypatch):
+    deps = {"heater-microdrop-plugin": "1.10.1"}
+    model = _FakeModel(
+        dependencies=deps,
+        installed_plugins=[
+            ("heater", "Heater", "heater-microdrop-plugin", ["heater_group"]),
+        ],
+    )
+    controller = ManagePluginsController(model=model)
+    captured = _capture_run(monkeypatch)
+    capture_calls = []
+    unload_calls = []
+
+    monkeypatch.setattr(
+        manage_controller, "choose", lambda **kw: UNINSTALL_KEEP_DEPS_CHOICE
+    )
+    monkeypatch.setattr(
+        manage_controller,
+        "capture_dist_top_modules",
+        lambda names: capture_calls.append(list(names)) or {},
+    )
+    monkeypatch.setattr(manage_controller, "unload_for_change", lambda *a, **kw: None)
+    monkeypatch.setattr(
+        manage_controller,
+        "unload_removed_dependencies",
+        lambda mgr, app, diff, dist, captured_modules=None: (
+            unload_calls.append(captured_modules) or None
+        ),
+    )
+    monkeypatch.setattr(manage_controller, "finish_change", lambda *a, **kw: None)
+
+    controller._on_uninstall(SimpleNamespace(object=_row()))
+    result = captured["work"]()
+    captured["done"](result)
+
+    assert capture_calls == []
+    assert unload_calls == [None]

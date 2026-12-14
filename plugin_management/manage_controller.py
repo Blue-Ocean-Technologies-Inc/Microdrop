@@ -48,6 +48,7 @@ from .browse_model import BrowsePluginsModel
 from .browse_view import browse_view
 from .consts import UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE
 from .hot_load import (
+    capture_dist_top_modules,
     hot_load_installed,
     unload_for_change,
     unload_removed_dependencies,
@@ -266,6 +267,8 @@ class ManagePluginsController(SafeCancelTableController):
         label, dist, manifest = row.label, row.dist_name, row.manifest_name
         dependencies = self.model.removable_plugin_dependencies(dist)
 
+        captured_modules = None
+
         if not dependencies:
             if (
                 confirm(
@@ -301,6 +304,7 @@ class ManagePluginsController(SafeCancelTableController):
                 keep = dependencies
             elif choice == UNINSTALL_REMOVE_ALL_CHOICE:
                 keep = None
+                captured_modules = capture_dist_top_modules(dependencies)
             else:
                 return
 
@@ -310,7 +314,10 @@ class ManagePluginsController(SafeCancelTableController):
             title="Uninstalling plugin",
             message=f"Removing {label}…",
             done=lambda r: self._finish_uninstall_change(
-                f"Uninstalled <b>{_esc(label)}</b>.", dist, r
+                f"Uninstalled <b>{_esc(label)}</b>.",
+                dist,
+                r,
+                captured_modules=captured_modules,
             ),
             error=lambda e: self._reenable_from_disk(dist),
         )
@@ -356,11 +363,17 @@ class ManagePluginsController(SafeCancelTableController):
         self.model.refresh_installed()
         finish_change(self.task, msg_html, reason is None, reason or "")
 
-    def _finish_uninstall_change(self, msg_html, dist_name, result):
+    def _finish_uninstall_change(
+        self, msg_html, dist_name, result, captured_modules=None
+    ):
         """GUI thread: unload any plugin dependencies pixi removed alongside
         ``dist_name``, rebuild both tables, and report the outcome."""
         reason = unload_removed_dependencies(
-            self.model.manager, self.model.application, result.diff, dist_name
+            self.model.manager,
+            self.model.application,
+            result.diff,
+            dist_name,
+            captured_modules=captured_modules,
         )
 
         self.model.refresh()

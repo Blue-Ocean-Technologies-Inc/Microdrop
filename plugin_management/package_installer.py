@@ -87,8 +87,9 @@ class EnvDiff:
 
     @property
     def is_pure_removal(self):
-        """True when packages were only REMOVED. Safe after pre_change has
-        already disabled the affected groups."""
+        """True when packages were only REMOVED. Safe once the affected
+        groups are disabled (the target beforehand, removed dependency
+        groups afterwards)."""
         return not self.changed and not self.added
 
 
