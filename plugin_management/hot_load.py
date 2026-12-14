@@ -10,6 +10,9 @@
 
 """Apply a freshly-installed plugin to the LIVE app instead of relaunching.
 
+Handles the requested distribution and any plugin dependencies pulled in
+alongside it.
+
 ``pixi install`` writes into the same site-packages the running interpreter
 imports from, so a brand-new package is importable without a restart —
 ``enable()`` already imports never-before-seen plugin code every time a group
@@ -155,9 +158,75 @@ def unload_for_change(manager, application, manifest_name, dist_name=""):
     purge_plugin_modules(specs, dist_name)
 
 
+def unload_removed_dependencies(manager, application, diff, uninstalled_dist):
+    """Unload, deregister and purge any plugin dependencies pixi removed
+    alongside ``uninstalled_dist``.
+
+    GUI THREAD ONLY: disabling groups mutates the manager's traits and
+    withdraws TASK_EXTENSIONS.
+
+    Tolerates ``diff`` being None (no-op; the caller already prompts a
+    relaunch in that case) and never raises. Returns None when everything
+    unloaded cleanly, otherwise a short human-readable reason for the
+    relaunch dialog."""
+    if diff is None or not diff.removed:
+        return None
+
+    norm = PluginGroupManager._norm_dist
+    removed = {norm(pkg) for pkg in diff.removed} - {norm(uninstalled_dist)}
+
+    if not removed:
+        return None
+
+    try:
+        targets = [
+            (manifest_name, dist)
+            for manifest_name, _, dist, _ in reversed(manager.installed_plugins())
+            if norm(dist) in removed
+        ]
+    except Exception:
+        logger.exception(
+            f"failed to inspect removed dependencies for '{uninstalled_dist}'"
+        )
+
+        return "an unexpected error occurred (see the log)"
+
+    if not targets:
+        return None
+
+    unloaded = []
+    failed = []
+
+    for manifest_name, dist in targets:
+        try:
+            unload_for_change(manager, application, manifest_name, dist)
+            unloaded.append(dist)
+        except Exception:
+            logger.exception(
+                f"hot-unload of removed dependency '{dist}' "
+                f"(manifest '{manifest_name}') failed"
+            )
+            failed.append(dist)
+
+    if unloaded:
+        logger.info(
+            f"hot-unloaded removed dependencies for '{uninstalled_dist}': {unloaded}"
+        )
+
+    if failed:
+        return f"could not unload removed dependencies: {', '.join(failed)}"
+
+    return None
+
+
 def hot_load_installed(application, manager, dist_name, diff) -> str | None:
-    """Register + enable a just-installed distribution's plugin groups on the
-    live application.
+    """Register and enable a just-installed plugin on the live application.
+
+    Also registers any newly-added dependency distributions' plugin groups
+    before the requested distribution's groups, enabling each dependency
+    group according to its persisted enabled flag (falling back to
+    ``default_enabled``); the requested distribution's groups are always
+    enabled.
 
     GUI THREAD ONLY: mutates the manager's traits and fires the
     TASK_EXTENSIONS delta that LiveTaskExtensionsController reconciles into
@@ -208,36 +277,51 @@ def _hot_load_installed(application, manager, dist_name, diff):
     # import_module goes through is not.
     importlib.invalidate_caches()
 
-    mine = [
-        (m, d)
-        for m, d in discover_entry_point_manifests()
-        if norm(d) == norm(dist_name)
-    ]
+    discovered = discover_entry_point_manifests()
+    target = norm(dist_name)
+    added = {norm(pkg) for pkg in diff.added} - {target}
+
+    mine = [(m, d) for m, d in discovered if norm(d) == target]
+    deps = [(m, d) for m, d in discovered if norm(d) in added]
+
     if not mine:
         return _refuse(dist_name, "no plugin manifest was found for it")
 
-    for manifest, _ in mine:
+    for manifest, _ in deps + mine:
         live = sorted(set(_live_modules(manifest, already_imported)))
+
         if live:
             return _refuse(
                 dist_name,
                 f"{', '.join(live)} is already loaded from an earlier install",
             )
 
-    names = []
+    desired = {}
+
     try:
+        # Register dependencies first: apply() enables groups in registration
+        # order, so a dependency loads before the plugin that pulls it in.
+        for manifest, dist in deps:
+            manager.register_manifest(manifest, dist_name=dist)
+
+            for group in manifest.groups:
+                desired[group.name] = manager.persisted_enabled(group.name)
+
         for manifest, dist in mine:
             manager.register_manifest(manifest, dist_name=dist)
-            names += [g.name for g in manifest.groups]
+
+            for group in manifest.groups:
+                desired[group.name] = True
     except RuntimeError as e:
         return _refuse(dist_name, str(e))
 
     # apply() rather than enable(): it is the public reconcile entry point AND
     # it persists the enabled flag, so a hot-installed plugin comes back on
     # the next launch exactly like a toggled one.
-    manager.apply(application, {n: True for n in names})
+    manager.apply(application, desired)
 
-    not_loaded = [n for n in names if not manager.is_loaded(n)]
+    wanted = [name for name, enabled in desired.items() if enabled]
+    not_loaded = [name for name in wanted if not manager.is_loaded(name)]
 
     if not_loaded:
         failures = [
@@ -251,5 +335,14 @@ def _hot_load_installed(application, manager, dist_name, diff):
             dist_name, f"plugin groups failed to load: {', '.join(failures)}"
         )
 
-    logger.info(f"hot-loaded '{dist_name}': enabled groups {names}")
+    dep_names = [g.name for m, _ in deps for g in m.groups]
+
+    if dep_names:
+        logger.info(
+            f"hot-loaded '{dist_name}': enabled groups {wanted} "
+            f"(dependency groups: {dep_names})"
+        )
+    else:
+        logger.info(f"hot-loaded '{dist_name}': enabled groups {wanted}")
+
     return None

@@ -265,23 +265,7 @@ class PluginGroupManager(HasTraits):
         to the group's ``default_enabled`` when the user never toggled it.
         Runs after adoption, so a persisted 'off' unloads the
         startup-composed group."""
-        try:
-            preferences = get_default_preferences()
-        except Exception as e:
-            logger.warning(f"restore: preferences unavailable: {e}")
-            preferences = None
-
-        desired = {}
-
-        for name, group in self.groups.items():
-            enabled = group.default_enabled
-
-            if group.enabled_key and preferences is not None:
-                raw = preferences.get(self._flag_path(group), str(enabled))
-                # Preferences stores strings — bool("False") is True, parse.
-                enabled = str(raw).strip().lower() != "false"
-
-            desired[name] = enabled
+        desired = {name: self.persisted_enabled(name) for name in self.groups}
 
         self.apply(application, desired)
 
@@ -290,6 +274,29 @@ class PluginGroupManager(HasTraits):
     def is_loaded(self, group_name):
         group = self.groups.get(group_name)
         return bool(group is not None and group.loaded)
+
+    def persisted_enabled(self, group_name):
+        """Return ``group_name``'s persisted enabled flag, or its
+        ``default_enabled`` when unset or preferences are unavailable."""
+        group = self.groups.get(group_name)
+
+        if group is None:
+            return False
+
+        if not group.enabled_key:
+            return group.default_enabled
+
+        try:
+            preferences = get_default_preferences()
+        except Exception as e:
+            logger.warning(f"restore: preferences unavailable: {e}")
+
+            return group.default_enabled
+
+        raw = preferences.get(self._flag_path(group), str(group.default_enabled))
+
+        # Preferences stores strings — bool("False") is True, parse.
+        return str(raw).strip().lower() != "false"
 
     def apply(self, application, desired):
         """Reconcile group load state to ``desired`` ({group_name: bool}).
