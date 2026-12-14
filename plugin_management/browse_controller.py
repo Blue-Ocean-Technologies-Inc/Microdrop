@@ -275,13 +275,20 @@ class BrowseChannelsController(SafeCancelTableController):
 
     def add_channel(self, info):
         """Ask for a channel URL and add a tab for it; the new tab is shown,
-        which lists it. On an invalid URL, show the error and reopen the
-        dialog with the typed text (cleared if it carried credentials)."""
+        which lists it. Supports jumping to an already-added channel when the
+        user clicks 'Open existing channel'."""
         url = ""
 
         while True:
-            entry = ChannelUrlEntry(url=url)
+            entry = ChannelUrlEntry(
+                url=url, existing_urls=self.model._added_channel_urls()
+            )
             ui = entry.edit_traits(view=add_channel_view, kind="livemodal")
+
+            if entry.open_existing_requested and entry.normalized_url:
+                self.model.select_channel(entry.normalized_url)
+
+                return
 
             if not ui.result:
                 return

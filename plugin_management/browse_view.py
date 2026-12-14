@@ -24,7 +24,6 @@ from traitsui.api import (
     Item,
     Label,
     ListEditor,
-    OKCancelButtons,
     TableEditor,
     TextEditor,
     UItem,
@@ -41,7 +40,8 @@ from microdrop_style.icons.icons import ICON_COPY, ICON_MORE_VERT, ICON_REFRESH
 from microdrop_utils.traitsui_qt_helpers import EnumSelectColumn, ObjectColumn
 
 # Local imports.
-from .consts import CHANNEL_URL_TOOLTIP, INLINE_STATUS_STYLE_SHEET
+from .add_channel_dialog import add_channel_view, make_add_channel_view
+from .consts import INLINE_STATUS_STYLE_SHEET
 from .dialog_styles import (
     icon_button_css,
     link_button_css,
@@ -437,15 +437,11 @@ channel_page_view = make_channel_page_view()
 #: The Browse Plugins window (a BrowseChannelsModel).
 browse_view = make_browse_view()
 
-#: The Add Channel dialog (a ChannelUrlEntry).
-add_channel_view = View(
-    Item(
-        "url",
-        label="Channel URL",
-        tooltip=CHANNEL_URL_TOOLTIP,
-    ),
-    buttons=OKCancelButtons,
-    title="Add Plugin Channel",
-    kind="livemodal",
-    width=480,
-)
+__all__ = [
+    "add_channel_view",
+    "browse_view",
+    "channel_page_view",
+    "make_add_channel_view",
+    "make_browse_view",
+    "make_channel_page_view",
+]
