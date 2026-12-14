@@ -148,11 +148,12 @@ def _not_found_message(channel_url):
     return f"No channel found at {channel_url}. {CHANNEL_ADDRESS_HINT}"
 
 
-def _run(args, *, cwd=None):
+def _run(args, *, cwd=None, env=None):
     try:
         proc = subprocess.run(
             [_pixi_executable(), *args],
             cwd=str(cwd or WORKSPACE_DIR),
+            env=env,
             capture_output=True,
             text=True,
         )
@@ -620,14 +621,16 @@ def _diff_or_none(before, after):
     return diff_snapshots(before, after)
 
 
-def search_channel(channel_url: str = PLUGIN_CHANNEL_URL, *, cwd=None) -> list[dict]:
+def search_channel(
+    channel_url: str = PLUGIN_CHANNEL_URL, *, cwd=None, env=None
+) -> list[dict]:
     """Run `pixi search "*" -c <channel_url> --json`, parse + flatten the
     result, write it to the channel's app-data cache, and return the package
     list. Raises ChannelAccessError when the channel answered 401/403,
     ChannelNotFoundError when it answered 404, InstallError on any other
     subprocess or parse failure."""
     try:
-        proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd)
+        proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd, env=env)
     except ChannelAccessError:
         raise
     except InstallError as e:

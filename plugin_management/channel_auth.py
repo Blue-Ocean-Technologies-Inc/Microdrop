@@ -24,7 +24,10 @@ code off a terminal the GUI does not have.
 """
 
 # Standard library imports.
+import os
 import subprocess
+import tempfile
+from pathlib import Path
 
 # Local imports.
 from . import package_installer
@@ -39,8 +42,28 @@ logger = get_logger(__name__)
 #: Stands in for the token wherever pixi's output repeats it.
 REDACTED = "***"
 
+#: Environment variable telling pixi/rattler to use an override credentials file.
+RATTLER_AUTH_FILE_ENV = "RATTLER_AUTH_FILE"
 
-def _run_auth(arguments, timeout=None):
+
+def _auth_env(auth_file):
+    """Subprocess environment pointing pixi at ``auth_file``."""
+    env = os.environ.copy()
+    env[RATTLER_AUTH_FILE_ENV] = str(auth_file)
+
+    return env
+
+
+def _redact(text, *secrets):
+    """Replace every non-empty secret in ``text`` with REDACTED."""
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, REDACTED)
+
+    return text
+
+
+def _run_auth(arguments, timeout=None, *, env=None):
     """Run ``pixi auth <arguments>``; return (succeeded, combined output).
     pixi is stopped after ``timeout`` seconds. Raises InstallError when pixi
     cannot be found."""
@@ -48,6 +71,7 @@ def _run_auth(arguments, timeout=None):
         proc = subprocess.run(
             [package_installer._pixi_executable(), "auth", *arguments],
             cwd=str(package_installer.WORKSPACE_DIR),
+            env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -63,19 +87,70 @@ def _run_auth(arguments, timeout=None):
     return proc.returncode == 0, (proc.stderr.strip() or proc.stdout.strip())
 
 
-def sign_in_to_channel(channel_url, token):
-    """Store ``token`` as the credential of ``channel_url``'s host. Raises
-    InstallError, without the token in its message, when pixi refuses."""
+def sign_in_to_channel(channel_url, token, *, auth_file=None):
+    """Store ``token`` as the credential of ``channel_url``'s host. When
+    ``auth_file`` is given, store it in that temporary file instead of pixi's
+    real credential store. Raises InstallError, without the token or temp path
+    in its message, when pixi refuses."""
     host = channel_host(channel_url)
-    succeeded, output = _run_auth(["login", host, "--token", token])
+    env = _auth_env(auth_file) if auth_file is not None else None
+    succeeded, output = _run_auth(["login", host, "--token", token], env=env)
 
     if not succeeded:
-        output = output.replace(token, REDACTED)
+        secrets = [token]
+
+        if auth_file is not None:
+            secrets.extend([str(auth_file), str(Path(auth_file).parent)])
+
+        output = _redact(output, *secrets)
         logger.error(f"pixi auth login {host} failed")
 
         raise package_installer.InstallError(f"Signing in to {host} failed: {output}")
 
-    logger.info(f"signed in to {host}")
+    if auth_file is None:
+        logger.info(f"signed in to {host}")
+
+
+def verify_and_sign_in(channel_url, token, search_channel):
+    """Check ``token`` against ``channel_url`` in a temporary credentials file
+    before saving it to pixi's real credential store.
+
+    1. ``pixi auth login`` with ``token`` into a temporary ``RATTLER_AUTH_FILE``.
+    2. List the channel with ``search_channel(channel_url, env=...)`` using
+       that temporary file.
+    3. Only if step 2 succeeds, run the real ``pixi auth login`` so the saved
+       credential is replaced.
+
+    Returns the package list from ``search_channel``. The temporary directory
+    is always removed, and neither its path nor ``token`` reaches a log line
+    or exception message."""
+    temp_dir = tempfile.TemporaryDirectory()
+
+    try:
+        auth_file = Path(temp_dir.name) / "auth.json"
+        sign_in_to_channel(channel_url, token, auth_file=auth_file)
+        env = _auth_env(auth_file)
+
+        try:
+            packages = search_channel(channel_url, env=env)
+        except (
+            package_installer.ChannelAccessError,
+            package_installer.ChannelNotFoundError,
+        ):
+            raise
+        except package_installer.InstallError as e:
+            sanitized = _redact(str(e), token, str(auth_file), temp_dir.name)
+
+            if sanitized != str(e):
+                raise package_installer.InstallError(sanitized) from None
+
+            raise
+
+        sign_in_to_channel(channel_url, token)
+
+        return packages
+    finally:
+        temp_dir.cleanup()
 
 
 def _terminate_process(proc):

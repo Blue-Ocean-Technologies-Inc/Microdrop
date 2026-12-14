@@ -123,7 +123,7 @@ SELF_HOSTED = "https://conda.example.org/lab"
 
 
 def _refuse(status):
-    def search(url):
+    def search(url, *, env=None):
         raise package_installer.ChannelAccessError("refused", status)
 
     return search
@@ -143,7 +143,7 @@ def test_added_channel_access_error_propagates_instead_of_cache(monkeypatch, sta
         model.fetch_data()
 
 
-def _not_found(url):
+def _not_found(url, *, env=None):
     raise package_installer.ChannelNotFoundError(f"No channel found at {url}.")
 
 
@@ -259,12 +259,14 @@ def test_sign_out_of_a_public_channel_lists_it_again(monkeypatch):
     assert model.do_sign_out() == ([{"name": "a"}], False)
 
 
-def test_rejected_token_is_cleared_but_never_logged_out(monkeypatch):
+def test_rejected_token_is_cleared_and_not_saved(monkeypatch):
     signed_in, signed_out = [], []
     monkeypatch.setattr(
         channel_auth,
         "sign_in_to_channel",
-        lambda url, token: signed_in.append((url, token)),
+        lambda url, token, *, auth_file=None: signed_in.append(
+            (url, token, auth_file is not None)
+        ),
     )
     monkeypatch.setattr(channel_auth, "sign_out_of_channel", signed_out.append)
     monkeypatch.setattr(package_installer, "search_channel", _refuse(401))
@@ -278,17 +280,48 @@ def test_rejected_token_is_cleared_but_never_logged_out(monkeypatch):
     with pytest.raises(package_installer.ChannelAccessError):
         model.do_sign_in(token)
 
-    assert signed_in == [(LAB, "s3cret")] and signed_out == []
+    assert signed_in == [(LAB, "s3cret", True)] and signed_out == []
 
     model.show_access_error(after_sign_in=True)
 
     assert model.access_message == CHANNEL_TOKEN_REJECTED_MESSAGE
 
 
-def test_accepted_token_lists_the_channel(monkeypatch):
-    monkeypatch.setattr(channel_auth, "sign_in_to_channel", lambda url, token: None)
+def test_sign_in_not_found_and_network_error_do_not_save_token(monkeypatch):
+    signed_in = []
     monkeypatch.setattr(
-        package_installer, "search_channel", lambda url: [{"name": "a"}]
+        channel_auth,
+        "sign_in_to_channel",
+        lambda url, token, *, auth_file=None: signed_in.append(auth_file is None),
+    )
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+
+    monkeypatch.setattr(package_installer, "search_channel", _not_found)
+
+    with pytest.raises(package_installer.ChannelNotFoundError):
+        model.do_sign_in("s3cret")
+
+    def offline(url, *, env=None):
+        raise package_installer.InstallError("dns failure")
+
+    monkeypatch.setattr(package_installer, "search_channel", offline)
+
+    with pytest.raises(package_installer.InstallError) as excinfo:
+        model.do_sign_in("s3cret")
+
+    assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
+    assert True not in signed_in
+
+
+def test_accepted_token_lists_the_channel(monkeypatch):
+    signed_in = []
+    monkeypatch.setattr(
+        channel_auth,
+        "sign_in_to_channel",
+        lambda url, token, *, auth_file=None: signed_in.append(auth_file is None),
+    )
+    monkeypatch.setattr(
+        package_installer, "search_channel", lambda url, *, env=None: [{"name": "a"}]
     )
     monkeypatch.setattr(package_installer, "installed_plugin_dists", lambda: {})
     model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
@@ -296,5 +329,6 @@ def test_accepted_token_lists_the_channel(monkeypatch):
 
     model.set_packages(*model.do_sign_in("s3cret"))
 
+    assert signed_in == [False, True]
     assert model.loaded and not model.needs_sign_in and model.access_message == ""
     assert [p.name for p in model.packages] == ["a"]

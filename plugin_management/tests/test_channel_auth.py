@@ -13,6 +13,7 @@
 # Standard library imports.
 import logging
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 # Third-party imports.
@@ -182,3 +183,71 @@ def test_sign_out_failure_is_only_a_warning(fake_pixi, caplog):
 
     assert fake_pixi.calls[0][0][1:] == ["auth", "logout", "prefix.dev"]
     assert "no entry" in caplog.text
+
+
+def test_verify_and_sign_in_checks_in_temp_file_before_saving(fake_pixi):
+    seen_envs = []
+
+    def fake_search(url, *, env=None):
+        seen_envs.append((url, env))
+
+        return [{"name": "lab-plugin"}]
+
+    packages = channel_auth.verify_and_sign_in(LAB, "s3cret", fake_search)
+
+    assert packages == [{"name": "lab-plugin"}]
+    assert len(fake_pixi.calls) == 2
+
+    step1_argv, step1_kwargs = fake_pixi.calls[0]
+    step3_argv, step3_kwargs = fake_pixi.calls[1]
+    temp_auth_file = step1_kwargs["env"][channel_auth.RATTLER_AUTH_FILE_ENV]
+
+    assert step1_argv[1:] == ["auth", "login", "prefix.dev", "--token", "s3cret"]
+    assert seen_envs[0][0] == LAB
+    assert seen_envs[0][1][channel_auth.RATTLER_AUTH_FILE_ENV] == temp_auth_file
+    assert step3_argv[1:] == ["auth", "login", "prefix.dev", "--token", "s3cret"]
+    assert step3_kwargs.get("env") is None
+    assert not Path(temp_auth_file).parent.exists()
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        package_installer.ChannelAccessError("refused", 401),
+        package_installer.ChannelNotFoundError("not found"),
+        package_installer.InstallError("network error"),
+    ],
+)
+def test_verify_and_sign_in_leaves_saved_credential_untouched_on_error(fake_pixi, exc):
+    def fake_search(url, *, env=None):
+        raise exc
+
+    with pytest.raises(type(exc)):
+        channel_auth.verify_and_sign_in(LAB, "s3cret", fake_search)
+
+    assert len(fake_pixi.calls) == 1
+    temp_auth_file = fake_pixi.calls[0][1]["env"][channel_auth.RATTLER_AUTH_FILE_ENV]
+    assert not Path(temp_auth_file).parent.exists()
+
+
+def test_verify_and_sign_in_redacts_token_and_temp_path(fake_pixi, caplog):
+    leaked_path = []
+
+    def fake_search(url, *, env=None):
+        auth_file = env[channel_auth.RATTLER_AUTH_FILE_ENV]
+        leaked_path.append(auth_file)
+        raise package_installer.InstallError(
+            f"failed reading {auth_file} with token s3cret"
+        )
+
+    with caplog.at_level(logging.DEBUG):
+        with pytest.raises(package_installer.InstallError) as excinfo:
+            channel_auth.verify_and_sign_in(LAB, "s3cret", fake_search)
+
+    message = str(excinfo.value)
+
+    assert "s3cret" not in message
+    assert leaked_path[0] not in message
+    assert str(Path(leaked_path[0]).parent) not in message
+    assert "s3cret" not in caplog.text
+    assert leaked_path[0] not in caplog.text

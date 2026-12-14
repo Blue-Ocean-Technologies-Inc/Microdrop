@@ -260,14 +260,18 @@ class BrowsePluginsModel(HasTraits):
         return package_installer.read_cached_index(self.channel_url), True
 
     def do_sign_in(self, token):
-        """Worker-thread safe: store ``token`` for the channel's host and
-        list the channel again; return (packages, False). A token the
-        channel still refuses is not signed out: pixi keeps one credential
-        per host, so a logout could not restore the token it replaced. The
-        ChannelAccessError propagates so the tab asks again."""
-        channel_auth.sign_in_to_channel(self.channel_url, token)
+        """Worker-thread safe: verify ``token`` against the channel using a
+        temporary credentials file, and save it to pixi's real credential
+        store only after the listing succeeds; return (packages, False).
 
-        return package_installer.search_channel(self.channel_url), False
+        A refused token (ChannelAccessError), missing channel
+        (ChannelNotFoundError), or network error leaves the host's saved
+        credential untouched."""
+        packages = channel_auth.verify_and_sign_in(
+            self.channel_url, token, package_installer.search_channel
+        )
+
+        return packages, False
 
     def do_sign_in_with_browser(self, cancel=None):
         """Worker-thread safe: sign in to the channel's host in the browser
