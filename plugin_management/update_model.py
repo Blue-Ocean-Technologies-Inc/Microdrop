@@ -15,22 +15,24 @@ plus the worker-safe bulk update.
 Qt-free (project MVC rule): nothing here imports Qt/pyface or mutates
 traits off the GUI thread; ``do_update_all`` only returns data.
 """
+
+# Standard library imports.
 import html
 
+# Enthought library imports.
 from traits.api import Bool, HasTraits, Instance, List, Str, Tuple
 
-from logger.logger_service import get_logger
-
+# Local imports.
 from . import package_installer
 from .browse_model import _version_key
+
+# Logger import.
+from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
 #: Hint appended under the new-plugins list (install path lives elsewhere).
-NEW_PLUGINS_HINT = (
-    "<br><i>Install new plugins via Tools ▸ Manage Plugins ▸ "
-    "Browse.</i>"
-)
+NEW_PLUGINS_HINT = "<br><i>Install new plugins via Tools ▸ Manage Plugins ▸ Browse.</i>"
 
 
 def _latest_by_name(packages) -> dict:
@@ -75,11 +77,10 @@ def compute_update_report(old, new, installed) -> UpdateReport:
     updates = [
         (name, installed[name], latest)
         for name, latest in sorted(new_latest.items())
-        if name in installed
-        and _version_key(latest) > _version_key(installed[name])
+        if name in installed and _version_key(latest) > _version_key(installed[name])
     ]
     new_plugins = []
-    if old_names:                       # first launch: baseline only
+    if old_names:  # first launch: baseline only
         new_plugins = [
             (name, latest)
             for name, latest in sorted(new_latest.items())
@@ -108,16 +109,18 @@ class UpdateDialogModel(HasTraits):
             for name, installed, latest in report.updates
         )
         if report.new_plugins:
-            self.new_plugins_html = "<br>".join(
-                f"<b>{html.escape(name)}</b> (v{html.escape(version)})"
-                for name, version in report.new_plugins
-            ) + NEW_PLUGINS_HINT
+            self.new_plugins_html = (
+                "<br>".join(
+                    f"<b>{html.escape(name)}</b> (v{html.escape(version)})"
+                    for name, version in report.new_plugins
+                )
+                + NEW_PLUGINS_HINT
+            )
 
     def do_update_all(self):
         """Worker-thread safe: upgrade every listed update to the latest
-        channel version via a full remove + add, so nothing of the old build
-        survives on disk and the controller can apply each result live
-        (``hot_load_installed``). Returns
+        channel version via ``upgrade_package`` so the controller can apply
+        each result live (``hot_load_installed``). Returns
         ([(name, EnvChangeResult) successes], [(name, error) failures])."""
         succeeded, failed = [], []
         for name, _installed, _latest in self.report.updates:

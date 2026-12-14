@@ -223,8 +223,7 @@ class ManagePluginsModel(HasTraits):
 
     # --- worker-thread safe ops (no trait mutation) ---
     def do_install_version(self, dist_name, version):
-        """Replace a package with a specific version (version dropdown select)
-        — a full remove + add, so nothing of the old build survives on disk."""
+        """Replace a package with a specific version (version dropdown select)."""
         return package_installer.reinstall_from_channel(dist_name, version=version)
 
     def do_upgrade(self, dist_name):

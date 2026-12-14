@@ -555,3 +555,45 @@ def test_unload_removed_dependencies_without_captured_modules_keeps_default_purg
     assert reason is None
     assert dep_module not in sys.modules
     assert helper_pkg in sys.modules
+
+
+def test_refuses_upgrade_when_dependent_plugin_is_loaded(
+    monkeypatch, dummy_module, dep_module
+):
+    app, manager = _enable_dep(dep_module)
+    app.calls.clear()
+    _patch_discovery(monkeypatch, _manifest(dummy_module))
+    monkeypatch.setattr(hot_load, "dependent_plugins", lambda name, plugins: [DEP_DIST])
+    diff = EnvDiff(added={}, changed={DIST: ("1.0", "2.0")}, removed={})
+
+    reason = hot_load.hot_load_installed(app, manager, DIST, diff)
+
+    assert reason is not None
+    assert "dep_plugin" in reason
+    assert "my_group" not in manager.groups
+    assert app.calls == []
+
+
+def test_hot_loads_upgrade_when_dependent_plugin_is_not_loaded(
+    monkeypatch, dummy_module, dep_module
+):
+    app, manager = _App(), PluginGroupManager()
+    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
+    _patch_discovery(monkeypatch, _manifest(dummy_module))
+    monkeypatch.setattr(hot_load, "dependent_plugins", lambda name, plugins: [DEP_DIST])
+    diff = EnvDiff(added={}, changed={DIST: ("1.0", "2.0")}, removed={})
+
+    assert hot_load.hot_load_installed(app, manager, DIST, diff) is None
+    assert manager.is_loaded("my_group")
+
+
+def test_hot_loads_empty_diff_even_when_dependent_plugin_is_loaded(
+    monkeypatch, dummy_module, dep_module
+):
+    app, manager = _enable_dep(dep_module)
+    _patch_discovery(monkeypatch, _manifest(dummy_module))
+    monkeypatch.setattr(hot_load, "dependent_plugins", lambda name, plugins: [DEP_DIST])
+    diff = EnvDiff(added={}, changed={}, removed={})
+
+    assert hot_load.hot_load_installed(app, manager, DIST, diff) is None
+    assert manager.is_loaded("my_group")

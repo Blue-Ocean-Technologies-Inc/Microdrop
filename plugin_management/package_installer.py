@@ -221,6 +221,15 @@ def upgrade_package(
     return reinstall_from_channel(name, channel_url, cwd=cwd)
 
 
+def _snapshot_version(snapshot, target):
+    """Return the version of ``target`` (normalised) in ``snapshot``, or None."""
+    for pkg, rec in snapshot.items():
+        if normalize_package_name(pkg) == target:
+            return rec[0]
+
+    return None
+
+
 def reinstall_from_channel(
     name, channel_url=PLUGIN_CHANNEL_URL, *, cwd=None, version=None
 ) -> EnvChangeResult:
@@ -238,7 +247,9 @@ def reinstall_from_channel(
     own: `pixi remove` refuses it. It is moved in place instead: `pixi add
     <name>==<version>` for a chosen version, else `pixi update <name>`, which
     leaves the manifest alone so the package still leaves with whatever
-    pulled it in.
+    pulled it in. A chosen version of an undeclared package leaves a top-level
+    ``==`` pin in the manifest, so it is no longer removed with the plugin
+    that pulled it in.
 
     The env is snapshotted BEFORE the remove and diffed against the state
     after the add — never against the post-remove trough, where a plugin-only
@@ -248,7 +259,8 @@ def reinstall_from_channel(
     Rolls back pyproject + lock on failure and best-effort re-materializes
     the env, so a failed reinstall does not leave the removed state on disk."""
     cwd = Path(cwd or WORKSPACE_DIR)
-    is_declared = normalize_package_name(name) in {
+    target = normalize_package_name(name)
+    is_declared = target in {
         normalize_package_name(dep) for dep in declared_dependencies(cwd)
     }
 
@@ -267,6 +279,17 @@ def reinstall_from_channel(
             _run(["update", name], cwd=cwd)
 
         _run(["install"], cwd=cwd)
+        after = _try_snapshot(cwd)
+
+        if not is_declared and not version and before is not None and after is not None:
+            old_version = _snapshot_version(before, target)
+            new_version = _snapshot_version(after, target)
+
+            if old_version is not None and old_version == new_version:
+                raise InstallError(
+                    f"'{name}' is already at the newest version ({old_version}) "
+                    f"its dependencies allow"
+                )
     except Exception:
         _restore(cwd, snapshot)
         try:
@@ -277,7 +300,7 @@ def reinstall_from_channel(
                 f"of '{name}': {e}"
             )
         raise
-    diff = _diff_or_none(before, _try_snapshot(cwd))
+    diff = _diff_or_none(before, after)
     logger.info(f"reinstalled plugin '{spec}' from {channel_url}")
     return EnvChangeResult(
         name=name,

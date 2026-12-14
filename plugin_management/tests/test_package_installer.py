@@ -367,7 +367,83 @@ def test_version_pick_of_undeclared_plugin_adds_without_remove(tmp_path, monkeyp
     )
 
     assert ["remove", "heater-microdrop-plugin"] not in fake.calls
+    assert not any(call[:1] == ["update"] for call in fake.calls)
     assert ["add", "heater-microdrop-plugin==1.13.1"] in fake.calls
+
+
+def test_noop_upgrade_of_undeclared_plugin_raises_and_restores(tmp_path, monkeypatch):
+    """A `pixi update` that leaves the package at the same version raises
+    InstallError and restores the manifest and lock."""
+    (tmp_path / "pyproject.toml").write_text(
+        DEPENDENCY_PLUGIN_MANIFEST, encoding="utf-8"
+    )
+    (tmp_path / "pixi.lock").write_text("orig-lock", encoding="utf-8")
+    calls = []
+
+    def fake_run(args, cwd=None):
+        calls.append(list(args))
+
+        if args[:1] == ["update"]:
+            (tmp_path / "pyproject.toml").write_text("mutated", encoding="utf-8")
+            (tmp_path / "pixi.lock").write_text("mutated-lock", encoding="utf-8")
+        elif args[:1] == ["list"]:
+            return SimpleNamespace(
+                stdout=json.dumps([_rec("heater-microdrop-plugin", "1.13.0")])
+            )
+
+        return None
+
+    monkeypatch.setattr(package_installer, "_run", fake_run)
+
+    with pytest.raises(package_installer.InstallError, match="1.13.0"):
+        package_installer.upgrade_package(
+            "heater-microdrop-plugin", "https://c", cwd=tmp_path
+        )
+
+    assert (tmp_path / "pyproject.toml").read_text(
+        encoding="utf-8"
+    ) == DEPENDENCY_PLUGIN_MANIFEST
+    assert (tmp_path / "pixi.lock").read_text(encoding="utf-8") == "orig-lock"
+    assert calls[-1] == ["install"]
+
+
+def test_failing_update_of_undeclared_plugin_rolls_back_and_rematerializes(
+    tmp_path, monkeypatch
+):
+    """A failed `pixi update` restores pyproject/lock and re-runs `pixi install`."""
+    (tmp_path / "pyproject.toml").write_text(
+        DEPENDENCY_PLUGIN_MANIFEST, encoding="utf-8"
+    )
+    (tmp_path / "pixi.lock").write_text("orig-lock", encoding="utf-8")
+    calls = []
+
+    def fake_run(args, cwd=None):
+        calls.append(list(args))
+
+        if args[:1] == ["update"]:
+            (tmp_path / "pyproject.toml").write_text("mutated", encoding="utf-8")
+            (tmp_path / "pixi.lock").write_text("mutated-lock", encoding="utf-8")
+            raise package_installer.InstallError("update boom")
+
+        if args[:1] == ["list"]:
+            return SimpleNamespace(
+                stdout=json.dumps([_rec("heater-microdrop-plugin", "1.13.0")])
+            )
+
+        return None
+
+    monkeypatch.setattr(package_installer, "_run", fake_run)
+
+    with pytest.raises(package_installer.InstallError, match="update boom"):
+        package_installer.upgrade_package(
+            "heater-microdrop-plugin", "https://c", cwd=tmp_path
+        )
+
+    assert (tmp_path / "pyproject.toml").read_text(
+        encoding="utf-8"
+    ) == DEPENDENCY_PLUGIN_MANIFEST
+    assert (tmp_path / "pixi.lock").read_text(encoding="utf-8") == "orig-lock"
+    assert calls[-1] == ["install"]
 
 
 # --- external plugins an environment update re-adds ---
