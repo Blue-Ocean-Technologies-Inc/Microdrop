@@ -571,6 +571,8 @@ def _conda_package_name(name, installed):
             return pkg_name
 
     return name
+
+
 def known_channel_urls():
     """The public channel's URL, every channel the user added, and every
     channel an installed plugin came from (so removing a channel tab does

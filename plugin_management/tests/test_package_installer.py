@@ -599,9 +599,7 @@ def test_failing_update_of_undeclared_plugin_rolls_back_and_rematerializes(
 
 
 def test_uninstall_with_keep_adds_lower_bound_before_remove(tmp_path, monkeypatch):
-    (tmp_path / "pyproject.toml").write_text(
-        DECLARED_PLUGIN_MANIFEST, encoding="utf-8"
-    )
+    (tmp_path / "pyproject.toml").write_text(DECLARED_PLUGIN_MANIFEST, encoding="utf-8")
     (tmp_path / "pixi.lock").write_text("lock", encoding="utf-8")
     kept = [
         _rec("heater-microdrop-plugin", "1.10.1"),
