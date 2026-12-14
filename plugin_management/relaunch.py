@@ -15,17 +15,25 @@ A live interpreter can't safely import packages added mid-run, so we re-exec
 the same entry point under ``pixi run`` (the default environment).
 """
 
+# Standard library imports.
 import os
 from pathlib import Path
 
+# Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
-    confirm, escape_html_multiline, information, YES)
+    YES,
+    confirm,
+    escape_html_multiline,
+    information,
+)
+
+# Logger import.
 from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
 
 #: The pixi workspace root (microdrop-py/, parent of src/) — has pyproject.toml.
 WORKSPACE_DIR = Path(__file__).resolve().parents[2]
-
-logger = get_logger(__name__)
 
 
 def confirm_and_relaunch(task, msg_html):
@@ -34,15 +42,26 @@ def confirm_and_relaunch(task, msg_html):
     there is no running application (e.g. the standalone installer demo, where
     ``task`` is None): it just reports that the change applies next launch."""
     application = getattr(getattr(task, "window", None), "application", None)
-    if application is not None and confirm(
-            parent=None, title="Relaunch required",
+
+    if (
+        application is not None
+        and confirm(
+            parent=None,
+            title="Relaunch required",
             message=f"{msg_html}<br><br>Relaunch MicroDrop now to apply?",
-            cancel=False) == YES:
+            cancel=False,
+        )
+        == YES
+    ):
         relaunch_app(application)
+
         return
-    information(parent=None, title="Relaunch later",
-                message="The change takes effect the next time you launch "
-                        "MicroDrop.")
+
+    information(
+        parent=None,
+        title="Relaunch later",
+        message="The change takes effect the next time you launch MicroDrop.",
+    )
 
 
 def relaunch_app(application=None):
@@ -55,8 +74,10 @@ def relaunch_app(application=None):
     """
     try:
         argv = [
-            "pixi", "run",
-            "--manifest-path", str(WORKSPACE_DIR / "pyproject.toml"),
+            "pixi",
+            "run",
+            "--manifest-path",
+            str(WORKSPACE_DIR / "pyproject.toml"),
             "microdrop",
         ]
         logger.info(f"relaunching into default env: {' '.join(argv)}")
@@ -64,9 +85,14 @@ def relaunch_app(application=None):
         # Ask the envisage app to exit cleanly first (saves window state).
         if application is not None:
             try:
-                application.exit()
+                exited = application.exit()
             except Exception:
                 logger.exception("relaunch: application.exit() failed; continuing")
+            else:
+                if exited is False:
+                    logger.info("relaunch cancelled: application exit was vetoed")
+
+                    return
 
         # Replace this process with the pixi task.
         os.execvp(argv[0], argv)
@@ -81,8 +107,13 @@ def finish_change(task, msg_html, ok, reason=""):
     explains itself instead of reading as arbitrary nagging."""
     if ok:
         information(parent=None, title="Plugin ready", message=msg_html)
+
         return
+
     if reason:
-        msg_html += (f"<br><br>Could not apply without a relaunch: "
-                     f"{escape_html_multiline(reason)}.")
+        msg_html += (
+            f"<br><br>Could not apply without a relaunch: "
+            f"{escape_html_multiline(reason)}."
+        )
+
     confirm_and_relaunch(task, msg_html)

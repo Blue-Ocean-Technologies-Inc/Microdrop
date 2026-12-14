@@ -337,3 +337,50 @@ def test_prepare_exception_skips_work_and_calls_on_error():
     assert ran_work == []
     assert len(errors) == 1
     assert "unload failed" in str(errors[0])
+
+
+def test_shutdown_drops_queued_jobs_refuses_new_work_and_unblocks_worker(caplog):
+    dispatch, _pending, _drain_one = _manual_dispatcher()
+    model = PluginJobsModel(dispatch=dispatch)
+    started_first = threading.Event()
+    release_first = threading.Event()
+    started_second = []
+
+    def first_work():
+        started_first.set()
+        release_first.wait(2.0)
+
+    assert model.submit("First job", first_work) is True
+    assert started_first.wait(2.0)
+    assert model.submit("Second job", lambda: started_second.append(True)) is True
+
+    with caplog.at_level(logging.WARNING):
+        model.shutdown()
+        assert model.submit("Third job", lambda: None) is False
+
+    release_first.set()
+    model._worker.join(timeout=2.0)
+
+    assert not model._worker.is_alive()
+    assert started_second == []
+    assert "Second job" in caplog.text
+    assert "Third job" in caplog.text
+
+
+def test_shutdown_unblocks_worker_waiting_on_gui_finish():
+    dispatch, _pending, _drain_one = _manual_dispatcher()
+    model = PluginJobsModel(dispatch=dispatch)
+    done = threading.Event()
+
+    def work():
+        done.set()
+
+    model.submit("Job", work)
+    assert done.wait(2.0)
+    model._queue.join()
+
+    # Worker is now blocked waiting for _finish_job on a dead GUI thread.
+    model.shutdown()
+    model._worker.join(timeout=2.0)
+
+    assert not model._worker.is_alive()

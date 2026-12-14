@@ -31,6 +31,8 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
+_SHUTDOWN = object()
+
 
 @dataclass(frozen=True)
 class JobCompleted:
@@ -99,6 +101,15 @@ class PluginJobsModel(HasTraits):
     #: Guards lazy creation of ``_worker``.
     _worker_lock = Any()
 
+    #: Set once ``shutdown()`` has been called; stops further job starts.
+    _stopped = Any()
+
+    #: Guards ``_gui_wait_event`` so ``shutdown()`` can wake a waiting worker.
+    _wait_lock = Any()
+
+    #: Event the worker is currently blocked on waiting for the GUI thread.
+    _gui_wait_event = Any()
+
     def _dispatch_default(self):
         return GUI.invoke_later
 
@@ -108,13 +119,28 @@ class PluginJobsModel(HasTraits):
     def __worker_lock_default(self):
         return threading.Lock()
 
+    def __stopped_default(self):
+        return threading.Event()
+
+    def __wait_lock_default(self):
+        return threading.Lock()
+
     def submit(self, label, work, on_success=None, on_error=None, prepare=None):
         """Enqueue ``work`` to run on the single background worker thread.
 
         ``prepare()`` (optional, run on the GUI thread when the job starts),
         ``on_success(result)`` or ``on_error(exc)``, and all trait updates run
         on the GUI thread via ``dispatch``. Call from the GUI thread.
+
+        Returns False and ignores the job once ``shutdown()`` has been called.
         """
+        if self._stopped.is_set():
+            logger.warning(
+                f"Ignoring plugin job '{label}': job queue is shutting down."
+            )
+
+            return False
+
         job = _QueuedJob(
             label=label,
             work=work,
@@ -135,6 +161,67 @@ class PluginJobsModel(HasTraits):
         self._ensure_worker()
         self._queue.put(job)
 
+        return True
+
+    def shutdown(self):
+        """Stop starting queued jobs and release any worker waiting on the GUI.
+
+        Safe to call more than once. Queued, not-yet-started jobs are dropped
+        and reported in one warning log naming them.
+        """
+        if self._stopped.is_set():
+            return
+
+        self._stopped.set()
+
+        dropped = []
+
+        while True:
+            try:
+                item = self._queue.get_nowait()
+            except queue.Empty:
+                break
+
+            self._queue.task_done()
+
+            if isinstance(item, _QueuedJob):
+                dropped.append(item.label)
+
+        if dropped:
+            names = ", ".join(dropped)
+            logger.warning(
+                f"Dropping {len(dropped)} queued plugin job(s) on shutdown: {names}"
+            )
+
+        self._pending_labels = []
+        self.pending_count = 0
+        self.status_text = _format_status_text(self.current_label, 0)
+
+        with self._wait_lock:
+            if self._gui_wait_event is not None:
+                self._gui_wait_event.set()
+
+        self._queue.put(_SHUTDOWN)
+
+    def _wait_for_gui(self, event):
+        """Block until the GUI thread sets ``event`` or ``shutdown()`` fires.
+
+        Returns True when ``event`` completed normally, False on shutdown.
+        """
+        with self._wait_lock:
+            if self._stopped.is_set():
+                return False
+
+            self._gui_wait_event = event
+
+        try:
+            event.wait()
+        finally:
+            with self._wait_lock:
+                self._gui_wait_event = None
+
+        return not self._stopped.is_set()
+
     def _ensure_worker(self):
         """Start the single daemon worker thread if it is not running yet."""
         with self._worker_lock:
@@ -153,6 +240,12 @@ class PluginJobsModel(HasTraits):
         """Run queued jobs one at a time; never let an exception kill the thread."""
         while True:
             job = self._queue.get()
+
+            if job is _SHUTDOWN or self._stopped.is_set():
+                self._queue.task_done()
+
+                break
+
             result = None
             error = None
 
@@ -160,7 +253,12 @@ class PluginJobsModel(HasTraits):
                 prepared = threading.Event()
                 prepare_error = [None]
                 self.dispatch(self._run_prepare, job, prepared, prepare_error)
-                prepared.wait()
+
+                if not self._wait_for_gui(prepared):
+                    self._queue.task_done()
+
+                    break
+
                 error = prepare_error[0]
 
             if error is None:
@@ -170,10 +268,17 @@ class PluginJobsModel(HasTraits):
                     logger.error(f"Plugin job failed ({job.label}): {exc}")
                     error = exc
 
+            if self._stopped.is_set():
+                self._queue.task_done()
+
+                break
+
             finished = threading.Event()
             self.dispatch(self._finish_job, job, result, error, finished)
             self._queue.task_done()
-            finished.wait()
+
+            if not self._wait_for_gui(finished):
+                break
 
     def _run_prepare(self, job, prepared, error_box):
         """GUI thread: run ``job.prepare`` before the worker starts ``job.work``."""

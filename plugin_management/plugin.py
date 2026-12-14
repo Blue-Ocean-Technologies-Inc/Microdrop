@@ -153,6 +153,7 @@ class PluginManagementPlugin(Plugin):
 
     def stop(self):
         super().stop()
+        self.jobs.shutdown()
         self._withdraw_load_status_indicator()
 
         try:
@@ -262,13 +263,15 @@ class PluginManagementPlugin(Plugin):
             title="Plugin change in progress",
             message=(
                 "A plugin change is still running. Quitting now can leave "
-                "the environment half-changed."
+                "the environment half-changed. Quit anyway?"
             ),
             cancel=False,
         )
 
         if choice != YES:
             window_event.veto = True
+        else:
+            self.jobs.shutdown()
 
     def _notification_sections_default(self):
         from .load_status_section import PluginLoadStatusSection
