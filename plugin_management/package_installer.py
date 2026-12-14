@@ -21,10 +21,8 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import tomllib
 from dataclasses import dataclass
-from email.parser import HeaderParser
 from pathlib import Path
 
 # Microdrop package imports.
@@ -36,6 +34,7 @@ from plugin_management.consts import (
 )
 
 # Local imports.
+from . import env_snapshot
 from .errors import ChannelAccessError, ChannelNotFoundError, InstallError
 from .plugin_dependencies import (
     WORKSPACE_DIR,
@@ -57,34 +56,8 @@ class EnvChangeResult:
     must treat that as 'unknown' and relaunch."""
 
     name: str
-    diff: "EnvDiff | None"
+    diff: "env_snapshot.EnvDiff | None"
     requires_relaunch: bool
-
-
-@dataclass(frozen=True)
-class EnvDiff:
-    """What a pixi command did to the environment, keyed by package name.
-
-    ``added``/``removed`` map name -> version; ``changed`` maps
-    name -> (old_version, new_version)."""
-
-    added: dict
-    changed: dict
-    removed: dict
-
-    @property
-    def is_pure_addition(self):
-        """True when packages were only ADDED — nothing upgraded, downgraded,
-        rebuilt or removed. The only shape safe to import into a live
-        interpreter."""
-        return not self.changed and not self.removed
-
-    @property
-    def is_pure_removal(self):
-        """True when packages were only REMOVED. Safe once the affected
-        groups are disabled (the target beforehand, removed dependency
-        groups afterwards)."""
-        return not self.changed and not self.added
 
 
 def pixi_executable():
@@ -363,7 +336,7 @@ def install_from_channel(
     package already imported by this interpreter (needs a relaunch)."""
     cwd = Path(cwd or WORKSPACE_DIR)
     snapshot = _snapshot(cwd)
-    before = _try_snapshot(cwd)
+    before = env_snapshot._try_snapshot(cwd)
     spec = f"{name}=={version}" if version else name
     try:
         _ensure_channel_registered(channel_url, cwd)
@@ -373,7 +346,7 @@ def install_from_channel(
         _restore(cwd, snapshot)
 
         raise
-    diff = _diff_or_none(before, _try_snapshot(cwd))
+    diff = env_snapshot._diff_or_none(before, env_snapshot._try_snapshot(cwd))
     logger.info(f"installed plugin '{spec}' from {channel_url}")
     return EnvChangeResult(
         name=name,
@@ -447,7 +420,7 @@ def reinstall_from_channel(
     }
 
     snapshot = _snapshot(cwd)
-    before = _try_snapshot(cwd)
+    before = env_snapshot._try_snapshot(cwd)
 
     if before:
         pkg_name = _conda_package_name(pkg_name, before)
@@ -465,7 +438,7 @@ def reinstall_from_channel(
         else:
             _run(["update", pkg_name], cwd=cwd)
         _run(["install"], cwd=cwd)
-        after = _try_snapshot(cwd)
+        after = env_snapshot._try_snapshot(cwd)
 
         if not is_declared and not version and before is not None and after is not None:
             old_version = _snapshot_version(before, target)
@@ -487,7 +460,7 @@ def reinstall_from_channel(
                 f"of '{name}': {e}"
             )
         raise
-    diff = _diff_or_none(before, after)
+    diff = env_snapshot._diff_or_none(before, after)
     logger.info(f"reinstalled plugin '{spec}' from {channel_url}")
     return EnvChangeResult(
         name=name,
@@ -511,225 +484,6 @@ def _parse_search_json(stdout: str) -> list[dict]:
         if isinstance(subdir_packages, list):
             packages.extend(subdir_packages)
     return packages
-
-
-#: Known conda subdir names that may trail a record's ``channel`` URL.
-_CONDA_SUBDIRS = frozenset(
-    {
-        "noarch",
-        "win-64",
-        "win-32",
-        "win-arm64",
-        "linux-64",
-        "linux-aarch64",
-        "linux-armv7l",
-        "linux-ppc64le",
-        "osx-64",
-        "osx-arm64",
-    }
-)
-
-
-def _env_prefix(cwd=None):
-    """The default pixi environment prefix for ``cwd``, or ``sys.prefix``
-    when ``cwd`` is None or the default workspace."""
-    if cwd is None or Path(cwd).resolve() == WORKSPACE_DIR:
-        return Path(sys.prefix)
-
-    return Path(cwd) / ".pixi" / "envs" / "default"
-
-
-def _conda_meta_dir(cwd=None):
-    """The ``conda-meta`` directory of ``cwd``'s default pixi environment."""
-    return _env_prefix(cwd) / "conda-meta"
-
-
-def _site_packages_dir(cwd=None):
-    """The ``site-packages`` directory of ``cwd``'s default pixi environment.
-
-    Raises InstallError when the directory cannot be found."""
-    prefix = _env_prefix(cwd)
-
-    if os.name == "nt":
-        candidate = prefix / "Lib" / "site-packages"
-
-        if candidate.is_dir():
-            return candidate
-
-        raise InstallError(f"site-packages directory not found: {candidate}")
-
-    lib_dir = prefix / "lib"
-
-    try:
-        matches = sorted(p for p in lib_dir.glob("python*/site-packages") if p.is_dir())
-    except OSError as e:
-        raise InstallError(f"could not search {lib_dir} for site-packages: {e}") from e
-
-    if not matches:
-        raise InstallError(f"site-packages directory not found under {lib_dir}")
-
-    return matches[0]
-
-
-def _record_channel_url(record):
-    """Normalised channel URL from a conda-meta record, or '' when absent.
-
-    Strips any trailing subdir segment (e.g. ``/noarch``, ``/win-64``) and
-    trailing slashes before normalising with ``channels.normalize_channel_url``
-    so the result compares equal to saved channel URLs."""
-    raw = record.get("channel")
-
-    if not raw or not isinstance(raw, str):
-        return ""
-
-    url = raw.strip().rstrip("/")
-    subdir = (record.get("subdir") or "").strip("/")
-
-    if subdir and url.endswith(f"/{subdir}"):
-        url = url[: -(len(subdir) + 1)]
-    else:
-        last_segment = url.rsplit("/", 1)[-1]
-
-        if last_segment in _CONDA_SUBDIRS:
-            url = url[: -(len(last_segment) + 1)]
-
-    return channels.normalize_channel_url(url)
-
-
-def _read_conda_meta(cwd=None):
-    """Read every package JSON record in the environment's ``conda-meta``.
-
-    Raises InstallError when the directory is missing or unreadable;
-    malformed individual files are skipped with a warning."""
-    meta_dir = _conda_meta_dir(cwd)
-
-    if not meta_dir.is_dir():
-        raise InstallError(f"conda-meta directory not found: {meta_dir}")
-
-    try:
-        entries = sorted(meta_dir.glob("*.json"))
-    except OSError as e:
-        raise InstallError(f"could not list {meta_dir}: {e}") from e
-
-    records = []
-
-    for path in entries:
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            logger.warning(f"could not read conda-meta record {path}: {e}")
-            continue
-
-        if isinstance(data, dict) and data.get("name"):
-            records.append(data)
-
-    return records
-
-
-def _read_pypi_dist_info(cwd=None):
-    """{normalized_name: version} for non-conda ``*.dist-info`` directories in
-    the environment's ``site-packages``.
-
-    Skips distributions whose ``INSTALLER`` file says ``conda``. Raises
-    InstallError when ``site-packages`` is missing/unreadable or any dist-info
-    record cannot be read so the caller treats the snapshot as unknown."""
-    site_packages = _site_packages_dir(cwd)
-
-    try:
-        entries = sorted(p for p in site_packages.glob("*.dist-info") if p.is_dir())
-    except OSError as e:
-        raise InstallError(f"could not list {site_packages}: {e}") from e
-
-    records = {}
-
-    for dist_info in entries:
-        installer_file = dist_info / "INSTALLER"
-
-        if installer_file.exists():
-            try:
-                installer = installer_file.read_text(encoding="utf-8").strip().lower()
-            except (OSError, UnicodeDecodeError) as e:
-                logger.warning(
-                    f"could not read dist-info installer {installer_file}: {e}"
-                )
-                raise InstallError(f"could not read {installer_file}: {e}") from e
-
-            if installer == "conda":
-                continue
-
-        metadata_file = dist_info / "METADATA"
-
-        try:
-            raw = metadata_file.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as e:
-            logger.warning(f"could not read dist-info metadata {metadata_file}: {e}")
-            raise InstallError(f"could not read {metadata_file}: {e}") from e
-
-        headers = HeaderParser().parsestr(raw)
-        name = (headers.get("Name") or "").strip()
-        version = (headers.get("Version") or "").strip()
-
-        if not name or not version:
-            logger.warning(
-                f"dist-info metadata missing Name or Version: {metadata_file}"
-            )
-            raise InstallError(
-                f"dist-info metadata missing Name or Version: {metadata_file}"
-            )
-
-        records[normalize_package_name(name)] = version
-
-    return records
-
-
-def env_snapshot(*, cwd=None) -> dict:
-    """{name: (version, build, kind)} for every conda and PyPI package in the
-    environment (``conda-meta`` plus non-conda ``site-packages/*.dist-info``).
-    Conda records take precedence when a package appears in both."""
-    snapshot = {
-        r["name"]: (str(r.get("version", "")), str(r.get("build", "")), "conda")
-        for r in _read_conda_meta(cwd)
-    }
-    conda_names = {normalize_package_name(name) for name in snapshot}
-
-    for name, version in _read_pypi_dist_info(cwd).items():
-        if name not in conda_names:
-            snapshot[name] = (version, "", "pypi")
-
-    return snapshot
-
-
-def diff_snapshots(before, after) -> EnvDiff:
-    """Classify per-package differences between two env_snapshot() results.
-
-    Compares the FULL (version, build, kind) record, so a same-version
-    rebuild counts as changed — it still replaces files on disk underneath
-    whatever is already imported."""
-    added = {n: rec[0] for n, rec in after.items() if n not in before}
-    removed = {n: rec[0] for n, rec in before.items() if n not in after}
-    changed = {
-        n: (before[n][0], after[n][0])
-        for n in before.keys() & after.keys()
-        if before[n] != after[n]
-    }
-    return EnvDiff(added=added, changed=changed, removed=removed)
-
-
-def _try_snapshot(cwd):
-    """env_snapshot() or None. Snapshotting must never break an install: it
-    runs through _run, which raises InstallError on a non-zero exit."""
-    try:
-        return env_snapshot(cwd=cwd)
-    except Exception as e:
-        logger.warning(f"could not snapshot the pixi environment: {e}")
-        return None
-
-
-def _diff_or_none(before, after):
-    """EnvDiff, or None when either snapshot is missing."""
-    if before is None or after is None:
-        return None
-    return diff_snapshots(before, after)
 
 
 def search_channel(
@@ -883,7 +637,7 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
 
     pkg_name = _conda_package_name(name, installed_channels)
     channel_url = installed_channels.get(pkg_name, PLUGIN_CHANNEL_URL)
-    before = _try_snapshot(cwd)
+    before = env_snapshot._try_snapshot(cwd)
 
     if keep:
         snapshot = _snapshot(cwd)
@@ -921,7 +675,7 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
 
     remove_unused_added_channels(cwd, exclude=(channel_url,))
     _remove_channel_if_unused(channel_url, cwd)
-    diff = _diff_or_none(before, _try_snapshot(cwd))
+    diff = env_snapshot._diff_or_none(before, env_snapshot._try_snapshot(cwd))
 
     return EnvChangeResult(
         name=name, diff=diff, requires_relaunch=diff is None or not diff.is_pure_removal
@@ -948,8 +702,8 @@ def installed_package_channels(cwd=None):
     from ``conda-meta/*.json``."""
     result = {}
 
-    for record in _read_conda_meta(cwd):
-        channel_url = _record_channel_url(record)
+    for record in env_snapshot._read_conda_meta(cwd):
+        channel_url = env_snapshot._record_channel_url(record)
 
         if channel_url:
             result[record["name"]] = channel_url

@@ -19,9 +19,15 @@ import os
 import pytest
 
 # Microdrop package imports.
-from plugin_management import package_installer
+from plugin_management import env_snapshot
+from plugin_management.env_snapshot import (
+    EnvDiff,
+    diff_snapshots,
+)
+from plugin_management.env_snapshot import (
+    env_snapshot as take_env_snapshot,
+)
 from plugin_management.errors import InstallError
-from plugin_management.package_installer import EnvDiff, diff_snapshots, env_snapshot
 
 
 def _snap(**pkgs):
@@ -123,7 +129,7 @@ def test_env_snapshot_reads_conda_meta(tmp_path):
         },
     )
 
-    assert env_snapshot(cwd=tmp_path) == {"numpy": ("2.1.0", "py313h0", "conda")}
+    assert take_env_snapshot(cwd=tmp_path) == {"numpy": ("2.1.0", "py313h0", "conda")}
 
 
 def test_env_snapshot_skips_malformed_record(tmp_path, caplog):
@@ -137,7 +143,7 @@ def test_env_snapshot_skips_malformed_record(tmp_path, caplog):
     (meta_dir / "history").write_text("==> 2026-01-01 <==\n", encoding="utf-8")
 
     with caplog.at_level(logging.WARNING):
-        snap = env_snapshot(cwd=tmp_path)
+        snap = take_env_snapshot(cwd=tmp_path)
 
     assert snap == {"numpy": ("2.1.0", "b0", "conda")}
     assert "broken.json" in caplog.text
@@ -145,7 +151,7 @@ def test_env_snapshot_skips_malformed_record(tmp_path, caplog):
 
 def test_env_snapshot_missing_conda_meta_raises(tmp_path):
     with pytest.raises(InstallError, match="conda-meta"):
-        env_snapshot(cwd=tmp_path)
+        take_env_snapshot(cwd=tmp_path)
 
 
 def test_env_snapshot_reads_pypi_dist_info(tmp_path):
@@ -166,7 +172,7 @@ def test_env_snapshot_reads_pypi_dist_info(tmp_path):
         "Metadata-Version: 2.1\nName: opencv_python\nVersion: 4.10.0\n",
     )
 
-    assert env_snapshot(cwd=tmp_path) == {
+    assert take_env_snapshot(cwd=tmp_path) == {
         "numpy": ("2.1.0", "b0", "conda"),
         "pyside6": ("6.8.1", "", "pypi"),
         "opencv-python": ("4.10.0", "", "pypi"),
@@ -192,7 +198,7 @@ def test_env_snapshot_skips_conda_installer_and_prefers_conda_on_collision(tmp_p
         installer="pip\n",
     )
 
-    assert env_snapshot(cwd=tmp_path) == {"foo_bar": ("1.0.0", "b0", "conda")}
+    assert take_env_snapshot(cwd=tmp_path) == {"foo_bar": ("1.0.0", "b0", "conda")}
 
 
 def test_env_snapshot_missing_site_packages_raises_and_degrades(tmp_path):
@@ -204,9 +210,9 @@ def test_env_snapshot_missing_site_packages_raises_and_degrades(tmp_path):
     )
 
     with pytest.raises(InstallError, match="site-packages"):
-        env_snapshot(cwd=tmp_path)
+        take_env_snapshot(cwd=tmp_path)
 
-    assert package_installer._try_snapshot(tmp_path) is None
+    assert env_snapshot._try_snapshot(tmp_path) is None
 
 
 def test_env_snapshot_unreadable_dist_info_warns_and_raises(tmp_path, caplog):
@@ -219,7 +225,7 @@ def test_env_snapshot_unreadable_dist_info_warns_and_raises(tmp_path, caplog):
 
     with caplog.at_level(logging.WARNING):
         with pytest.raises(InstallError):
-            env_snapshot(cwd=tmp_path)
+            take_env_snapshot(cwd=tmp_path)
 
     assert "broken-1.0.dist-info" in caplog.text
-    assert package_installer._try_snapshot(tmp_path) is None
+    assert env_snapshot._try_snapshot(tmp_path) is None

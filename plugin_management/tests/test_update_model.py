@@ -12,8 +12,9 @@
 
 # Microdrop package imports.
 from plugin_management import package_installer
+from plugin_management.env_snapshot import EnvDiff
 from plugin_management.errors import ChannelAccessError, InstallError
-from plugin_management.package_installer import EnvChangeResult, EnvDiff
+from plugin_management.package_installer import EnvChangeResult
 from plugin_management.update_model import (
     UpdateDialogModel,
     UpdateReport,

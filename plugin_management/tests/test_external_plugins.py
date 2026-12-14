@@ -14,7 +14,7 @@
 import pytest
 
 # Microdrop package imports.
-from plugin_management import external_plugins, package_installer
+from plugin_management import env_snapshot, external_plugins, package_installer
 from plugin_management.consts import PLUGIN_CHANNEL_URL
 from plugin_management.errors import InstallError
 
@@ -101,7 +101,7 @@ def test_reinstall_arguments_match_an_install_from_the_channel(tmp_path, monkeyp
     monkeypatch.setattr(
         package_installer, "_run", lambda args, cwd=None: calls.append(args)
     )
-    monkeypatch.setattr(package_installer, "_try_snapshot", lambda cwd: None)
+    monkeypatch.setattr(env_snapshot, "_try_snapshot", lambda cwd: None)
     monkeypatch.setattr(package_installer, "_snapshot", lambda cwd: {})
 
     package_installer.install_from_channel(

@@ -22,9 +22,10 @@ from plugin_management.consts import (
     UNINSTALL_KEEP_DEPS_CHOICE,
     UNINSTALL_REMOVE_ALL_CHOICE,
 )
+from plugin_management.env_snapshot import EnvDiff
 from plugin_management.manage_controller import ManagePluginsController
 from plugin_management.manage_model import InstalledPackageRow, ManagePluginsModel
-from plugin_management.package_installer import EnvChangeResult, EnvDiff
+from plugin_management.package_installer import EnvChangeResult
 
 
 class _FakeModel(HasTraits):

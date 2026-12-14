@@ -47,13 +47,13 @@ from .browse_channels_model import BrowseChannelsModel
 from .browse_controller import BrowseChannelsController
 from .browse_view import browse_view
 from .consts import UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE
+from .env_snapshot import EnvDiff
 from .hot_load import (
     capture_dist_top_modules,
     hot_load_installed,
     unload_for_change,
     unload_removed_dependencies,
 )
-from .package_installer import EnvDiff
 from .plugin_dependencies import normalize_package_name
 from .relaunch import finish_change
 

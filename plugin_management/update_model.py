@@ -25,6 +25,7 @@ from traits.api import Bool, Dict, HasTraits, Instance, List, Str, Tuple
 # Local imports.
 from . import package_installer
 from .browse_model import _version_key
+from .env_snapshot import EnvDiff
 from .errors import ChannelAccessError, InstallError
 from .plugin_dependencies import normalize_package_name
 
@@ -246,7 +247,7 @@ class UpdateDialogModel(HasTraits):
                         name,
                         package_installer.EnvChangeResult(
                             name=name,
-                            diff=package_installer.EnvDiff({}, {}, {}),
+                            diff=EnvDiff({}, {}, {}),
                             requires_relaunch=False,
                         ),
                     )
