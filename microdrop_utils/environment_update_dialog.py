@@ -28,6 +28,7 @@ from microdrop_application.dialogs.pyface_wrapper import (
 from notifications.consts import LOG_RECORDED_EXTRA
 
 # Microdrop utils imports.
+from microdrop_utils import environment_lock
 from microdrop_utils.environment_update import (
     EnvironmentUpdateError,
     IExternalPluginsProvider,
@@ -105,41 +106,57 @@ def offer_environment_update(feature, package, application=None):
     returns True when the caller can retry ``feature`` right away — False on
     "Not now" or when the update or import failed (already reported to the
     user)."""
-    message = missing_package_message(feature, package)
-    logger.warning(message, extra=LOG_RECORDED_EXTRA)
+    if not environment_lock.try_acquire():
+        logger.warning("Environment update skipped: a plugin change is still running.")
+        information(
+            None,
+            "A plugin change is still running. Try again once it finishes.",
+            title="Plugin change in progress",
+            cancel=False,
+        )
 
-    # Planned before asking, so the question can name what the update
-    # discards and re-adds; a plan that fails is reported once the user
-    # chooses to update.
-    plan = failure = None
+        return False
 
     try:
-        plan = locate_update(plugins_provider=_external_plugins_provider(application))
-    except EnvironmentUpdateError as e:
-        failure = e
+        message = missing_package_message(feature, package)
+        logger.warning(message, extra=LOG_RECORDED_EXTRA)
 
-    if failure is None:
-        message = f"{message}<br><br>{reset_notice(plan)}"
+        # Planned before asking, so the question can name what the update
+        # discards and re-adds; a plan that fails is reported once the user
+        # chooses to update.
+        plan = failure = None
 
-    choice = warning(
-        None,
-        message,
-        title="Update required",
-        ok_label=UPDATE_LABEL,
-        cancel_label=NOT_NOW_LABEL,
-    )
+        try:
+            plan = locate_update(
+                plugins_provider=_external_plugins_provider(application)
+            )
+        except EnvironmentUpdateError as e:
+            failure = e
 
-    if choice != OK:
-        return False
+        if failure is None:
+            message = f"{message}<br><br>{reset_notice(plan)}"
 
-    if failure is not None:
-        _report_update_failure(failure, GENERIC_MANUAL_UPDATE)
+        choice = warning(
+            None,
+            message,
+            title="Update required",
+            ok_label=UPDATE_LABEL,
+            cancel_label=NOT_NOW_LABEL,
+        )
 
-        return False
+        if choice != OK:
+            return False
 
-    commands = manual_update_commands(plan.steps)
+        if failure is not None:
+            _report_update_failure(failure, GENERIC_MANUAL_UPDATE)
 
-    return _update_in_place(feature, package, plan, commands)
+            return False
+
+        commands = manual_update_commands(plan.steps)
+
+        return _update_in_place(feature, package, plan, commands)
+    finally:
+        environment_lock.release()
 
 
 def report_package_still_missing(package):

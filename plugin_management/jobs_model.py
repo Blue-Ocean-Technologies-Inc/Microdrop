@@ -26,6 +26,9 @@ from dataclasses import dataclass
 from pyface.api import GUI
 from traits.api import Any, Bool, Callable, Event, HasTraits, Int, List, Str
 
+# Microdrop utils imports.
+from microdrop_utils import environment_lock
+
 # Logger import.
 from logger.logger_service import get_logger
 
@@ -246,39 +249,49 @@ class PluginJobsModel(HasTraits):
 
                 break
 
-            result = None
-            error = None
+            environment_lock.acquire()
 
-            if job.prepare is not None:
-                prepared = threading.Event()
-                prepare_error = [None]
-                self.dispatch(self._run_prepare, job, prepared, prepare_error)
-
-                if not self._wait_for_gui(prepared):
+            try:
+                if self._stopped.is_set():
                     self._queue.task_done()
 
                     break
 
-                error = prepare_error[0]
+                result = None
+                error = None
 
-            if error is None:
-                try:
-                    result = job.work()
-                except Exception as exc:
-                    logger.error(f"Plugin job failed ({job.label}): {exc}")
-                    error = exc
+                if job.prepare is not None:
+                    prepared = threading.Event()
+                    prepare_error = [None]
+                    self.dispatch(self._run_prepare, job, prepared, prepare_error)
 
-            if self._stopped.is_set():
+                    if not self._wait_for_gui(prepared):
+                        self._queue.task_done()
+
+                        break
+
+                    error = prepare_error[0]
+
+                if error is None:
+                    try:
+                        result = job.work()
+                    except Exception as exc:
+                        logger.error(f"Plugin job failed ({job.label}): {exc}")
+                        error = exc
+
+                if self._stopped.is_set():
+                    self._queue.task_done()
+
+                    break
+
+                finished = threading.Event()
+                self.dispatch(self._finish_job, job, result, error, finished)
                 self._queue.task_done()
 
-                break
-
-            finished = threading.Event()
-            self.dispatch(self._finish_job, job, result, error, finished)
-            self._queue.task_done()
-
-            if not self._wait_for_gui(finished):
-                break
+                if not self._wait_for_gui(finished):
+                    break
+            finally:
+                environment_lock.release()
 
     def _run_prepare(self, job, prepared, error_box):
         """GUI thread: run ``job.prepare`` before the worker starts ``job.work``."""

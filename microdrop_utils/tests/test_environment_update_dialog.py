@@ -272,3 +272,22 @@ def test_an_install_that_cannot_locate_its_checkout_gets_generic_commands(
     assert "will be discarded" not in question
     assert "pixi install" in message
     assert flow["ran"] == []
+
+
+def test_environment_update_defers_while_plugin_job_holds_lock(flow):
+    from microdrop_utils import environment_lock
+
+    assert environment_lock.try_acquire() is True
+    assert environment_lock.is_busy() is True
+
+    try:
+        ready = environment_update_dialog.offer_environment_update("X", "pkg")
+    finally:
+        environment_lock.release()
+
+    assert ready is False
+    assert environment_lock.is_busy() is False
+    assert flow["questions"] == []
+    assert flow["ran"] == []
+    [(_parent, message)] = flow["informed"]
+    assert "plugin change is still running" in message

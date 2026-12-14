@@ -435,3 +435,38 @@ def test_partial_bulk_update_keeps_relaunch_notes():
     assert "beta: network error" in final["detail"]
     assert "Relaunch MicroDrop" in final["detail"]
     assert "alpha:" in final["detail"]
+
+
+def test_job_waits_for_and_holds_environment_lock():
+    from microdrop_utils import environment_lock
+
+    dispatch, _pending, drain_one = _manual_dispatcher()
+    jobs = PluginJobsModel(dispatch=dispatch)
+    work_started = threading.Event()
+    busy_states = []
+
+    assert environment_lock.try_acquire() is True
+
+    try:
+        jobs.submit(
+            "Locked job",
+            lambda: (
+                work_started.set(),
+                busy_states.append(environment_lock.is_busy()),
+            ),
+            prepare=lambda: busy_states.append(environment_lock.is_busy()),
+            on_success=lambda _r: busy_states.append(environment_lock.is_busy()),
+        )
+        assert not work_started.wait(0.05)
+    finally:
+        environment_lock.release()
+
+    drain_one()  # prepare (lock held)
+    assert work_started.wait(2.0)
+    assert environment_lock.is_busy() is True
+    drain_one()  # finish (lock still held until finish returns)
+    jobs.shutdown()
+    jobs._worker.join(timeout=2.0)
+
+    assert busy_states == [True, True, True]
+    assert environment_lock.is_busy() is False
