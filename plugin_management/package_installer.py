@@ -104,7 +104,7 @@ class EnvDiff:
         return not self.changed and not self.added
 
 
-def _pixi_executable():
+def pixi_executable():
     """Return the pixi to run: the one on PATH, else pixi's default install.
 
     A launch from a desktop entry or a service (the Pi's) can start without
@@ -211,7 +211,7 @@ def _not_found_message(channel_url):
 def _run(args, *, cwd=None, env=None, channel_url=None):
     try:
         proc = subprocess.run(
-            [_pixi_executable(), *args],
+            [pixi_executable(), *args],
             cwd=str(cwd or WORKSPACE_DIR),
             env=env,
             capture_output=True,

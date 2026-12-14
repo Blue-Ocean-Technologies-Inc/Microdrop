@@ -78,7 +78,7 @@ def test_search_channel_writes_cache(tmp_path, monkeypatch):
 
 
 def test_search_channel_raises_access_error_with_status(monkeypatch):
-    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(package_installer, "pixi_executable", lambda: "pixi")
     monkeypatch.setattr(
         package_installer, "known_channel_urls", lambda: [PLUGIN_CHANNEL_URL, LAB]
     )
@@ -109,7 +109,7 @@ def test_search_channel_raises_access_error_with_status(monkeypatch):
 
 def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
-    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(package_installer, "pixi_executable", lambda: "pixi")
     monkeypatch.setattr(
         package_installer, "known_channel_urls", lambda: [PLUGIN_CHANNEL_URL, LAB]
     )
@@ -145,7 +145,7 @@ def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch
 
 
 def test_run_keeps_install_error_for_non_private_host_401_403(tmp_path, monkeypatch):
-    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(package_installer, "pixi_executable", lambda: "pixi")
     monkeypatch.setattr(
         package_installer, "known_channel_urls", lambda: [PLUGIN_CHANNEL_URL, LAB]
     )
@@ -174,7 +174,7 @@ def test_run_keeps_install_error_for_non_private_host_401_403(tmp_path, monkeypa
 
 def test_run_access_error_names_the_refusing_private_channel(tmp_path, monkeypatch):
     research = "https://prefix.dev/vigne-hub/Research"
-    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(package_installer, "pixi_executable", lambda: "pixi")
     monkeypatch.setattr(
         package_installer,
         "known_channel_urls",
@@ -204,7 +204,7 @@ def test_run_access_error_names_the_refusing_private_channel(tmp_path, monkeypat
 
 def test_404_is_not_found_only_in_search_channel(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
-    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(package_installer, "pixi_executable", lambda: "pixi")
     monkeypatch.setattr(
         package_installer.subprocess,
         "run",

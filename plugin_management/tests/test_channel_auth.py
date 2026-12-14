@@ -68,7 +68,7 @@ def fake_pixi(monkeypatch):
 
         return fake_pixi.result
 
-    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(package_installer, "pixi_executable", lambda: "pixi")
     monkeypatch.setattr(channel_auth.subprocess, "run", run)
     fake_pixi.calls = calls
     fake_pixi.result = SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -86,7 +86,7 @@ def fake_popen(monkeypatch):
 
         return fake_popen.proc
 
-    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(package_installer, "pixi_executable", lambda: "pixi")
     monkeypatch.setattr(channel_auth.subprocess, "Popen", popen)
     fake_popen.calls = calls
     fake_popen.proc = _FakePopen()

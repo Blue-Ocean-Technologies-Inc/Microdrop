@@ -24,6 +24,12 @@ from urllib.parse import urlsplit, urlunsplit
 from apptools.preferences.api import Preferences, PreferencesHelper
 from traits.api import List, Str
 
+# Microdrop utils imports.
+from microdrop_utils.environment_update import (
+    HTTP_ACCESS_STATUS_RE,
+    HTTP_ACCESS_URL_RE,
+)
+
 # Local imports.
 from . import paths
 from .consts import (
@@ -42,12 +48,6 @@ CREDENTIALS_IN_CHANNEL_URL_MESSAGE = (
     "tab asks for it."
 )
 DUPLICATE_CHANNEL_MESSAGE = "This channel is already added."
-
-#: pixi's report of a refused channel request, e.g. ``HTTP status client
-#: error (401 Unauthorized) for url (...)``. pixi wraps long error lines,
-#: so the reason may continue after a newline and a ``│`` gutter.
-_HTTP_ACCESS_STATUS = re.compile(r"\((401|403|404)\s[A-Za-z\s│]+\)")
-_HTTP_ACCESS_URL = re.compile(r"for url[\s│]*\(([^)]+)\)", re.DOTALL)
 
 #: The path of a prefix.dev website page of a namespaced channel, e.g.
 #: ``/channels/@owner/channel/packages/name`` or ``/@owner/channel``; its
@@ -133,7 +133,7 @@ def channel_host(url):
 def channel_access_status(message):
     """The HTTP status (401, 403 or 404) pixi reported in ``message`` for a
     refused channel request, or None when it reported something else."""
-    match = _HTTP_ACCESS_STATUS.search(message)
+    match = HTTP_ACCESS_STATUS_RE.search(message)
 
     return int(match.group(1)) if match else None
 
@@ -141,7 +141,7 @@ def channel_access_status(message):
 def channel_access_url(message):
     """The URL pixi reported in ``message`` (``for url (...)``), unwrapped
     across line gutters, or "" when no URL is present."""
-    match = _HTTP_ACCESS_URL.search(message)
+    match = HTTP_ACCESS_URL_RE.search(message)
 
     if not match:
         return ""

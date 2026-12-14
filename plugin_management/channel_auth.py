@@ -69,7 +69,7 @@ def _run_auth(arguments, timeout=None, *, env=None):
     cannot be found."""
     try:
         proc = subprocess.run(
-            [package_installer._pixi_executable(), "auth", *arguments],
+            [package_installer.pixi_executable(), "auth", *arguments],
             cwd=str(package_installer.WORKSPACE_DIR),
             env=env,
             stdin=subprocess.DEVNULL,
@@ -176,7 +176,7 @@ def _run_auth_popen(arguments, *, timeout=None, cancel=None):
 
     try:
         proc = subprocess.Popen(
-            [package_installer._pixi_executable(), "auth", *arguments],
+            [package_installer.pixi_executable(), "auth", *arguments],
             cwd=str(package_installer.WORKSPACE_DIR),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -195,6 +195,7 @@ def _run_auth_popen(arguments, *, timeout=None, cancel=None):
         try:
             proc.kill()
         except OSError:
+            # Process already exited between timeout and kill().
             pass
 
         proc.communicate()

@@ -83,12 +83,14 @@ GIT_PULL_COMMAND = ("git", "pull", "--ff-only", "--no-recurse-submodules")
 #: Lines of a failed command's output an EnvironmentUpdateError keeps.
 OUTPUT_TAIL_LINES = 40
 
-#: Matches HTTP 401/403 access refusals in pixi output (including wrapped lines
-#: with a ``│`` gutter).
-_HTTP_AUTH_STATUS = re.compile(
+#: pixi's report of a refused channel request, e.g. ``HTTP status client
+#: error (401 Unauthorized) for url (...)``. pixi wraps long error lines,
+#: so the reason or URL may continue after a newline and a ``│`` gutter.
+HTTP_ACCESS_STATUS_RE = re.compile(r"\((401|403|404)\s[A-Za-z\s│]+\)")
+HTTP_AUTH_STATUS_RE = re.compile(
     r"\((401|403)\s[A-Za-z\s│]+\)|\b(401|403)\s+(?:Unauthorized|Forbidden)\b"
 )
-_HTTP_ACCESS_URL = re.compile(r"for url[\s│]*\(([^)]+)\)", re.DOTALL)
+HTTP_ACCESS_URL_RE = re.compile(r"for url[\s│]*\(([^)]+)\)", re.DOTALL)
 
 
 class EnvironmentUpdateError(RuntimeError):
@@ -359,13 +361,13 @@ def manual_update_commands(steps):
 def _auth_warning_host(output, argv):
     """Return (status, host) when ``output`` reports HTTP 401/403, else
     (None, '')."""
-    match = _HTTP_AUTH_STATUS.search(output)
+    match = HTTP_AUTH_STATUS_RE.search(output)
 
     if not match:
         return None, ""
 
     status = int(match.group(1) or match.group(2))
-    url_match = _HTTP_ACCESS_URL.search(output)
+    url_match = HTTP_ACCESS_URL_RE.search(output)
 
     if url_match:
         url = re.sub(r"[\s│]+", "", url_match.group(1))
