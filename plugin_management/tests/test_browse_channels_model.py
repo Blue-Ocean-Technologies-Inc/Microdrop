@@ -14,9 +14,16 @@
 import pytest
 
 # Microdrop package imports.
-from plugin_management import external_plugins, package_installer, paths
+from plugin_management import (
+    browse_controller,
+    external_plugins,
+    package_installer,
+    paths,
+)
 from plugin_management.browse_channels_model import BrowseChannelsModel
+from plugin_management.browse_model import BrowsePluginsModel
 from plugin_management.channels import channel_index_file, plugin_channels_preferences
+from plugin_management.consts import PLUGIN_CHANNEL_URL
 
 LAB = "https://prefix.dev/lab"
 
@@ -152,3 +159,52 @@ def test_workspace_channel_urls_reads_and_normalises_the_manifest(tmp_path):
         LAB,
         "https://prefix.dev/other",
     ]
+
+
+def test_installed_plugin_channels_appear_after_saved_without_duplicates(
+    channels_file, monkeypatch
+):
+    saved_first = "https://prefix.dev/zebra"
+    in_use_only = "https://prefix.dev/alpha"
+    _model(channels_file).add_channel(saved_first)
+
+    monkeypatch.setattr(
+        package_installer,
+        "installed_plugin_dists",
+        lambda: {
+            "alpha-plugin": "1.0.0",
+            "zebra-plugin": "1.0.0",
+            "public-plugin": "1.0.0",
+        },
+    )
+    monkeypatch.setattr(
+        package_installer,
+        "installed_package_channels",
+        lambda cwd=None: {
+            "alpha-plugin": f"{in_use_only}/",
+            "zebra-plugin": "https://PREFIX.dev/zebra",
+            "public-plugin": PLUGIN_CHANNEL_URL,
+            "numpy": "https://conda.anaconda.org/conda-forge",
+        },
+    )
+
+    model = _model(channels_file)
+
+    assert [tab.channel_url for tab in model.tabs] == [
+        PLUGIN_CHANNEL_URL,
+        saved_first,
+        in_use_only,
+    ]
+    assert model.channel_in_use(in_use_only)
+    assert not model.channel_in_use("https://prefix.dev/unused")
+
+
+def test_remove_channel_message_explains_reappearance_when_in_use():
+    tab = BrowsePluginsModel(channel_url=LAB, removable=True)
+
+    unused_msg = browse_controller._remove_channel_message(tab, in_use=False)
+    in_use_msg = browse_controller._remove_channel_message(tab, in_use=True)
+
+    assert "reappear" not in unused_msg
+    assert "reappear" in in_use_msg
+    assert "sign in" in in_use_msg

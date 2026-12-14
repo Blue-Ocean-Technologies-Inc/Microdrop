@@ -157,6 +157,24 @@ def _stale_message(tab):
     )
 
 
+def _remove_channel_message(tab, in_use):
+    """Confirmation HTML for removing ``tab`` from Browse Plugins."""
+    title = escape_html_multiline(tab.title)
+    message = (
+        f"Remove the channel <b>{title}</b> from Browse Plugins? Plugins "
+        f"already installed from it stay installed."
+    )
+
+    if in_use:
+        message = (
+            f"{message} Because a plugin from it is still installed, this "
+            f"tab will reappear next time you open Browse Plugins so you can "
+            f"still sign in to it."
+        )
+
+    return message
+
+
 class BrowseChannelsController(SafeCancelTableController):
     """Lists each channel tab, installs from the shown one, and adds,
     removes and signs in to channels (``model`` is a BrowseChannelsModel)."""
@@ -250,11 +268,8 @@ class BrowseChannelsController(SafeCancelTableController):
         GUI.invoke_later(self._remove_channel, event.object)
 
     def _remove_channel(self, tab):
-        title = escape_html_multiline(tab.title)
-        message = (
-            f"Remove the channel <b>{title}</b> from Browse Plugins? Plugins "
-            f"already installed from it stay installed."
-        )
+        in_use = self.model.channel_in_use(tab.channel_url)
+        message = _remove_channel_message(tab, in_use)
 
         if confirm(parent=None, title="Remove channel?", message=message) != YES:
             return

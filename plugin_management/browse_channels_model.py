@@ -25,11 +25,45 @@ from .channels import (
     plugin_channels_preferences,
     validate_channel_url,
 )
+from .consts import PLUGIN_CHANNEL_URL
+from .plugin_dependencies import normalize_package_name
 
 # Logger import.
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
+
+
+def _installed_plugin_channels():
+    """Normalised non-public source channels of installed plugins, sorted."""
+    plugin_names = {
+        normalize_package_name(name)
+        for name in package_installer.installed_plugin_dists()
+    }
+
+    if not plugin_names:
+        return []
+
+    try:
+        pkg_channels = package_installer.installed_package_channels()
+    except package_installer.InstallError as e:
+        logger.warning(f"could not read installed package channels: {e}")
+
+        return []
+
+    public = normalize_channel_url(PLUGIN_CHANNEL_URL)
+    channels = set()
+
+    for pkg_name, url in pkg_channels.items():
+        if normalize_package_name(pkg_name) not in plugin_names:
+            continue
+
+        normalized = normalize_channel_url(url)
+
+        if normalized and normalized != public:
+            channels.add(normalized)
+
+    return sorted(channels)
 
 
 class ChannelUrlEntry(HasTraits):
@@ -55,12 +89,25 @@ class BrowseChannelsModel(HasTraits):
         return plugin_channels_preferences()
 
     def _tabs_default(self):
-        added = [
-            BrowsePluginsModel(channel_url=url, removable=True)
-            for url in self.preferences.channel_urls
-        ]
+        urls = []
+        seen = {normalize_channel_url(PLUGIN_CHANNEL_URL)}
+
+        for url in (*self.preferences.channel_urls, *_installed_plugin_channels()):
+            normalized = normalize_channel_url(url)
+
+            if not normalized or normalized in seen:
+                continue
+
+            seen.add(normalized)
+            urls.append(normalized)
+
+        added = [BrowsePluginsModel(channel_url=url, removable=True) for url in urls]
 
         return [BrowsePluginsModel(), *added]
+
+    def channel_in_use(self, channel_url):
+        """True when at least one installed plugin came from ``channel_url``."""
+        return normalize_channel_url(channel_url) in _installed_plugin_channels()
 
     def _selected_tab_default(self):
         return self.tabs[0]
