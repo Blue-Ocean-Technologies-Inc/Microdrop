@@ -40,13 +40,16 @@ class _FakeModel(HasTraits):
 
     manager = Any()
     application = Any()
-    jobs = Instance(PluginJobsModel, ())
+    jobs = Instance(PluginJobsModel)
     installed_rows = List(Instance(InstalledPackageRow))
     dependencies = Dict(Str, Str)
     installed = List()
     uninstall_calls = List()
     refreshed = Int(0)
     refreshed_installed = Int(0)
+
+    def _jobs_default(self):
+        return PluginJobsModel(dispatch=lambda fn, *a, **kw: fn(*a, **kw))
 
     def _manager_default(self):
         return object()
@@ -93,6 +96,8 @@ def _capture_submit(monkeypatch):
             on_error=on_error,
             prepare=prepare,
         )
+
+        return True
 
     monkeypatch.setattr(PluginJobsModel, "submit", fake_submit)
 

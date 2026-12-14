@@ -230,7 +230,7 @@ def test_finish_install_drops_installed_plugin_from_every_loaded_tab(
         package_installer, "installed_plugin_dists", lambda: {"shared-plugin": "1.0.0"}
     )
 
-    browse_controller.BrowseChannelsController(model=model)
+    _controller = browse_controller.BrowseChannelsController(model=model)
     model.jobs.completed = "install"
 
     assert model.tabs[0].packages == []

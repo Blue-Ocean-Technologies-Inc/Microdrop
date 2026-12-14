@@ -113,7 +113,9 @@ def test_search_channel_raises_access_error_with_status(monkeypatch):
 
 
 def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch):
-    (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pixi.dependencies]\np = "*"\n', encoding="utf-8"
+    )
     monkeypatch.setattr(package_installer, "pixi_executable", lambda: "pixi")
     monkeypatch.setattr(
         package_installer, "known_channel_urls", lambda: [PLUGIN_CHANNEL_URL, LAB]
@@ -1141,7 +1143,8 @@ def test_run_redacts_secrets_and_temp_auth_path_before_logging(
         encoding="utf-8",
     )
     stderr = (
-        f"401 Unauthorized for {LAB} using {auth_file} "
+        f"HTTP status client error (401 Unauthorized) for url "
+        f"({LAB}/noarch/repodata.json) using {auth_file} "
         f"(Authorization: Bearer tok_top_secret, https://u:p@prefix.dev/lab)"
     )
 
