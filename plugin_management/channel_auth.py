@@ -208,24 +208,27 @@ def sign_in_to_channel_with_browser(channel_url, *, cancel=None):
     """Sign in to ``channel_url``'s host in the user's browser and store the
     resulting credential. Blocks until the browser sign-in finishes,
     ``cancel`` terminates the process, or BROWSER_SIGN_IN_TIMEOUT_S passes.
-    Raises InstallError when it fails."""
+    Return True when sign-in succeeded, False when cancelled before it did,
+    and raise InstallError on failure."""
     host = channel_host(channel_url)
     arguments = ["login", host, "--oauth", "--oauth-flow", "auth-code"]
     succeeded, output = _run_auth_popen(
         arguments, timeout=BROWSER_SIGN_IN_TIMEOUT_S, cancel=cancel
     )
 
+    if succeeded:
+        logger.info(f"signed in to {host} in the browser")
+
+        return True
+
     if cancel is not None and cancel.cancelled:
         logger.info(f"cancelled browser sign-in to {host}")
 
-        return
+        return False
 
-    if not succeeded:
-        logger.error(f"pixi auth login {host} in the browser failed")
+    logger.error(f"pixi auth login {host} in the browser failed")
 
-        raise package_installer.InstallError(f"Signing in to {host} failed: {output}")
-
-    logger.info(f"signed in to {host} in the browser")
+    raise package_installer.InstallError(f"Signing in to {host} failed: {output}")
 
 
 def sign_out_of_channel(channel_url):

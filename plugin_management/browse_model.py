@@ -275,18 +275,22 @@ class BrowsePluginsModel(HasTraits):
 
     def do_sign_in_with_browser(self, cancel=None):
         """Worker-thread safe: sign in to the channel's host in the browser
-        and list the channel again; return (packages, False), or None if
-        cancelled. A channel the signed-in account still cannot see raises
-        ChannelAccessError."""
+        and list the channel again; return (packages, False), (None, False)
+        when sign-in succeeded just as cancel arrived, or None when cancelled
+        before sign-in succeeded. A channel the signed-in account still cannot
+        see raises ChannelAccessError."""
         if cancel is None:
-            channel_auth.sign_in_to_channel_with_browser(self.channel_url)
+            signed_in = channel_auth.sign_in_to_channel_with_browser(self.channel_url)
         else:
-            channel_auth.sign_in_to_channel_with_browser(
+            signed_in = channel_auth.sign_in_to_channel_with_browser(
                 self.channel_url, cancel=cancel
             )
 
-        if cancel is not None and cancel.cancelled:
+        if signed_in is False:
             return None
+
+        if cancel is not None and cancel.cancelled:
+            return None, False
 
         return package_installer.search_channel(self.channel_url), False
 
@@ -332,6 +336,13 @@ class BrowsePluginsModel(HasTraits):
         self.loaded = True
         self.needs_sign_in = False
         self.access_message = message
+
+    def mark_for_reload(self):
+        """GUI thread: clear any sign-in prompt and mark the tab unloaded so
+        the next visit or refresh lists it again without showing a dialog."""
+        self.loaded = False
+        self.needs_sign_in = False
+        self.access_message = ""
 
     @observe("selected")
     def _update_details(self, event):

@@ -134,3 +134,92 @@ def test_cancellable_wait_has_no_stay_on_top_and_cancels_on_reject(monkeypatch):
 
     assert dialog.closed
     assert outcomes == []
+
+
+def test_cancellable_wait_delivers_late_success_quietly_on_gui_thread(monkeypatch):
+    created = {}
+    callbacks = []
+
+    class FakeSignal:
+        def __init__(self):
+            self._slots = []
+
+        def connect(self, slot):
+            self._slots.append(slot)
+
+        def emit(self):
+            for slot in list(self._slots):
+                slot()
+
+    class FakeControl:
+        def __init__(self):
+            self.rejected = FakeSignal()
+
+        def setWindowModality(self, modality):
+            pass
+
+        def show(self):
+            pass
+
+        def raise_(self):
+            pass
+
+        def activateWindow(self):
+            pass
+
+    class FakeProgressDialog:
+        def __init__(self, *, title, message, can_cancel):
+            self.control = FakeControl()
+            self.closed = False
+            created["dialog"] = self
+
+        def open(self):
+            pass
+
+        def change_message(self, message):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(threaded_progress, "ProgressDialog", FakeProgressDialog)
+    monkeypatch.setattr(
+        threaded_progress.GUI,
+        "invoke_later",
+        lambda fn, *args: callbacks.append((fn, args)),
+    )
+
+    started = threading.Event()
+    release = threading.Event()
+    outcomes = []
+
+    def work(handle):
+        handle.add_callback(release.set)
+        started.set()
+        release.wait(timeout=2)
+
+        return "signed-in"
+
+    threaded_progress.run_with_cancellable_wait(
+        work,
+        on_success=lambda r: outcomes.append(("ok", r)),
+        on_error=lambda e: outcomes.append(("err", e)),
+        on_late_success=lambda r: outcomes.append(("late", r)),
+    )
+
+    assert started.wait(timeout=2)
+    created["dialog"].control.rejected.emit()
+
+    deadline = threading.Event()
+
+    for _ in range(50):
+        if callbacks:
+            break
+        deadline.wait(0.02)
+
+    assert callbacks
+
+    for fn, args in callbacks:
+        fn(*args)
+
+    assert outcomes == [("late", "signed-in")]

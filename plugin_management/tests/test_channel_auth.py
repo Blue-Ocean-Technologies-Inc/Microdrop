@@ -161,9 +161,21 @@ def test_browser_sign_in_cancel_terminates_process(fake_popen):
 
     fake_popen.proc = _FakePopen(returncode=1, on_communicate=cancel_mid_wait)
 
-    channel_auth.sign_in_to_channel_with_browser(LAB, cancel=handle)
-
+    assert channel_auth.sign_in_to_channel_with_browser(LAB, cancel=handle) is False
     assert fake_popen.proc.terminated
+
+
+def test_browser_sign_in_reports_success_when_it_beats_cancel(fake_popen):
+    handle = CancelHandle()
+
+    def cancel_as_it_succeeds(proc, timeout):
+        handle.cancel()
+
+        return "", ""
+
+    fake_popen.proc = _FakePopen(returncode=0, on_communicate=cancel_as_it_succeeds)
+
+    assert channel_auth.sign_in_to_channel_with_browser(LAB, cancel=handle) is True
 
 
 def test_browser_sign_in_skips_popen_when_already_cancelled(fake_popen):

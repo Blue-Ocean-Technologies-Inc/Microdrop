@@ -342,7 +342,22 @@ class BrowseChannelsController(SafeCancelTableController):
             message=f"Finish signing in to {tab.host} in your web browser…",
             on_success=lambda result: self._after_fetch(tab, result),
             on_error=lambda e: self._sign_in_failed(tab, e, by_browser=True),
+            on_late_success=lambda result: self._after_late_browser_sign_in(
+                tab, result
+            ),
         )
+
+    def _after_late_browser_sign_in(self, tab, result):
+        """GUI thread: quietly reconcile a browser sign-in that beat Cancel."""
+        if result is None:
+            return
+
+        data, stale = result
+
+        if data is not None:
+            tab.set_packages(data, stale)
+        else:
+            tab.mark_for_reload()
 
     @observe("model:tabs:items:sign_out")
     def _on_sign_out(self, event):

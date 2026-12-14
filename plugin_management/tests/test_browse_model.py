@@ -22,6 +22,9 @@ from plugin_management.consts import (
     CHANNEL_TOKEN_REJECTED_MESSAGE,
 )
 
+# Microdrop utils imports.
+from microdrop_utils.threaded_progress import CancelHandle
+
 
 def test_fetch_data_success(monkeypatch):
     pkgs = [{"name": "a", "version": "1.0"}]
@@ -332,3 +335,40 @@ def test_accepted_token_lists_the_channel(monkeypatch):
     assert signed_in == [False, True]
     assert model.loaded and not model.needs_sign_in and model.access_message == ""
     assert [p.name for p in model.packages] == ["a"]
+
+
+def test_browser_sign_in_that_beats_cancel_returns_reload_marker(monkeypatch):
+    handle = CancelHandle()
+
+    def succeed_then_cancel(url, *, cancel=None):
+        cancel.cancel()
+
+        return True
+
+    monkeypatch.setattr(
+        channel_auth, "sign_in_to_channel_with_browser", succeed_then_cancel
+    )
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+    model.show_access_error()
+
+    assert model.do_sign_in_with_browser(cancel=handle) == (None, False)
+
+    model.mark_for_reload()
+
+    assert not model.loaded
+    assert not model.needs_sign_in
+    assert model.access_message == ""
+
+
+def test_browser_sign_in_cancelled_before_success_returns_none(monkeypatch):
+    handle = CancelHandle()
+
+    def cancelled(url, *, cancel=None):
+        cancel.cancel()
+
+        return False
+
+    monkeypatch.setattr(channel_auth, "sign_in_to_channel_with_browser", cancelled)
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+
+    assert model.do_sign_in_with_browser(cancel=handle) is None

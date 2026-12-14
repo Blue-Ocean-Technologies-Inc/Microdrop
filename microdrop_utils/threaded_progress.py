@@ -133,13 +133,17 @@ def run_with_cancellable_wait(
     on_success=None,
     on_error=None,
     on_cancel=None,
+    on_late_success=None,
 ):
     """Show a cancellable ProgressDialog (without stay-on-top so external
     windows such as a browser can sit in front), run ``work(cancel_handle)`` on
     a worker thread, and marshal the result to the GUI thread.
 
     Clicking Cancel (or closing the dialog) calls ``cancel_handle.cancel()``
-    and suppresses ``on_success`` / ``on_error`` when the worker exits.
+    and suppresses ``on_success`` / ``on_error`` when the worker exits. If
+    ``on_late_success`` is given and the worker still succeeded after a cancel,
+    it is called quietly on the GUI thread with the result; late failures are
+    always discarded.
     """
     handle = CancelHandle()
     dialog = ProgressDialog(title=title, message=message, can_cancel=True)
@@ -177,6 +181,9 @@ def run_with_cancellable_wait(
             pass
 
         if handle.cancelled:
+            if success and on_late_success is not None:
+                on_late_success(payload)
+
             return
 
         if success:
