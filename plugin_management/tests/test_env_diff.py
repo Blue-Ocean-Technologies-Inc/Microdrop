@@ -115,6 +115,8 @@ def _write_dist_info(workspace, dirname, metadata, installer=None):
     if installer is not None:
         (dist_info / "INSTALLER").write_text(installer, encoding="utf-8")
 
+    return dist_info
+
 
 def test_env_snapshot_reads_conda_meta(tmp_path):
     _write_meta(
@@ -132,7 +134,7 @@ def test_env_snapshot_reads_conda_meta(tmp_path):
     assert take_env_snapshot(cwd=tmp_path) == {"numpy": ("2.1.0", "py313h0", "conda")}
 
 
-def test_env_snapshot_skips_malformed_record(tmp_path, caplog):
+def test_env_snapshot_raises_on_malformed_record_while_lenient_skips(tmp_path, caplog):
     _write_meta(
         tmp_path,
         "numpy-2.1.0-b0.json",
@@ -143,9 +145,11 @@ def test_env_snapshot_skips_malformed_record(tmp_path, caplog):
     (meta_dir / "history").write_text("==> 2026-01-01 <==\n", encoding="utf-8")
 
     with caplog.at_level(logging.WARNING):
-        snap = take_env_snapshot(cwd=tmp_path)
+        with pytest.raises(InstallError):
+            take_env_snapshot(cwd=tmp_path)
 
-    assert snap == {"numpy": ("2.1.0", "b0", "conda")}
+    assert env_snapshot._try_snapshot(tmp_path) is None
+    assert [r["name"] for r in env_snapshot._read_conda_meta(tmp_path)] == ["numpy"]
     assert "broken.json" in caplog.text
 
 
@@ -229,3 +233,36 @@ def test_env_snapshot_unreadable_dist_info_warns_and_raises(tmp_path, caplog):
 
     assert "broken-1.0.dist-info" in caplog.text
     assert env_snapshot._try_snapshot(tmp_path) is None
+
+
+def test_env_snapshot_skips_editable_pypi_distributions(tmp_path):
+    _write_meta(
+        tmp_path,
+        "numpy-2.1.0-b0.json",
+        {"name": "numpy", "version": "2.1.0", "build": "b0"},
+    )
+    editable_dir = _write_dist_info(
+        tmp_path,
+        "microdrop-0.1.dev1.dist-info",
+        "Metadata-Version: 2.1\nName: microdrop\nVersion: 0.1.dev1+g123.d2026\n",
+        installer="uv\n",
+    )
+    (editable_dir / "direct_url.json").write_text(
+        json.dumps({"url": "file:///workspace", "dir_info": {"editable": True}}),
+        encoding="utf-8",
+    )
+    wheel_dir = _write_dist_info(
+        tmp_path,
+        "helper-1.2.3.dist-info",
+        "Metadata-Version: 2.1\nName: helper\nVersion: 1.2.3\n",
+        installer="uv\n",
+    )
+    (wheel_dir / "direct_url.json").write_text(
+        json.dumps({"url": "https://example.com/helper-1.2.3.whl", "archive_info": {}}),
+        encoding="utf-8",
+    )
+
+    assert take_env_snapshot(cwd=tmp_path) == {
+        "numpy": ("2.1.0", "b0", "conda"),
+        "helper": ("1.2.3", "", "pypi"),
+    }

@@ -139,11 +139,13 @@ def _record_channel_url(record):
     return channels.normalize_channel_url(url)
 
 
-def _read_conda_meta(cwd=None):
+def _read_conda_meta(cwd=None, *, strict=False):
     """Read every package JSON record in the environment's ``conda-meta``.
 
-    Raises InstallError when the directory is missing or unreadable;
-    malformed individual files are skipped with a warning."""
+    Raises InstallError when the directory is missing or unreadable. When
+    ``strict`` is True (snapshots used for hot-load and channel-cleanup
+    decisions), any unreadable or malformed record also raises InstallError;
+    otherwise it is skipped with a warning."""
     meta_dir = _conda_meta_dir(cwd)
 
     if not meta_dir.is_dir():
@@ -161,21 +163,52 @@ def _read_conda_meta(cwd=None):
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             logger.warning(f"could not read conda-meta record {path}: {e}")
+
+            if strict:
+                raise InstallError(
+                    f"could not read conda-meta record {path}: {e}"
+                ) from e
+
             continue
 
         if isinstance(data, dict) and data.get("name"):
             records.append(data)
+        elif strict:
+            logger.warning(f"malformed conda-meta record {path}")
+            raise InstallError(f"malformed conda-meta record {path}")
 
     return records
 
 
-def _read_pypi_dist_info(cwd=None):
-    """{normalized_name: version} for non-conda ``*.dist-info`` directories in
-    the environment's ``site-packages``.
+def _is_editable_dist(dist_info):
+    """True when ``dist_info/direct_url.json`` marks an editable install.
 
-    Skips distributions whose ``INSTALLER`` file says ``conda``. Raises
-    InstallError when ``site-packages`` is missing/unreadable or any dist-info
-    record cannot be read so the caller treats the snapshot as unknown."""
+    Raises InstallError when an existing ``direct_url.json`` cannot be read or
+    parsed so the caller treats the snapshot as unknown."""
+    direct_url_file = dist_info / "direct_url.json"
+
+    if not direct_url_file.exists():
+        return False
+
+    try:
+        data = json.loads(direct_url_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        logger.warning(f"could not read dist-info direct_url {direct_url_file}: {e}")
+        raise InstallError(f"could not read {direct_url_file}: {e}") from e
+
+    dir_info = data.get("dir_info") if isinstance(data, dict) else None
+
+    return isinstance(dir_info, dict) and dir_info.get("editable") is True
+
+
+def _read_pypi_dist_info(cwd=None):
+    """{normalized_name: version} for non-conda, non-editable ``*.dist-info``
+    directories in the environment's ``site-packages``.
+
+    Skips distributions whose ``INSTALLER`` file says ``conda`` and editable
+    installs (whose VCS versions change on rebuild). Raises InstallError when
+    ``site-packages`` is missing/unreadable or any dist-info record cannot be
+    read so the caller treats the snapshot as unknown."""
     site_packages = _site_packages_dir(cwd)
 
     try:
@@ -199,6 +232,9 @@ def _read_pypi_dist_info(cwd=None):
 
             if installer == "conda":
                 continue
+
+        if _is_editable_dist(dist_info):
+            continue
 
         metadata_file = dist_info / "METADATA"
 
@@ -231,7 +267,7 @@ def env_snapshot(*, cwd=None) -> dict:
     Conda records take precedence when a package appears in both."""
     snapshot = {
         r["name"]: (str(r.get("version", "")), str(r.get("build", "")), "conda")
-        for r in _read_conda_meta(cwd)
+        for r in _read_conda_meta(cwd, strict=True)
     }
     conda_names = {normalize_package_name(name) for name in snapshot}
 

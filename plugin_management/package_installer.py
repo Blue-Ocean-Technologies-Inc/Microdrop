@@ -697,12 +697,13 @@ def declared_dependencies(workspace=WORKSPACE_DIR):
     return manifest.get("dependencies", {})
 
 
-def installed_package_channels(cwd=None):
+def installed_package_channels(cwd=None, *, strict=False):
     """{name: channel URL} of every conda package in the environment, read
-    from ``conda-meta/*.json``."""
+    from ``conda-meta/*.json``. When ``strict`` is True, any unreadable or
+    malformed record raises InstallError."""
     result = {}
 
-    for record in env_snapshot._read_conda_meta(cwd):
+    for record in env_snapshot._read_conda_meta(cwd, strict=strict):
         channel_url = env_snapshot._record_channel_url(record)
 
         if channel_url:
@@ -714,7 +715,7 @@ def installed_package_channels(cwd=None):
 def _package_sources(cwd=None):
     """The channel URLs of every conda package in the environment —
     dependencies included, not only the ones the manifest names."""
-    return set(installed_package_channels(cwd).values())
+    return set(installed_package_channels(cwd, strict=True).values())
 
 
 def plugin_channel(name, cwd=None):
