@@ -25,7 +25,7 @@ from traits.api import Bool, Dict, HasTraits, Instance, List, Str, Tuple, observ
 # Local imports.
 from . import package_installer
 from .browse_model import _version_key
-from .channels import channel_name
+from .channels import channel_name, normalize_channel_url
 from .env_snapshot import EnvDiff
 from .errors import ChannelAccessError, InstallError
 from .jobs_model import PluginJobsModel
@@ -158,11 +158,27 @@ def compute_channels_update_report(
                 not in installed_normalized
             ]
 
+    in_use_channels = {
+        normalize_channel_url(normalized_channels[norm])
+        for norm in installed_normalized
+        if norm in normalized_channels
+    }
+    relevant_failed = []
+
+    for channel_url, access_refused in failed_channels:
+        if normalize_channel_url(channel_url) in in_use_channels:
+            relevant_failed.append((channel_name(channel_url), access_refused))
+        else:
+            logger.info(
+                f"plugin update check: ignoring failed channel {channel_url} "
+                f"(no installed plugins from it)"
+            )
+
     return UpdateReport(
         updates=sorted(updates),
         new_plugins=sorted(new_plugins),
         update_channels=update_channels,
-        failed_channels=list(failed_channels),
+        failed_channels=relevant_failed,
     )
 
 
@@ -171,16 +187,15 @@ def fetch_added_channel_lists(channel_urls):
 
     ``channel_lists`` holds ``(channel URL, old list, new list)`` for each
     channel that succeeded (reading its cache before the fetch rewrites it);
-    ``failed_channels`` holds ``(channel_name, access_refused)`` for every
-    channel whose listing failed so its plugins are not silently treated as
-    up to date.
+    ``failed_channels`` holds ``(channel_url, access_refused)`` for every
+    channel whose listing failed so channels with installed plugins are not
+    silently treated as up to date.
     """
     channel_lists = []
     failed_channels = []
 
     for channel_url in channel_urls:
         old = package_installer.read_cached_index(channel_url)
-        name = channel_name(channel_url)
 
         try:
             new = package_installer.search_channel(channel_url)
@@ -189,12 +204,12 @@ def fetch_added_channel_lists(channel_urls):
             logger.warning(
                 f"plugin update check: {channel_url} refused access (HTTP {e.status})"
             )
-            failed_channels.append((name, True))
+            failed_channels.append((channel_url, True))
             continue
 
         except (InstallError, OSError) as e:
             logger.warning(f"plugin update check could not list {channel_url}: {e}")
-            failed_channels.append((name, False))
+            failed_channels.append((channel_url, False))
             continue
 
         channel_lists.append((channel_url, old, new))

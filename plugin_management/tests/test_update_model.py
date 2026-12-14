@@ -199,27 +199,42 @@ def test_added_channel_that_cannot_be_listed_is_reported(monkeypatch, caplog):
     lists, failed = fetch_added_channel_lists([LAB, other])
 
     assert lists == []
-    assert failed == [("lab", True), ("research", False)]
+    assert failed == [(LAB, True), (other, False)]
     assert "refused access (HTTP 401)" in caplog.text
 
 
-def test_failed_channels_surface_in_report_and_dialog_model():
+def test_failed_channels_surface_only_when_in_use(caplog):
+    research = "https://prefix.dev/research"
+    unused = "https://prefix.dev/unused"
+
     report = compute_channels_update_report(
         [(PUBLIC, OLD, OLD)],
-        {},
-        {},
-        failed_channels=[("Research", True), ("Lab", False)],
+        {"res-plugin": "1.0.0", "lab-plugin": "1.0.0"},
+        {"res-plugin": research, "lab-plugin": LAB},
+        failed_channels=[(research, True), (LAB, False), (unused, True)],
     )
 
     assert report.has_content is True
+    assert report.failed_channels == [("research", True), ("lab", False)]
 
     model = UpdateDialogModel(report=report)
 
     assert model.has_failed_channels is True
-    assert "Research could not be checked." in model.failed_channels_html
+    assert "research could not be checked." in model.failed_channels_html
     assert "Sign in from Manage Plugins &gt; Install." in model.failed_channels_html
-    assert "Lab could not be reached." in model.failed_channels_html
+    assert "lab could not be reached." in model.failed_channels_html
+    assert "unused" not in model.failed_channels_html
     assert model.update_all_label == "Update All"
+
+    unused_only = compute_channels_update_report(
+        [(PUBLIC, OLD, OLD)],
+        {},
+        {},
+        failed_channels=[(research, True), (LAB, False)],
+    )
+
+    assert unused_only.has_content is False
+    assert unused_only.failed_channels == []
 
     with_updates = UpdateDialogModel(
         report=UpdateReport(
