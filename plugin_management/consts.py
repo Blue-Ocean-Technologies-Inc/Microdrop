@@ -56,6 +56,19 @@ CHANNEL_URL_TOOLTIP = (
 #: labelled by the last segment of their URL.
 DEFAULT_CHANNEL_TAB_LABEL = "MicroDrop"
 
+#: Tooltip on the built-in MicroDrop channel tab.
+BUILTIN_CHANNEL_TOOLTIP = "Built-in channel"
+
+#: Per-tab channel access states driving the tab badge and channel header.
+CHANNEL_ACCESS_PUBLIC = "public"
+CHANNEL_ACCESS_SIGNED_IN = "signed_in"
+CHANNEL_ACCESS_SIGN_IN_REQUIRED = "sign_in_required"
+CHANNEL_ACCESS_CREDENTIALS_REJECTED = "credentials_rejected"
+CHANNEL_ACCESS_NOT_FOUND = "not_found"
+CHANNEL_ACCESS_OFFLINE = "offline"
+CHANNEL_ACCESS_FETCHING = "fetching"
+CHANNEL_ACCESS_BROWSER_PENDING = "browser_pending"
+
 #: Preferences node of the user's added channels, in their own file
 #: (paths.plugin_channels_file), never the application's preferences.ini.
 PLUGIN_CHANNELS_PREFERENCES_PATH = f"microdrop.{PKG}"

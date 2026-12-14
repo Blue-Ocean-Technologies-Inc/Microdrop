@@ -21,6 +21,7 @@ data.
 # Enthought library imports.
 from traitsui.api import (
     Action,
+    ButtonEditor,
     HGroup,
     HSplit,
     HTMLEditor,
@@ -37,7 +38,7 @@ from traitsui.api import (
 )
 
 # Microdrop style imports.
-from microdrop_style.icons.icons import ICON_REFRESH
+from microdrop_style.icons.icons import ICON_MORE_VERT, ICON_REFRESH
 
 # Microdrop utils imports.
 from microdrop_utils.traitsui_qt_helpers import EnumSelectColumn, ObjectColumn
@@ -52,11 +53,6 @@ refresh_action = Action(
     action="refresh",
     tooltip="Refresh the plugin list from the channel",
     enabled_when="not object.selected_tab_signing_in",
-)
-add_channel_action = Action(
-    name="Add Channel…",
-    action="add_channel",
-    tooltip="List the plugins of another conda channel in a tab of its own",
 )
 install_action = Action(
     name="Install", action="install_selected", enabled_when="not object.busy"
@@ -79,8 +75,19 @@ _packages_table = TableEditor(
 #: One channel's tab (a BrowsePluginsModel).
 channel_page_view = View(
     VGroup(
-        Item(
-            "channel_url", label="Channel", style="readonly", visible_when="removable"
+        HGroup(
+            Item(
+                "channel_url",
+                label="Channel",
+                style="readonly",
+                visible_when="removable",
+            ),
+            spring,
+            UItem(
+                "open_menu",
+                editor=ButtonEditor(label=ICON_MORE_VERT),
+                tooltip="Channel actions (copy URL, sign out, remove)",
+            ),
         ),
         UItem(
             "loading_message",
@@ -116,12 +123,6 @@ channel_page_view = View(
                 editor=HTMLEditor(open_externally=True),
             ),
         ),
-        HGroup(
-            spring,
-            UItem("sign_out"),
-            UItem("remove_channel"),
-            visible_when="removable",
-        ),
     ),
 )
 
@@ -133,7 +134,7 @@ browse_view = View(
             style="custom",
             editor=ListEditor(
                 use_notebook=True,
-                page_name=".title",
+                page_name=".tab_label",
                 selected="selected_tab",
                 view=channel_page_view,
                 deletable=False,
@@ -147,7 +148,7 @@ browse_view = View(
         ),
     ),
     toolbar=ToolBar(refresh_action, show_tool_names=True),
-    buttons=[add_channel_action, install_action, close_action],
+    buttons=[install_action, close_action],
     title="Browse Plugins",
     kind="livemodal",
 )

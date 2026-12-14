@@ -25,9 +25,8 @@ import weakref
 
 # Enthought library imports.
 from pyface.api import GUI
-from pyface.qt import QtWidgets
 from pyface.tasks.api import Task
-from traits.api import Bool, Instance, observe
+from traits.api import Any, Bool, Instance, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
@@ -48,6 +47,13 @@ from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 # Local imports.
 from . import package_installer
 from .browse_channels_model import ChannelUrlEntry
+from .browse_qt_helpers import (
+    configure_channel_tab_strip,
+    copy_to_clipboard,
+    find_channel_tab_widget,
+    show_channel_overflow_menu,
+    sync_channel_tabs,
+)
 from .browse_view import add_channel_view
 from .channels import (
     CREDENTIALS_IN_CHANNEL_URL_MESSAGE,
@@ -184,6 +190,12 @@ class BrowseChannelsController(SafeCancelTableController):
     #: Per-tab background request runner (listings, sign-in, sign-out).
     _requests = Instance(TabRequestRunner)
 
+    #: Underlying QTabWidget of the channel notebook (for icons, tooltips, corner).
+    _tab_widget = Any()
+
+    #: Root dialog widget, parent for the overflow menu.
+    _control = Any()
+
     def __requests_default(self):
         return TabRequestRunner(get_tabs=lambda: self.model.tabs)
 
@@ -224,22 +236,55 @@ class BrowseChannelsController(SafeCancelTableController):
 
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
-        style_icon_toolbar(getattr(info.ui, "control", None))
-        self._hide_single_tab_bar(info)
-        self._load(self.model.selected_tab, message="Loading plugins…")
+        self._control = getattr(info.ui, "control", None)
+        style_icon_toolbar(self._control)
+        self._setup_channel_tabs(info)
+
+        if self.model.selected_tab is not None and not self.model.selected_tab.loaded:
+            self._load(self.model.selected_tab, message="Loading plugins…")
 
         return True
 
-    def _hide_single_tab_bar(self, info):
-        """Show the tab bar only once a channel has been added, so the
-        window of a user with no added channel looks as it always did."""
-        control = getattr(info.ui, "control", None)
+    def _setup_channel_tabs(self, info):
+        """Configure the permanent channel tab strip, corner Add Channel button,
+        and initial tab badges/tooltips."""
+        self._tab_widget = find_channel_tab_widget(self._control)
 
-        if control is None:
+        if self._tab_widget is None:
             return
 
-        for tabs in control.findChildren(QtWidgets.QTabWidget):
-            tabs.setTabBarAutoHide(True)
+        configure_channel_tab_strip(self._tab_widget, lambda: self.add_channel(info))
+        sync_channel_tabs(self._tab_widget, self.model.tabs)
+
+    def _sync_channel_tabs(self):
+        if self._closed or self._tab_widget is None:
+            return
+
+        sync_channel_tabs(self._tab_widget, self.model.tabs)
+
+    @observe("model:tabs,model:tabs:items,model:tabs:items:access_state")
+    def _on_tab_strip_state_changed(self, event):
+        if self._closed or self._tab_widget is None:
+            return
+
+        GUI.invoke_later(self._sync_channel_tabs)
+
+    @observe("model:tabs:items:open_menu")
+    def _on_open_menu(self, event):
+        tab = event.object
+        GUI.invoke_later(self._show_overflow_menu, tab)
+
+    def _show_overflow_menu(self, tab):
+        if self._closed or tab not in self.model.tabs:
+            return
+
+        show_channel_overflow_menu(
+            tab,
+            parent=self._control,
+            on_copy_url=lambda t: copy_to_clipboard(t.channel_url),
+            on_sign_out=self._sign_out,
+            on_remove_channel=self._remove_channel,
+        )
 
     # --- listing ----------------------------------------------------------
 

@@ -12,6 +12,9 @@
 tab first, then one tab per channel the user added. Adding or removing a
 channel saves the list at once; a token is never part of it."""
 
+# Standard library imports.
+from urllib.parse import urlsplit
+
 # Enthought library imports.
 from traits.api import Bool, HasTraits, Instance, List, Str, observe
 
@@ -20,6 +23,7 @@ from . import external_plugins, package_installer
 from .browse_model import BrowsePluginsModel
 from .channels import (
     PluginChannelsPreferences,
+    channel_host,
     channel_index_file,
     normalize_channel_url,
     plugin_channels_preferences,
@@ -34,6 +38,17 @@ from .plugin_dependencies import normalize_package_name
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
+
+
+def _tab_disambiguator(url):
+    """Owner segment (when present) or host to disambiguate identical channel names."""
+    parts = urlsplit(url)
+    segments = [segment for segment in parts.path.split("/") if segment]
+
+    if len(segments) >= 2:
+        return segments[-2]
+
+    return channel_host(url)
 
 
 def _installed_plugin_channels():
@@ -106,6 +121,28 @@ class BrowseChannelsModel(HasTraits):
         if self.jobs is not None:
             self.busy = self.jobs.busy
             self.status_text = self.jobs.status_text
+
+        self._update_tab_labels()
+
+    @observe("tabs,tabs:items")
+    def _on_tabs_changed(self, event):
+        self._update_tab_labels()
+
+    def _update_tab_labels(self):
+        """Set ``tab_label`` on every tab, disambiguating identical names with
+        the channel's owner or host."""
+        counts = {}
+
+        for tab in self.tabs:
+            key = tab.title.lower()
+            counts[key] = counts.get(key, 0) + 1
+
+        for tab in self.tabs:
+            if not tab.is_public and counts.get(tab.title.lower(), 0) > 1:
+                suffix = _tab_disambiguator(tab.channel_url)
+                tab.tab_label = f"{tab.title} ({suffix})" if suffix else tab.title
+            else:
+                tab.tab_label = tab.title
 
     @observe("jobs")
     def _on_jobs_changed(self, event):

@@ -43,6 +43,14 @@ from plugin_management.channels import (
     normalize_channel_url,
 )
 from plugin_management.consts import (
+    CHANNEL_ACCESS_BROWSER_PENDING,
+    CHANNEL_ACCESS_CREDENTIALS_REJECTED,
+    CHANNEL_ACCESS_FETCHING,
+    CHANNEL_ACCESS_NOT_FOUND,
+    CHANNEL_ACCESS_OFFLINE,
+    CHANNEL_ACCESS_PUBLIC,
+    CHANNEL_ACCESS_SIGN_IN_REQUIRED,
+    CHANNEL_ACCESS_SIGNED_IN,
     CHANNEL_ACCOUNT_REJECTED_MESSAGE,
     CHANNEL_BROWSER_SIGN_IN_MESSAGE,
     CHANNEL_SIGN_IN_MESSAGE,
@@ -180,6 +188,10 @@ class BrowsePluginsModel(HasTraits):
     #: name (the last segment of its URL).
     title = Property(Str, observe="channel_url")
 
+    #: Label shown on the tab strip; matches ``title`` unless disambiguated
+    #: by ``BrowseChannelsModel`` when two channels share a short name.
+    tab_label = Str()
+
     #: True for a channel the user added; the public channel stays.
     removable = Bool(False)
 
@@ -191,6 +203,18 @@ class BrowsePluginsModel(HasTraits):
 
     #: True while a token sign-in check is in flight (disables Refresh).
     signing_in = Bool(False)
+
+    #: True while waiting for the user to finish browser sign-in.
+    browser_sign_in_pending = Bool(False)
+
+    #: True when the most recent sign-in attempt was rejected by the channel.
+    credentials_rejected = Bool(False)
+
+    #: True when the channel answered HTTP 404 (not found).
+    not_found = Bool(False)
+
+    #: Derived access state driving the tab badge icon and channel header.
+    access_state = Str(CHANNEL_ACCESS_PUBLIC)
 
     #: Inline status line shown on the tab while ``loading`` is True.
     loading_message = Str()
@@ -228,10 +252,49 @@ class BrowsePluginsModel(HasTraits):
     #: Forget this added channel (its installed plugins stay installed).
     remove_channel = Button("Remove channel")
 
+    #: Open the channel overflow (⋮) menu (Copy URL, Sign out, Remove).
+    open_menu = Button()
+
     #: The raw channel payload behind ``packages``, kept so the rows can be
     #: rebuilt against a CHANGED INSTALLED SET without re-fetching. An install
     #: does not change what the channel offers, only what is already installed.
     _channel_data = List(Dict)
+
+    def _tab_label_default(self):
+        return self.title
+
+    def traits_init(self):
+        self._refresh_access_state()
+
+    @observe(
+        "channel_url,loading,stale,needs_sign_in,not_found,"
+        "credentials_rejected,browser_sign_in_pending,loaded"
+    )
+    def _on_access_inputs_changed(self, event):
+        self._refresh_access_state()
+
+    def _refresh_access_state(self):
+        """Derive ``access_state`` from the tab's current status flags."""
+        if self.browser_sign_in_pending:
+            state = CHANNEL_ACCESS_BROWSER_PENDING
+        elif self.loading:
+            state = CHANNEL_ACCESS_FETCHING
+        elif self.not_found:
+            state = CHANNEL_ACCESS_NOT_FOUND
+        elif self.credentials_rejected:
+            state = CHANNEL_ACCESS_CREDENTIALS_REJECTED
+        elif self.needs_sign_in:
+            state = CHANNEL_ACCESS_SIGN_IN_REQUIRED
+        elif self.stale:
+            state = CHANNEL_ACCESS_OFFLINE
+        elif self.is_public:
+            state = CHANNEL_ACCESS_PUBLIC
+        elif self.loaded:
+            state = CHANNEL_ACCESS_SIGNED_IN
+        else:
+            state = CHANNEL_ACCESS_PUBLIC
+
+        self.access_state = state
 
     def _get_title(self):
         if self.is_public:
@@ -334,7 +397,11 @@ class BrowsePluginsModel(HasTraits):
         self.loaded = True
         self.loading = False
         self.loading_message = ""
+        self.stale = False
         self.stale_message = ""
+        self.not_found = False
+        self.browser_sign_in_pending = False
+        self.credentials_rejected = bool(after_sign_in or after_browser_sign_in)
         self.needs_sign_in = True
 
         if after_browser_sign_in:
@@ -355,7 +422,11 @@ class BrowsePluginsModel(HasTraits):
         self.loaded = True
         self.loading = False
         self.loading_message = ""
+        self.stale = False
         self.stale_message = ""
+        self.not_found = True
+        self.credentials_rejected = False
+        self.browser_sign_in_pending = False
         self.needs_sign_in = False
         self.access_message = message
 
@@ -365,7 +436,11 @@ class BrowsePluginsModel(HasTraits):
         self.loaded = False
         self.loading = False
         self.loading_message = ""
+        self.stale = False
         self.stale_message = ""
+        self.not_found = False
+        self.credentials_rejected = False
+        self.browser_sign_in_pending = False
         self.needs_sign_in = False
         self.access_message = ""
 
@@ -378,7 +453,7 @@ class BrowsePluginsModel(HasTraits):
         )
 
     def set_packages(self, data, stale):
-        """GUI thread: build one row per not-yet-installed package + flags."""
+        """GUI thread: build one row per package + flags."""
         self.stale = stale
         self.stale_message = "Offline, showing cached packages." if stale else ""
         self._channel_data = list(data)
@@ -386,6 +461,9 @@ class BrowsePluginsModel(HasTraits):
         self.loaded = True
         self.loading = False
         self.loading_message = ""
+        self.not_found = False
+        self.credentials_rejected = False
+        self.browser_sign_in_pending = False
         self.needs_sign_in = False
         self.access_message = ""
 
