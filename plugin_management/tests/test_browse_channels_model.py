@@ -22,6 +22,7 @@ from plugin_management import (
     external_plugins,
     package_installer,
     paths,
+    tab_requests,
 )
 from plugin_management.browse_channels_model import BrowseChannelsModel
 from plugin_management.browse_model import BrowsePluginsModel
@@ -290,9 +291,9 @@ def test_token_sign_in_disables_refresh_and_is_never_dropped(
         def start(self):
             started.append(self._target)
 
-    monkeypatch.setattr(browse_controller.threading, "Thread", _FakeThread)
+    monkeypatch.setattr(tab_requests.threading, "Thread", _FakeThread)
     monkeypatch.setattr(
-        browse_controller.GUI,
+        tab_requests.GUI,
         "invoke_later",
         lambda fn, *args, **kwargs: dispatched.append((fn, args, kwargs)),
     )
@@ -315,7 +316,7 @@ def test_token_sign_in_disables_refresh_and_is_never_dropped(
     assert len(started) == before_threads
 
     # Even if another request superseded the counter, sign-in still applies.
-    controller._tab_request_ids[id(tab)] += 1
+    controller._requests.request_ids[id(tab)] += 1
     started[-1]()
     fn, args, kwargs = dispatched.pop()
     fn(*args, **kwargs)

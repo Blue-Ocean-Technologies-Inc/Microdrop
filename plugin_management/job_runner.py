@@ -20,7 +20,11 @@ cards — completes even if the dialog that started the job has already closed.
 from traits.api import Any, Callable, HasTraits, Instance
 
 # Microdrop package imports.
-from microdrop_application.dialogs.pyface_wrapper import escape_html_multiline
+from microdrop_application.dialogs.pyface_wrapper import (
+    YES,
+    confirm,
+    escape_html_multiline,
+)
 
 # Local imports.
 from . import channels, package_installer
@@ -50,6 +54,34 @@ logger = get_logger(__name__)
 
 def _esc(text):
     return escape_html_multiline(str(text))
+
+
+def confirm_exit_while_jobs_busy(application, jobs, window_event):
+    """Veto window close unless the user confirms quitting mid-job; shut the
+    queue down when they confirm."""
+    if window_event is None or window_event.veto or not jobs.busy:
+        return
+
+    windows = getattr(application, "windows", ())
+    explicit_exit = getattr(application, "_explicit_exit", False)
+
+    if len(windows) > 1 and not explicit_exit:
+        return
+
+    choice = confirm(
+        parent=None,
+        title="Plugin change in progress",
+        message=(
+            "A plugin change is still running. Quitting now can leave "
+            "the environment half-changed. Quit anyway?"
+        ),
+        cancel=False,
+    )
+
+    if choice != YES:
+        window_event.veto = True
+    else:
+        jobs.shutdown()
 
 
 class PluginJobRunner(HasTraits):

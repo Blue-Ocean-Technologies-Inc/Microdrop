@@ -35,7 +35,6 @@ from traits.api import Any, Bool, Instance, List, Str, observe
 
 # Microdrop package imports.
 from microdrop_application.consts import PKG as microdrop_application_PKG
-from microdrop_application.dialogs.pyface_wrapper import YES, confirm
 from microdrop_status_bar.consts import STATUS_BAR_ICONS
 from notifications.consts import (
     NOTIFICATION_CATEGORIES,
@@ -247,31 +246,9 @@ class PluginManagementPlugin(Plugin):
     @observe("application:window_closing")
     def _confirm_exit_while_jobs_busy(self, event):
         """Ask before quitting while a background plugin change is running."""
-        window_event = event.new
+        from .job_runner import confirm_exit_while_jobs_busy
 
-        if window_event is None or window_event.veto or not self.jobs.busy:
-            return
-
-        windows = getattr(self.application, "windows", ())
-        explicit_exit = getattr(self.application, "_explicit_exit", False)
-
-        if len(windows) > 1 and not explicit_exit:
-            return
-
-        choice = confirm(
-            parent=None,
-            title="Plugin change in progress",
-            message=(
-                "A plugin change is still running. Quitting now can leave "
-                "the environment half-changed. Quit anyway?"
-            ),
-            cancel=False,
-        )
-
-        if choice != YES:
-            window_event.veto = True
-        else:
-            self.jobs.shutdown()
+        confirm_exit_while_jobs_busy(self.application, self.jobs, event.new)
 
     def _notification_sections_default(self):
         from .load_status_section import PluginLoadStatusSection

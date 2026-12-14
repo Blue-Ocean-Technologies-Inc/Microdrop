@@ -21,14 +21,13 @@ mutated on the GUI thread only). The token is taken out of its field before
 the worker starts and is never put into a message here."""
 
 # Standard library imports.
-import threading
 import weakref
 
 # Enthought library imports.
 from pyface.api import GUI
 from pyface.qt import QtWidgets
 from pyface.tasks.api import Task
-from traits.api import Bool, Dict, Instance, observe
+from traits.api import Bool, Instance, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
@@ -60,6 +59,7 @@ from .errors import ChannelAccessError, ChannelNotFoundError, InstallError
 from .job_runner import PluginJobRunner
 from .plugin_dependencies import normalize_package_name
 from .relaunch import finish_change
+from .tab_requests import TabRequestRunner
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -181,8 +181,11 @@ class BrowseChannelsController(SafeCancelTableController):
     #: True once the dialog has closed; guards against late updates/relaunch prompts.
     _closed = Bool(False)
 
-    #: Latest in-flight request id per tab (``id(tab) -> int``); stale replies drop.
-    _tab_request_ids = Dict()
+    #: Per-tab background request runner (listings, sign-in, sign-out).
+    _requests = Instance(TabRequestRunner)
+
+    def __requests_default(self):
+        return TabRequestRunner(get_tabs=lambda: self.model.tabs)
 
     def _runner(self):
         if self.job_runner is not None:
@@ -207,6 +210,7 @@ class BrowseChannelsController(SafeCancelTableController):
 
     def closed(self, info, is_ok):
         self._closed = True
+        self._requests.closed = True
         self.model.jobs = None
 
     @observe("model:jobs:completed")
@@ -260,61 +264,14 @@ class BrowseChannelsController(SafeCancelTableController):
     def _run_tab_request(
         self, tab, work, *, message, on_success, on_error, droppable=True
     ):
-        """Run ``work`` on a background thread for ``tab``.
-
-        When ``droppable`` is True, latest-request-wins semantics drop stale
-        replies. Non-droppable requests (token sign-in) supersede any listing
-        in flight and always apply their result while the tab stays open.
-        """
-        tab_key = id(tab)
-        req_id = self._tab_request_ids.get(tab_key, 0) + 1
-        self._tab_request_ids[tab_key] = req_id
-        tab.loading = True
-        tab.loading_message = message
-
-        if not droppable:
-            tab.signing_in = True
-
-        def worker():
-            try:
-                result = work()
-                error = None
-            except Exception as exc:
-                result = None
-                error = exc
-
-            GUI.invoke_later(
-                self._finish_tab_request,
-                tab,
-                req_id,
-                result,
-                error,
-                on_success,
-                on_error,
-                droppable,
-            )
-
-        threading.Thread(target=worker, name="plugin-channel-list", daemon=True).start()
-
-    def _finish_tab_request(
-        self, tab, req_id, result, error, on_success, on_error, droppable=True
-    ):
-        if not droppable:
-            tab.signing_in = False
-
-        if self._closed or tab not in self.model.tabs:
-            return
-
-        if droppable and self._tab_request_ids.get(id(tab)) != req_id:
-            return
-
-        tab.loading = False
-        tab.loading_message = ""
-
-        if error is None:
-            on_success(result)
-        else:
-            on_error(error)
+        self._requests.run(
+            tab,
+            work,
+            message=message,
+            on_success=on_success,
+            on_error=on_error,
+            droppable=droppable,
+        )
 
     def _load(self, tab, *, message):
         """Run the channel fetch on a background thread, applying the result
