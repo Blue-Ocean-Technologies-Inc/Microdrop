@@ -31,6 +31,9 @@ from microdrop_utils.system_config import is_rpi
 PKG = ".".join(__name__.split(".")[:-1])
 PKG_name = PKG.title().replace("_", " ")
 
+#: Envisage plugin id of PluginManagementPlugin.
+PLUGIN_ID = f"{PKG}.plugin"
+
 # Installed plugin packages advertise this entry-point group and ship this
 # TOML manifest (see PLUGIN_DEVELOPMENT.md).
 ENTRY_POINT_GROUP = "microdrop.plugins"
@@ -171,6 +174,10 @@ PLACEHOLDER_LOADING_COLORS = {False: GREY["dark"], True: GREY["lighter"]}
 
 #: Text style of a deferred pane's placeholder, before the colour.
 PLACEHOLDER_TEXT_STYLE = "font-size: 13pt; padding: 12px;"
+
+#: Inline status line shown at the bottom of plugin dialogs while a job or
+#: list load is running.
+INLINE_STATUS_STYLE_SHEET = f"color: {INFO_COLOR}; padding: 2px 4px;"
 
 #: Button labels for the uninstall dialog when dependency plugins would also be
 #: removed; the first option is the default (least destructive).

@@ -12,27 +12,45 @@
 and a new-plugins section (each hides when empty) + Update All / Later
 buttons. Pure presentation — the controller handles the buttons; the model
 supplies the HTML row text."""
-from traitsui.api import Action, Group, HTMLEditor, Item, VGroup, View
 
-update_all_action = Action(name="Update All", action="update_all",
-                           visible_when="object.has_updates")
+# Enthought library imports.
+from traitsui.api import Action, Group, HTMLEditor, Item, UItem, VGroup, View
+
+# Local imports.
+from .consts import INLINE_STATUS_STYLE_SHEET
+
+update_all_action = Action(
+    name="Update All",
+    action="update_all",
+    visible_when="object.has_updates",
+    enabled_when="not object.busy",
+)
 later_action = Action(name="Later", action="do_close")
 
 update_view = View(
     VGroup(
         Group(
-            Item("updates_html", show_label=False, style="custom",
-                 editor=HTMLEditor()),
+            Item("updates_html", show_label=False, style="custom", editor=HTMLEditor()),
             label="Updates available",
             show_border=True,
             visible_when="has_updates",
         ),
         Group(
-            Item("new_plugins_html", show_label=False, style="custom",
-                 editor=HTMLEditor()),
+            Item(
+                "new_plugins_html",
+                show_label=False,
+                style="custom",
+                editor=HTMLEditor(),
+            ),
             label="New plugins available",
             show_border=True,
             visible_when="has_new",
+        ),
+        UItem(
+            "status_text",
+            style="readonly",
+            visible_when="busy",
+            style_sheet=INLINE_STATUS_STYLE_SHEET,
         ),
     ),
     buttons=[update_all_action, later_action],

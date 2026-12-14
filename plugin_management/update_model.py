@@ -20,13 +20,14 @@ traits off the GUI thread; ``do_update_all`` only returns data.
 import html
 
 # Enthought library imports.
-from traits.api import Bool, Dict, HasTraits, Instance, List, Str, Tuple
+from traits.api import Bool, Dict, HasTraits, Instance, List, Str, Tuple, observe
 
 # Local imports.
 from . import package_installer
 from .browse_model import _version_key
 from .env_snapshot import EnvDiff
 from .errors import ChannelAccessError, InstallError
+from .jobs_model import PluginJobsModel
 from .plugin_dependencies import normalize_package_name
 
 # Logger import.
@@ -207,7 +208,31 @@ class UpdateDialogModel(HasTraits):
     has_updates = Bool(False)
     has_new = Bool(False)
 
+    #: Shared FIFO job queue (plugin-owned in the app, standalone otherwise).
+    jobs = Instance(PluginJobsModel)
+
+    #: Mirrored from ``jobs.busy`` so TraitsUI ``enabled_when``/``visible_when`` react.
+    busy = Bool(False)
+
+    #: Mirrored from ``jobs.status_text`` for the inline status line.
+    status_text = Str()
+
+    def _jobs_default(self):
+        return PluginJobsModel()
+
+    @observe("jobs.busy")
+    def _on_jobs_busy(self, event):
+        self.busy = bool(event.new) if self.jobs is not None else False
+
+    @observe("jobs.status_text")
+    def _on_jobs_status_text(self, event):
+        self.status_text = (event.new or "") if self.jobs is not None else ""
+
     def traits_init(self):
+        if self.jobs is not None:
+            self.busy = self.jobs.busy
+            self.status_text = self.jobs.status_text
+
         report = self.report
         self.has_updates = bool(report.updates)
         self.has_new = bool(report.new_plugins)

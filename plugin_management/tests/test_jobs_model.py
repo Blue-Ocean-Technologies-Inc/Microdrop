@@ -39,6 +39,7 @@ from plugin_management.job_cards import (
     uninstall_success_detail,
 )
 from plugin_management.jobs_model import PluginJobsModel
+from plugin_management.update_model import UpdateDialogModel, UpdateReport
 
 # Microdrop utils imports.
 from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
@@ -259,3 +260,22 @@ def test_failure_card_error_formatting():
     assert "Relaunch MicroDrop" in install_success_detail(False, "numpy upgraded")
     assert "numpy upgraded" in install_success_detail(False, "numpy upgraded")
     assert uninstall_success_detail(True) == "Removed and unloaded."
+
+
+def test_dialog_model_mirrors_jobs_busy_and_status_text():
+    dispatch, _pending, drain_one = _manual_dispatcher()
+    jobs = PluginJobsModel(dispatch=dispatch)
+    dialog_model = UpdateDialogModel(report=UpdateReport(), jobs=jobs)
+
+    assert dialog_model.busy is False
+    assert dialog_model.status_text == ""
+
+    jobs.submit("Installing Heater 2.1…", lambda: None)
+
+    assert dialog_model.busy is True
+    assert dialog_model.status_text == "Installing Heater 2.1…"
+
+    drain_one()
+
+    assert dialog_model.busy is False
+    assert dialog_model.status_text == ""

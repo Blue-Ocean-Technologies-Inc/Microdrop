@@ -27,6 +27,7 @@ from .browse_model import _DETAILS_CSS, _version_key
 from .consts import PLUGIN_CHANNEL_URL
 from .errors import InstallError
 from .group_manager import PluginGroupManager
+from .jobs_model import PluginJobsModel
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -143,6 +144,31 @@ class ManagePluginsModel(HasTraits):
 
     #: The Envisage application the Apply reconciles against.
     application = Any()
+
+    #: Shared FIFO job queue (plugin-owned in the app, standalone otherwise).
+    jobs = Instance(PluginJobsModel)
+
+    #: Mirrored from ``jobs.busy`` so TraitsUI ``enabled_when``/``visible_when`` react.
+    busy = Bool(False)
+
+    #: Mirrored from ``jobs.status_text`` for the inline status line.
+    status_text = Str()
+
+    def _jobs_default(self):
+        return PluginJobsModel()
+
+    def traits_init(self):
+        if self.jobs is not None:
+            self.busy = self.jobs.busy
+            self.status_text = self.jobs.status_text
+
+    @observe("jobs.busy")
+    def _on_jobs_busy(self, event):
+        self.busy = bool(event.new) if self.jobs is not None else False
+
+    @observe("jobs.status_text")
+    def _on_jobs_status_text(self, event):
+        self.status_text = (event.new or "") if self.jobs is not None else ""
 
     @observe("installed_selected")
     def _update_installed_details(self, event):

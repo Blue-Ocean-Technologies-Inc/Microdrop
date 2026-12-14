@@ -1,0 +1,368 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Plugin-owned runner for background plugin environment changes.
+
+Lives on ``PluginManagementPlugin`` (or standalone when a dialog is opened
+without the plugin) so post-job GUI work — hot-loading, unloading removed
+dependencies, re-enabling after a failed change, and posting notification
+cards — completes even if the dialog that started the job has already closed.
+"""
+
+# Enthought library imports.
+from traits.api import Any, Callable, HasTraits, Instance
+
+# Microdrop package imports.
+from microdrop_application.dialogs.pyface_wrapper import escape_html_multiline
+
+# Local imports.
+from . import package_installer
+from .env_snapshot import EnvDiff
+from .errors import InstallError
+from .hot_load import (
+    hot_load_installed,
+    unload_for_change,
+    unload_removed_dependencies,
+)
+from .i_plugin_group_manager import IPluginGroupManager
+from .job_cards import (
+    PluginJobCard,
+    channel_display_name,
+    install_success_detail,
+    short_error_cause,
+    target_label,
+    uninstall_success_detail,
+)
+from .jobs_model import PluginJobsModel
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
+
+def _esc(text):
+    return escape_html_multiline(str(text))
+
+
+class PluginJobRunner(HasTraits):
+    """Submits environment changes to ``jobs``, updates notification cards,
+    and performs post-job hot-load/unload work on the GUI thread."""
+
+    #: Shared FIFO job queue.
+    jobs = Instance(PluginJobsModel)
+
+    #: Running Envisage application, or None in standalone demos/tests.
+    application = Any()
+
+    #: PluginGroupManager service (resolved from ``application`` when None).
+    manager = Any()
+
+    #: Optional publisher override for tests; None uses notification_publisher.
+    post_notification = Callable()
+
+    def _jobs_default(self):
+        return PluginJobsModel()
+
+    def _resolve_manager(self):
+        if self.manager is not None:
+            return self.manager
+
+        if self.application is not None:
+            return self.application.get_service(IPluginGroupManager)
+
+        return None
+
+    def _make_card(self):
+        return PluginJobCard(post_notification=self.post_notification)
+
+    def _hot_load(self, dist_name, diff):
+        """None when applied live; otherwise the refusal reason."""
+        if self.application is None:
+            return "no running application to load it into"
+
+        manager = self._resolve_manager()
+
+        if manager is None:
+            return "the plugin-group manager is unavailable"
+
+        return hot_load_installed(self.application, manager, dist_name, diff)
+
+    def _unload_for_change(self, manifest_name, dist_name):
+        manager = self._resolve_manager()
+
+        if manager is None or self.application is None:
+            return
+
+        unload_for_change(manager, self.application, manifest_name, dist_name)
+
+    def _unload_removed_dependencies(self, diff, dist_name, captured_modules=None):
+        manager = self._resolve_manager()
+
+        if manager is None or self.application is None:
+            return None
+
+        return unload_removed_dependencies(
+            manager,
+            self.application,
+            diff,
+            dist_name,
+            captured_modules=captured_modules,
+        )
+
+    def _reenable_from_disk(self, dist_name):
+        """Re-register and re-enable ``dist_name`` from disk after a failed
+        pixi change rolled back the environment."""
+        reason = self._hot_load(dist_name, EnvDiff({}, {}, {}))
+
+        if reason is not None:
+            logger.warning(
+                f"could not re-enable '{dist_name}' after a failed change: {reason}"
+            )
+
+    def submit_install(
+        self, name, version, channel_url, *, work, on_relaunch_needed=None
+    ):
+        """Queue a fresh plugin install and post its running/final card."""
+        card = self._make_card()
+        target = target_label(name, version)
+        card.post_running(f"Installing {target}", channel_display_name(channel_url))
+
+        def on_success(result):
+            reason = self._hot_load(name, result.diff)
+            ok = reason is None
+            card.post_success(
+                f"{target} installed", install_success_detail(ok, reason or "")
+            )
+
+            if not ok and on_relaunch_needed is not None:
+                msg = f"Installed <b>{_esc(name)}</b> {_esc(version)}."
+                on_relaunch_needed(msg, reason or "")
+
+        def on_error(exc):
+            card.post_failure(f"{name} installation failed", exc)
+
+        self.jobs.submit(
+            f"Installing {target}…",
+            work,
+            on_success=on_success,
+            on_error=on_error,
+        )
+
+    def submit_install_version(
+        self,
+        label,
+        dist_name,
+        manifest_name,
+        version,
+        channel_url,
+        *,
+        work,
+        on_relaunch_needed=None,
+    ):
+        """Unload ``dist_name``, queue installing ``version``, then hot-load
+        or re-enable on failure."""
+        self._unload_for_change(manifest_name, dist_name)
+
+        card = self._make_card()
+        target = target_label(label, version)
+        card.post_running(f"Installing {target}", channel_display_name(channel_url))
+
+        def on_success(result):
+            reason = self._hot_load(dist_name, result.diff)
+            ok = reason is None
+            card.post_success(
+                f"{target} installed", install_success_detail(ok, reason or "")
+            )
+
+            if not ok and on_relaunch_needed is not None:
+                msg = f"Installed <b>{_esc(label)}</b> {_esc(version)}."
+                on_relaunch_needed(msg, reason or "")
+
+        def on_error(exc):
+            self._reenable_from_disk(dist_name)
+            card.post_failure(f"{label} installation failed", exc)
+
+        self.jobs.submit(
+            f"Installing {target}…",
+            work,
+            on_success=on_success,
+            on_error=on_error,
+        )
+
+    def submit_upgrade(
+        self,
+        label,
+        dist_name,
+        manifest_name,
+        version,
+        channel_url,
+        *,
+        work,
+        on_relaunch_needed=None,
+    ):
+        """Unload ``dist_name``, queue upgrading it, then hot-load or
+        re-enable on failure."""
+        self._unload_for_change(manifest_name, dist_name)
+
+        card = self._make_card()
+        target = target_label(label, version)
+        card.post_running(f"Upgrading {target}", channel_display_name(channel_url))
+
+        def on_success(result):
+            reason = self._hot_load(dist_name, result.diff)
+            ok = reason is None
+            card.post_success(
+                f"{target} upgraded", install_success_detail(ok, reason or "")
+            )
+
+            if not ok and on_relaunch_needed is not None:
+                msg = f"Upgraded <b>{_esc(label)}</b>."
+                on_relaunch_needed(msg, reason or "")
+
+        def on_error(exc):
+            self._reenable_from_disk(dist_name)
+            card.post_failure(f"{label} upgrade failed", exc)
+
+        self.jobs.submit(
+            f"Upgrading {target}…",
+            work,
+            on_success=on_success,
+            on_error=on_error,
+        )
+
+    def submit_uninstall(
+        self,
+        label,
+        dist_name,
+        manifest_name,
+        *,
+        work,
+        captured_modules=None,
+        on_relaunch_needed=None,
+    ):
+        """Unload ``dist_name``, queue uninstalling it, then clean up removed
+        dependencies or re-enable on failure."""
+        self._unload_for_change(manifest_name, dist_name)
+
+        card = self._make_card()
+        card.post_running(f"Uninstalling {label}")
+
+        def on_success(result):
+            reason = self._unload_removed_dependencies(
+                result.diff, dist_name, captured_modules=captured_modules
+            )
+            ok = not result.requires_relaunch and reason is None
+            card.post_success(
+                f"{label} uninstalled", uninstall_success_detail(ok, reason or "")
+            )
+
+            if not ok and on_relaunch_needed is not None:
+                msg = f"Uninstalled <b>{_esc(label)}</b>."
+                on_relaunch_needed(msg, reason or "")
+
+        def on_error(exc):
+            self._reenable_from_disk(dist_name)
+            card.post_failure(f"{label} uninstall failed", exc)
+
+        self.jobs.submit(
+            f"Uninstalling {label}…",
+            work,
+            on_success=on_success,
+            on_error=on_error,
+        )
+
+    def submit_bulk_update(self, updates, *, work):
+        """Unload updated plugins, queue the bulk update, and report via card."""
+        manager = self._resolve_manager()
+        names = [name for name, _installed, _latest in updates]
+
+        if manager is not None and self.application is not None:
+            norm = manager._norm_dist
+            updating = {norm(name) for name in names}
+
+            for (
+                manifest_name,
+                _label,
+                dist_name,
+                _groups,
+            ) in manager.installed_plugins():
+                if norm(dist_name) in updating:
+                    unload_for_change(
+                        manager, self.application, manifest_name, dist_name
+                    )
+
+        count = len(updates)
+        noun = "plugin" if count == 1 else "plugins"
+        card = self._make_card()
+        card.post_running(f"Updating {count} {noun}", ", ".join(names))
+
+        def on_success(result):
+            succeeded, failed = result
+
+            for name, _err in failed:
+                self._reenable_from_disk(name)
+
+            refusals = []
+
+            for name, change in succeeded:
+                reason = self._hot_load(name, change.diff)
+
+                if reason is not None:
+                    refusals.append((name, reason))
+
+            if not failed:
+                ok = not refusals
+                relaunch_reason = "; ".join(
+                    f"{name}: {reason}" for name, reason in refusals
+                )
+                card.post_success(
+                    f"Updated {count} {noun}",
+                    install_success_detail(ok, relaunch_reason),
+                )
+
+                return
+
+            causes = "; ".join(
+                f"{name}: {short_error_cause(InstallError(err))}"
+                for name, err in failed
+            )
+
+            if succeeded:
+                card.post_failure(
+                    f"Updated {len(succeeded)} of {count} plugins", causes
+                )
+            else:
+                card.post_failure("Plugin update failed", causes)
+
+        def on_error(exc):
+            for name in names:
+                self._reenable_from_disk(name)
+
+            card.post_failure("Plugin update failed", exc)
+
+        self.jobs.submit(
+            f"Updating {count} {noun}…",
+            work,
+            on_success=on_success,
+            on_error=on_error,
+        )
+
+    def submit_channel_cleanup(self, preferences, post_cleanup=None):
+        """Queue removing unused added channels from the pixi manifest."""
+        self.jobs.submit(
+            "Cleaning up removed channel…",
+            lambda: package_installer.remove_unused_added_channels(
+                preferences=preferences
+            ),
+            on_success=(lambda _r: post_cleanup())
+            if post_cleanup is not None
+            else None,
+        )

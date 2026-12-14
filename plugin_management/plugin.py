@@ -35,6 +35,7 @@ from traits.api import Any, Bool, Instance, List, Str, observe
 
 # Microdrop package imports.
 from microdrop_application.consts import PKG as microdrop_application_PKG
+from microdrop_application.dialogs.pyface_wrapper import YES, confirm
 from microdrop_status_bar.consts import STATUS_BAR_ICONS
 from notifications.consts import (
     NOTIFICATION_CATEGORIES,
@@ -53,7 +54,7 @@ from microdrop_utils.tasks_runtime_helpers import restore_saved_task_layout
 from . import external_plugins, package_installer
 from .consts import (
     LOAD_STATUS_SECTION_ID,
-    PKG,
+    PLUGIN_ID,
     PLUGIN_MANAGEMENT_CATEGORIES,
     PLUGIN_MANAGEMENT_TUTORIAL_HTML_PATH,
     PKG_name,
@@ -76,7 +77,7 @@ logger = get_logger(__name__)
 class PluginManagementPlugin(Plugin):
     """Reactive pane/menu mounting + the plugin-group manager service + UI."""
 
-    id = PKG + ".plugin"
+    id = PLUGIN_ID
     name = f"{PKG_name} Plugin"
 
     #: The task whose Tools menu we contribute to.
@@ -108,6 +109,9 @@ class PluginManagementPlugin(Plugin):
 
     #: Plugin-owned FIFO job queue for background environment changes.
     jobs = Instance("plugin_management.jobs_model.PluginJobsModel")
+
+    #: Plugin-owned runner executing post-job GUI work independently of dialogs.
+    job_runner = Instance("plugin_management.job_runner.PluginJobRunner")
 
     #: Keeps the indicator in step with the application's load records.
     _load_status_indicator = Instance(
@@ -229,6 +233,42 @@ class PluginManagementPlugin(Plugin):
         from .jobs_model import PluginJobsModel
 
         return PluginJobsModel()
+
+    def _job_runner_default(self):
+        from .job_runner import PluginJobRunner
+
+        return PluginJobRunner(
+            jobs=self.jobs,
+            application=self.application,
+            manager=self._create_plugin_group_manager(),
+        )
+
+    @observe("application:window_closing")
+    def _confirm_exit_while_jobs_busy(self, event):
+        """Ask before quitting while a background plugin change is running."""
+        window_event = event.new
+
+        if window_event is None or window_event.veto or not self.jobs.busy:
+            return
+
+        windows = getattr(self.application, "windows", ())
+        explicit_exit = getattr(self.application, "_explicit_exit", False)
+
+        if len(windows) > 1 and not explicit_exit:
+            return
+
+        choice = confirm(
+            parent=None,
+            title="Plugin change in progress",
+            message=(
+                "A plugin change is still running. Quitting now can leave "
+                "the environment half-changed."
+            ),
+            cancel=False,
+        )
+
+        if choice != YES:
+            window_event.veto = True
 
     def _notification_sections_default(self):
         from .load_status_section import PluginLoadStatusSection
@@ -463,6 +503,12 @@ class PluginManagementPlugin(Plugin):
                 f"plugin update check: {len(report.updates)} update(s), "
                 f"{len(report.new_plugins)} new plugin(s)"
             )
-            GUI.invoke_later(show_update_dialog, report, self.application)
+            GUI.invoke_later(
+                show_update_dialog,
+                report,
+                self.application,
+                self.jobs,
+                self.job_runner,
+            )
 
         return plugin_update_check

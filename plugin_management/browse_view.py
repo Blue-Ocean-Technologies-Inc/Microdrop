@@ -43,7 +43,7 @@ from microdrop_style.icons.icons import ICON_REFRESH
 from microdrop_utils.traitsui_qt_helpers import EnumSelectColumn, ObjectColumn
 
 # Local imports.
-from .consts import CHANNEL_URL_TOOLTIP
+from .consts import CHANNEL_URL_TOOLTIP, INLINE_STATUS_STYLE_SHEET
 
 # The Refresh action's label is the Material Symbols refresh glyph; the
 # controller renders it by applying the icon font to the toolbar.
@@ -57,7 +57,9 @@ add_channel_action = Action(
     action="add_channel",
     tooltip="List the plugins of another conda channel in a tab of its own",
 )
-install_action = Action(name="Install", action="install_selected")
+install_action = Action(
+    name="Install", action="install_selected", enabled_when="not object.busy"
+)
 close_action = Action(name="Close", action="do_close")
 
 _packages_table = TableEditor(
@@ -112,15 +114,23 @@ channel_page_view = View(
 
 #: The Browse Plugins window (a BrowseChannelsModel).
 browse_view = View(
-    UItem(
-        "tabs",
-        style="custom",
-        editor=ListEditor(
-            use_notebook=True,
-            page_name=".title",
-            selected="selected_tab",
-            view=channel_page_view,
-            deletable=False,
+    VGroup(
+        UItem(
+            "tabs",
+            style="custom",
+            editor=ListEditor(
+                use_notebook=True,
+                page_name=".title",
+                selected="selected_tab",
+                view=channel_page_view,
+                deletable=False,
+            ),
+        ),
+        UItem(
+            "status_text",
+            style="readonly",
+            visible_when="busy",
+            style_sheet=INLINE_STATUS_STYLE_SHEET,
         ),
     ),
     toolbar=ToolBar(refresh_action, show_tool_names=True),

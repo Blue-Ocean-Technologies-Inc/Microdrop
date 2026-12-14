@@ -13,7 +13,7 @@ tab first, then one tab per channel the user added. Adding or removing a
 channel saves the list at once; a token is never part of it."""
 
 # Enthought library imports.
-from traits.api import HasTraits, Instance, List, Str
+from traits.api import Bool, HasTraits, Instance, List, Str, observe
 
 # Local imports.
 from . import external_plugins, package_installer
@@ -27,6 +27,7 @@ from .channels import (
 )
 from .consts import PLUGIN_CHANNEL_URL
 from .errors import InstallError
+from .jobs_model import PluginJobsModel
 from .plugin_dependencies import normalize_package_name
 
 # Logger import.
@@ -86,6 +87,31 @@ class BrowseChannelsModel(HasTraits):
     #: The tab shown; Install and Refresh act on it.
     selected_tab = Instance(BrowsePluginsModel)
 
+    #: Shared FIFO job queue (plugin-owned in the app, standalone otherwise).
+    jobs = Instance(PluginJobsModel)
+
+    #: Mirrored from ``jobs.busy`` so TraitsUI ``enabled_when``/``visible_when`` react.
+    busy = Bool(False)
+
+    #: Mirrored from ``jobs.status_text`` for the inline status line.
+    status_text = Str()
+
+    def _jobs_default(self):
+        return PluginJobsModel()
+
+    def traits_init(self):
+        if self.jobs is not None:
+            self.busy = self.jobs.busy
+            self.status_text = self.jobs.status_text
+
+    @observe("jobs.busy")
+    def _on_jobs_busy(self, event):
+        self.busy = bool(event.new) if self.jobs is not None else False
+
+    @observe("jobs.status_text")
+    def _on_jobs_status_text(self, event):
+        self.status_text = (event.new or "") if self.jobs is not None else ""
+
     def _preferences_default(self):
         return plugin_channels_preferences()
 
@@ -126,7 +152,7 @@ class BrowseChannelsModel(HasTraits):
 
         return tab
 
-    def remove_channel(self, tab):
+    def remove_channel(self, tab, *, remove_from_manifest=True):
         """Forget an added channel: drop its tab and saved URL, and remove its
         cached list unless the workspace manifest still lists the channel —
         uninstalling its last plugin drops it from the manifest and deletes
@@ -138,8 +164,10 @@ class BrowseChannelsModel(HasTraits):
         self.tabs.remove(tab)
         self._save()
         self.selected_tab = self.tabs[0]
-        package_installer.remove_unused_added_channels(preferences=self.preferences)
-        self._drop_channel_cache_unless_in_manifest(tab.channel_url)
+
+        if remove_from_manifest:
+            package_installer.remove_unused_added_channels(preferences=self.preferences)
+            self._drop_channel_cache_unless_in_manifest(tab.channel_url)
 
     def _drop_channel_cache_unless_in_manifest(self, channel_url):
         """Delete ``channel_url``'s cached list when the workspace manifest no

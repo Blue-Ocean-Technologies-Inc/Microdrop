@@ -20,6 +20,7 @@ those Events land here, where dialogs + threading are allowed.
 """
 
 # Standard library imports.
+import weakref
 import webbrowser
 
 # Enthought library imports.
@@ -47,13 +48,8 @@ from .browse_channels_model import BrowseChannelsModel
 from .browse_controller import BrowseChannelsController
 from .browse_view import browse_view
 from .consts import UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE
-from .env_snapshot import EnvDiff
-from .hot_load import (
-    capture_dist_top_modules,
-    hot_load_installed,
-    unload_for_change,
-    unload_removed_dependencies,
-)
+from .hot_load import capture_dist_top_modules
+from .job_runner import PluginJobRunner
 from .plugin_dependencies import normalize_package_name
 from .relaunch import finish_change
 
@@ -76,6 +72,12 @@ class ManagePluginsController(SafeCancelTableController):
 
     task = Instance(Task)
 
+    #: Plugin-owned runner for background environment jobs (standalone default).
+    job_runner = Instance(PluginJobRunner)
+
+    #: True once the dialog has closed; guards against late updates/relaunch prompts.
+    _closed = Bool(False)
+
     # --- Installed Packages details-pane collapse (state lives on the handler;
     #     the view binds the button + visible_when to these) ---
     toggle_details = Button()
@@ -86,6 +88,29 @@ class ManagePluginsController(SafeCancelTableController):
     # cancelled selection (so the revert doesn't re-prompt).
     _suppress_version = Bool(False)
 
+    def _runner(self):
+        if self.job_runner is not None:
+            return self.job_runner
+
+        return PluginJobRunner(
+            jobs=self.model.jobs,
+            application=self.model.application,
+            manager=self.model.manager,
+        )
+
+    def _relaunch_if_open(self):
+        controller_ref = weakref.ref(self)
+
+        def offer(msg_html, reason):
+            controller = controller_ref()
+
+            if controller is None or controller._closed:
+                return
+
+            finish_change(controller.task, msg_html, False, reason)
+
+        return offer
+
     # --- lifecycle: wire per-row installed-package Events -----------------
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
@@ -93,6 +118,18 @@ class ManagePluginsController(SafeCancelTableController):
         self._tighten_splitters(info.ui.control)
 
         return True
+
+    def closed(self, info, is_ok):
+        self._closed = True
+        self.model.jobs = None
+
+    @observe("model:jobs:completed")
+    def _on_job_completed(self, event):
+        if self._closed:
+            return
+
+        self.model.refresh()
+        self.model.refresh_installed()
 
     # --- details-pane collapse ---
     @observe("toggle_details")
@@ -134,7 +171,11 @@ class ManagePluginsController(SafeCancelTableController):
 
     # --- Install: open the Browse Plugins dialog (a tab per channel) ---
     def install_plugin(self, info):
-        browse = BrowseChannelsController(model=BrowseChannelsModel(), task=self.task)
+        browse = BrowseChannelsController(
+            model=BrowseChannelsModel(jobs=self.model.jobs),
+            task=self.task,
+            job_runner=self._runner(),
+        )
         browse.edit_traits(view=browse_view, kind="livemodal")
         # Browse's own hot-load may have registered + enabled a new plugin
         # live; refresh so the Installed Packages table reflects it without
@@ -193,21 +234,17 @@ class ManagePluginsController(SafeCancelTableController):
             self._set_row_version(row, old_version)  # revert the dropdown
             return
         label, dist = row.label, row.dist_name
-        # Unload + purge first so the new version's code is genuinely
-        # importable — an in-place version change hot-loads like an install.
-        unload_for_change(
-            self.model.manager, self.model.application, row.manifest_name, dist
-        )
-        self._run(
-            lambda: self.model.do_install_version(
-                dist, new_version, channel_url=row.channel_url
+        channel_url = row.channel_url
+        self._runner().submit_install_version(
+            label,
+            dist,
+            row.manifest_name,
+            new_version,
+            channel_url,
+            work=lambda: self.model.do_install_version(
+                dist, new_version, channel_url=channel_url
             ),
-            title="Installing version",
-            message=f"Installing {label} {new_version}…",
-            done=lambda r: self._finish_install_change(
-                f"Installed <b>{_esc(label)}</b> {_esc(new_version)}.", dist, r
-            ),
-            error=lambda e: self._reenable_from_disk(dist),
+            on_relaunch_needed=self._relaunch_if_open(),
         )
 
     @observe("model:installed_rows:items:upgrade")
@@ -228,17 +265,15 @@ class ManagePluginsController(SafeCancelTableController):
         ):
             return
 
-        unload_for_change(
-            self.model.manager, self.model.application, row.manifest_name, dist
-        )
-        self._run(
-            lambda: self.model.do_upgrade(dist, channel_url=row.channel_url),
-            title="Upgrading plugin",
-            message=f"Upgrading {label}…",
-            done=lambda r: self._finish_install_change(
-                f"Upgraded <b>{_esc(label)}</b>.", dist, r
-            ),
-            error=lambda e: self._reenable_from_disk(dist),
+        channel_url = row.channel_url
+        self._runner().submit_upgrade(
+            label,
+            dist,
+            row.manifest_name,
+            latest,
+            channel_url,
+            work=lambda: self.model.do_upgrade(dist, channel_url=channel_url),
+            on_relaunch_needed=self._relaunch_if_open(),
         )
 
     def _dependency_labels(self, dependencies):
@@ -302,18 +337,13 @@ class ManagePluginsController(SafeCancelTableController):
             else:
                 return
 
-        unload_for_change(self.model.manager, self.model.application, manifest, dist)
-        self._run(
-            lambda: self.model.do_uninstall(dist, keep=keep),
-            title="Uninstalling plugin",
-            message=f"Removing {label}…",
-            done=lambda r: self._finish_uninstall_change(
-                f"Uninstalled <b>{_esc(label)}</b>.",
-                dist,
-                r,
-                captured_modules=captured_modules,
-            ),
-            error=lambda e: self._reenable_from_disk(dist),
+        self._runner().submit_uninstall(
+            label,
+            dist,
+            manifest,
+            work=lambda: self.model.do_uninstall(dist, keep=keep),
+            captured_modules=captured_modules,
+            on_relaunch_needed=self._relaunch_if_open(),
         )
 
     # --- helpers ---
@@ -329,52 +359,6 @@ class ManagePluginsController(SafeCancelTableController):
         run_with_wait(
             work, title=title, message=message, on_success=done, on_error=_on_error
         )
-
-    def _reenable_from_disk(self, dist_name):
-        """GUI thread: a failed pixi step left the plugin unloaded + purged
-        while its files are still on disk (install rolls back). Re-register
-        and re-enable from disk so the failure costs only the error dialog —
-        an empty diff passes the gate, and the purge means fresh imports."""
-        reason = hot_load_installed(
-            self.model.application, self.model.manager, dist_name, EnvDiff({}, {}, {})
-        )
-        if reason is not None:
-            logger.warning(
-                f"could not re-enable '{dist_name}' after a failed change: {reason}"
-            )
-        self.model.refresh()
-        self.model.refresh_installed()
-
-    def _finish_install_change(self, msg_html, dist_name, result):
-        """GUI thread: apply an install/upgrade live if safe, rebuild BOTH
-        tables (the hot-load may have registered + enabled new groups — a
-        stale Groups row would let a later Apply silently disable them), and
-        report, naming the refusal reason when a relaunch is still needed."""
-        reason = hot_load_installed(
-            self.model.application, self.model.manager, dist_name, result.diff
-        )
-        self.model.refresh()
-        self.model.refresh_installed()
-        finish_change(self.task, msg_html, reason is None, reason or "")
-
-    def _finish_uninstall_change(
-        self, msg_html, dist_name, result, captured_modules=None
-    ):
-        """GUI thread: unload any plugin dependencies pixi removed alongside
-        ``dist_name``, rebuild both tables, and report the outcome."""
-        reason = unload_removed_dependencies(
-            self.model.manager,
-            self.model.application,
-            result.diff,
-            dist_name,
-            captured_modules=captured_modules,
-        )
-
-        self.model.refresh()
-        self.model.refresh_installed()
-
-        ok = not result.requires_relaunch and reason is None
-        finish_change(self.task, msg_html, ok, reason or "")
 
     def _set_row_version(self, row, version):
         """Revert a cancelled dropdown selection without re-triggering the

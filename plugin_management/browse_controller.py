@@ -20,11 +20,14 @@ return data and the GUI-thread callbacks apply it (models are
 mutated on the GUI thread only). The token is taken out of its field before
 the worker starts and is never put into a message here."""
 
+# Standard library imports.
+import weakref
+
 # Enthought library imports.
 from pyface.api import GUI
 from pyface.qt import QtWidgets
 from pyface.tasks.api import Task
-from traits.api import Instance, observe
+from traits.api import Bool, Instance, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
@@ -56,8 +59,7 @@ from .channels import (
 )
 from .consts import PLUGIN_CHANNEL_URL
 from .errors import ChannelAccessError, ChannelNotFoundError, InstallError
-from .hot_load import hot_load_installed
-from .i_plugin_group_manager import IPluginGroupManager
+from .job_runner import PluginJobRunner
 from .plugin_dependencies import normalize_package_name
 from .relaunch import finish_change
 
@@ -185,6 +187,46 @@ class BrowseChannelsController(SafeCancelTableController):
 
     task = Instance(Task)
 
+    #: Plugin-owned runner for background environment jobs (standalone default).
+    job_runner = Instance(PluginJobRunner)
+
+    #: True once the dialog has closed; guards against late updates/relaunch prompts.
+    _closed = Bool(False)
+
+    def _runner(self):
+        if self.job_runner is not None:
+            return self.job_runner
+
+        application = getattr(getattr(self.task, "window", None), "application", None)
+
+        return PluginJobRunner(jobs=self.model.jobs, application=application)
+
+    def _relaunch_if_open(self):
+        controller_ref = weakref.ref(self)
+
+        def offer(msg_html, reason):
+            controller = controller_ref()
+
+            if controller is None or controller._closed:
+                return
+
+            finish_change(controller.task, msg_html, False, reason)
+
+        return offer
+
+    def closed(self, info, is_ok):
+        self._closed = True
+        self.model.jobs = None
+
+    @observe("model:jobs:completed")
+    def _on_job_completed(self, event):
+        if self._closed:
+            return
+
+        for loaded_tab in self.model.tabs:
+            if loaded_tab.loaded:
+                loaded_tab.drop_installed()
+
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
         style_icon_toolbar(getattr(info.ui, "control", None))
@@ -285,7 +327,18 @@ class BrowseChannelsController(SafeCancelTableController):
         if confirm(parent=None, title="Remove channel?", message=message) != YES:
             return
 
-        self.model.remove_channel(tab)
+        self.model.remove_channel(tab, remove_from_manifest=False)
+        channel_url = tab.channel_url
+        prefs = self.model.preferences
+        model_ref = weakref.ref(self.model)
+
+        def drop_cache():
+            model = model_ref()
+
+            if model is not None:
+                model._drop_channel_cache_unless_in_manifest(channel_url)
+
+        self._runner().submit_channel_cleanup(prefs, post_cleanup=drop_cache)
 
     @observe("model:tabs:items:sign_in")
     def _on_sign_in(self, event):
@@ -403,47 +456,13 @@ class BrowseChannelsController(SafeCancelTableController):
         if consent != YES:
             return
 
-        run_with_wait(
-            lambda: tab.do_install(pkg.name, pkg.version),
-            title="Installing plugin",
-            message=f"Installing {pkg.name} {pkg.version}…",
-            on_success=lambda r: self._finish_install(pkg, r),
-            on_error=lambda e: error_dialog(
-                parent=None, title="Install failed", message=str(e)
-            ),
+        self._runner().submit_install(
+            pkg.name,
+            pkg.version,
+            tab.channel_url,
+            work=lambda: tab.do_install(pkg.name, pkg.version),
+            on_relaunch_needed=self._relaunch_if_open(),
         )
-
-    def _finish_install(self, pkg, result):
-        """GUI thread: try to apply the install live, drop the now-installed
-        row from every loaded tab, then report — naming the refusal reason
-        when a relaunch is still needed."""
-        reason = self._hot_load(pkg.name, result)
-        ok = reason is None
-
-        for loaded_tab in self.model.tabs:
-            if loaded_tab.loaded:
-                loaded_tab.drop_installed()
-
-        name = escape_html_multiline(pkg.name)
-        version = escape_html_multiline(pkg.version)
-        verb = "Installed and enabled" if ok else "Installed"
-        finish_change(self.task, f"{verb} <b>{name}</b> {version}.", ok, reason or "")
-
-    def _hot_load(self, dist_name, result):
-        """None when applied live; otherwise the refusal reason. Refuses
-        whenever the live application or its group manager is unreachable —
-        e.g. the standalone installer demo."""
-        application = getattr(getattr(self.task, "window", None), "application", None)
-
-        if application is None:
-            return "no running application to load it into"
-
-        manager = application.get_service(IPluginGroupManager)
-
-        if manager is None:
-            return "the plugin-group manager is unavailable"
-
-        return hot_load_installed(application, manager, dist_name, result.diff)
 
     def do_close(self, info):
         info.ui.dispose()
