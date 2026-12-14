@@ -57,8 +57,7 @@ def _esc(text):
 
 
 def confirm_exit_while_jobs_busy(application, jobs, window_event):
-    """Veto window close unless the user confirms quitting mid-job; shut the
-    queue down when they confirm."""
+    """Veto window close unless the user confirms quitting mid-job."""
     if window_event is None or window_event.veto or not jobs.busy:
         return
 
@@ -80,8 +79,6 @@ def confirm_exit_while_jobs_busy(application, jobs, window_event):
 
     if choice != YES:
         window_event.veto = True
-    else:
-        jobs.shutdown()
 
 
 class PluginJobRunner(HasTraits):
@@ -159,13 +156,42 @@ class PluginJobRunner(HasTraits):
                 f"could not re-enable '{dist_name}' after a failed change: {reason}"
             )
 
+    def _submit_with_card(
+        self,
+        label,
+        work,
+        card,
+        running_title,
+        running_detail="",
+        *,
+        on_success=None,
+        on_error=None,
+        prepare=None,
+    ):
+        """Submit ``work`` and post the running card only if accepted."""
+        accepted = self.jobs.submit(
+            label,
+            work,
+            on_success=on_success,
+            on_error=on_error,
+            prepare=prepare,
+        )
+
+        if not accepted:
+            logger.warning(f"Plugin job not queued ({label}); skipping card.")
+
+            return False
+
+        card.post_running(running_title, running_detail)
+
+        return True
+
     def submit_install(
         self, name, version, channel_url, *, work, on_relaunch_needed=None
     ):
         """Queue a fresh plugin install and post its running/final card."""
         card = self._make_card()
         target = target_label(name, version)
-        card.post_running(f"Installing {target}", channel_display_name(channel_url))
 
         def on_success(result):
             reason = self._hot_load(name, result.diff)
@@ -181,9 +207,12 @@ class PluginJobRunner(HasTraits):
         def on_error(exc):
             card.post_failure(f"{name} installation failed", exc)
 
-        self.jobs.submit(
+        return self._submit_with_card(
             f"Installing {target}…",
             work,
+            card,
+            f"Installing {target}",
+            channel_display_name(channel_url),
             on_success=on_success,
             on_error=on_error,
         )
@@ -203,7 +232,6 @@ class PluginJobRunner(HasTraits):
         hot-load or re-enable on failure."""
         card = self._make_card()
         target = target_label(label, version)
-        card.post_running(f"Installing {target}", channel_display_name(channel_url))
 
         def prepare():
             self._unload_for_change(manifest_name, dist_name)
@@ -223,9 +251,12 @@ class PluginJobRunner(HasTraits):
             self._reenable_from_disk(dist_name)
             card.post_failure(f"{label} installation failed", exc)
 
-        self.jobs.submit(
+        return self._submit_with_card(
             f"Installing {target}…",
             work,
+            card,
+            f"Installing {target}",
+            channel_display_name(channel_url),
             on_success=on_success,
             on_error=on_error,
             prepare=prepare,
@@ -246,7 +277,6 @@ class PluginJobRunner(HasTraits):
         or re-enable on failure."""
         card = self._make_card()
         target = target_label(label, version)
-        card.post_running(f"Upgrading {target}", channel_display_name(channel_url))
 
         def prepare():
             self._unload_for_change(manifest_name, dist_name)
@@ -266,9 +296,12 @@ class PluginJobRunner(HasTraits):
             self._reenable_from_disk(dist_name)
             card.post_failure(f"{label} upgrade failed", exc)
 
-        self.jobs.submit(
+        return self._submit_with_card(
             f"Upgrading {target}…",
             work,
+            card,
+            f"Upgrading {target}",
+            channel_display_name(channel_url),
             on_success=on_success,
             on_error=on_error,
             prepare=prepare,
@@ -287,7 +320,6 @@ class PluginJobRunner(HasTraits):
         """Unload ``dist_name`` when the job starts, uninstall it, then clean up
         removed dependencies or re-enable on failure."""
         card = self._make_card()
-        card.post_running(f"Uninstalling {label}")
 
         def prepare():
             self._unload_for_change(manifest_name, dist_name)
@@ -309,9 +341,11 @@ class PluginJobRunner(HasTraits):
             self._reenable_from_disk(dist_name)
             card.post_failure(f"{label} uninstall failed", exc)
 
-        self.jobs.submit(
+        return self._submit_with_card(
             f"Uninstalling {label}…",
             work,
+            card,
+            f"Uninstalling {label}",
             on_success=on_success,
             on_error=on_error,
             prepare=prepare,
@@ -324,7 +358,6 @@ class PluginJobRunner(HasTraits):
         count = len(updates)
         noun = "plugin" if count == 1 else "plugins"
         card = self._make_card()
-        card.post_running(f"Updating {count} {noun}", ", ".join(names))
 
         def prepare():
             manager = self._resolve_manager()
@@ -398,9 +431,12 @@ class PluginJobRunner(HasTraits):
 
             card.post_failure("Plugin update failed", exc)
 
-        self.jobs.submit(
+        return self._submit_with_card(
             f"Updating {count} {noun}…",
             work,
+            card,
+            f"Updating {count} {noun}",
+            ", ".join(names),
             on_success=on_success,
             on_error=on_error,
             prepare=prepare,
@@ -418,10 +454,15 @@ class PluginJobRunner(HasTraits):
             )
             package_installer.remove_unused_added_channels(preferences=current)
 
-        self.jobs.submit(
+        accepted = self.jobs.submit(
             "Cleaning up removed channel…",
             cleanup,
             on_success=(lambda _r: post_cleanup())
             if post_cleanup is not None
             else None,
         )
+
+        if not accepted:
+            logger.warning("Channel cleanup job not queued.")
+
+        return accepted

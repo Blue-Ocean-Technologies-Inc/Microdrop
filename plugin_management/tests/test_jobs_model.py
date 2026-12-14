@@ -13,6 +13,7 @@
 # Standard library imports.
 import logging
 import threading
+from types import SimpleNamespace
 
 # Enthought library imports.
 from traits.api import HasTraits, Instance, List, observe
@@ -25,6 +26,7 @@ from notifications.consts import (
     SEVERITY_SUCCESS,
     NotificationMessage,
 )
+from plugin_management import job_runner
 from plugin_management.consts import PKG, PLUGIN_CHANNEL_URL, PLUGIN_JOBS_CATEGORY_ID
 from plugin_management.errors import (
     ChannelAccessError,
@@ -38,7 +40,7 @@ from plugin_management.job_cards import (
     short_error_cause,
     uninstall_success_detail,
 )
-from plugin_management.job_runner import PluginJobRunner
+from plugin_management.job_runner import PluginJobRunner, confirm_exit_while_jobs_busy
 from plugin_management.jobs_model import PluginJobsModel
 from plugin_management.package_installer import EnvChangeResult
 from plugin_management.update_model import UpdateDialogModel, UpdateReport
@@ -470,3 +472,44 @@ def test_job_waits_for_and_holds_environment_lock():
 
     assert busy_states == [True, True, True]
     assert environment_lock.is_busy() is False
+
+
+def test_confirm_exit_while_jobs_busy_keeps_queue_alive(monkeypatch):
+    dispatch, _pending, _drain_one = _manual_dispatcher()
+    jobs = PluginJobsModel(dispatch=dispatch)
+    jobs.busy = True
+    app = SimpleNamespace(windows=[object()], _explicit_exit=False)
+
+    monkeypatch.setattr(job_runner, "confirm", lambda **kw: job_runner.YES)
+    event = SimpleNamespace(veto=False)
+
+    confirm_exit_while_jobs_busy(app, jobs, event)
+
+    assert event.veto is False
+    assert not jobs._stopped.is_set()
+
+    monkeypatch.setattr(job_runner, "confirm", lambda **kw: "no")
+    vetoed = SimpleNamespace(veto=False)
+
+    confirm_exit_while_jobs_busy(app, jobs, vetoed)
+
+    assert vetoed.veto is True
+    assert not jobs._stopped.is_set()
+
+
+def test_runner_skips_running_card_when_submit_refused(caplog):
+    dispatch, _pending, _drain_one = _manual_dispatcher()
+    jobs = PluginJobsModel(dispatch=dispatch)
+    jobs.shutdown()
+
+    cards = []
+    runner = PluginJobRunner(jobs=jobs, post_notification=cards.append)
+
+    with caplog.at_level(logging.WARNING):
+        accepted = runner.submit_install(
+            "heater", "1.0", PLUGIN_CHANNEL_URL, work=lambda: None
+        )
+
+    assert accepted is False
+    assert cards == []
+    assert "not queued" in caplog.text

@@ -316,7 +316,8 @@ class ManagePluginsController(SafeCancelTableController):
             return
         label, dist = row.label, row.dist_name
         channel_url = row.channel_url
-        self._runner().submit_install_version(
+
+        if not self._runner().submit_install_version(
             label,
             dist,
             row.manifest_name,
@@ -326,7 +327,8 @@ class ManagePluginsController(SafeCancelTableController):
                 dist, channel_url, version=new_version
             ),
             on_relaunch_needed=self._relaunch_if_open(),
-        )
+        ):
+            self._set_row_version(row, old_version)
 
     @observe("model:installed_rows:items:upgrade")
     def _on_upgrade(self, event):
