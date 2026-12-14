@@ -21,7 +21,7 @@ from plugin_management import (
     paths,
 )
 from plugin_management.browse_channels_model import BrowseChannelsModel
-from plugin_management.browse_model import BrowsePluginsModel
+from plugin_management.browse_model import AvailablePackage, BrowsePluginsModel
 from plugin_management.channels import channel_index_file, plugin_channels_preferences
 from plugin_management.consts import PLUGIN_CHANNEL_URL
 
@@ -208,3 +208,28 @@ def test_remove_channel_message_explains_reappearance_when_in_use():
     assert "reappear" not in unused_msg
     assert "reappear" in in_use_msg
     assert "sign in" in in_use_msg
+
+
+def test_finish_install_drops_installed_plugin_from_every_loaded_tab(
+    channels_file, monkeypatch
+):
+    model = _model(channels_file)
+    other = model.add_channel(LAB)
+    unloaded = model.add_channel("https://prefix.dev/unloaded")
+
+    shared = [{"name": "shared-plugin", "version": "1.0.0"}]
+    model.tabs[0].set_packages(shared, stale=False)
+    other.set_packages(shared, stale=False)
+
+    monkeypatch.setattr(
+        package_installer, "installed_plugin_dists", lambda: {"shared-plugin": "1.0.0"}
+    )
+    monkeypatch.setattr(browse_controller, "finish_change", lambda *args: None)
+
+    controller = browse_controller.BrowseChannelsController(model=model)
+    pkg = AvailablePackage(name="shared-plugin", version="1.0.0")
+    controller._finish_install(pkg, result=None)
+
+    assert model.tabs[0].packages == []
+    assert other.packages == []
+    assert not unloaded.loaded

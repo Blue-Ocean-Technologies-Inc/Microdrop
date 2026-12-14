@@ -381,19 +381,22 @@ class BrowseChannelsController(SafeCancelTableController):
             lambda: tab.do_install(pkg.name, pkg.version),
             title="Installing plugin",
             message=f"Installing {pkg.name} {pkg.version}…",
-            on_success=lambda r: self._finish_install(pkg, tab, r),
+            on_success=lambda r: self._finish_install(pkg, r),
             on_error=lambda e: error_dialog(
                 parent=None, title="Install failed", message=str(e)
             ),
         )
 
-    def _finish_install(self, pkg, tab, result):
+    def _finish_install(self, pkg, result):
         """GUI thread: try to apply the install live, drop the now-installed
-        row, then report — naming the refusal reason when a relaunch is
-        still needed."""
+        row from every loaded tab, then report — naming the refusal reason
+        when a relaunch is still needed."""
         reason = self._hot_load(pkg.name, result)
         ok = reason is None
-        tab.drop_installed()
+
+        for loaded_tab in self.model.tabs:
+            if loaded_tab.loaded:
+                loaded_tab.drop_installed()
 
         name = escape_html_multiline(pkg.name)
         version = escape_html_multiline(pkg.version)
