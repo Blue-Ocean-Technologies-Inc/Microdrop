@@ -167,12 +167,12 @@ def removable_plugin_dependencies(
         return {}
 
     try:
-        manifest = read_pixi_manifest(workspace)
-    except (OSError, tomllib.TOMLDecodeError) as e:
+        declared_in_env = _declared_in_environment(read_pixi_manifest(workspace))
+    except (OSError, tomllib.TOMLDecodeError, AttributeError) as e:
         logger.warning(f"could not read declared dependencies for '{name}': {e}")
-        manifest = {}
+        declared_in_env = set()
 
-    declared = reachable & _declared_in_environment(manifest)
+    declared = reachable & declared_in_env
     outside = installed_in_meta - {target} - reachable
     kept = _reachable_nodes(outside | declared, graph, exclude=target)
     removable = reachable - kept

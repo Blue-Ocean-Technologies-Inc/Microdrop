@@ -309,13 +309,13 @@ def _dep_manifest(module, default_enabled=True):
     )
 
 
-def _patch_with_dep(monkeypatch, dummy_module, dep_module):
+def _patch_with_dep(monkeypatch, dummy_module, dep_module, default_enabled=True):
     monkeypatch.setattr(
         hot_load,
         "discover_entry_point_manifests",
         lambda: [
             (_manifest(dummy_module), DIST),
-            (_dep_manifest(dep_module), DEP_DIST),
+            (_dep_manifest(dep_module, default_enabled=default_enabled), DEP_DIST),
         ],
     )
 
@@ -345,6 +345,22 @@ def test_hot_loads_added_dependency_plugin_before_requested(
         ("add", "HotDepPlugin"),
         ("add", "HotDummyPlugin"),
     ]
+
+
+def test_registers_but_does_not_enable_opt_in_dependency_group(
+    monkeypatch, dummy_module, dep_module, isolated_preferences
+):
+    _patch_with_dep(monkeypatch, dummy_module, dep_module, default_enabled=False)
+    diff = EnvDiff(added={DIST: "1.0", DEP_DIST: "1.0"}, changed={}, removed={})
+    app, manager = _App(), PluginGroupManager()
+    flag_path = f"{GROUP_ENABLED_PREFERENCES_PATH}.plugin_group_enabled.dep_group"
+
+    assert hot_load.hot_load_installed(app, manager, DIST, diff) is None
+    assert "dep_group" in manager.groups
+    assert not manager.is_loaded("dep_group")
+    assert manager.is_loaded("my_group")
+    assert [c for c in app.calls if c[0] == "add"] == [("add", "HotDummyPlugin")]
+    assert isolated_preferences.get(flag_path) is None
 
 
 def test_respects_persisted_off_flag_for_added_dependency_group(
@@ -519,3 +535,23 @@ def test_unload_removed_dependencies_purges_captured_modules_without_record(
     assert dep_module not in sys.modules
     assert helper_pkg not in sys.modules
     assert helper_sub not in sys.modules
+
+
+def test_unload_removed_dependencies_without_captured_modules_keeps_default_purge(
+    monkeypatch, dep_module
+):
+    helper_pkg = "hotload_dep_helper"
+    monkeypatch.setitem(sys.modules, helper_pkg, SimpleNamespace())
+
+    def _missing(name):
+        raise importlib_metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(hot_load.importlib_metadata, "distribution", _missing)
+    app, manager = _enable_dep(dep_module)
+    diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0", DEP_DIST: "1.0"})
+
+    reason = hot_load.unload_removed_dependencies(manager, app, diff, DIST)
+
+    assert reason is None
+    assert dep_module not in sys.modules
+    assert helper_pkg in sys.modules

@@ -17,13 +17,13 @@ from types import SimpleNamespace
 from traits.api import Any, Dict, HasTraits, Instance, Int, List, Str
 
 # Microdrop package imports.
-from plugin_management import manage_controller
+from plugin_management import manage_controller, package_installer, plugin_dependencies
 from plugin_management.consts import (
     UNINSTALL_KEEP_DEPS_CHOICE,
     UNINSTALL_REMOVE_ALL_CHOICE,
 )
 from plugin_management.manage_controller import ManagePluginsController
-from plugin_management.manage_model import InstalledPackageRow
+from plugin_management.manage_model import InstalledPackageRow, ManagePluginsModel
 from plugin_management.package_installer import EnvChangeResult, EnvDiff
 
 
@@ -76,6 +76,34 @@ def _capture_run(monkeypatch):
     monkeypatch.setattr(ManagePluginsController, "_run", fake_run)
 
     return captured
+
+
+def test_manage_model_exposes_dependencies_and_forwards_keep(monkeypatch):
+    seen = {}
+    installed = {"lights-and-heater": "1.0.0", "heater-microdrop-plugin": "1.10.1"}
+    monkeypatch.setattr(package_installer, "installed_plugin_dists", lambda: installed)
+    monkeypatch.setattr(
+        plugin_dependencies,
+        "removable_plugin_dependencies",
+        lambda name, plugins: (
+            seen.update(lookup=(name, plugins)) or {"heater-microdrop-plugin": "1.10.1"}
+        ),
+    )
+    monkeypatch.setattr(
+        package_installer,
+        "uninstall_package",
+        lambda name, keep=None: seen.update(uninstall=(name, keep)),
+    )
+
+    model = ManagePluginsModel()
+    deps = model.removable_plugin_dependencies("lights-and-heater")
+    model.do_uninstall("lights-and-heater", keep=deps)
+
+    assert deps == {"heater-microdrop-plugin": "1.10.1"}
+    assert seen == {
+        "lookup": ("lights-and-heater", installed),
+        "uninstall": ("lights-and-heater", deps),
+    }
 
 
 def test_uninstall_without_dependencies_uses_confirm(monkeypatch):

@@ -218,3 +218,60 @@ def test_missing_or_unreadable_conda_meta_returns_empty(tmp_path, malformed):
     )
 
     assert result == {}
+
+
+def test_unreadable_manifest_still_returns_removable_dependency(tmp_path, monkeypatch):
+    _write_conda_meta(tmp_path, "top-plugin", "1.0.0", depends=["dep-plugin >=1.0"])
+    _write_conda_meta(tmp_path, "dep-plugin", "1.1.0")
+    monkeypatch.setattr(plugin_dependencies, "pixi_environment_name", lambda: None)
+
+    result = plugin_dependencies.removable_plugin_dependencies(
+        "top-plugin", ["top-plugin", "dep-plugin"], prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert result == {"dep-plugin": "1.1.0"}
+
+
+def test_excludes_dependency_in_list_environment_entry(tmp_path, monkeypatch):
+    _write_manifest(
+        tmp_path,
+        '[tool.pixi.feature.feat.dependencies]\ndep-plugin = ">=1.0"\n'
+        '[tool.pixi.environments]\ntest = ["feat"]\n',
+    )
+    _write_conda_meta(tmp_path, "top-plugin", "1.0.0", depends=["dep-plugin >=1.0"])
+    _write_conda_meta(tmp_path, "dep-plugin", "1.1.0")
+    monkeypatch.setattr(plugin_dependencies, "pixi_environment_name", lambda: "test")
+
+    result = plugin_dependencies.removable_plugin_dependencies(
+        "top-plugin", ["top-plugin", "dep-plugin"], prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert result == {}
+
+
+def test_reads_pixi_toml_manifest(tmp_path, monkeypatch):
+    (tmp_path / "pixi.toml").write_text(
+        '[dependencies]\ndep-plugin = ">=1.0"\n', encoding="utf-8"
+    )
+    _write_conda_meta(tmp_path, "top-plugin", "1.0.0", depends=["dep-plugin >=1.0"])
+    _write_conda_meta(tmp_path, "dep-plugin", "1.1.0")
+    monkeypatch.setattr(plugin_dependencies, "pixi_environment_name", lambda: None)
+
+    result = plugin_dependencies.removable_plugin_dependencies(
+        "top-plugin", ["top-plugin", "dep-plugin"], prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert result == {}
+
+
+def test_malformed_manifest_shape_returns_removable_dependency(tmp_path, monkeypatch):
+    _write_manifest(tmp_path, '[tool.pixi]\nenvironments = "bad"\n')
+    _write_conda_meta(tmp_path, "top-plugin", "1.0.0", depends=["dep-plugin >=1.0"])
+    _write_conda_meta(tmp_path, "dep-plugin", "1.1.0")
+    monkeypatch.setattr(plugin_dependencies, "pixi_environment_name", lambda: "prod")
+
+    result = plugin_dependencies.removable_plugin_dependencies(
+        "top-plugin", ["top-plugin", "dep-plugin"], prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert result == {"dep-plugin": "1.1.0"}
