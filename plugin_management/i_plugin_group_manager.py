@@ -14,6 +14,8 @@ Consumers (the Manage Plugins dialog, the launch-restore hook) look this up
 via ``application.get_service(IPluginGroupManager)`` instead of importing the
 concrete manager — the same decoupling every other cross-plugin service uses.
 """
+
+# Enthought library imports.
 from traits.api import Dict, Interface
 
 
@@ -29,6 +31,10 @@ class IPluginGroupManager(Interface):
 
     def is_loaded(self, group_name) -> bool:
         """True if the named group is currently loaded."""
+
+    def persisted_enabled(self, group_name) -> bool:
+        """Return the persisted enabled flag for ``group_name``, or its
+        ``default_enabled`` when unset."""
 
     def enable(self, application, group_name) -> None:
         """Resolve, add and start the group's plugins. Idempotent."""

@@ -19,7 +19,6 @@ resolves the package + its run-dependencies. Qt-free; snapshots pyproject.toml
 import importlib.metadata
 import json
 import os
-import re
 import shutil
 import subprocess
 import tomllib
@@ -40,13 +39,17 @@ from microdrop_utils.environment_update import (
     IExternalPluginsProvider,
 )
 
+# Local imports.
+from .plugin_dependencies import (
+    WORKSPACE_DIR,
+    normalize_package_name,
+    read_pixi_manifest,
+)
+
 # Logger import.
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
-
-#: pixi workspace root (microdrop-py/, parent of src/).
-WORKSPACE_DIR = Path(__file__).resolve().parents[2]
 
 
 class InstallError(Exception):
@@ -85,8 +88,9 @@ class EnvDiff:
 
     @property
     def is_pure_removal(self):
-        """True when packages were only REMOVED. Safe after pre_change has
-        already disabled the affected groups."""
+        """True when packages were only REMOVED. Safe once the affected
+        groups are disabled (the target beforehand, removed dependency
+        groups afterwards)."""
         return not self.changed and not self.added
 
 
@@ -403,52 +407,69 @@ def documentation_url(dist_name) -> str:
     return (metadata.get("Home-page") or "").strip()
 
 
-def uninstall_package(name, *, cwd=None) -> EnvChangeResult:
-    """`pixi remove <name>` + `pixi install`. Raises InstallError on failure —
-    swallowing it made a failed removal indistinguishable from a successful
-    one that merely needs a relaunch, so the UI reported "Uninstalled X."
-    for a package still on disk. InstallError names the failing pixi command,
-    and the controllers' on_error path surfaces it in an error dialog."""
+def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
+    """`pixi remove <name>` + `pixi install`. When ``keep``
+    (``{name: version}``) is non-empty, registers the plugin channel and adds
+    each kept package to top-level dependencies with a ``>=<version>`` lower
+    bound (or unversioned when its version is empty) before removing ``name``,
+    rolling back the manifest and lock on failure.
+
+    Raises InstallError on failure — swallowing it made a failed removal
+    indistinguishable from a successful one that merely needs a relaunch, so
+    the UI reported "Uninstalled X." for a package still on disk. InstallError
+    names the failing pixi command, and the controllers' on_error path surfaces
+    it in an error dialog."""
     cwd = Path(cwd or WORKSPACE_DIR)
     before = _try_snapshot(cwd)
-    _run(["remove", name], cwd=cwd)
-    _run(["install"], cwd=cwd)
+
+    if keep:
+        snapshot = _snapshot(cwd)
+
+        try:
+            _ensure_channel_registered(PLUGIN_CHANNEL_URL, cwd)
+
+            for dep_name, dep_version in keep.items():
+                spec = f"{dep_name}>={dep_version}" if dep_version else dep_name
+                _run(["add", spec], cwd=cwd)
+
+            _run(["remove", name], cwd=cwd)
+            _run(["install"], cwd=cwd)
+        except Exception:
+            _restore(cwd, snapshot)
+
+            try:
+                _run(["install"], cwd=cwd)
+            except InstallError as e:
+                logger.warning(
+                    f"could not re-materialize the env after a failed uninstall "
+                    f"of '{name}': {e}"
+                )
+
+            raise
+    else:
+        _run(["remove", name], cwd=cwd)
+        _run(["install"], cwd=cwd)
+
     diff = _diff_or_none(before, _try_snapshot(cwd))
+
     return EnvChangeResult(
         name=name, diff=diff, requires_relaunch=diff is None or not diff.is_pure_removal
     )
 
 
-def _normalized_name(name):
-    """``name`` in PEP 503 normal form, so a conda package name matches its
-    Python distribution name (``heater-microdrop-plugin`` and
-    ``heater_microdrop_plugin`` are one package)."""
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
 def declared_dependencies(workspace=WORKSPACE_DIR):
     """{name: spec} of the workspace manifest's top-level conda dependencies
-    — the table a plain `pixi add` writes to, so the record of every plugin
-    installed from the channel. Raises InstallError when the manifest
-    cannot be read."""
-    workspace = Path(workspace)
-    pixi_toml = workspace / "pixi.toml"
-
+    — the table an unfeatured `pixi add` writes to, so the record of external
+    plugins installed from the channel (excluding plugins declared under
+    launcher features). Raises InstallError when the manifest cannot be read."""
     try:
-        if pixi_toml.exists():
-            return tomllib.loads(pixi_toml.read_text(encoding="utf-8")).get(
-                "dependencies", {}
-            )
-
-        pyproject = tomllib.loads(
-            (workspace / "pyproject.toml").read_text(encoding="utf-8")
-        )
+        manifest = read_pixi_manifest(workspace)
     except (OSError, tomllib.TOMLDecodeError) as e:
         raise InstallError(
             f"could not read the pixi manifest in {workspace}: {e}"
         ) from e
 
-    return pyproject.get("tool", {}).get("pixi", {}).get("dependencies", {})
+    return manifest.get("dependencies", {})
 
 
 def _pinned_version(spec):
@@ -472,11 +493,11 @@ def installed_external_plugins(workspace=WORKSPACE_DIR):
     declare. Plugins the launcher ships in its own features are not
     external, so they are left out. Raises InstallError when the manifest
     cannot be read."""
-    installed = {_normalized_name(name) for name in installed_plugin_dists()}
+    installed = {normalize_package_name(name) for name in installed_plugin_dists()}
     plugins = []
 
     for name, spec in declared_dependencies(workspace).items():
-        if _normalized_name(name) not in installed:
+        if normalize_package_name(name) not in installed:
             continue
 
         plugins.append(
