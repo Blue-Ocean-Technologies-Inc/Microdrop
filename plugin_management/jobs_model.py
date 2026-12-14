@@ -239,6 +239,18 @@ class PluginJobsModel(HasTraits):
             self._worker = thread
             thread.start()
 
+    def _dispatch_to_gui(self, stage, job, fn, *args):
+        """Schedule ``fn`` on the GUI thread without letting dispatch errors kill
+        the worker. Returns True when scheduled, False if ``dispatch`` raised."""
+        try:
+            self.dispatch(fn, *args)
+        except Exception as exc:
+            logger.error(f"Failed to dispatch plugin job {stage} ({job.label}): {exc}")
+
+            return False
+
+        return True
+
     def _worker_loop(self):
         """Run queued jobs one at a time; never let an exception kill the thread."""
         while True:
@@ -250,11 +262,10 @@ class PluginJobsModel(HasTraits):
                 break
 
             environment_lock.acquire()
+            marked_done = False
 
             try:
                 if self._stopped.is_set():
-                    self._queue.task_done()
-
                     break
 
                 result = None
@@ -263,11 +274,16 @@ class PluginJobsModel(HasTraits):
                 if job.prepare is not None:
                     prepared = threading.Event()
                     prepare_error = [None]
-                    self.dispatch(self._run_prepare, job, prepared, prepare_error)
+
+                    if not self._dispatch_to_gui(
+                        "prepare", job, self._run_prepare, job, prepared, prepare_error
+                    ):
+                        if self._stopped.is_set():
+                            break
+
+                        continue
 
                     if not self._wait_for_gui(prepared):
-                        self._queue.task_done()
-
                         break
 
                     error = prepare_error[0]
@@ -280,17 +296,27 @@ class PluginJobsModel(HasTraits):
                         error = exc
 
                 if self._stopped.is_set():
-                    self._queue.task_done()
-
                     break
 
                 finished = threading.Event()
-                self.dispatch(self._finish_job, job, result, error, finished)
+
+                if not self._dispatch_to_gui(
+                    "finish", job, self._finish_job, job, result, error, finished
+                ):
+                    if self._stopped.is_set():
+                        break
+
+                    continue
+
                 self._queue.task_done()
+                marked_done = True
 
                 if not self._wait_for_gui(finished):
                     break
             finally:
+                if not marked_done:
+                    self._queue.task_done()
+
                 environment_lock.release()
 
     def _run_prepare(self, job, prepared, error_box):

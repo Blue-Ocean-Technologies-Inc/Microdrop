@@ -549,3 +549,47 @@ def test_relaunch_prompt_runs_after_finish_releases_environment_lock():
     drain_one()
     assert len(prompts) == 1
     assert prompts[0][2] is False
+
+
+def test_worker_survives_dispatch_failure_and_keeps_processing(caplog):
+    from microdrop_utils import environment_lock
+
+    real_dispatch, _pending, drain_one = _manual_dispatcher()
+    fail_remaining = [2]
+
+    def flaky_dispatch(fn, *args, **kwargs):
+        if fail_remaining[0] > 0:
+            fail_remaining[0] -= 1
+            raise RuntimeError("GUI unavailable")
+
+        real_dispatch(fn, *args, **kwargs)
+
+    model = PluginJobsModel(dispatch=flaky_dispatch)
+    succeeded = []
+    skipped_work = []
+
+    with caplog.at_level(logging.ERROR):
+        model.submit(
+            "Prepare dispatch fails",
+            lambda: skipped_work.append(True),
+            prepare=lambda: None,
+        )
+        model.submit("Finish dispatch fails", lambda: "done")
+        model.submit(
+            "Recovered job",
+            lambda: "ok",
+            on_success=succeeded.append,
+        )
+
+        drain_one()
+        model._queue.join()
+
+    assert model._worker.is_alive()
+    assert skipped_work == []
+    assert succeeded == ["ok"]
+    assert "Failed to dispatch plugin job prepare" in caplog.text
+    assert "Failed to dispatch plugin job finish" in caplog.text
+
+    model.shutdown()
+    model._worker.join(timeout=2.0)
+    assert environment_lock.is_busy() is False
