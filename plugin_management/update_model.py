@@ -25,6 +25,7 @@ from traits.api import Bool, Dict, HasTraits, Instance, List, Str, Tuple
 # Local imports.
 from . import package_installer
 from .browse_model import _version_key
+from .errors import ChannelAccessError, InstallError
 from .plugin_dependencies import normalize_package_name
 
 # Logger import.
@@ -167,13 +168,13 @@ def fetch_added_channel_lists(channel_urls):
         try:
             new = package_installer.search_channel(channel_url)
 
-        except package_installer.ChannelAccessError as e:
+        except ChannelAccessError as e:
             logger.warning(
                 f"plugin update check: {channel_url} refused access (HTTP {e.status})"
             )
             continue
 
-        except (package_installer.InstallError, OSError) as e:
+        except (InstallError, OSError) as e:
             logger.warning(f"plugin update check could not list {channel_url}: {e}")
             continue
 
@@ -189,7 +190,7 @@ def installed_plugin_channels():
     try:
         return package_installer.installed_package_channels()
 
-    except package_installer.InstallError as e:
+    except InstallError as e:
         logger.warning(f"could not tell which channel each plugin came from: {e}")
 
         return {}
@@ -236,7 +237,7 @@ class UpdateDialogModel(HasTraits):
                     normalize_package_name(pkg): ver
                     for pkg, ver in package_installer.installed_plugin_dists().items()
                 }
-            except package_installer.InstallError:
+            except InstallError:
                 installed = {}
 
             if installed.get(normalize_package_name(name)) == latest:
@@ -258,7 +259,7 @@ class UpdateDialogModel(HasTraits):
                 succeeded.append(
                     (name, package_installer.upgrade_package(name, channel_url))
                 )
-            except package_installer.InstallError as e:
+            except InstallError as e:
                 logger.warning(f"update of {name} failed: {e}")
                 failed.append((name, str(e)))
 

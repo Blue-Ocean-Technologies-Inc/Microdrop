@@ -36,6 +36,7 @@ from plugin_management.consts import (
 )
 
 # Local imports.
+from .errors import ChannelAccessError, ChannelNotFoundError, InstallError
 from .plugin_dependencies import (
     WORKSPACE_DIR,
     normalize_package_name,
@@ -46,24 +47,6 @@ from .plugin_dependencies import (
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
-
-
-class InstallError(Exception):
-    """A pixi command failed or a channel package could not be installed."""
-
-
-class ChannelAccessError(InstallError):
-    """The channel refused the request with HTTP ``status`` (401 or 403):
-    it is private and needs a sign-in."""
-
-    def __init__(self, message, status):
-        super().__init__(message)
-        self.status = status
-
-
-class ChannelNotFoundError(InstallError):
-    """Listing the channel answered HTTP 404: nothing is at its address,
-    so signing in cannot help."""
 
 
 @dataclass

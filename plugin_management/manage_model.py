@@ -25,6 +25,7 @@ from traits.api import Any, Bool, Event, HasTraits, Instance, List, Str, observe
 from . import channels, package_installer, plugin_dependencies
 from .browse_model import _DETAILS_CSS, _version_key
 from .consts import PLUGIN_CHANNEL_URL
+from .errors import InstallError
 from .group_manager import PluginGroupManager
 
 # Logger import.
@@ -202,7 +203,7 @@ class ManagePluginsModel(HasTraits):
         (logging a warning instead of silently assuming the public channel)."""
         try:
             installed = package_installer.installed_package_channels()
-        except package_installer.InstallError as e:
+        except InstallError as e:
             logger.warning(f"could not read installed package channels: {e}")
 
             return None
@@ -295,7 +296,7 @@ class ManagePluginsModel(HasTraits):
                     package_installer.search_channel(channel_url)
                 )
 
-            except package_installer.InstallError as e:
+            except InstallError as e:
                 logger.warning(f"could not refresh {channel_url}, using its cache: {e}")
                 by_channel[channel_url] = package_installer.read_cached_index(
                     channel_url

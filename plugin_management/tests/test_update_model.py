@@ -12,7 +12,8 @@
 
 # Microdrop package imports.
 from plugin_management import package_installer
-from plugin_management.package_installer import EnvChangeResult, EnvDiff, InstallError
+from plugin_management.errors import ChannelAccessError, InstallError
+from plugin_management.package_installer import EnvChangeResult, EnvDiff
 from plugin_management.update_model import (
     UpdateDialogModel,
     UpdateReport,
@@ -185,7 +186,7 @@ def test_plugin_installed_elsewhere_is_never_new():
 
 def test_added_channel_that_cannot_be_listed_is_left_out(monkeypatch, caplog):
     def refuse(channel_url):
-        raise package_installer.ChannelAccessError("401 Unauthorized", 401)
+        raise ChannelAccessError("401 Unauthorized", 401)
 
     monkeypatch.setattr(package_installer, "read_cached_index", lambda url: [])
     monkeypatch.setattr(package_installer, "search_channel", refuse)

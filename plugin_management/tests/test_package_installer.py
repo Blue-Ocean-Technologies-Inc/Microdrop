@@ -21,6 +21,11 @@ import pytest
 # Microdrop package imports.
 from plugin_management import channels, package_installer, paths
 from plugin_management.consts import PLUGIN_CHANNEL_URL
+from plugin_management.errors import (
+    ChannelAccessError,
+    ChannelNotFoundError,
+    InstallError,
+)
 
 LAB = "https://prefix.dev/lab"
 
@@ -59,7 +64,7 @@ def test_parse_search_json_flattens_subdirs():
 
 
 def test_parse_search_json_no_json_raises():
-    with pytest.raises(package_installer.InstallError):
+    with pytest.raises(InstallError):
         package_installer._parse_search_json("no json here")
 
 
@@ -93,7 +98,7 @@ def test_search_channel_raises_access_error_with_status(monkeypatch):
         ),
     )
 
-    with pytest.raises(package_installer.ChannelAccessError) as excinfo:
+    with pytest.raises(ChannelAccessError) as excinfo:
         package_installer.search_channel("https://prefix.dev/lab")
 
     message = str(excinfo.value)
@@ -133,7 +138,7 @@ def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch
         lambda: package_installer.reinstall_from_channel("p", LAB, cwd=tmp_path),
         lambda: package_installer.uninstall_package("p", cwd=tmp_path),
     ):
-        with pytest.raises(package_installer.ChannelAccessError) as excinfo:
+        with pytest.raises(ChannelAccessError) as excinfo:
             action()
 
         message = str(excinfo.value)
@@ -164,10 +169,10 @@ def test_run_keeps_install_error_for_non_private_host_401_403(tmp_path, monkeypa
             ),
         )
 
-        with pytest.raises(package_installer.InstallError) as excinfo:
+        with pytest.raises(InstallError) as excinfo:
             package_installer._run(["install"], cwd=tmp_path)
 
-        assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
+        assert not isinstance(excinfo.value, ChannelAccessError)
         assert "403 Forbidden" in str(excinfo.value)
         assert "Manage Plugins > Install" not in str(excinfo.value)
 
@@ -191,7 +196,7 @@ def test_run_access_error_names_the_refusing_private_channel(tmp_path, monkeypat
         ),
     )
 
-    with pytest.raises(package_installer.ChannelAccessError) as excinfo:
+    with pytest.raises(ChannelAccessError) as excinfo:
         package_installer._run(["install"], cwd=tmp_path)
 
     assert (
@@ -216,33 +221,33 @@ def test_404_is_not_found_only_in_search_channel(tmp_path, monkeypatch):
         ),
     )
 
-    with pytest.raises(package_installer.ChannelNotFoundError) as excinfo:
+    with pytest.raises(ChannelNotFoundError) as excinfo:
         package_installer.search_channel(LAB)
 
     message = str(excinfo.value)
 
-    assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
+    assert not isinstance(excinfo.value, ChannelAccessError)
     assert message.startswith(f"No channel found at {LAB}.")
     assert "https://prefix.dev/<owner>/<channel>" in message
     assert "sign in" not in message.lower()
 
-    with pytest.raises(package_installer.InstallError) as excinfo:
+    with pytest.raises(InstallError) as excinfo:
         package_installer.install_from_channel("p", LAB, cwd=tmp_path)
 
-    assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
-    assert not isinstance(excinfo.value, package_installer.ChannelNotFoundError)
+    assert not isinstance(excinfo.value, ChannelAccessError)
+    assert not isinstance(excinfo.value, ChannelNotFoundError)
 
 
 def test_search_channel_other_failures_stay_install_errors(monkeypatch):
     def offline(*args, **kwargs):
-        raise package_installer.InstallError("dns error")
+        raise InstallError("dns error")
 
     monkeypatch.setattr(package_installer, "_run", offline)
 
-    with pytest.raises(package_installer.InstallError) as excinfo:
+    with pytest.raises(InstallError) as excinfo:
         package_installer.search_channel("https://prefix.dev/lab")
 
-    assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
+    assert not isinstance(excinfo.value, ChannelAccessError)
 
 
 def test_added_channel_uses_its_own_cache(tmp_path, monkeypatch):
@@ -353,10 +358,10 @@ def test_install_from_channel_rolls_back(tmp_path, monkeypatch):
 
     def fake_run(args, cwd=None):
         if args[:1] == ["add"]:
-            raise package_installer.InstallError("boom")
+            raise InstallError("boom")
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
-    with pytest.raises(package_installer.InstallError):
+    with pytest.raises(InstallError):
         package_installer.install_from_channel("x", "https://c", cwd=tmp_path)
     assert (tmp_path / "pyproject.toml").read_text(encoding="utf-8") == "orig"
 
@@ -485,13 +490,13 @@ def test_uninstall_failure_raises(tmp_path, monkeypatch):
 
     def fake_run(args, cwd=None):
         if args[:1] == ["remove"]:
-            raise package_installer.InstallError("boom")
+            raise InstallError("boom")
 
         return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
 
-    with pytest.raises(package_installer.InstallError):
+    with pytest.raises(InstallError):
         package_installer.uninstall_package("my-plugin", cwd=tmp_path)
 
 
@@ -533,13 +538,13 @@ def test_reinstall_failure_rolls_back_and_rematerializes(tmp_path, monkeypatch):
         calls.append(list(args))
 
         if args[:1] == ["add"]:
-            raise package_installer.InstallError("boom")
+            raise InstallError("boom")
 
         return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
 
-    with pytest.raises(package_installer.InstallError):
+    with pytest.raises(InstallError):
         package_installer.reinstall_from_channel("my-plugin", "https://c", cwd=tmp_path)
 
     assert (tmp_path / "pyproject.toml").read_text(
@@ -555,7 +560,7 @@ def test_retry_after_a_rolled_back_install_adds_the_channel_again(
     the memo must not skip `pixi workspace channel add` on the retry."""
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
     calls = []
-    failures = [package_installer.InstallError("solve failed")]
+    failures = [InstallError("solve failed")]
 
     def fake_run(args, cwd=None):
         calls.append(list(args))
@@ -565,7 +570,7 @@ def test_retry_after_a_rolled_back_install_adds_the_channel_again(
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
 
-    with pytest.raises(package_installer.InstallError):
+    with pytest.raises(InstallError):
         package_installer.install_from_channel("lab-plugin", LAB, cwd=tmp_path)
 
     package_installer.install_from_channel("lab-plugin", LAB, cwd=tmp_path)
@@ -644,7 +649,7 @@ def test_noop_upgrade_of_undeclared_plugin_raises_and_restores(tmp_path, monkeyp
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
 
-    with pytest.raises(package_installer.InstallError, match="1.13.0"):
+    with pytest.raises(InstallError, match="1.13.0"):
         package_installer.upgrade_package(
             "heater-microdrop-plugin", "https://c", cwd=tmp_path
         )
@@ -673,13 +678,13 @@ def test_failing_update_of_undeclared_plugin_rolls_back_and_rematerializes(
         if args[:1] == ["update"]:
             (tmp_path / "pyproject.toml").write_text("mutated", encoding="utf-8")
             (tmp_path / "pixi.lock").write_text("mutated-lock", encoding="utf-8")
-            raise package_installer.InstallError("update boom")
+            raise InstallError("update boom")
 
         return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
 
-    with pytest.raises(package_installer.InstallError, match="update boom"):
+    with pytest.raises(InstallError, match="update boom"):
         package_installer.upgrade_package(
             "heater-microdrop-plugin", "https://c", cwd=tmp_path
         )
@@ -739,13 +744,13 @@ def test_uninstall_with_keep_failure_restores_manifest(tmp_path, monkeypatch):
             (tmp_path / "pyproject.toml").write_text("mutated", encoding="utf-8")
             (tmp_path / "pixi.lock").write_text("mutated-lock", encoding="utf-8")
         elif args[:1] == ["remove"]:
-            raise package_installer.InstallError("remove boom")
+            raise InstallError("remove boom")
 
         return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
 
-    with pytest.raises(package_installer.InstallError):
+    with pytest.raises(InstallError):
         package_installer.uninstall_package(
             "lights-and-heater",
             cwd=tmp_path,
@@ -911,7 +916,7 @@ def test_uninstall_channel_remove_failure_is_only_a_warning(
 
     def run(args, cwd=None):
         if args[:3] == ["workspace", "channel", "remove"]:
-            raise package_installer.InstallError("locked")
+            raise InstallError("locked")
 
         return fake(args, cwd)
 
@@ -969,7 +974,7 @@ def test_known_channel_urls_survives_installed_channels_error(monkeypatch):
     monkeypatch.setattr(
         package_installer,
         "installed_package_channels",
-        lambda cwd=None: (_ for _ in ()).throw(package_installer.InstallError("boom")),
+        lambda cwd=None: (_ for _ in ()).throw(InstallError("boom")),
     )
 
     assert package_installer.known_channel_urls() == [PLUGIN_CHANNEL_URL]

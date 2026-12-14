@@ -16,6 +16,7 @@ import logging
 # Microdrop package imports.
 from plugin_management import package_installer
 from plugin_management.consts import PLUGIN_CHANNEL_URL
+from plugin_management.errors import InstallError
 from plugin_management.group_manager import PluginGroupManager
 from plugin_management.manage_model import ManagePluginsModel
 
@@ -79,9 +80,7 @@ def test_installed_channels_failure_warns_without_assuming_public(monkeypatch, c
     monkeypatch.setattr(
         package_installer,
         "installed_package_channels",
-        lambda cwd=None: (_ for _ in ()).throw(
-            package_installer.InstallError("conda-meta missing")
-        ),
+        lambda cwd=None: (_ for _ in ()).throw(InstallError("conda-meta missing")),
     )
     monkeypatch.setattr(package_installer, "read_cached_index", lambda url: [])
     monkeypatch.setattr(package_installer, "documentation_url", lambda name: "")
@@ -209,9 +208,7 @@ def test_apply_channel_data_falls_back_to_public_when_channel_unknown(monkeypatc
     monkeypatch.setattr(
         package_installer,
         "installed_package_channels",
-        lambda cwd=None: (_ for _ in ()).throw(
-            package_installer.InstallError("conda-meta missing")
-        ),
+        lambda cwd=None: (_ for _ in ()).throw(InstallError("conda-meta missing")),
     )
     monkeypatch.setattr(package_installer, "read_cached_index", lambda url: [])
     monkeypatch.setattr(package_installer, "documentation_url", lambda name: "")

@@ -55,9 +55,9 @@ from .channels import (
     normalize_channel_url,
 )
 from .consts import PLUGIN_CHANNEL_URL
+from .errors import ChannelAccessError, ChannelNotFoundError, InstallError
 from .hot_load import hot_load_installed
 from .i_plugin_group_manager import IPluginGroupManager
-from .package_installer import ChannelAccessError, ChannelNotFoundError
 from .plugin_dependencies import normalize_package_name
 from .relaunch import finish_change
 
@@ -102,7 +102,7 @@ def _installed_plugins_on_host(host):
 
     try:
         pkg_channels = package_installer.installed_package_channels()
-    except package_installer.InstallError as e:
+    except InstallError as e:
         logger.warning(f"could not read installed package channels: {e}")
 
         return []

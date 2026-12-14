@@ -22,6 +22,11 @@ import pytest
 # Microdrop package imports.
 from plugin_management import channel_auth, package_installer
 from plugin_management.consts import BROWSER_SIGN_IN_TIMEOUT_S
+from plugin_management.errors import (
+    ChannelAccessError,
+    ChannelNotFoundError,
+    InstallError,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.threaded_progress import CancelHandle
@@ -108,7 +113,7 @@ def test_login_failure_never_exposes_the_token(fake_pixi, caplog):
     )
 
     with caplog.at_level(logging.DEBUG):
-        with pytest.raises(package_installer.InstallError) as excinfo:
+        with pytest.raises(InstallError) as excinfo:
             channel_auth.sign_in_to_channel(LAB, "s3cret")
 
     assert "s3cret" not in str(excinfo.value)
@@ -135,7 +140,7 @@ def test_browser_sign_in_runs_the_oauth_auth_code_flow_with_a_timeout(fake_popen
 def test_browser_sign_in_failure_raises(fake_popen):
     fake_popen.proc = _FakePopen(returncode=1, stderr="denied")
 
-    with pytest.raises(package_installer.InstallError, match="denied"):
+    with pytest.raises(InstallError, match="denied"):
         channel_auth.sign_in_to_channel_with_browser(LAB)
 
 
@@ -145,7 +150,7 @@ def test_browser_sign_in_timeout_kills_and_raises(fake_popen):
 
     fake_popen.proc = _FakePopen(on_communicate=raise_timeout)
 
-    with pytest.raises(package_installer.InstallError, match="no answer within"):
+    with pytest.raises(InstallError, match="no answer within"):
         channel_auth.sign_in_to_channel_with_browser(LAB)
 
     assert fake_popen.proc.killed
@@ -225,9 +230,9 @@ def test_verify_and_sign_in_checks_in_temp_file_before_saving(fake_pixi):
 @pytest.mark.parametrize(
     "exc",
     [
-        package_installer.ChannelAccessError("refused", 401),
-        package_installer.ChannelNotFoundError("not found"),
-        package_installer.InstallError("network error"),
+        ChannelAccessError("refused", 401),
+        ChannelNotFoundError("not found"),
+        InstallError("network error"),
     ],
 )
 def test_verify_and_sign_in_leaves_saved_credential_untouched_on_error(fake_pixi, exc):
@@ -248,12 +253,10 @@ def test_verify_and_sign_in_redacts_token_and_temp_path(fake_pixi, caplog):
     def fake_search(url, *, env=None):
         auth_file = env[channel_auth.RATTLER_AUTH_FILE_ENV]
         leaked_path.append(auth_file)
-        raise package_installer.InstallError(
-            f"failed reading {auth_file} with token s3cret"
-        )
+        raise InstallError(f"failed reading {auth_file} with token s3cret")
 
     with caplog.at_level(logging.DEBUG):
-        with pytest.raises(package_installer.InstallError) as excinfo:
+        with pytest.raises(InstallError) as excinfo:
             channel_auth.verify_and_sign_in(LAB, "s3cret", fake_search)
 
     message = str(excinfo.value)

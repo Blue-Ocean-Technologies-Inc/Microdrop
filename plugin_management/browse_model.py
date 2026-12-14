@@ -51,6 +51,11 @@ from plugin_management.consts import (
     PLUGIN_CHANNEL_URL,
     PREFIX_DEV_HOST,
 )
+from plugin_management.errors import (
+    ChannelAccessError,
+    ChannelNotFoundError,
+    InstallError,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -245,16 +250,13 @@ class BrowsePluginsModel(HasTraits):
         try:
             return package_installer.search_channel(self.channel_url), False
 
-        except (
-            package_installer.ChannelAccessError,
-            package_installer.ChannelNotFoundError,
-        ) as e:
+        except (ChannelAccessError, ChannelNotFoundError) as e:
             if not self.is_public:
                 raise
 
             logger.warning(f"{self.channel_url} could not be listed, using cache: {e}")
 
-        except package_installer.InstallError as e:
+        except InstallError as e:
             logger.warning(f"channel search failed, using cached list: {e}")
 
         return package_installer.read_cached_index(self.channel_url), True

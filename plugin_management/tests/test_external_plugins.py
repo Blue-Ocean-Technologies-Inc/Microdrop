@@ -16,6 +16,7 @@ import pytest
 # Microdrop package imports.
 from plugin_management import external_plugins, package_installer
 from plugin_management.consts import PLUGIN_CHANNEL_URL
+from plugin_management.errors import InstallError
 
 # Microdrop utils imports.
 from microdrop_utils.environment_update import EnvironmentUpdateError, ExternalPlugin
@@ -86,7 +87,7 @@ def test_installed_external_plugins_unreadable_manifest_raises(tmp_path, monkeyp
     (tmp_path / "pyproject.toml").write_text("[tool.pixi.dependencies")
     _installed_plugins(monkeypatch, "heater-microdrop-plugin")
 
-    with pytest.raises(package_installer.InstallError, match="pixi manifest"):
+    with pytest.raises(InstallError, match="pixi manifest"):
         external_plugins.installed_external_plugins(tmp_path)
 
     provider = external_plugins.ExternalPluginsProvider()

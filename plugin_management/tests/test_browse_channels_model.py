@@ -27,6 +27,7 @@ from plugin_management.browse_channels_model import BrowseChannelsModel
 from plugin_management.browse_model import AvailablePackage, BrowsePluginsModel
 from plugin_management.channels import channel_index_file, plugin_channels_preferences
 from plugin_management.consts import PLUGIN_CHANNEL_URL
+from plugin_management.errors import InstallError
 
 LAB = "https://prefix.dev/lab"
 
@@ -141,7 +142,7 @@ def test_remove_channel_keeps_cache_when_manifest_unreadable(
     channels_file, monkeypatch, caplog
 ):
     def unreadable():
-        raise package_installer.InstallError("could not read the pixi manifest")
+        raise InstallError("could not read the pixi manifest")
 
     monkeypatch.setattr(external_plugins, "workspace_channel_urls", unreadable)
 

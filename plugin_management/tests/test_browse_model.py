@@ -21,6 +21,11 @@ from plugin_management.consts import (
     CHANNEL_SIGN_IN_MESSAGE,
     CHANNEL_TOKEN_REJECTED_MESSAGE,
 )
+from plugin_management.errors import (
+    ChannelAccessError,
+    ChannelNotFoundError,
+    InstallError,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.threaded_progress import CancelHandle
@@ -37,7 +42,7 @@ def test_fetch_data_success(monkeypatch):
 
 def test_fetch_data_falls_back_to_cache(monkeypatch):
     def boom(url):
-        raise package_installer.InstallError("offline")
+        raise InstallError("offline")
 
     monkeypatch.setattr(package_installer, "search_channel", boom)
     monkeypatch.setattr(
@@ -127,7 +132,7 @@ SELF_HOSTED = "https://conda.example.org/lab"
 
 def _refuse(status):
     def search(url, *, env=None):
-        raise package_installer.ChannelAccessError("refused", status)
+        raise ChannelAccessError("refused", status)
 
     return search
 
@@ -142,19 +147,19 @@ def test_added_channel_access_error_propagates_instead_of_cache(monkeypatch, sta
     monkeypatch.setattr(package_installer, "search_channel", _refuse(status))
     model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
 
-    with pytest.raises(package_installer.ChannelAccessError):
+    with pytest.raises(ChannelAccessError):
         model.fetch_data()
 
 
 def _not_found(url, *, env=None):
-    raise package_installer.ChannelNotFoundError(f"No channel found at {url}.")
+    raise ChannelNotFoundError(f"No channel found at {url}.")
 
 
 def test_added_channel_not_found_propagates_instead_of_cache(monkeypatch):
     monkeypatch.setattr(package_installer, "search_channel", _not_found)
     model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
 
-    with pytest.raises(package_installer.ChannelNotFoundError):
+    with pytest.raises(ChannelNotFoundError):
         model.fetch_data()
 
 
@@ -232,7 +237,7 @@ def test_browser_sign_in_to_an_account_without_access_says_so(monkeypatch):
     monkeypatch.setattr(package_installer, "search_channel", _refuse(403))
     model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
 
-    with pytest.raises(package_installer.ChannelAccessError):
+    with pytest.raises(ChannelAccessError):
         model.do_sign_in_with_browser()
 
     model.show_access_error(after_browser_sign_in=True)
@@ -246,7 +251,7 @@ def test_sign_out_of_a_private_channel_asks_for_a_sign_in_again(monkeypatch):
     monkeypatch.setattr(package_installer, "search_channel", _refuse(401))
     model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
 
-    with pytest.raises(package_installer.ChannelAccessError):
+    with pytest.raises(ChannelAccessError):
         model.do_sign_out()
 
     assert signed_out == [LAB]
@@ -280,7 +285,7 @@ def test_rejected_token_is_cleared_and_not_saved(monkeypatch):
 
     assert token == "s3cret" and model.token == ""
 
-    with pytest.raises(package_installer.ChannelAccessError):
+    with pytest.raises(ChannelAccessError):
         model.do_sign_in(token)
 
     assert signed_in == [(LAB, "s3cret", True)] and signed_out == []
@@ -301,18 +306,18 @@ def test_sign_in_not_found_and_network_error_do_not_save_token(monkeypatch):
 
     monkeypatch.setattr(package_installer, "search_channel", _not_found)
 
-    with pytest.raises(package_installer.ChannelNotFoundError):
+    with pytest.raises(ChannelNotFoundError):
         model.do_sign_in("s3cret")
 
     def offline(url, *, env=None):
-        raise package_installer.InstallError("dns failure")
+        raise InstallError("dns failure")
 
     monkeypatch.setattr(package_installer, "search_channel", offline)
 
-    with pytest.raises(package_installer.InstallError) as excinfo:
+    with pytest.raises(InstallError) as excinfo:
         model.do_sign_in("s3cret")
 
-    assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
+    assert not isinstance(excinfo.value, ChannelAccessError)
     assert True not in signed_in
 
 

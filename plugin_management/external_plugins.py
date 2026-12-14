@@ -28,6 +28,7 @@ from microdrop_utils.environment_update import (
 # Local imports.
 from . import channels, package_installer
 from .consts import PLUGIN_CHANNEL_URL
+from .errors import InstallError
 from .plugin_dependencies import (
     WORKSPACE_DIR,
     normalize_package_name,
@@ -42,7 +43,7 @@ def workspace_channel_urls(workspace=WORKSPACE_DIR):
     try:
         manifest = read_pixi_manifest(workspace)
     except (OSError, tomllib.TOMLDecodeError) as e:
-        raise package_installer.InstallError(
+        raise InstallError(
             f"could not read the pixi manifest in {workspace}: {e}"
         ) from e
 
@@ -120,7 +121,7 @@ class ExternalPluginsProvider(HasTraits):
         """``installed_external_plugins``, failing as the interface says."""
         try:
             return installed_external_plugins(workspace)
-        except package_installer.InstallError as e:
+        except InstallError as e:
             raise EnvironmentUpdateError(
                 f"Could not tell which plugins are installed: {e}"
             ) from e

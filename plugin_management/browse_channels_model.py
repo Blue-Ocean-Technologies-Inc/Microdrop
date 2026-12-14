@@ -26,6 +26,7 @@ from .channels import (
     validate_channel_url,
 )
 from .consts import PLUGIN_CHANNEL_URL
+from .errors import InstallError
 from .plugin_dependencies import normalize_package_name
 
 # Logger import.
@@ -46,7 +47,7 @@ def _installed_plugin_channels():
 
     try:
         pkg_channels = package_installer.installed_package_channels()
-    except package_installer.InstallError as e:
+    except InstallError as e:
         logger.warning(f"could not read installed package channels: {e}")
 
         return []
@@ -145,7 +146,7 @@ class BrowseChannelsModel(HasTraits):
         longer lists the channel. An unreadable manifest keeps the cache."""
         try:
             listed = external_plugins.workspace_channel_urls()
-        except package_installer.InstallError as e:
+        except InstallError as e:
             logger.warning(f"keeping the cached list of {channel_url}: {e}")
 
             return

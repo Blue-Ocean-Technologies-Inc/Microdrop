@@ -20,6 +20,7 @@ import pytest
 
 # Microdrop package imports.
 from plugin_management import package_installer
+from plugin_management.errors import InstallError
 from plugin_management.package_installer import EnvDiff, diff_snapshots, env_snapshot
 
 
@@ -143,7 +144,7 @@ def test_env_snapshot_skips_malformed_record(tmp_path, caplog):
 
 
 def test_env_snapshot_missing_conda_meta_raises(tmp_path):
-    with pytest.raises(package_installer.InstallError, match="conda-meta"):
+    with pytest.raises(InstallError, match="conda-meta"):
         env_snapshot(cwd=tmp_path)
 
 
@@ -202,7 +203,7 @@ def test_env_snapshot_missing_site_packages_raises_and_degrades(tmp_path):
         with_site_packages=False,
     )
 
-    with pytest.raises(package_installer.InstallError, match="site-packages"):
+    with pytest.raises(InstallError, match="site-packages"):
         env_snapshot(cwd=tmp_path)
 
     assert package_installer._try_snapshot(tmp_path) is None
@@ -217,7 +218,7 @@ def test_env_snapshot_unreadable_dist_info_warns_and_raises(tmp_path, caplog):
     _write_dist_info(tmp_path, "broken-1.0.dist-info", metadata=None)
 
     with caplog.at_level(logging.WARNING):
-        with pytest.raises(package_installer.InstallError):
+        with pytest.raises(InstallError):
             env_snapshot(cwd=tmp_path)
 
     assert "broken-1.0.dist-info" in caplog.text

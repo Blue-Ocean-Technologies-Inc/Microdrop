@@ -33,6 +33,7 @@ from pathlib import Path
 from . import package_installer
 from .channels import channel_host
 from .consts import BROWSER_SIGN_IN_TIMEOUT_S
+from .errors import ChannelAccessError, ChannelNotFoundError, InstallError
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -105,7 +106,7 @@ def sign_in_to_channel(channel_url, token, *, auth_file=None):
         output = _redact(output, *secrets)
         logger.error(f"pixi auth login {host} failed")
 
-        raise package_installer.InstallError(f"Signing in to {host} failed: {output}")
+        raise InstallError(f"Signing in to {host} failed: {output}")
 
     if auth_file is None:
         logger.info(f"signed in to {host}")
@@ -133,16 +134,13 @@ def verify_and_sign_in(channel_url, token, search_channel):
 
         try:
             packages = search_channel(channel_url, env=env)
-        except (
-            package_installer.ChannelAccessError,
-            package_installer.ChannelNotFoundError,
-        ):
+        except (ChannelAccessError, ChannelNotFoundError):
             raise
-        except package_installer.InstallError as e:
+        except InstallError as e:
             sanitized = _redact(str(e), token, str(auth_file), temp_dir.name)
 
             if sanitized != str(e):
-                raise package_installer.InstallError(sanitized) from None
+                raise InstallError(sanitized) from None
 
             raise
 
@@ -229,7 +227,7 @@ def sign_in_to_channel_with_browser(channel_url, *, cancel=None):
 
     logger.error(f"pixi auth login {host} in the browser failed")
 
-    raise package_installer.InstallError(f"Signing in to {host} failed: {output}")
+    raise InstallError(f"Signing in to {host} failed: {output}")
 
 
 def sign_out_of_channel(channel_url):

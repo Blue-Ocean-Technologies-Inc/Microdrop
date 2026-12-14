@@ -56,6 +56,7 @@ from .consts import (
     PLUGIN_MANAGEMENT_TUTORIAL_HTML_PATH,
     PKG_name,
 )
+from .errors import InstallError
 from .i_plugin_group_manager import IPluginGroupManager
 from .update_controller import show_update_dialog
 from .update_model import (
@@ -430,7 +431,7 @@ class PluginManagementPlugin(Plugin):
                     installed_plugin_channels(),
                 )
 
-            except package_installer.InstallError as e:
+            except InstallError as e:
                 logger.info(f"plugin update check skipped: {e}")
                 return
             except Exception:
