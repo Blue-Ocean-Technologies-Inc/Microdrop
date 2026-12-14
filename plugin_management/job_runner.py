@@ -23,7 +23,7 @@ from traits.api import Any, Callable, HasTraits, Instance
 from microdrop_application.dialogs.pyface_wrapper import escape_html_multiline
 
 # Local imports.
-from . import package_installer
+from . import channels, package_installer
 from .env_snapshot import EnvDiff
 from .errors import InstallError
 from .hot_load import (
@@ -374,13 +374,21 @@ class PluginJobRunner(HasTraits):
             prepare=prepare,
         )
 
-    def submit_channel_cleanup(self, preferences, post_cleanup=None):
+    def submit_channel_cleanup(self, preferences=None, post_cleanup=None):
         """Queue removing unused added channels from the pixi manifest."""
+        prefs_file = getattr(
+            getattr(preferences, "preferences", None), "filename", None
+        )
+
+        def cleanup():
+            current = (
+                channels.plugin_channels_preferences(prefs_file) if prefs_file else None
+            )
+            package_installer.remove_unused_added_channels(preferences=current)
+
         self.jobs.submit(
             "Cleaning up removed channel…",
-            lambda: package_installer.remove_unused_added_channels(
-                preferences=preferences
-            ),
+            cleanup,
             on_success=(lambda _r: post_cleanup())
             if post_cleanup is not None
             else None,

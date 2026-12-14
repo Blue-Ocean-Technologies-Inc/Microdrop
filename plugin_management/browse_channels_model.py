@@ -186,7 +186,9 @@ class BrowseChannelsModel(HasTraits):
         self.selected_tab = self.tabs[0]
 
         if remove_from_manifest:
-            package_installer.remove_unused_added_channels(preferences=self.preferences)
+            package_installer.remove_unused_added_channels(
+                preferences=self._fresh_preferences()
+            )
             self._drop_channel_cache_unless_in_manifest(tab.channel_url)
 
     def _drop_channel_cache_unless_in_manifest(self, channel_url):
@@ -210,13 +212,27 @@ class BrowseChannelsModel(HasTraits):
     def _added_channel_urls(self):
         return [tab.channel_url for tab in self.tabs if tab.removable]
 
+    def _fresh_preferences(self):
+        """Re-read the preferences file so keys written elsewhere stay intact."""
+        filename = getattr(
+            getattr(self.preferences, "preferences", None), "filename", None
+        )
+
+        if filename:
+            return plugin_channels_preferences(filename)
+
+        return self.preferences
+
     def _save(self):
-        """Write the added channel URLs to their file now. A read-only or
-        locked file must not break the window; the change then holds for
-        this session only."""
-        self.preferences.channel_urls = self._added_channel_urls()
+        """Write only the added channel URLs to their file, preserving every
+        other persisted key. A read-only or locked file must not break the
+        window; the change then holds for this session only."""
+        prefs = self._fresh_preferences()
+        prefs.channel_urls = self._added_channel_urls()
 
         try:
-            self.preferences.preferences.flush()
+            prefs.preferences.flush()
         except OSError as e:
             logger.error(f"Could not save the added plugin channels: {e}")
+
+        self.preferences = prefs

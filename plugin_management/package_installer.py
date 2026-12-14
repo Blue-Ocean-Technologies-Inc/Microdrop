@@ -753,20 +753,29 @@ def _delete_removed_channel_cache(channel_url, preferences=None):
 
 
 def _remove_channel_if_unused(channel_url, cwd, *, preferences=None):
-    """`pixi workspace channel remove` a non-public channel no installed
-    package comes from any more — a dependency of another plugin counts.
-    Also drops its kept cache file if the channel is no longer saved.
-    Best effort: a failure is only logged."""
+    """`pixi workspace channel remove` a non-public channel MicroDrop added
+    that no installed package comes from any more — a dependency of another
+    plugin counts. Also drops its kept cache file if the channel is no longer
+    saved. Best effort: a failure is only logged."""
     channel_url = channels.normalize_channel_url(channel_url)
 
     if channel_url == channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+        return
+
+    prefs = preferences or channels.plugin_channels_preferences()
+    recorded = {
+        channels.normalize_channel_url(u)
+        for u in (getattr(prefs, "channels_added_to_manifest", None) or ())
+    }
+
+    if channel_url not in recorded:
         return
 
     try:
         if channel_url in _package_sources(cwd):
             return
 
-        _delete_removed_channel_cache(channel_url, preferences=preferences)
+        _delete_removed_channel_cache(channel_url, preferences=prefs)
         _run(["workspace", "channel", "remove", channel_url], cwd=cwd)
 
     except InstallError as e:
@@ -774,7 +783,7 @@ def _remove_channel_if_unused(channel_url, cwd, *, preferences=None):
 
         return
 
-    _forget_channel_added_to_manifest(channel_url, preferences=preferences)
+    _forget_channel_added_to_manifest(channel_url, preferences=prefs)
     logger.info(f"removed the unused channel {channel_url}")
 
 

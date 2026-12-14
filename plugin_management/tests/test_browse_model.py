@@ -377,3 +377,18 @@ def test_browser_sign_in_cancelled_before_success_returns_none(monkeypatch):
     model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
 
     assert model.do_sign_in_with_browser(cancel=handle) is None
+
+
+def test_access_error_and_not_found_clear_retained_channel_data(monkeypatch):
+    monkeypatch.setattr(package_installer, "installed_plugin_dists", lambda: {})
+    model = browse_model.BrowsePluginsModel(channel_url=LAB, removable=True)
+
+    model.set_packages([{"name": "secret-plugin", "version": "1.0"}], stale=False)
+    model.show_access_error()
+    model.drop_installed()
+    assert model.packages == []
+
+    model.set_packages([{"name": "secret-plugin", "version": "1.0"}], stale=False)
+    model.show_not_found("missing")
+    model.drop_installed()
+    assert model.packages == []

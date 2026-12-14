@@ -323,3 +323,18 @@ def test_token_sign_in_disables_refresh_and_is_never_dropped(
     assert tab.signing_in is False
     assert model.selected_tab_signing_in is False
     assert [p.name for p in tab.packages] == ["lab-plugin"]
+
+
+def test_saving_tabs_preserves_channels_added_to_manifest(channels_file):
+    model = _model(channels_file)
+
+    # Simulate the installer recording a channel in a fresh preferences handle.
+    external = plugin_channels_preferences(channels_file)
+    external.channels_added_to_manifest = [LAB]
+    external.preferences.flush()
+
+    model.add_channel("https://prefix.dev/other")
+
+    reloaded = plugin_channels_preferences(channels_file)
+    assert reloaded.channels_added_to_manifest == [LAB]
+    assert reloaded.channel_urls == ["https://prefix.dev/other"]

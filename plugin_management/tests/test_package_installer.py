@@ -865,12 +865,24 @@ def test_install_from_added_channel_pins_the_channel(tmp_path, monkeypatch):
 
 
 def test_uninstall_drops_an_orphaned_private_channel(tmp_path, monkeypatch):
+    package_installer._record_channel_added_to_manifest(LAB)
     before = [_source("lab-plugin", LAB)]
     fake = _channels_run(tmp_path, monkeypatch, before, [])
 
     package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
 
     assert ["workspace", "channel", "remove", LAB] in fake.calls
+
+
+def test_uninstall_keeps_channel_not_added_by_microdrop(tmp_path, monkeypatch):
+    before = [_source("lab-plugin", LAB)]
+    fake = _channels_run(tmp_path, monkeypatch, before, [])
+
+    package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
+
+    assert not any(
+        call[:3] == ["workspace", "channel", "remove"] for call in fake.calls
+    )
 
 
 def test_uninstall_keeps_a_channel_still_in_use(tmp_path, monkeypatch):
@@ -911,6 +923,7 @@ def test_uninstall_never_drops_the_public_channel(tmp_path, monkeypatch):
 def test_uninstall_channel_remove_failure_is_only_a_warning(
     tmp_path, monkeypatch, caplog
 ):
+    package_installer._record_channel_added_to_manifest(LAB)
     before = [_source("lab-plugin", LAB)]
     fake = _channels_run(tmp_path, monkeypatch, before, [])
 
@@ -1016,7 +1029,7 @@ def test_uninstall_deletes_kept_cache_of_removed_channel(tmp_path, monkeypatch):
     monkeypatch.setattr(
         channels,
         "plugin_channels_preferences",
-        lambda: SimpleNamespace(channel_urls=[]),
+        lambda: SimpleNamespace(channel_urls=[], channels_added_to_manifest=[LAB]),
     )
     cache = channels.channel_index_file(LAB)
     cache.write_text('[{"name": "lab-plugin", "version": "1.0"}]', encoding="utf-8")
@@ -1034,7 +1047,7 @@ def test_uninstall_keeps_cache_of_saved_channel(tmp_path, monkeypatch):
     monkeypatch.setattr(
         channels,
         "plugin_channels_preferences",
-        lambda: SimpleNamespace(channel_urls=[LAB]),
+        lambda: SimpleNamespace(channel_urls=[LAB], channels_added_to_manifest=[LAB]),
     )
     cache = channels.channel_index_file(LAB)
     cache.write_text('[{"name": "lab-plugin", "version": "1.0"}]', encoding="utf-8")

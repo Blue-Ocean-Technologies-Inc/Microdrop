@@ -328,6 +328,7 @@ class BrowsePluginsModel(HasTraits):
     def show_access_error(self, after_sign_in=False, after_browser_sign_in=False):
         """GUI thread: the channel refused its listing — empty the list and
         ask for a sign-in, saying so when one was just refused."""
+        self._channel_data = []
         self.packages = []
         self.selected = None
         self.loaded = True
@@ -348,6 +349,7 @@ class BrowsePluginsModel(HasTraits):
     def show_not_found(self, message):
         """GUI thread: nothing is at the channel's address — empty the list
         and show ``message``, without a sign-in prompt."""
+        self._channel_data = []
         self.packages = []
         self.selected = None
         self.loaded = True
