@@ -193,12 +193,6 @@ def _restore(cwd, snapshot):
         (Path(cwd) / name).write_bytes(data)
 
 
-#: (channel_url, workspace dir) pairs this process has already registered —
-#: `pixi workspace channel add` is idempotent but costs a subprocess, and the
-#: channel URL is a fixed constant, so paying it once per run is enough.
-_registered_channels = set()
-
-
 def channel_add_arguments(channel_url):
     """The pixi arguments registering ``channel_url`` with the workspace."""
     return ["workspace", "channel", "add", channel_url]
@@ -218,19 +212,46 @@ def add_arguments(name, version=None, channel_url=None):
     return ["add", spec]
 
 
+def _manifest_channels(cwd):
+    """Normalised channel URLs listed in ``cwd``'s pixi manifest, or None
+    when the manifest cannot be read."""
+    try:
+        manifest = read_pixi_manifest(cwd or WORKSPACE_DIR)
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+
+    workspace = manifest.get("workspace") or manifest.get("project") or {}
+    raw_channels = workspace.get("channels")
+
+    if not isinstance(raw_channels, list):
+        return set()
+
+    result = set()
+
+    for entry in raw_channels:
+        raw = entry.get("channel") if isinstance(entry, dict) else entry
+
+        if isinstance(raw, str) and raw.strip():
+            result.add(channels.normalize_channel_url(raw))
+
+    return result
+
+
 def _ensure_channel_registered(channel_url, cwd):
-    """`pixi workspace channel add <url>`; tolerate an already-registered
-    channel, and skip the subprocess entirely once this process has
-    registered the pair."""
-    key = (channel_url, str(cwd or WORKSPACE_DIR))
-    if key in _registered_channels:
+    """`pixi workspace channel add <url>` when ``channel_url`` is absent from
+    the workspace manifest; tolerate an already-registered channel, and fall
+    back to running the add when the manifest cannot be read."""
+    registered = _manifest_channels(cwd)
+    normalized = channels.normalize_channel_url(channel_url)
+
+    if registered is not None and normalized in registered:
         return
+
     try:
         _run(channel_add_arguments(channel_url), cwd=cwd)
     except InstallError as e:
         if "already" not in str(e).lower():
             raise
-    _registered_channels.add(key)
 
 
 def install_from_channel(
@@ -254,9 +275,6 @@ def install_from_channel(
         _run(["install"], cwd=cwd)
     except Exception:
         _restore(cwd, snapshot)
-
-        # The restored manifest may predate the channel: a retry must add it.
-        _registered_channels.discard((channel_url, str(cwd)))
 
         raise
     diff = _diff_or_none(before, _try_snapshot(cwd))
@@ -364,9 +382,6 @@ def reinstall_from_channel(
                 )
     except Exception:
         _restore(cwd, snapshot)
-
-        # The restored manifest may predate the channel: a retry must add it.
-        _registered_channels.discard((channel_url, str(cwd)))
 
         try:
             _run(["install"], cwd=cwd)
@@ -790,11 +805,6 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
         except Exception:
             _restore(cwd, snapshot)
 
-            for dep_name in keep:
-                dep_key = _conda_package_name(dep_name, installed_channels)
-                dep_channel = installed_channels.get(dep_key, PLUGIN_CHANNEL_URL)
-                _registered_channels.discard((dep_channel, str(cwd)))
-
             try:
                 _run(["install"], cwd=cwd)
             except InstallError as e:
@@ -910,5 +920,4 @@ def _remove_channel_if_unused(channel_url, cwd):
 
         return
 
-    _registered_channels.discard((channel_url, str(cwd or WORKSPACE_DIR)))
     logger.info(f"removed the unused channel {channel_url}")

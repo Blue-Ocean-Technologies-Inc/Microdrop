@@ -92,7 +92,6 @@ def test_search_channel_raises_access_error_with_status(monkeypatch):
 def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
     monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     def fake_subprocess(argv, **kwargs):
         if argv[1:2] == ["list"]:
@@ -124,7 +123,6 @@ def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch
 def test_404_is_not_found_only_in_search_channel(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
     monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
     monkeypatch.setattr(
         package_installer.subprocess,
         "run",
@@ -202,16 +200,15 @@ def test_read_cached_index_malformed_json(tmp_path, monkeypatch):
     assert package_installer.read_cached_index() == []
 
 
-def test_ensure_channel_registered_passes_url(monkeypatch):
+def test_ensure_channel_registered_passes_url(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(
         package_installer,
         "_run",
         lambda args, cwd=None: calls.append((list(args), cwd)),
     )
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
     package_installer._ensure_channel_registered(
-        "https://prefix.dev/microdrop-plugins", cwd=None
+        "https://prefix.dev/microdrop-plugins", cwd=tmp_path
     )
     assert calls[0][0] == [
         "workspace",
@@ -221,17 +218,34 @@ def test_ensure_channel_registered_passes_url(monkeypatch):
     ]
 
 
-def test_ensure_channel_registered_memoizes_per_process(monkeypatch):
-    """The channel URL is a fixed constant; re-registering it on every install
-    wastes a pixi subprocess. Once per (url, workspace) per run is enough."""
+def test_ensure_channel_registered_reads_manifest(tmp_path, monkeypatch):
+    """Skip `workspace channel add` when the normalised URL is already in the
+    manifest; run it when absent (including after a manifest reset) or when
+    the manifest is unreadable."""
     calls = []
     monkeypatch.setattr(
         package_installer, "_run", lambda args, cwd=None: calls.append(list(args))
     )
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
-    package_installer._ensure_channel_registered("https://c", cwd=None)
-    package_installer._ensure_channel_registered("https://c", cwd=None)
-    assert len(calls) == 1
+
+    manifest = tmp_path / "pyproject.toml"
+    manifest.write_text(
+        '[tool.pixi.workspace]\nchannels = ["conda-forge", "https://prefix.dev/lab/"]\n',
+        encoding="utf-8",
+    )
+    package_installer._ensure_channel_registered(LAB, cwd=tmp_path)
+    assert calls == []
+
+    # After an environment update resets the manifest, the channel is added again.
+    manifest.write_text(
+        '[tool.pixi.workspace]\nchannels = ["conda-forge"]\n', encoding="utf-8"
+    )
+    package_installer._ensure_channel_registered(LAB, cwd=tmp_path)
+    assert calls == [["workspace", "channel", "add", LAB]]
+
+    # An unreadable manifest falls back to running the add.
+    manifest.write_text("[broken toml", encoding="utf-8")
+    package_installer._ensure_channel_registered(LAB, cwd=tmp_path)
+    assert len(calls) == 2
 
 
 def test_install_from_channel_adds_and_returns(tmp_path, monkeypatch):
@@ -413,7 +427,6 @@ def test_reinstall_diffs_across_the_whole_cycle(tmp_path, monkeypatch):
     _write_conda_meta(tmp_path, [_rec("my-plugin", "1.0"), _rec("scipy", "1.10")])
     fake = _FakeRun(after_install=[_rec("my-plugin", "2.0"), _rec("scipy", "1.11")])
     monkeypatch.setattr(package_installer, "_run", fake)
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     result = package_installer.reinstall_from_channel(
         "my-plugin", "https://c", cwd=tmp_path, version="2.0"
@@ -443,7 +456,6 @@ def test_reinstall_failure_rolls_back_and_rematerializes(tmp_path, monkeypatch):
         return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     with pytest.raises(package_installer.InstallError):
         package_installer.reinstall_from_channel("my-plugin", "https://c", cwd=tmp_path)
@@ -452,7 +464,6 @@ def test_reinstall_failure_rolls_back_and_rematerializes(tmp_path, monkeypatch):
         encoding="utf-8"
     ) == DECLARED_PLUGIN_MANIFEST
     assert ["install"] in calls
-    assert not package_installer._registered_channels
 
 
 def test_retry_after_a_rolled_back_install_adds_the_channel_again(
@@ -471,7 +482,6 @@ def test_retry_after_a_rolled_back_install_adds_the_channel_again(
             raise failures.pop()
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     with pytest.raises(package_installer.InstallError):
         package_installer.install_from_channel("lab-plugin", LAB, cwd=tmp_path)
@@ -503,7 +513,6 @@ def test_upgrade_of_undeclared_plugin_updates_in_place(tmp_path, monkeypatch, na
     _write_conda_meta(tmp_path, [_rec(name, "1.13.0")])
     fake = _FakeRun(after_install=[_rec(name, "1.13.1")])
     monkeypatch.setattr(package_installer, "_run", fake)
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     result = package_installer.upgrade_package(name, "https://c", cwd=tmp_path)
 
@@ -522,7 +531,6 @@ def test_version_pick_of_undeclared_plugin_adds_without_remove(tmp_path, monkeyp
     _write_conda_meta(tmp_path, [_rec("heater-microdrop-plugin", "1.13.0")])
     fake = _FakeRun(after_install=[_rec("heater-microdrop-plugin", "1.13.1")])
     monkeypatch.setattr(package_installer, "_run", fake)
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     package_installer.reinstall_from_channel(
         "heater-microdrop-plugin", "https://c", cwd=tmp_path, version="1.13.1"
@@ -553,7 +561,6 @@ def test_noop_upgrade_of_undeclared_plugin_raises_and_restores(tmp_path, monkeyp
         return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     with pytest.raises(package_installer.InstallError, match="1.13.0"):
         package_installer.upgrade_package(
@@ -589,7 +596,6 @@ def test_failing_update_of_undeclared_plugin_rolls_back_and_rematerializes(
         return None
 
     monkeypatch.setattr(package_installer, "_run", fake_run)
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     with pytest.raises(package_installer.InstallError, match="update boom"):
         package_installer.upgrade_package(
@@ -616,7 +622,6 @@ def test_uninstall_with_keep_adds_lower_bound_before_remove(tmp_path, monkeypatc
     before = [_rec("lights-and-heater", "1.0.0"), *kept]
     _write_conda_meta(tmp_path, before)
     fake = _FakeRun(after_install=kept)
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
     monkeypatch.setattr(package_installer, "_run", fake)
 
     result = package_installer.uninstall_package(
@@ -628,6 +633,7 @@ def test_uninstall_with_keep_adds_lower_bound_before_remove(tmp_path, monkeypatc
     assert fake.calls == [
         ["workspace", "channel", "add", PLUGIN_CHANNEL_URL],
         ["add", "heater-microdrop-plugin>=1.10.1"],
+        ["workspace", "channel", "add", PLUGIN_CHANNEL_URL],
         ["add", "unversioned-plugin"],
         ["remove", "lights-and-heater"],
         ["install"],
@@ -655,7 +661,6 @@ def test_uninstall_with_keep_failure_restores_manifest(tmp_path, monkeypatch):
 
         return None
 
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
     monkeypatch.setattr(package_installer, "_run", fake_run)
 
     with pytest.raises(package_installer.InstallError):
@@ -673,7 +678,6 @@ def test_uninstall_with_keep_failure_restores_manifest(tmp_path, monkeypatch):
 def test_uninstall_without_keep_issues_same_commands_as_before(tmp_path, monkeypatch):
     _write_conda_meta(tmp_path, [_rec("my-plugin", "1.0.0")])
     fake = _FakeRun(after_install=[])
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
     monkeypatch.setattr(package_installer, "_run", fake)
 
     package_installer.uninstall_package("my-plugin", cwd=tmp_path)
@@ -697,7 +701,6 @@ def _channels_run(tmp_path, monkeypatch, before, after=None):
     _write_conda_meta(tmp_path, before)
     fake = _FakeRun(after_install=after)
     monkeypatch.setattr(package_installer, "_run", fake)
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     return fake
 
@@ -768,7 +771,6 @@ def test_install_from_added_channel_pins_the_channel(tmp_path, monkeypatch):
     monkeypatch.setattr(
         package_installer, "_run", lambda args, cwd=None: calls.append(list(args))
     )
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
 
     package_installer.install_from_channel("lab-plugin", LAB + "/", cwd=tmp_path)
 

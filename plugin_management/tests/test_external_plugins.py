@@ -95,16 +95,17 @@ def test_installed_external_plugins_unreadable_manifest_raises(tmp_path, monkeyp
         provider.installed_external_plugins(tmp_path)
 
 
-def test_reinstall_arguments_match_an_install_from_the_channel(monkeypatch):
+def test_reinstall_arguments_match_an_install_from_the_channel(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(
         package_installer, "_run", lambda args, cwd=None: calls.append(args)
     )
-    monkeypatch.setattr(package_installer, "_registered_channels", set())
     monkeypatch.setattr(package_installer, "_try_snapshot", lambda cwd: None)
     monkeypatch.setattr(package_installer, "_snapshot", lambda cwd: {})
 
-    package_installer.install_from_channel("magnet-microdrop-plugin", version="1.2.0")
+    package_installer.install_from_channel(
+        "magnet-microdrop-plugin", version="1.2.0", cwd=tmp_path
+    )
     plugin = ExternalPlugin(
         name="magnet-microdrop-plugin", version="1.2.0", channel=PLUGIN_CHANNEL_URL
     )
