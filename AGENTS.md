@@ -605,11 +605,19 @@ rather than trusting the ids above. Quote label names containing spaces
 ### Releases
 
 - **This repo (the app)**: version = git tags (`.cz.toml`,
-  `version_provider = "scm"`). Cut a release from an up-to-date `main`:
-  `pixi exec --spec "commitizen>=4,<5" -- cz bump` (derives the bump from
-  conventional commits since the last `v*` tag, updates CHANGELOG.md, tags
-  `vX.Y.Z`), then `git push origin main --follow-tags` (requires
-  branch-protection bypass, i.e. an admin).
+  `version_provider = "scm"`). Releases go through a release PR
+  (`.github/workflows/release.yml`). Every push to `main` that adds a
+  releasable commit (`feat`/`fix`/breaking) since the last `v*` tag makes
+  the workflow compute the bump with commitizen, regenerate CHANGELOG.md,
+  and open or update the `chore: release vX.Y.Z` PR from the `ci/release`
+  branch. **Merging that PR is the release**: the workflow tags the merge
+  commit `vX.Y.Z` and publishes the GitHub Release, and installs on the
+  "latest release" update policy move to it at their next start. So a
+  merge to `main` does not ship by itself, but it is one click from
+  shipping — merge the release PR only when `main` is ready. Never run
+  `cz bump` or push a release tag by hand. Commits that are not
+  releasable (docs/chore/ci/test) open no release PR and appear in the
+  next release's changelog.
 - **heater/magnet plugin repos**: releases are fully automatic — every push
   to `main` with release-worthy conventional commits bumps, updates
   CHANGELOG.md, publishes the conda package to
