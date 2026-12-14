@@ -1128,3 +1128,41 @@ def test_ensure_channel_registered_records_added_channel(tmp_path, monkeypatch):
     package_installer._ensure_channel_registered(LAB + "/", tmp_path)
 
     assert channels.plugin_channels_preferences().channels_added_to_manifest == [LAB]
+
+
+def test_run_redacts_secrets_and_temp_auth_path_before_logging(
+    tmp_path, monkeypatch, caplog
+):
+    auth_dir = tmp_path / "secret_auth_dir"
+    auth_dir.mkdir()
+    auth_file = auth_dir / "auth.json"
+    auth_file.write_text(
+        json.dumps({"prefix.dev": {"BearerToken": "tok_top_secret"}}),
+        encoding="utf-8",
+    )
+    stderr = (
+        f"401 Unauthorized for {LAB} using {auth_file} "
+        f"(Authorization: Bearer tok_top_secret, https://u:p@prefix.dev/lab)"
+    )
+
+    monkeypatch.setattr(package_installer, "pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(
+        package_installer.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(returncode=1, stdout="", stderr=stderr),
+    )
+
+    with caplog.at_level("WARNING"):
+        with pytest.raises(ChannelAccessError):
+            package_installer._run(
+                ["search", "*"],
+                cwd=tmp_path,
+                env={"RATTLER_AUTH_FILE": str(auth_file)},
+                channel_url=LAB,
+            )
+
+    assert "tok_top_secret" not in caplog.text
+    assert str(auth_file) not in caplog.text
+    assert "secret_auth_dir" not in caplog.text
+    assert "u:p@" not in caplog.text
+    assert "***" in caplog.text

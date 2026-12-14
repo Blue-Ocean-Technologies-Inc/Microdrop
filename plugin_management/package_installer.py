@@ -19,6 +19,7 @@ resolves the package + its run-dependencies. Qt-free; snapshots pyproject.toml
 import importlib.metadata
 import json
 import os
+import re
 import shutil
 import subprocess
 import tomllib
@@ -164,6 +165,71 @@ def _not_found_message(channel_url):
     return f"No channel found at {channel_url}. {CHANNEL_ADDRESS_HINT}"
 
 
+#: Placeholder replacing redacted secrets and temporary auth paths in pixi output.
+_REDACTED = "***"
+
+_AUTH_PATTERNS = (
+    (
+        re.compile(r"(Authorization:\s*(?:Bearer|Basic|Token)\s+)\S+", re.IGNORECASE),
+        rf"\1{_REDACTED}",
+    ),
+    (re.compile(r"(Bearer\s+)\S+", re.IGNORECASE), rf"\1{_REDACTED}"),
+    (re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"), rf"\1{_REDACTED}@"),
+    (re.compile(r"(--token(?:=|\s+))\S+"), rf"\1{_REDACTED}"),
+)
+
+
+def _collect_json_strings(value, out):
+    """Collect leaf string values from a JSON structure (e.g. auth.json)."""
+    if isinstance(value, str):
+        if value:
+            out.add(value)
+    elif isinstance(value, dict):
+        for v in value.values():
+            _collect_json_strings(v, out)
+    elif isinstance(value, list):
+        for item in value:
+            _collect_json_strings(item, out)
+
+
+def _redact_output(text, env=None):
+    """Scrub tokens, credentials, and temporary auth paths from pixi output."""
+    if not text:
+        return text
+
+    secrets = set()
+    auth_file = env.get("RATTLER_AUTH_FILE") if isinstance(env, dict) else None
+
+    if auth_file:
+        auth_path = Path(auth_file)
+        secrets.update(
+            {
+                str(auth_path),
+                auth_path.as_posix(),
+                str(auth_path.parent),
+                auth_path.parent.as_posix(),
+            }
+        )
+
+        if auth_path.is_file():
+            try:
+                _collect_json_strings(
+                    json.loads(auth_path.read_text(encoding="utf-8")), secrets
+                )
+            except (OSError, ValueError):
+                # Best effort: unreadable auth file still has its path redacted.
+                pass
+
+    for secret in sorted(secrets, key=len, reverse=True):
+        if secret:
+            text = text.replace(secret, _REDACTED)
+
+    for pattern, replacement in _AUTH_PATTERNS:
+        text = pattern.sub(replacement, text)
+
+    return text
+
+
 def _run(args, *, cwd=None, env=None, channel_url=None):
     try:
         proc = subprocess.run(
@@ -178,7 +244,7 @@ def _run(args, *, cwd=None, env=None, channel_url=None):
         raise InstallError(f"`pixi {' '.join(args)}` could not run: {e}") from e
 
     if proc.returncode != 0:
-        output = proc.stderr.strip() or proc.stdout.strip()
+        output = _redact_output(proc.stderr.strip() or proc.stdout.strip(), env=env)
         status = channels.channel_access_status(output)
 
         if status in (401, 403):
