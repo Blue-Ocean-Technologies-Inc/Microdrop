@@ -154,6 +154,12 @@ class ManagePluginsModel(HasTraits):
     #: Mirrored from ``jobs.status_text`` for the inline status line.
     status_text = Str()
 
+    #: True while installed packages or channel versions are loading in the background.
+    loading_installed = Bool(False)
+
+    #: Inline status line shown in Installed Packages while loading.
+    loading_installed_message = Str()
+
     def _jobs_default(self):
         return PluginJobsModel()
 
@@ -183,21 +189,21 @@ class ManagePluginsModel(HasTraits):
     def _rows_default(self):
         return self._build_rows()
 
-    def _installed_rows_default(self):
-        return self._build_installed_rows()
-
     def refresh(self):
         self.rows = self._build_rows()
 
     def refresh_installed(self):
-        """Rebuild the Installed Packages rows, re-selecting the same package
-        by name. The rows are FRESH objects — keeping the old selection object
-        would leave the details pane rendering the previous version's
-        metadata after a version change. Re-assigning the selection fires
-        ``_update_installed_details``, so the pane follows; a package that
-        vanished (uninstall) clears the selection and blanks the pane."""
+        """Synchronous helper (tests / standalone): read installed package
+        metadata and rebuild ``installed_rows``."""
+        self.apply_installed_rows_data(
+            self.fetch_installed_rows_data(self.installed_plugins())
+        )
+
+    def apply_installed_rows_data(self, row_specs):
+        """GUI thread: rebuild ``installed_rows`` from worker-collected specs,
+        re-selecting the same package by name so the details pane follows."""
         keep = self.installed_selected.dist_name if self.installed_selected else ""
-        self.installed_rows = self._build_installed_rows()
+        self.installed_rows = [InstalledPackageRow(**spec) for spec in row_specs]
         self.installed_selected = next(
             (r for r in self.installed_rows if r.dist_name == keep), None
         )
@@ -241,18 +247,17 @@ class ManagePluginsModel(HasTraits):
             for name, url in installed.items()
         }
 
-    def _build_installed_rows(self):
-        """One row per installed plugin package, joining the manager's
-        installed-plugin list with each dist's current version
-        (``installed_plugin_dists``), available versions from its own channel's
-        cache, and documentation URL (``documentation_url``)."""
+    def fetch_installed_rows_data(self, installed_plugins):
+        """Worker-thread safe (no trait mutation): gather row specs for
+        ``installed_plugins`` by reading ``conda-meta``, ``dist-info``,
+        per-channel caches, and documentation URLs."""
         dists = package_installer.installed_plugin_dists()
         installed_channels = self._installed_channels()
         public = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
         cache_by_channel = {}
-        rows = []
+        row_specs = []
 
-        for manifest_name, label, dist_name, group_names in self.installed_plugins():
+        for manifest_name, label, dist_name, group_names in installed_plugins:
             current = dists.get(dist_name, "")
             norm_name = package_installer.normalize_package_name(dist_name)
 
@@ -268,23 +273,23 @@ class ManagePluginsModel(HasTraits):
                     cache_url
                 )
 
-            rows.append(
-                InstalledPackageRow(
-                    name=dist_name,
-                    dist_name=dist_name,
-                    label=label,
-                    manifest_name=manifest_name,
-                    group_names=list(group_names),
-                    version=current,
-                    available_versions=_available_versions(
+            row_specs.append(
+                {
+                    "name": dist_name,
+                    "dist_name": dist_name,
+                    "label": label,
+                    "manifest_name": manifest_name,
+                    "group_names": list(group_names),
+                    "version": current,
+                    "available_versions": _available_versions(
                         dist_name, cache_by_channel[cache_url], current
                     ),
-                    channel_url=channel_url,
-                    doc_url=package_installer.documentation_url(dist_name),
-                )
+                    "channel_url": channel_url,
+                    "doc_url": package_installer.documentation_url(dist_name),
+                }
             )
 
-        return rows
+        return row_specs
 
     def apply_channel_data(self, by_channel):
         """GUI-thread: refresh each row's available versions from freshly

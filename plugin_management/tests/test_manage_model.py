@@ -64,6 +64,8 @@ def test_installed_rows_offer_only_versions_from_each_plugins_own_channel(monkey
     monkeypatch.setattr(package_installer, "documentation_url", lambda name: "")
 
     model = ManagePluginsModel(manager=_FakeManager())
+    assert model.installed_rows == []
+    model.refresh_installed()
     by_name = {row.dist_name: row for row in model.installed_rows}
 
     assert by_name["heater-microdrop-plugin"].available_versions == ["1.2.0", "1.0.0"]
@@ -88,6 +90,7 @@ def test_installed_channels_failure_warns_without_assuming_public(monkeypatch, c
     model = ManagePluginsModel(manager=_FakeManager())
 
     with caplog.at_level(logging.WARNING):
+        model.refresh_installed()
         by_name = {row.dist_name: row for row in model.installed_rows}
 
     assert "could not read installed package channels" in caplog.text
@@ -127,6 +130,7 @@ def test_refresh_versions_applies_each_channel_to_its_own_plugins(monkeypatch):
     monkeypatch.setattr(package_installer, "search_channel", lambda url: fresh[url])
 
     model = ManagePluginsModel(manager=_FakeManager())
+    model.refresh_installed()
     data = model.do_search_channel()
     model.apply_channel_data(data)
 
@@ -194,6 +198,7 @@ def test_available_versions_normalizes_dist_and_conda_names(monkeypatch):
     monkeypatch.setattr(package_installer, "documentation_url", lambda name: "")
 
     model = ManagePluginsModel(manager=_UnderscoreManager())
+    model.refresh_installed()
 
     assert len(model.installed_rows) == 1
     assert model.installed_rows[0].available_versions == ["0.2.0", "0.1.0"]
@@ -214,6 +219,7 @@ def test_apply_channel_data_falls_back_to_public_when_channel_unknown(monkeypatc
     monkeypatch.setattr(package_installer, "documentation_url", lambda name: "")
 
     model = ManagePluginsModel(manager=_FakeManager())
+    model.refresh_installed()
     assert all(row.channel_url == "" for row in model.installed_rows)
 
     model.apply_channel_data(

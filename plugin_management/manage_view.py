@@ -92,38 +92,46 @@ manage_plugins_view = View(
                 UItem("rows", editor=groups_table),
                 label="Available Groups",
             ),
-            HSplit(
-                # Left: the table + a full-height chevron button that collapses the
-                # details pane. The controller owns the toggle state + gap-tightening
-                # (ManagePluginsController). Details collapsed by default.
-                HGroup(
-                    Item(
-                        "installed_rows",
-                        show_label=False,
-                        editor=installed_table_editor,
-                        tooltip=_INSTALLED_HELP,
-                    ),
-                    VGroup(
-                        UItem(
-                            "handler.toggle_details",
-                            style="custom",
-                            springy=True,
-                            editor=ButtonEditor(
-                                label_value="handler.details_btn_label"
-                            ),
-                            style_sheet=NARROW_BUTTON_STYLE,
-                            tooltip="Show/Hide Details",
-                        )
-                    ),
+            VGroup(
+                UItem(
+                    "loading_installed_message",
+                    style="readonly",
+                    visible_when="loading_installed",
+                    style_sheet=INLINE_STATUS_STYLE_SHEET,
                 ),
-                Group(
-                    Item(
-                        "installed_details_text",
-                        show_label=False,
-                        style="custom",
-                        editor=HTMLEditor(open_externally=True),
+                HSplit(
+                    # Left: the table + a full-height chevron button that collapses
+                    # the details pane. The controller owns the toggle state and
+                    # gap-tightening (ManagePluginsController). Collapsed by default.
+                    HGroup(
+                        Item(
+                            "installed_rows",
+                            show_label=False,
+                            editor=installed_table_editor,
+                            tooltip=_INSTALLED_HELP,
+                        ),
+                        VGroup(
+                            UItem(
+                                "handler.toggle_details",
+                                style="custom",
+                                springy=True,
+                                editor=ButtonEditor(
+                                    label_value="handler.details_btn_label"
+                                ),
+                                style_sheet=NARROW_BUTTON_STYLE,
+                                tooltip="Show/Hide Details",
+                            )
+                        ),
                     ),
-                    visible_when="handler.details_shown",
+                    Group(
+                        Item(
+                            "installed_details_text",
+                            show_label=False,
+                            style="custom",
+                            editor=HTMLEditor(open_externally=True),
+                        ),
+                        visible_when="handler.details_shown",
+                    ),
                 ),
                 label="Installed Packages",
             ),

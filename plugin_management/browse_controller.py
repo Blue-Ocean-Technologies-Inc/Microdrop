@@ -21,13 +21,14 @@ mutated on the GUI thread only). The token is taken out of its field before
 the worker starts and is never put into a message here."""
 
 # Standard library imports.
+import threading
 import weakref
 
 # Enthought library imports.
 from pyface.api import GUI
 from pyface.qt import QtWidgets
 from pyface.tasks.api import Task
-from traits.api import Bool, Instance, observe
+from traits.api import Bool, Dict, Instance, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
@@ -42,10 +43,7 @@ from microdrop_application.dialogs.pyface_wrapper import (
 
 # Microdrop utils imports.
 from microdrop_utils.icon_toolbar import style_icon_toolbar
-from microdrop_utils.threaded_progress import (
-    run_with_cancellable_wait,
-    run_with_wait,
-)
+from microdrop_utils.threaded_progress import run_with_cancellable_wait
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
@@ -153,16 +151,6 @@ def _sign_out_message(host, affected_plugins):
     )
 
 
-def _stale_message(tab):
-    if tab.is_public:
-        return "Could not reach the plugin channel — showing the last cached list."
-
-    return (
-        f"Could not reach the channel {escape_html_multiline(tab.title)} — "
-        f"showing the last cached list."
-    )
-
-
 def _remove_channel_message(tab, in_use):
     """Confirmation HTML for removing ``tab`` from Browse Plugins."""
     title = escape_html_multiline(tab.title)
@@ -192,6 +180,9 @@ class BrowseChannelsController(SafeCancelTableController):
 
     #: True once the dialog has closed; guards against late updates/relaunch prompts.
     _closed = Bool(False)
+
+    #: Latest in-flight request id per tab (``id(tab) -> int``); stale replies drop.
+    _tab_request_ids = Dict()
 
     def _runner(self):
         if self.job_runner is not None:
@@ -231,7 +222,7 @@ class BrowseChannelsController(SafeCancelTableController):
         super().init(info)  # Escape deselects instead of closing
         style_icon_toolbar(getattr(info.ui, "control", None))
         self._hide_single_tab_bar(info)
-        self._load(self.model.selected_tab, message="Fetching available plugins…")
+        self._load(self.model.selected_tab, message="Loading plugins…")
 
         return True
 
@@ -254,19 +245,64 @@ class BrowseChannelsController(SafeCancelTableController):
         arrives from inside the notebook's own signal."""
         tab = event.new
 
-        if tab is not None and not tab.loaded:
-            GUI.invoke_later(self._load, tab, message="Fetching available plugins…")
+        if tab is not None and not tab.loaded and not tab.loading:
+            GUI.invoke_later(self._load, tab, message="Loading plugins…")
 
     def refresh(self, info):
         """Re-fetch the shown tab's plugin list from its channel."""
-        self._load(self.model.selected_tab, message="Refreshing plugin list…")
+        self._load(self.model.selected_tab, message="Loading plugins…")
+
+    def _run_tab_request(self, tab, work, *, message, on_success, on_error):
+        """Run ``work`` on a background thread for ``tab`` with latest-request-wins
+        semantics. Stale results and results arriving after the tab or dialog
+        closes are silently dropped."""
+        tab_key = id(tab)
+        req_id = self._tab_request_ids.get(tab_key, 0) + 1
+        self._tab_request_ids[tab_key] = req_id
+        tab.loading = True
+        tab.loading_message = message
+
+        def worker():
+            try:
+                result = work()
+                error = None
+            except Exception as exc:
+                result = None
+                error = exc
+
+            GUI.invoke_later(
+                self._finish_tab_request,
+                tab,
+                req_id,
+                result,
+                error,
+                on_success,
+                on_error,
+            )
+
+        threading.Thread(target=worker, name="plugin-channel-list", daemon=True).start()
+
+    def _finish_tab_request(self, tab, req_id, result, error, on_success, on_error):
+        if self._closed or tab not in self.model.tabs:
+            return
+
+        if self._tab_request_ids.get(id(tab)) != req_id:
+            return
+
+        tab.loading = False
+        tab.loading_message = ""
+
+        if error is None:
+            on_success(result)
+        else:
+            on_error(error)
 
     def _load(self, tab, *, message):
-        """Run the channel fetch on a worker, applying the result on the GUI
-        thread. Shared by the first showing of a tab and the Refresh button."""
-        run_with_wait(
+        """Run the channel fetch on a background thread, applying the result
+        on the GUI thread. Shared by first tab view and the Refresh button."""
+        self._run_tab_request(
+            tab,
             tab.fetch_data,
-            title="Loading plugins",
             message=message,
             on_success=lambda result: self._after_fetch(tab, result),
             on_error=lambda e: self._fetch_failed(tab, e),
@@ -275,9 +311,6 @@ class BrowseChannelsController(SafeCancelTableController):
     def _after_fetch(self, tab, result):
         data, stale = result
         tab.set_packages(data, stale)  # GUI thread
-
-        if stale:
-            information(parent=None, title="Offline", message=_stale_message(tab))
 
     def _fetch_failed(self, tab, e):
         if isinstance(e, ChannelAccessError):
@@ -358,9 +391,9 @@ class BrowseChannelsController(SafeCancelTableController):
 
             return
 
-        run_with_wait(
+        self._run_tab_request(
+            tab,
             lambda: tab.do_sign_in(token),
-            title="Signing in",
             message=f"Signing in to {tab.title}…",
             on_success=lambda result: self._after_fetch(tab, result),
             on_error=lambda e: self._sign_in_failed(tab, e),
@@ -426,9 +459,9 @@ class BrowseChannelsController(SafeCancelTableController):
         if confirm(parent=None, title="Sign out?", message=message) != YES:
             return
 
-        run_with_wait(
+        self._run_tab_request(
+            tab,
             tab.do_sign_out,
-            title="Signing out",
             message=f"Signing out of {tab.host}…",
             on_success=lambda result: self._after_fetch(tab, result),
             on_error=lambda e: self._fetch_failed(tab, e),

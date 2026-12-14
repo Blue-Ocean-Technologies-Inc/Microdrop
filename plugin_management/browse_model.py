@@ -186,6 +186,15 @@ class BrowsePluginsModel(HasTraits):
     #: True once a listing (live or cached) has been shown in the tab.
     loaded = Bool(False)
 
+    #: True while a channel listing, sign-in, or sign-out request is in flight.
+    loading = Bool(False)
+
+    #: Inline status line shown on the tab while ``loading`` is True.
+    loading_message = Str()
+
+    #: Inline notice shown on the tab when offline and showing cached packages.
+    stale_message = Str()
+
     #: True while an added channel refused its listing (HTTP 401/403):
     #: the tab then asks for an access token.
     needs_sign_in = Bool(False)
@@ -319,6 +328,9 @@ class BrowsePluginsModel(HasTraits):
         self.packages = []
         self.selected = None
         self.loaded = True
+        self.loading = False
+        self.loading_message = ""
+        self.stale_message = ""
         self.needs_sign_in = True
 
         if after_browser_sign_in:
@@ -336,6 +348,9 @@ class BrowsePluginsModel(HasTraits):
         self.packages = []
         self.selected = None
         self.loaded = True
+        self.loading = False
+        self.loading_message = ""
+        self.stale_message = ""
         self.needs_sign_in = False
         self.access_message = message
 
@@ -343,6 +358,9 @@ class BrowsePluginsModel(HasTraits):
         """GUI thread: clear any sign-in prompt and mark the tab unloaded so
         the next visit or refresh lists it again without showing a dialog."""
         self.loaded = False
+        self.loading = False
+        self.loading_message = ""
+        self.stale_message = ""
         self.needs_sign_in = False
         self.access_message = ""
 
@@ -357,9 +375,12 @@ class BrowsePluginsModel(HasTraits):
     def set_packages(self, data, stale):
         """GUI thread: build one row per not-yet-installed package + flags."""
         self.stale = stale
+        self.stale_message = "Offline, showing cached packages." if stale else ""
         self._channel_data = list(data)
         self.packages = self._rows_from(data)
         self.loaded = True
+        self.loading = False
+        self.loading_message = ""
         self.needs_sign_in = False
         self.access_message = ""
 

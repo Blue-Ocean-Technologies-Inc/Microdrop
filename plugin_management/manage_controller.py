@@ -20,14 +20,16 @@ those Events land here, where dialogs + threading are allowed.
 """
 
 # Standard library imports.
+import threading
 import weakref
 import webbrowser
 
 # Enthought library imports.
+from pyface.api import GUI
 from pyface.qt.QtCore import QTimer
 from pyface.qt.QtWidgets import QSplitter, QWidget
 from pyface.tasks.api import Task
-from traits.api import Bool, Button, Instance, Str, observe
+from traits.api import Bool, Button, Instance, Int, Str, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
@@ -40,7 +42,6 @@ from microdrop_application.dialogs.pyface_wrapper import error as error_dialog
 
 # Microdrop utils imports.
 from microdrop_utils.icon_toolbar import style_icon_toolbar
-from microdrop_utils.threaded_progress import run_with_wait
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
@@ -77,6 +78,12 @@ class ManagePluginsController(SafeCancelTableController):
 
     #: True once the dialog has closed; guards against late updates/relaunch prompts.
     _closed = Bool(False)
+
+    #: Latest-request-wins counter for background installed-list loads.
+    _installed_request_id = Int(0)
+
+    #: Latest-request-wins counter for background channel version refreshes.
+    _versions_request_id = Int(0)
 
     # --- Installed Packages details-pane collapse (state lives on the handler;
     #     the view binds the button + visible_when to these) ---
@@ -116,6 +123,7 @@ class ManagePluginsController(SafeCancelTableController):
         super().init(info)  # Escape deselects instead of closing
         style_icon_toolbar(info.ui.control)
         self._tighten_splitters(info.ui.control)
+        self._load_installed_rows()
 
         return True
 
@@ -129,7 +137,43 @@ class ManagePluginsController(SafeCancelTableController):
             return
 
         self.model.refresh()
-        self.model.refresh_installed()
+        self._load_installed_rows()
+
+    def _load_installed_rows(self, message="Loading installed plugins…"):
+        """Read conda-meta and dist-info on a background thread (latest wins)."""
+        self._installed_request_id += 1
+        req_id = self._installed_request_id
+        plugins = self.model.installed_plugins()
+        self.model.loading_installed = True
+        self.model.loading_installed_message = message
+
+        def worker():
+            try:
+                data = self.model.fetch_installed_rows_data(plugins)
+                error = None
+            except Exception as exc:
+                data = None
+                error = exc
+
+            GUI.invoke_later(self._finish_installed_load, req_id, data, error)
+
+        threading.Thread(
+            target=worker, name="plugin-installed-list", daemon=True
+        ).start()
+
+    def _finish_installed_load(self, req_id, data, error):
+        if self._closed or req_id != self._installed_request_id:
+            return
+
+        self.model.loading_installed = False
+        self.model.loading_installed_message = ""
+
+        if error is not None:
+            logger.error(f"Could not load installed plugins: {error}")
+
+            return
+
+        self.model.apply_installed_rows_data(data)
 
     # --- details-pane collapse ---
     @observe("toggle_details")
@@ -181,17 +225,43 @@ class ManagePluginsController(SafeCancelTableController):
         # live; refresh so the Installed Packages table reflects it without
         # requiring the user to close and reopen this dialog.
         self.model.refresh()
-        self.model.refresh_installed()
+        self._load_installed_rows()
 
     # --- Refresh Versions: re-fetch the channel, update the dropdowns ---
     def refresh_versions(self, info):
         model = info.object
-        self._run(
-            model.do_search_channel,
-            title="Refreshing versions",
-            message="Searching the plugin channel…",
-            done=model.apply_channel_data,
-        )
+        self._versions_request_id += 1
+        req_id = self._versions_request_id
+        model.loading_installed = True
+        model.loading_installed_message = "Refreshing available versions…"
+
+        def worker():
+            try:
+                data = model.do_search_channel()
+                error = None
+            except Exception as exc:
+                data = None
+                error = exc
+
+            GUI.invoke_later(self._finish_versions_refresh, req_id, data, error)
+
+        threading.Thread(
+            target=worker, name="plugin-versions-refresh", daemon=True
+        ).start()
+
+    def _finish_versions_refresh(self, req_id, data, error):
+        if self._closed or req_id != self._versions_request_id:
+            return
+
+        self.model.loading_installed = False
+        self.model.loading_installed_message = ""
+
+        if error is not None:
+            error_dialog(parent=None, title="Refreshing versions", message=str(error))
+
+            return
+
+        self.model.apply_channel_data(data)
 
     def do_close(self, info):
         info.ui.dispose()
@@ -347,19 +417,6 @@ class ManagePluginsController(SafeCancelTableController):
         )
 
     # --- helpers ---
-    def _run(self, work, *, title, message, done, error=None):
-        """Threaded worker + wait dialog. ``error`` (GUI thread) runs before
-        the error dialog — recovery first, then tell the user what failed."""
-
-        def _on_error(e):
-            if error is not None:
-                error(e)
-            error_dialog(parent=None, title=title, message=str(e))
-
-        run_with_wait(
-            work, title=title, message=message, on_success=done, on_error=_on_error
-        )
-
     def _set_row_version(self, row, version):
         """Revert a cancelled dropdown selection without re-triggering the
         install prompt."""

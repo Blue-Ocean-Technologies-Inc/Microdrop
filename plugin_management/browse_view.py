@@ -81,6 +81,18 @@ channel_page_view = View(
         Item(
             "channel_url", label="Channel", style="readonly", visible_when="removable"
         ),
+        UItem(
+            "loading_message",
+            style="readonly",
+            visible_when="loading",
+            style_sheet=INLINE_STATUS_STYLE_SHEET,
+        ),
+        UItem(
+            "stale_message",
+            style="readonly",
+            visible_when="stale_message",
+            style_sheet=INLINE_STATUS_STYLE_SHEET,
+        ),
         UItem("access_message", style="readonly", visible_when="access_message"),
         VGroup(
             HGroup(
