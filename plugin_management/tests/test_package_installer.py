@@ -463,3 +463,86 @@ def test_reinstall_arguments_match_an_install_from_the_channel(monkeypatch):
     assert provider.reinstall_arguments(
         ExternalPlugin(name="heater-microdrop-plugin", channel=PLUGIN_CHANNEL_URL)
     )[1] == ["add", "heater-microdrop-plugin"]
+
+
+# --- keeping dependencies on uninstall ---
+
+
+def test_uninstall_with_keep_adds_lower_bound_before_remove(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
+    (tmp_path / "pixi.lock").write_text("lock", encoding="utf-8")
+    kept = [
+        _rec("heater-microdrop-plugin", "1.10.1"),
+        _rec("unversioned-plugin", "0.1.0"),
+    ]
+    fake = _FakeRun([_rec("lights-and-heater", "1.0.0"), *kept], kept)
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+    monkeypatch.setattr(package_installer, "_run", fake)
+
+    result = package_installer.uninstall_package(
+        "lights-and-heater",
+        cwd=tmp_path,
+        keep={"heater-microdrop-plugin": "1.10.1", "unversioned-plugin": ""},
+    )
+
+    assert fake.calls[1:-1] == [
+        ["workspace", "channel", "add", PLUGIN_CHANNEL_URL],
+        ["add", "heater-microdrop-plugin>=1.10.1"],
+        ["add", "unversioned-plugin"],
+        ["remove", "lights-and-heater"],
+        ["install"],
+    ]
+    assert result.requires_relaunch is False
+    assert result.diff.removed == {"lights-and-heater": "1.0.0"}
+
+
+def test_uninstall_with_keep_failure_restores_manifest(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text("orig-manifest", encoding="utf-8")
+    (tmp_path / "pixi.lock").write_text("orig-lock", encoding="utf-8")
+    calls = []
+
+    def fake_run(args, cwd=None):
+        calls.append(
+            (list(args), (tmp_path / "pyproject.toml").read_text(encoding="utf-8"))
+        )
+
+        if args[:1] == ["add"]:
+            (tmp_path / "pyproject.toml").write_text("mutated", encoding="utf-8")
+            (tmp_path / "pixi.lock").write_text("mutated-lock", encoding="utf-8")
+        elif args[:1] == ["remove"]:
+            raise package_installer.InstallError("remove boom")
+        elif args[:1] == ["list"]:
+            return SimpleNamespace(
+                stdout=json.dumps([_rec("lights-and-heater", "1.0.0")])
+            )
+
+        return None
+
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+    monkeypatch.setattr(package_installer, "_run", fake_run)
+
+    with pytest.raises(package_installer.InstallError):
+        package_installer.uninstall_package(
+            "lights-and-heater",
+            cwd=tmp_path,
+            keep={"heater-microdrop-plugin": "1.10.1"},
+        )
+
+    assert (tmp_path / "pyproject.toml").read_text(encoding="utf-8") == "orig-manifest"
+    assert (tmp_path / "pixi.lock").read_text(encoding="utf-8") == "orig-lock"
+    assert calls[-1] == (["install"], "orig-manifest")
+
+
+def test_uninstall_without_keep_issues_same_commands_as_before(tmp_path, monkeypatch):
+    fake = _FakeRun([_rec("my-plugin", "1.0.0")], [])
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+    monkeypatch.setattr(package_installer, "_run", fake)
+
+    package_installer.uninstall_package("my-plugin", cwd=tmp_path)
+
+    assert fake.calls == [
+        ["list", "--json"],
+        ["remove", "my-plugin"],
+        ["install"],
+        ["list", "--json"],
+    ]

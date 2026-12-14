@@ -31,6 +31,7 @@ from traits.api import Bool, Button, Instance, Str, observe
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
     YES,
+    choose,
     confirm,
     escape_html_multiline,
 )
@@ -45,8 +46,15 @@ from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 from .browse_controller import BrowsePluginsHandler
 from .browse_model import BrowsePluginsModel
 from .browse_view import browse_view
-from .hot_load import hot_load_installed, unload_for_change
+from .consts import UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE
+from .hot_load import (
+    capture_dist_top_modules,
+    hot_load_installed,
+    unload_for_change,
+    unload_removed_dependencies,
+)
 from .package_installer import EnvDiff
+from .plugin_dependencies import normalize_package_name
 from .relaunch import finish_change
 
 # Logger import.
@@ -232,34 +240,77 @@ class ManagePluginsController(SafeCancelTableController):
             error=lambda e: self._reenable_from_disk(dist),
         )
 
+    def _dependency_labels(self, dependencies):
+        """Display labels for ``dependencies`` (``{pkg_name: version}``),
+        falling back to the package name."""
+        by_norm = {}
+
+        for _, dep_label, dep_dist, _ in self.model.installed_plugins():
+            by_norm.setdefault(normalize_package_name(dep_dist), []).append(dep_label)
+
+        return [
+            dep_label or pkg_name
+            for pkg_name in dependencies
+            for dep_label in by_norm.get(normalize_package_name(pkg_name), (pkg_name,))
+        ]
+
     @observe("model:installed_rows:items:uninstall")
     def _on_uninstall(self, event):
         row = event.object
         label, dist, manifest = row.label, row.dist_name, row.manifest_name
-        if (
-            confirm(
+        dependencies = self.model.removable_plugin_dependencies(dist)
+
+        captured_modules = None
+
+        if not dependencies:
+            if (
+                confirm(
+                    parent=None,
+                    title="Uninstall Plugin?",
+                    message=f"Uninstall <b>{_esc(label)}</b>? This removes its "
+                    f"package from the environment.",
+                    cancel=False,
+                )
+                != YES
+            ):
+                return
+
+            keep = None
+        else:
+            dep_labels = self._dependency_labels(dependencies)
+            items = "".join(f"<li>{_esc(dep)}</li>" for dep in dep_labels)
+            choice = choose(
                 parent=None,
                 title="Uninstall Plugin?",
-                message=f"Uninstall <b>{_esc(label)}</b>? This removes its "
-                f"package from the environment.",
-                cancel=False,
+                message=(
+                    f"Uninstalling <b>{_esc(label)}</b> will also remove the "
+                    f"following plugin(s) installed as its dependencies:"
+                    f"<ul>{items}</ul>"
+                    f"Choose whether to uninstall only <b>{_esc(label)}</b> "
+                    f"and keep the others, or uninstall all of them."
+                ),
+                choices=(UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE),
+                cancel=True,
             )
-            != YES
-        ):
-            return
+
+            if choice == UNINSTALL_KEEP_DEPS_CHOICE:
+                keep = dependencies
+            elif choice == UNINSTALL_REMOVE_ALL_CHOICE:
+                keep = None
+                captured_modules = capture_dist_top_modules(dependencies)
+            else:
+                return
+
         unload_for_change(self.model.manager, self.model.application, manifest, dist)
         self._run(
-            lambda: self.model.do_uninstall(dist),
+            lambda: self.model.do_uninstall(dist, keep=keep),
             title="Uninstalling plugin",
             message=f"Removing {label}…",
-            done=lambda r: (
-                self.model.refresh(),
-                self.model.refresh_installed(),
-                finish_change(
-                    self.task,
-                    f"Uninstalled <b>{_esc(label)}</b>.",
-                    not r.requires_relaunch,
-                ),
+            done=lambda r: self._finish_uninstall_change(
+                f"Uninstalled <b>{_esc(label)}</b>.",
+                dist,
+                r,
+                captured_modules=captured_modules,
             ),
             error=lambda e: self._reenable_from_disk(dist),
         )
@@ -304,6 +355,25 @@ class ManagePluginsController(SafeCancelTableController):
         self.model.refresh()
         self.model.refresh_installed()
         finish_change(self.task, msg_html, reason is None, reason or "")
+
+    def _finish_uninstall_change(
+        self, msg_html, dist_name, result, captured_modules=None
+    ):
+        """GUI thread: unload any plugin dependencies pixi removed alongside
+        ``dist_name``, rebuild both tables, and report the outcome."""
+        reason = unload_removed_dependencies(
+            self.model.manager,
+            self.model.application,
+            result.diff,
+            dist_name,
+            captured_modules=captured_modules,
+        )
+
+        self.model.refresh()
+        self.model.refresh_installed()
+
+        ok = not result.requires_relaunch and reason is None
+        finish_change(self.task, msg_html, ok, reason or "")
 
     def _set_row_version(self, row, version):
         """Revert a cancelled dropdown selection without re-triggering the
