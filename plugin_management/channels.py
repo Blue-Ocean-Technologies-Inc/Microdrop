@@ -182,6 +182,10 @@ class PluginChannelsPreferences(PreferencesHelper):
     #: Added channel URLs (normalised), in tab order.
     channel_urls = List(Str)
 
+    #: Non-public channel URLs (normalised) MicroDrop added to the workspace
+    #: manifest, kept until removed so a failed removal can be retried.
+    channels_added_to_manifest = List(Str)
+
 
 def plugin_channels_preferences(filename=None):
     """Return the added channels as saved now, on their own file

@@ -306,6 +306,46 @@ def _manifest_channels(cwd):
     return result
 
 
+def _record_channel_added_to_manifest(channel_url):
+    """Remember ``channel_url`` in preferences as a channel MicroDrop added
+    to the workspace manifest. Best effort: failures are only logged."""
+    normalized = channels.normalize_channel_url(channel_url)
+
+    if normalized == channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+        return
+
+    prefs = channels.plugin_channels_preferences()
+    recorded = getattr(prefs, "channels_added_to_manifest", None)
+
+    if recorded is None or normalized in recorded:
+        return
+
+    prefs.channels_added_to_manifest = [*recorded, normalized]
+
+    try:
+        prefs.preferences.flush()
+    except OSError as e:
+        logger.warning(f"could not record added channel {normalized}: {e}")
+
+
+def _forget_channel_added_to_manifest(channel_url, preferences=None):
+    """Drop ``channel_url`` from the preferences record of manifest channels
+    MicroDrop added. Best effort: failures are only logged."""
+    normalized = channels.normalize_channel_url(channel_url)
+    prefs = preferences or channels.plugin_channels_preferences()
+    recorded = getattr(prefs, "channels_added_to_manifest", None)
+
+    if not recorded or normalized not in recorded:
+        return
+
+    prefs.channels_added_to_manifest = [u for u in recorded if u != normalized]
+
+    try:
+        prefs.preferences.flush()
+    except OSError as e:
+        logger.warning(f"could not clear removed channel {normalized}: {e}")
+
+
 def _ensure_channel_registered(channel_url, cwd):
     """`pixi workspace channel add <url>` when ``channel_url`` is absent from
     the workspace manifest; tolerate an already-registered channel, and fall
@@ -321,6 +361,10 @@ def _ensure_channel_registered(channel_url, cwd):
     except InstallError as e:
         if "already" not in str(e).lower():
             raise
+
+        return
+
+    _record_channel_added_to_manifest(normalized)
 
 
 def install_from_channel(
@@ -892,6 +936,7 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
         _run(["remove", name], cwd=cwd)
         _run(["install"], cwd=cwd)
 
+    remove_unused_added_channels(cwd, exclude=(channel_url,))
     _remove_channel_if_unused(channel_url, cwd)
     diff = _diff_or_none(before, _try_snapshot(cwd))
 
@@ -955,13 +1000,11 @@ def plugin_channel(name, cwd=None):
     return PLUGIN_CHANNEL_URL
 
 
-def _delete_removed_channel_cache(channel_url):
+def _delete_removed_channel_cache(channel_url, preferences=None):
     """Delete ``channel_url``'s cached index when the channel is no longer in
     the saved channel list. Best effort: failures are only logged."""
-    saved = {
-        channels.normalize_channel_url(url)
-        for url in channels.plugin_channels_preferences().channel_urls
-    }
+    prefs = preferences or channels.plugin_channels_preferences()
+    saved = {channels.normalize_channel_url(url) for url in prefs.channel_urls}
 
     if channel_url in saved:
         return
@@ -972,7 +1015,7 @@ def _delete_removed_channel_cache(channel_url):
         logger.warning(f"could not delete the cached list of {channel_url}: {e}")
 
 
-def _remove_channel_if_unused(channel_url, cwd):
+def _remove_channel_if_unused(channel_url, cwd, *, preferences=None):
     """`pixi workspace channel remove` a non-public channel no installed
     package comes from any more — a dependency of another plugin counts.
     Also drops its kept cache file if the channel is no longer saved.
@@ -986,7 +1029,7 @@ def _remove_channel_if_unused(channel_url, cwd):
         if channel_url in _package_sources(cwd):
             return
 
-        _delete_removed_channel_cache(channel_url)
+        _delete_removed_channel_cache(channel_url, preferences=preferences)
         _run(["workspace", "channel", "remove", channel_url], cwd=cwd)
 
     except InstallError as e:
@@ -994,4 +1037,43 @@ def _remove_channel_if_unused(channel_url, cwd):
 
         return
 
+    _forget_channel_added_to_manifest(channel_url, preferences=preferences)
     logger.info(f"removed the unused channel {channel_url}")
+
+
+def remove_unused_added_channels(cwd=None, *, exclude=(), preferences=None):
+    """Retry removing any channel MicroDrop previously added to the workspace
+    manifest that no installed package uses and no saved tab lists. Best
+    effort: failures are only logged."""
+    prefs = preferences or channels.plugin_channels_preferences()
+    recorded = list(getattr(prefs, "channels_added_to_manifest", None) or [])
+
+    if not recorded:
+        return
+
+    cwd = Path(cwd or WORKSPACE_DIR)
+    skip = {channels.normalize_channel_url(u) for u in exclude}
+    saved_tabs = {channels.normalize_channel_url(u) for u in prefs.channel_urls}
+    manifest = _manifest_channels(cwd)
+
+    try:
+        in_use = _package_sources(cwd)
+    except InstallError as e:
+        logger.warning(f"could not inspect installed channels for cleanup: {e}")
+
+        return
+
+    for url in recorded:
+        normalized = channels.normalize_channel_url(url)
+
+        if normalized in skip:
+            continue
+
+        if manifest is not None and normalized not in manifest:
+            _forget_channel_added_to_manifest(normalized, preferences=prefs)
+            continue
+
+        if normalized in saved_tabs or normalized in in_use:
+            continue
+
+        _remove_channel_if_unused(normalized, cwd, preferences=prefs)

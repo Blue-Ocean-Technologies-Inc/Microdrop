@@ -24,6 +24,15 @@ from plugin_management.consts import PLUGIN_CHANNEL_URL
 
 LAB = "https://prefix.dev/lab"
 
+
+@pytest.fixture(autouse=True)
+def _isolate_channel_preferences(tmp_path, monkeypatch):
+    """Keep channel preferences in ``tmp_path`` so tests never touch app data."""
+    monkeypatch.setattr(
+        paths, "plugin_channels_file", lambda: tmp_path / "plugin_channels.ini"
+    )
+
+
 SAMPLE_STDOUT = """ WARN some deprecation warning on stderr-ish text
 Using channels: https://prefix.dev/microdrop-plugins/
 {
@@ -1038,3 +1047,66 @@ def test_channel_add_arguments_append_without_prepend():
 
     assert args == ["workspace", "channel", "add", LAB]
     assert "--prepend" not in args
+
+
+def test_failed_channel_removal_is_retried_when_unused(tmp_path, monkeypatch):
+    other = "https://prefix.dev/other"
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.pixi.workspace]\nchannels = ["conda-forge", "{LAB}"]\n',
+        encoding="utf-8",
+    )
+    _write_conda_meta(tmp_path, [])
+
+    prefs = channels.plugin_channels_preferences()
+    prefs.channels_added_to_manifest = [LAB, other]
+    prefs.preferences.flush()
+
+    calls = []
+    monkeypatch.setattr(
+        package_installer, "_run", lambda args, cwd=None: calls.append(list(args))
+    )
+
+    package_installer.remove_unused_added_channels(tmp_path)
+
+    assert calls == [["workspace", "channel", "remove", LAB]]
+    assert channels.plugin_channels_preferences().channels_added_to_manifest == []
+
+
+def test_remove_unused_added_channels_keeps_saved_and_in_use(tmp_path, monkeypatch):
+    saved = "https://prefix.dev/saved"
+    in_use = "https://prefix.dev/in-use"
+    (tmp_path / "pyproject.toml").write_text(
+        f'[tool.pixi.workspace]\nchannels = ["{saved}", "{in_use}"]\n',
+        encoding="utf-8",
+    )
+    _write_conda_meta(tmp_path, [_source("p", in_use)])
+
+    prefs = channels.plugin_channels_preferences()
+    prefs.channel_urls = [saved]
+    prefs.channels_added_to_manifest = [saved, in_use]
+    prefs.preferences.flush()
+
+    calls = []
+    monkeypatch.setattr(
+        package_installer, "_run", lambda args, cwd=None: calls.append(list(args))
+    )
+
+    package_installer.remove_unused_added_channels(tmp_path)
+
+    assert calls == []
+    assert channels.plugin_channels_preferences().channels_added_to_manifest == [
+        saved,
+        in_use,
+    ]
+
+
+def test_ensure_channel_registered_records_added_channel(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pixi.workspace]\nchannels = ["conda-forge"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(package_installer, "_run", lambda args, cwd=None: None)
+
+    package_installer._ensure_channel_registered(LAB + "/", tmp_path)
+
+    assert channels.plugin_channels_preferences().channels_added_to_manifest == [LAB]

@@ -137,6 +137,7 @@ class BrowseChannelsModel(HasTraits):
         self.tabs.remove(tab)
         self._save()
         self.selected_tab = self.tabs[0]
+        package_installer.remove_unused_added_channels(preferences=self.preferences)
         self._drop_channel_cache_unless_in_manifest(tab.channel_url)
 
     def _drop_channel_cache_unless_in_manifest(self, channel_url):
