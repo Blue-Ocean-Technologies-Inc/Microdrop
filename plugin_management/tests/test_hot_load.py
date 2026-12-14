@@ -597,3 +597,20 @@ def test_hot_loads_empty_diff_even_when_dependent_plugin_is_loaded(
 
     assert hot_load.hot_load_installed(app, manager, DIST, diff) is None
     assert manager.is_loaded("my_group")
+
+
+def test_refuses_upgrade_when_dependent_plugins_are_unknown(
+    monkeypatch, dummy_module, dep_module
+):
+    app, manager = _enable_dep(dep_module)
+    app.calls.clear()
+    _patch_discovery(monkeypatch, _manifest(dummy_module))
+    monkeypatch.setattr(hot_load, "dependent_plugins", lambda name, plugins: None)
+    diff = EnvDiff(added={}, changed={DIST: ("1.0", "2.0")}, removed={})
+
+    reason = hot_load.hot_load_installed(app, manager, DIST, diff)
+
+    assert reason is not None
+    assert "could not check" in reason
+    assert "my_group" not in manager.groups
+    assert app.calls == []

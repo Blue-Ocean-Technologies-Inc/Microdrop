@@ -182,13 +182,14 @@ def removable_plugin_dependencies(
 
 def dependent_plugins(name, installed_plugins, prefix=sys.prefix):
     """Return sorted conda names of installed plugin packages that depend on
-    ``name`` directly or transitively."""
+    ``name`` directly or transitively, or None when conda metadata cannot be
+    read."""
     plugin_norms = {normalize_package_name(dist) for dist in installed_plugins}
     target = normalize_package_name(name)
     meta = _read_plugin_conda_meta(prefix, plugin_norms | {target})
 
     if meta is None:
-        return []
+        return None
 
     installed_in_meta = plugin_norms & meta.keys()
     reverse = {}

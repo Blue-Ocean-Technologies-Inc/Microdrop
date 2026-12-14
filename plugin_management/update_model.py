@@ -25,6 +25,7 @@ from traits.api import Bool, HasTraits, Instance, List, Str, Tuple
 # Local imports.
 from . import package_installer
 from .browse_model import _version_key
+from .plugin_dependencies import normalize_package_name
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -123,10 +124,33 @@ class UpdateDialogModel(HasTraits):
         each result live (``hot_load_installed``). Returns
         ([(name, EnvChangeResult) successes], [(name, error) failures])."""
         succeeded, failed = [], []
-        for name, _installed, _latest in self.report.updates:
+
+        for name, _installed, latest in self.report.updates:
+            try:
+                installed = {
+                    normalize_package_name(pkg): ver
+                    for pkg, ver in package_installer.installed_plugin_dists().items()
+                }
+            except package_installer.InstallError:
+                installed = {}
+
+            if installed.get(normalize_package_name(name)) == latest:
+                succeeded.append(
+                    (
+                        name,
+                        package_installer.EnvChangeResult(
+                            name=name,
+                            diff=package_installer.EnvDiff({}, {}, {}),
+                            requires_relaunch=False,
+                        ),
+                    )
+                )
+                continue
+
             try:
                 succeeded.append((name, package_installer.upgrade_package(name)))
             except package_installer.InstallError as e:
                 logger.warning(f"update of {name} failed: {e}")
                 failed.append((name, str(e)))
+
         return succeeded, failed

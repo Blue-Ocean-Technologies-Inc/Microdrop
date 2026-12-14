@@ -317,16 +317,18 @@ def _refuse(dist_name, reason):
 
 def _loaded_dependent_labels(manager, dist_name):
     """Labels of installed plugins depending on ``dist_name`` that still
-    have a loaded group."""
+    have a loaded group, or None when dependency metadata cannot be read."""
     installed = manager.installed_plugins()
 
     if not installed:
         return []
 
-    dependents = {
-        normalize_package_name(name)
-        for name in dependent_plugins(dist_name, [dist for _, _, dist, _ in installed])
-    }
+    raw_dependents = dependent_plugins(dist_name, [dist for _, _, dist, _ in installed])
+
+    if raw_dependents is None:
+        return None
+
+    dependents = {normalize_package_name(name) for name in raw_dependents}
 
     if not dependents:
         return []
@@ -359,6 +361,12 @@ def _hot_load_installed(application, manager, dist_name, diff):
 
     if any(norm(pkg) == target for pkg in diff.changed):
         loaded = _loaded_dependent_labels(manager, dist_name)
+
+        if loaded is None:
+            return _refuse(
+                dist_name,
+                "could not check which loaded plugins use this plugin",
+            )
 
         if loaded:
             plural = len(loaded) > 1

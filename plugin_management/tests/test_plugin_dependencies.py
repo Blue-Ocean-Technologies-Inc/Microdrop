@@ -323,7 +323,7 @@ def test_dependent_plugins_none(tmp_path):
 
 
 @pytest.mark.parametrize("malformed", [False, True])
-def test_dependent_plugins_unreadable_conda_meta_returns_empty(tmp_path, malformed):
+def test_dependent_plugins_unreadable_conda_meta_returns_none(tmp_path, malformed):
     if malformed:
         meta_dir = tmp_path / "conda-meta"
         meta_dir.mkdir()
@@ -337,4 +337,4 @@ def test_dependent_plugins_unreadable_conda_meta_returns_empty(tmp_path, malform
         prefix=tmp_path,
     )
 
-    assert result == []
+    assert result is None
