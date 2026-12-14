@@ -104,13 +104,19 @@ class BrowseChannelsModel(HasTraits):
             self.busy = self.jobs.busy
             self.status_text = self.jobs.status_text
 
-    @observe("jobs.busy")
-    def _on_jobs_busy(self, event):
-        self.busy = bool(event.new) if self.jobs is not None else False
+    @observe("jobs")
+    def _on_jobs_changed(self, event):
+        jobs = event.new
+        self.busy = bool(jobs.busy) if jobs is not None else False
+        self.status_text = (jobs.status_text or "") if jobs is not None else ""
 
-    @observe("jobs.status_text")
+    @observe("jobs:busy")
+    def _on_jobs_busy(self, event):
+        self.busy = bool(event.new)
+
+    @observe("jobs:status_text")
     def _on_jobs_status_text(self, event):
-        self.status_text = (event.new or "") if self.jobs is not None else ""
+        self.status_text = event.new or ""
 
     def _preferences_default(self):
         return plugin_channels_preferences()

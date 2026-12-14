@@ -247,13 +247,19 @@ class UpdateDialogModel(HasTraits):
     def _jobs_default(self):
         return PluginJobsModel()
 
-    @observe("jobs.busy")
-    def _on_jobs_busy(self, event):
-        self.busy = bool(event.new) if self.jobs is not None else False
+    @observe("jobs")
+    def _on_jobs_changed(self, event):
+        jobs = event.new
+        self.busy = bool(jobs.busy) if jobs is not None else False
+        self.status_text = (jobs.status_text or "") if jobs is not None else ""
 
-    @observe("jobs.status_text")
+    @observe("jobs:busy")
+    def _on_jobs_busy(self, event):
+        self.busy = bool(event.new)
+
+    @observe("jobs:status_text")
     def _on_jobs_status_text(self, event):
-        self.status_text = (event.new or "") if self.jobs is not None else ""
+        self.status_text = event.new or ""
 
     def traits_init(self):
         if self.jobs is not None:
@@ -302,38 +308,44 @@ class UpdateDialogModel(HasTraits):
         channel version via ``upgrade_package`` so the controller can apply
         each result live (``hot_load_installed``). Returns
         ([(name, EnvChangeResult) successes], [(name, error) failures])."""
-        succeeded, failed = [], []
+        return run_bulk_update(self.report.updates, self.report.update_channels)
 
-        for name, _installed, latest in self.report.updates:
-            try:
-                installed = {
-                    normalize_package_name(pkg): ver
-                    for pkg, ver in package_installer.installed_plugin_dists().items()
-                }
-            except InstallError:
-                installed = {}
 
-            if installed.get(normalize_package_name(name)) == latest:
-                succeeded.append(
-                    (
-                        name,
-                        package_installer.EnvChangeResult(
-                            name=name,
-                            diff=EnvDiff({}, {}, {}),
-                            requires_relaunch=False,
-                        ),
-                    )
+def run_bulk_update(updates, update_channels):
+    """Worker-thread safe: upgrade every ``(name, installed, latest)`` entry
+    using ``update_channels`` without retaining a dialog model reference."""
+    succeeded, failed = [], []
+
+    for name, _installed, latest in updates:
+        try:
+            installed = {
+                normalize_package_name(pkg): ver
+                for pkg, ver in package_installer.installed_plugin_dists().items()
+            }
+        except InstallError:
+            installed = {}
+
+        if installed.get(normalize_package_name(name)) == latest:
+            succeeded.append(
+                (
+                    name,
+                    package_installer.EnvChangeResult(
+                        name=name,
+                        diff=EnvDiff({}, {}, {}),
+                        requires_relaunch=False,
+                    ),
                 )
-                continue
+            )
+            continue
 
-            channel_url = self.report.update_channels.get(name)
+        channel_url = update_channels.get(name)
 
-            try:
-                succeeded.append(
-                    (name, package_installer.upgrade_package(name, channel_url))
-                )
-            except InstallError as e:
-                logger.warning(f"update of {name} failed: {e}")
-                failed.append((name, str(e)))
+        try:
+            succeeded.append(
+                (name, package_installer.upgrade_package(name, channel_url))
+            )
+        except InstallError as e:
+            logger.warning(f"update of {name} failed: {e}")
+            failed.append((name, str(e)))
 
-        return succeeded, failed
+    return succeeded, failed

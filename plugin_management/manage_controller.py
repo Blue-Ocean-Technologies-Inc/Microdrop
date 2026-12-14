@@ -45,6 +45,7 @@ from microdrop_utils.icon_toolbar import style_icon_toolbar
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
+from . import package_installer
 from .browse_channels_model import BrowseChannelsModel
 from .browse_controller import BrowseChannelsController
 from .browse_view import browse_view
@@ -321,8 +322,8 @@ class ManagePluginsController(SafeCancelTableController):
             row.manifest_name,
             new_version,
             channel_url,
-            work=lambda: self.model.do_install_version(
-                dist, new_version, channel_url=channel_url
+            work=lambda: package_installer.reinstall_from_channel(
+                dist, channel_url, version=new_version
             ),
             on_relaunch_needed=self._relaunch_if_open(),
         )
@@ -355,7 +356,7 @@ class ManagePluginsController(SafeCancelTableController):
             row.manifest_name,
             latest,
             channel_url,
-            work=lambda: self.model.do_upgrade(dist, channel_url=channel_url),
+            work=lambda: package_installer.upgrade_package(dist, channel_url),
             on_relaunch_needed=self._relaunch_if_open(),
         )
 
@@ -427,7 +428,7 @@ class ManagePluginsController(SafeCancelTableController):
             label,
             dist,
             manifest,
-            work=lambda: self.model.do_uninstall(dist, keep=keep),
+            work=lambda: package_installer.uninstall_package(dist, keep=keep),
             captured_modules=captured_modules,
             on_relaunch_needed=self._relaunch_if_open(),
         )

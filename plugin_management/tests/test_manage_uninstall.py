@@ -145,6 +145,7 @@ def test_uninstall_without_dependencies_uses_confirm(monkeypatch):
     captured = _capture_submit(monkeypatch)
     dialogs = []
     unloaded = []
+    uninstalled = []
     monkeypatch.setattr(
         manage_controller,
         "confirm",
@@ -158,6 +159,11 @@ def test_uninstall_without_dependencies_uses_confirm(monkeypatch):
         "unload_for_change",
         lambda mgr, app, manifest, dist: unloaded.append((manifest, dist)),
     )
+    monkeypatch.setattr(
+        package_installer,
+        "uninstall_package",
+        lambda dist, keep=None: uninstalled.append((dist, keep)),
+    )
 
     controller._on_uninstall(SimpleNamespace(object=_row()))
     assert unloaded == []
@@ -166,7 +172,7 @@ def test_uninstall_without_dependencies_uses_confirm(monkeypatch):
 
     assert dialogs == ["confirm"]
     assert unloaded == [("lights_and_heater", "lights-and-heater")]
-    assert model.uninstall_calls == [("lights-and-heater", None)]
+    assert uninstalled == [("lights-and-heater", None)]
 
 
 def test_uninstall_keep_dependencies(monkeypatch):
@@ -178,6 +184,7 @@ def test_uninstall_keep_dependencies(monkeypatch):
     controller, _cards = _controller(model)
     captured = _capture_submit(monkeypatch)
     unloaded = []
+    uninstalled = []
     monkeypatch.setattr(
         manage_controller, "choose", lambda **kw: UNINSTALL_KEEP_DEPS_CHOICE
     )
@@ -186,6 +193,11 @@ def test_uninstall_keep_dependencies(monkeypatch):
         "unload_for_change",
         lambda mgr, app, manifest, dist: unloaded.append((manifest, dist)),
     )
+    monkeypatch.setattr(
+        package_installer,
+        "uninstall_package",
+        lambda dist, keep=None: uninstalled.append((dist, keep)),
+    )
 
     controller._on_uninstall(SimpleNamespace(object=_row()))
     assert unloaded == []
@@ -193,7 +205,7 @@ def test_uninstall_keep_dependencies(monkeypatch):
     captured["work"]()
 
     assert unloaded == [("lights_and_heater", "lights-and-heater")]
-    assert model.uninstall_calls == [("lights-and-heater", deps)]
+    assert uninstalled == [("lights-and-heater", deps)]
 
 
 def test_uninstall_remove_all_captures_modules_before_uninstall(monkeypatch):
@@ -224,7 +236,7 @@ def test_uninstall_remove_all_captures_modules_before_uninstall(monkeypatch):
     )
     monkeypatch.setattr(manage_controller, "capture_dist_top_modules", _capture_modules)
     monkeypatch.setattr(job_runner, "unload_for_change", lambda *a, **kw: None)
-    monkeypatch.setattr(model, "do_uninstall", _do_uninstall)
+    monkeypatch.setattr(package_installer, "uninstall_package", _do_uninstall)
     monkeypatch.setattr(
         job_runner,
         "unload_removed_dependencies",

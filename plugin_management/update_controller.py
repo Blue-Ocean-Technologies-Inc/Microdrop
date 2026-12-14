@@ -19,6 +19,7 @@ from traitsui.api import Handler
 # Local imports.
 from .i_plugin_group_manager import IPluginGroupManager
 from .job_runner import PluginJobRunner
+from .update_model import run_bulk_update
 
 
 def show_update_dialog(report, application, jobs=None, job_runner=None):
@@ -81,7 +82,12 @@ class UpdateDialogHandler(Handler):
     def update_all(self, info):
         model = info.object
         runner = self._runner(model)
-        runner.submit_bulk_update(model.report.updates, work=model.do_update_all)
+        updates = list(model.report.updates)
+        update_channels = dict(model.report.update_channels)
+        runner.submit_bulk_update(
+            updates,
+            work=lambda: run_bulk_update(updates, update_channels),
+        )
         info.ui.dispose()
 
     def do_close(self, info):

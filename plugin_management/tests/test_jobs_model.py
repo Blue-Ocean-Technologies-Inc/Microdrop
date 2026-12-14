@@ -384,3 +384,22 @@ def test_shutdown_unblocks_worker_waiting_on_gui_finish():
     model._worker.join(timeout=2.0)
 
     assert not model._worker.is_alive()
+
+
+def test_reassigning_jobs_syncs_and_clears_without_trait_error():
+    dispatch, _pending, _drain_one = _manual_dispatcher()
+    busy_jobs = PluginJobsModel(dispatch=dispatch)
+    busy_jobs.busy = True
+    busy_jobs.status_text = "Installing Heater…"
+
+    dialog_model = UpdateDialogModel(report=UpdateReport(), jobs=busy_jobs)
+    assert dialog_model.busy is True
+    assert dialog_model.status_text == "Installing Heater…"
+
+    dialog_model.jobs = None
+    assert dialog_model.busy is False
+    assert dialog_model.status_text == ""
+
+    dialog_model.jobs = busy_jobs
+    assert dialog_model.busy is True
+    assert dialog_model.status_text == "Installing Heater…"

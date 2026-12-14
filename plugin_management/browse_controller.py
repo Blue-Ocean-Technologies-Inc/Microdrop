@@ -489,11 +489,14 @@ class BrowseChannelsController(SafeCancelTableController):
         if consent != YES:
             return
 
+        name, version, channel_url = pkg.name, pkg.version, tab.channel_url
         self._runner().submit_install(
-            pkg.name,
-            pkg.version,
-            tab.channel_url,
-            work=lambda: tab.do_install(pkg.name, pkg.version),
+            name,
+            version,
+            channel_url,
+            work=lambda: package_installer.install_from_channel(
+                name, channel_url, version=version
+            ),
             on_relaunch_needed=self._relaunch_if_open(),
         )
 
