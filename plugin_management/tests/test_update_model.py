@@ -8,15 +8,19 @@
 #
 # Thanks for using Microdrop open source!
 
-"""compute_update_report is a pure function — these run Qt-free."""
+"""The update report is pure logic — these run Qt-free."""
 
 # Microdrop package imports.
 from plugin_management import package_installer
-from plugin_management.package_installer import EnvChangeResult, EnvDiff, InstallError
+from plugin_management.env_snapshot import EnvDiff
+from plugin_management.errors import ChannelAccessError, InstallError
+from plugin_management.package_installer import EnvChangeResult
 from plugin_management.update_model import (
     UpdateDialogModel,
     UpdateReport,
+    compute_channels_update_report,
     compute_update_report,
+    fetch_added_channel_lists,
 )
 
 
@@ -79,7 +83,7 @@ def test_do_update_all_skips_already_latest_and_upgrades_older(monkeypatch):
         requires_relaunch=False,
     )
 
-    def _fake_upgrade(name):
+    def _fake_upgrade(name, channel_url=None):
         upgraded.append(name)
         return app_result
 
@@ -126,7 +130,7 @@ def test_do_update_all_falls_back_when_installed_dists_raises(monkeypatch):
     def _fail_dists():
         raise InstallError("boom")
 
-    def _fake_upgrade(name):
+    def _fake_upgrade(name, channel_url=None):
         upgraded.append(name)
         return result
 
@@ -141,3 +145,131 @@ def test_do_update_all_falls_back_when_installed_dists_raises(monkeypatch):
     assert upgraded == ["app-plugin"]
     assert failed == []
     assert succeeded == [("app-plugin", result)]
+
+
+# --- every channel, each plugin against its own ---
+
+PUBLIC = "https://prefix.dev/microdrop-plugins"
+LAB = "https://prefix.dev/lab"
+
+
+def test_each_plugin_is_checked_against_its_own_channel():
+    lab_old = [_pkg("lab-plugin", "1.0.0")]
+    lab_new = [
+        _pkg("lab-plugin", "1.1.0"),
+        _pkg("heater-microdrop-plugin", "9.0.0"),
+        _pkg("lab-only-new", "0.1.0"),
+    ]
+    installed = {"heater-microdrop-plugin": "1.0.0", "lab-plugin": "1.0.0"}
+
+    report = compute_channels_update_report(
+        [(PUBLIC, OLD, NEW), (LAB, lab_old, lab_new)],
+        installed,
+        {"lab-plugin": LAB},
+    )
+
+    assert report.updates == [
+        ("heater-microdrop-plugin", "1.0.0", "1.0.2"),
+        ("lab-plugin", "1.0.0", "1.1.0"),
+    ]
+    assert report.new_plugins == [("shiny-new-plugin", "0.1.0")]
+
+
+def test_plugin_installed_elsewhere_is_never_new():
+    report = compute_channels_update_report(
+        [(PUBLIC, OLD, NEW), (LAB, [_pkg("shiny-new-plugin", "0.1.0")], [])],
+        {"shiny-new-plugin": "0.1.0"},
+        {"shiny-new-plugin": LAB},
+    )
+
+    assert not report.has_content
+
+
+def test_added_channel_that_cannot_be_listed_is_reported(monkeypatch, caplog):
+    def refuse(channel_url):
+        if channel_url == LAB:
+            raise ChannelAccessError("401 Unauthorized", 401)
+
+        raise InstallError("connection timed out")
+
+    other = "https://prefix.dev/research"
+    monkeypatch.setattr(package_installer, "read_cached_index", lambda url: [])
+    monkeypatch.setattr(package_installer, "search_channel", refuse)
+
+    lists, failed = fetch_added_channel_lists([LAB, other])
+
+    assert lists == []
+    assert failed == [(LAB, True), (other, False)]
+    assert "refused access (HTTP 401)" in caplog.text
+
+
+def test_failed_channels_surface_only_when_in_use(caplog):
+    research = "https://prefix.dev/research"
+    unused = "https://prefix.dev/unused"
+
+    report = compute_channels_update_report(
+        [(PUBLIC, OLD, OLD)],
+        {"res-plugin": "1.0.0", "lab-plugin": "1.0.0"},
+        {"res-plugin": research, "lab-plugin": LAB},
+        failed_channels=[(research, True), (LAB, False), (unused, True)],
+    )
+
+    assert report.has_content is True
+    assert report.failed_channels == [("research", True), ("lab", False)]
+
+    model = UpdateDialogModel(report=report)
+
+    assert model.has_failed_channels is True
+    assert "research could not be checked." in model.failed_channels_html
+    assert "Sign in from Manage Plugins &gt; Install." in model.failed_channels_html
+    assert "lab could not be reached." in model.failed_channels_html
+    assert "unused" not in model.failed_channels_html
+    assert model.update_all_label == "Update All"
+
+    unused_only = compute_channels_update_report(
+        [(PUBLIC, OLD, OLD)],
+        {},
+        {},
+        failed_channels=[(research, True), (LAB, False)],
+    )
+
+    assert unused_only.has_content is False
+    assert unused_only.failed_channels == []
+
+    with_updates = UpdateDialogModel(
+        report=UpdateReport(
+            updates=[("a", "1.0", "2.0"), ("b", "1.0", "1.1")],
+        )
+    )
+
+    assert with_updates.update_all_label == "Update All (2)"
+
+
+def test_channels_update_report_normalizes_names_and_passes_channel_on_upgrade(
+    monkeypatch,
+):
+    lab_old = [_pkg("lab-plugin", "1.0.0")]
+    lab_new = [_pkg("lab-plugin", "1.1.0")]
+
+    report = compute_channels_update_report(
+        [(PUBLIC, OLD, NEW), (LAB, lab_old, lab_new)],
+        {"lab_plugin": "1.0.0"},
+        {"lab-plugin": LAB},
+    )
+
+    assert report.updates == [("lab-plugin", "1.0.0", "1.1.0")]
+    assert report.update_channels == {"lab-plugin": LAB}
+
+    upgraded = []
+    monkeypatch.setattr(
+        package_installer,
+        "upgrade_package",
+        lambda name, channel_url=None: upgraded.append((name, channel_url)) or "ok",
+    )
+
+    model = UpdateDialogModel(report=report)
+    succeeded, failed = model.do_update_all()
+
+    assert failed == []
+    assert succeeded == [("lab-plugin", "ok")]
+    assert upgraded == [("lab-plugin", LAB)]

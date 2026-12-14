@@ -37,10 +37,10 @@ from microdrop_utils.environment_update import (
 )
 
 STEPS = [
-    (["git", "reset", "--hard"], Path("launcher")),
-    (["git", "pull"], Path("launcher")),
-    (["pixi", "add", "heater-microdrop-plugin"], Path("ws")),
-    (["pixi", "install"], Path("ws")),
+    (["git", "reset", "--hard"], Path("launcher"), None),
+    (["git", "pull"], Path("launcher"), None),
+    (["pixi", "add", "heater-microdrop-plugin"], Path("ws"), None),
+    (["pixi", "install"], Path("ws"), None),
 ]
 
 PLUGINS = [
@@ -190,6 +190,24 @@ def test_update_runs_the_steps_then_imports_the_package(flow):
     assert message == "Update complete. <strong>X</strong> can continue."
 
 
+def test_added_channel_readd_warnings_are_reported_at_the_end(flow, monkeypatch):
+    monkeypatch.setattr(
+        environment_update_dialog,
+        "run_update_steps",
+        lambda steps: ["`pixi add https://prefix.dev/lab::p` exited with code 1"],
+    )
+
+    ready = environment_update_dialog.offer_environment_update(
+        "X", "pkg", Application()
+    )
+
+    assert ready is True
+    [(_parent, message)] = flow["informed"]
+    assert "Update complete" in message
+    assert "could not be re-added" in message
+    assert "pixi add https://prefix.dev/lab::p" in message
+
+
 def test_a_package_that_will_not_import_asks_for_a_restart(flow, monkeypatch):
     def unimportable(package):
         raise EnvironmentUpdateError(f"{package} could not be imported")
@@ -254,3 +272,22 @@ def test_an_install_that_cannot_locate_its_checkout_gets_generic_commands(
     assert "will be discarded" not in question
     assert "pixi install" in message
     assert flow["ran"] == []
+
+
+def test_environment_update_defers_while_plugin_job_holds_lock(flow):
+    from microdrop_utils import environment_lock
+
+    assert environment_lock.try_acquire() is True
+    assert environment_lock.is_busy() is True
+
+    try:
+        ready = environment_update_dialog.offer_environment_update("X", "pkg")
+    finally:
+        environment_lock.release()
+
+    assert ready is False
+    assert environment_lock.is_busy() is False
+    assert flow["questions"] == []
+    assert flow["ran"] == []
+    [(_parent, message)] = flow["informed"]
+    assert "plugin change is still running" in message

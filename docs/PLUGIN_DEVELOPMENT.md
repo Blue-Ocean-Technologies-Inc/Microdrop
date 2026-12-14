@@ -83,8 +83,9 @@ Like every managed group, its plugins must stay out of the static startup lists 
 ### 1.4 Install (`Tools → Install Plugin…`)
 
 `InstallPluginAction` opens the **Browse Plugins** dialog (`browse_view.py` /
-`BrowsePluginsHandler` / `BrowsePluginsModel`). On open, `model.fetch_data` runs on a
-worker thread:
+`BrowseChannelsController` / `BrowseChannelsModel`), one tab (`BrowsePluginsModel`) per
+channel — see "Private plugin channels" below. When a tab is first shown, its
+`fetch_data` runs on a worker thread:
 
 1. **Discover**: `package_installer.search_channel(channel_url=PLUGIN_CHANNEL_URL)` (where
    `PLUGIN_CHANNEL_URL = "https://prefix.dev/microdrop-plugins"`) runs
@@ -107,6 +108,33 @@ worker thread:
 
 Security is **hardening only, no cryptographic trust** (deliberate for an internal tool):
 the consent gate is the backstop — installing a conda package runs third-party code.
+
+#### Private plugin channels
+
+**Add Channel…** in Browse Plugins takes a channel URL (e.g.
+`https://prefix.dev/lab-plugins`) and gives it a tab of its own, labelled by the last
+segment of the URL; the public channel stays the first tab, "MicroDrop", and the tab bar
+only shows once a channel has been added. The URLs (never a token) are saved in
+`plugin_channels.ini` in the application home (`channels.plugin_channels_preferences`),
+not `preferences.ini`, which every process rewrites at exit. Each channel caches its list
+in its own file (`channels.channel_index_file`); the public channel keeps
+`plugin_index.json`.
+
+- **Sign in.** When an added channel's listing fails with HTTP 401, 403 or 404, its tab
+  asks for an access token. **Sign in** runs `pixi auth login <host> --token <token>`
+  (`channel_auth.py`, the token as one argv item, never logged or shown) and lists the
+  channel again; a token the channel still refuses is signed out again, so nothing is
+  kept. The public channel never asks for a token.
+- **One token per host.** pixi stores one credential per host (OS keychain), so two
+  private channels on `prefix.dev` share a token.
+- **Removing a tab** forgets the channel only; plugins installed from it stay installed
+  and can still be upgraded, reinstalled and uninstalled.
+- **Each plugin keeps its channel.** The channel a plugin came from is the `source`
+  `pixi list --json` reports for it (`package_installer.plugin_channel`); upgrades,
+  version changes and the environment-update re-add (`external_plugins.py`) register that
+  channel. Uninstalling the last plugin of a private channel removes the channel from the
+  launcher manifest (`pixi workspace channel remove`), since while it is listed every
+  later solve needs its token.
 
 ### 1.5 Enable = hot load (`PluginGroupManager.enable(application, group_name)`)
 

@@ -11,6 +11,9 @@
 # Standard library imports.
 from pathlib import Path
 
+# Microdrop package imports.
+from notifications.consts import TONE_COMPLETION, NotificationCategorySpec
+
 # Microdrop style imports.
 from microdrop_style.colors import ERROR_COLOR, GREY, INFO_COLOR, SUCCESS_COLOR
 from microdrop_style.icons.icons import ICON_CHECK, ICON_CLOSE, ICON_EXTENSION
@@ -28,6 +31,9 @@ from microdrop_utils.system_config import is_rpi
 PKG = ".".join(__name__.split(".")[:-1])
 PKG_name = PKG.title().replace("_", " ")
 
+#: Envisage plugin id of PluginManagementPlugin.
+PLUGIN_ID = f"{PKG}.plugin"
+
 # Installed plugin packages advertise this entry-point group and ship this
 # TOML manifest (see PLUGIN_DEVELOPMENT.md).
 ENTRY_POINT_GROUP = "microdrop.plugins"
@@ -35,6 +41,65 @@ MANIFEST_RESOURCE = "microdrop_plugin.toml"
 
 # The hosted conda channel Browse Plugins installs from.
 PLUGIN_CHANNEL_URL = "https://prefix.dev/microdrop-plugins"
+
+#: The form of a (namespaced) prefix.dev channel's conda URL, shown where a
+#: channel URL is asked for.
+CHANNEL_URL_EXAMPLE = "https://prefix.dev/<owner>/<channel>"
+
+#: Tooltip of the Add Channel dialog's URL field.
+CHANNEL_URL_TOOLTIP = (
+    f"For example {CHANNEL_URL_EXAMPLE}. A prefix.dev channel page such as "
+    "https://prefix.dev/channels/@<owner>/<channel> works too."
+)
+
+#: Browse Plugins tab label of PLUGIN_CHANNEL_URL; added channels are
+#: labelled by the last segment of their URL.
+DEFAULT_CHANNEL_TAB_LABEL = "MicroDrop"
+
+#: Preferences node of the user's added channels, in their own file
+#: (paths.plugin_channels_file), never the application's preferences.ini.
+PLUGIN_CHANNELS_PREFERENCES_PATH = f"microdrop.{PKG}"
+
+#: What an added channel's tab says when listing it failed with HTTP
+#: 401/403, before and after a token was tried. pixi keeps one token per
+#: host, so the sign-in prompt says a new one replaces the saved one.
+CHANNEL_SIGN_IN_MESSAGE = (
+    "This channel needs a token. If you were given an "
+    "access token, paste it here and click Sign in. This computer keeps one "
+    "token per channel host (e.g. prefix.dev): signing in replaces the one "
+    "already saved for that host."
+)
+CHANNEL_TOKEN_REJECTED_MESSAGE = (
+    "That token was not accepted for this channel. Check the token and the "
+    "channel URL, then try again."
+)
+
+#: The host whose channels offer "Sign in with browser" (pixi's OAuth login).
+PREFIX_DEV_HOST = "prefix.dev"
+
+#: Seconds a browser sign-in may take before pixi is stopped.
+BROWSER_SIGN_IN_TIMEOUT_S = 120
+
+#: What a prefix.dev channel's tab says when listing it failed, before and
+#: after a browser sign-in was tried.
+CHANNEL_BROWSER_SIGN_IN_MESSAGE = (
+    "This channel needs you to sign in. Click Sign in with "
+    "browser to sign in with your prefix.dev account, or use an access token "
+    "instead. This computer keeps one sign-in per channel host: signing in "
+    "replaces the one already saved for prefix.dev."
+)
+CHANNEL_ACCOUNT_REJECTED_MESSAGE = (
+    "You are signed in to prefix.dev, but this channel is still not available. "
+    "Check the channel URL and that your account has access to it, or use an "
+    "access token instead."
+)
+
+#: How to correct a channel address that answered HTTP 404; the tab then
+#: offers removing the channel, not a sign-in.
+CHANNEL_ADDRESS_HINT = (
+    f"Check the address; for prefix.dev use {CHANNEL_URL_EXAMPLE}. "
+    "Remove this channel and add it again with the right address."
+)
 
 # Built-in toggleable plugin groups: groups whose code ships inside the app
 # itself. Every other group (heater, magnet/Z-Stage, ...) comes from an
@@ -110,7 +175,25 @@ PLACEHOLDER_LOADING_COLORS = {False: GREY["dark"], True: GREY["lighter"]}
 #: Text style of a deferred pane's placeholder, before the colour.
 PLACEHOLDER_TEXT_STYLE = "font-size: 13pt; padding: 12px;"
 
+#: Inline status line shown at the bottom of plugin dialogs while a job or
+#: list load is running.
+INLINE_STATUS_STYLE_SHEET = f"color: {INFO_COLOR}; padding: 2px 4px;"
+
 #: Button labels for the uninstall dialog when dependency plugins would also be
 #: removed; the first option is the default (least destructive).
 UNINSTALL_KEEP_DEPS_CHOICE = "Uninstall Only This"
 UNINSTALL_REMOVE_ALL_CHOICE = "Uninstall All"
+
+#: Declared notification category for background plugin install/upgrade/remove
+#: jobs, contributed to ``notifications.consts.NOTIFICATION_CATEGORIES``.
+PLUGIN_JOBS_CATEGORY_ID = f"{PKG}.jobs"
+PLUGIN_MANAGEMENT_CATEGORIES = [
+    NotificationCategorySpec(
+        id=PLUGIN_JOBS_CATEGORY_ID,
+        group="Plugins",
+        label="Plugin installs and updates",
+        description="Progress and results of background plugin changes.",
+        popup=True,
+        tone=TONE_COMPLETION,
+    ),
+]

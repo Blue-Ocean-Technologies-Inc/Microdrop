@@ -1,0 +1,238 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Qt-free model of the tabbed Browse Plugins window: the public channel's
+tab first, then one tab per channel the user added. Adding or removing a
+channel saves the list at once; a token is never part of it."""
+
+# Enthought library imports.
+from traits.api import Bool, HasTraits, Instance, List, Str, observe
+
+# Local imports.
+from . import external_plugins, package_installer
+from .browse_model import BrowsePluginsModel
+from .channels import (
+    PluginChannelsPreferences,
+    channel_index_file,
+    normalize_channel_url,
+    plugin_channels_preferences,
+    validate_channel_url,
+)
+from .consts import PLUGIN_CHANNEL_URL
+from .errors import InstallError
+from .jobs_model import PluginJobsModel
+from .plugin_dependencies import normalize_package_name
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
+
+def _installed_plugin_channels():
+    """Normalised non-public source channels of installed plugins, sorted."""
+    plugin_names = {
+        normalize_package_name(name)
+        for name in package_installer.installed_plugin_dists()
+    }
+
+    if not plugin_names:
+        return []
+
+    try:
+        pkg_channels = package_installer.installed_package_channels()
+    except InstallError as e:
+        logger.warning(f"could not read installed package channels: {e}")
+
+        return []
+
+    public = normalize_channel_url(PLUGIN_CHANNEL_URL)
+    channels = set()
+
+    for pkg_name, url in pkg_channels.items():
+        if normalize_package_name(pkg_name) not in plugin_names:
+            continue
+
+        normalized = normalize_channel_url(url)
+
+        if normalized and normalized != public:
+            channels.add(normalized)
+
+    return sorted(channels)
+
+
+class ChannelUrlEntry(HasTraits):
+    """What the Add Channel dialog edits."""
+
+    #: The channel URL as typed; ``BrowseChannelsModel.add_channel`` checks it.
+    url = Str()
+
+
+class BrowseChannelsModel(HasTraits):
+    """The Browse Plugins tabs, and adding/removing channels."""
+
+    #: The saved list of added channel URLs.
+    preferences = Instance(PluginChannelsPreferences)
+
+    #: One tab per channel: the public one first, then the added ones.
+    tabs = List(Instance(BrowsePluginsModel))
+
+    #: The tab shown; Install and Refresh act on it.
+    selected_tab = Instance(BrowsePluginsModel)
+
+    #: Shared FIFO job queue (plugin-owned in the app, standalone otherwise).
+    jobs = Instance(PluginJobsModel)
+
+    #: Mirrored from ``jobs.busy`` so TraitsUI ``enabled_when``/``visible_when`` react.
+    busy = Bool(False)
+
+    #: Mirrored from ``jobs.status_text`` for the inline status line.
+    status_text = Str()
+
+    #: True while the shown tab has a token sign-in in flight (gates Refresh).
+    selected_tab_signing_in = Bool(False)
+
+    def _jobs_default(self):
+        return PluginJobsModel()
+
+    def traits_init(self):
+        if self.jobs is not None:
+            self.busy = self.jobs.busy
+            self.status_text = self.jobs.status_text
+
+    @observe("jobs")
+    def _on_jobs_changed(self, event):
+        jobs = event.new
+        self.busy = bool(jobs.busy) if jobs is not None else False
+        self.status_text = (jobs.status_text or "") if jobs is not None else ""
+
+    @observe("jobs:busy")
+    def _on_jobs_busy(self, event):
+        self.busy = bool(event.new)
+
+    @observe("jobs:status_text")
+    def _on_jobs_status_text(self, event):
+        self.status_text = event.new or ""
+
+    @observe("selected_tab")
+    def _on_selected_tab_changed(self, event):
+        tab = event.new
+        self.selected_tab_signing_in = (
+            bool(tab.signing_in) if tab is not None else False
+        )
+
+    @observe("selected_tab:signing_in")
+    def _on_selected_tab_signing_in(self, event):
+        self.selected_tab_signing_in = bool(event.new)
+
+    def _preferences_default(self):
+        return plugin_channels_preferences()
+
+    def _tabs_default(self):
+        urls = []
+        seen = {normalize_channel_url(PLUGIN_CHANNEL_URL)}
+
+        for url in (*self.preferences.channel_urls, *_installed_plugin_channels()):
+            normalized = normalize_channel_url(url)
+
+            if not normalized or normalized in seen:
+                continue
+
+            seen.add(normalized)
+            urls.append(normalized)
+
+        added = [BrowsePluginsModel(channel_url=url, removable=True) for url in urls]
+
+        return [BrowsePluginsModel(), *added]
+
+    def channel_in_use(self, channel_url):
+        """True when at least one installed plugin came from ``channel_url``."""
+        return normalize_channel_url(channel_url) in _installed_plugin_channels()
+
+    def _selected_tab_default(self):
+        return self.tabs[0]
+
+    def add_channel(self, url):
+        """Add a tab for ``url``, save it and show it; return the tab.
+        Raises ValueError when ``url`` is not a channel URL or is already
+        listed."""
+        channel_url = validate_channel_url(url, self._added_channel_urls())
+        tab = BrowsePluginsModel(channel_url=channel_url, removable=True)
+
+        self.tabs.append(tab)
+        self._save()
+        self.selected_tab = tab
+
+        return tab
+
+    def remove_channel(self, tab, *, remove_from_manifest=True):
+        """Forget an added channel: drop its tab and saved URL, and remove its
+        cached list unless the workspace manifest still lists the channel —
+        uninstalling its last plugin drops it from the manifest and deletes
+        the cache then. Plugins installed from it stay installed. The public
+        tab stays."""
+        if not tab.removable or tab not in self.tabs:
+            return
+
+        self.tabs.remove(tab)
+        self._save()
+        self.selected_tab = self.tabs[0]
+
+        if remove_from_manifest:
+            package_installer.remove_unused_added_channels(
+                preferences=self._fresh_preferences()
+            )
+            self._drop_channel_cache_unless_in_manifest(tab.channel_url)
+
+    def _drop_channel_cache_unless_in_manifest(self, channel_url):
+        """Delete ``channel_url``'s cached list when the workspace manifest no
+        longer lists the channel. An unreadable manifest keeps the cache."""
+        try:
+            listed = external_plugins.workspace_channel_urls()
+        except InstallError as e:
+            logger.warning(f"keeping the cached list of {channel_url}: {e}")
+
+            return
+
+        if normalize_channel_url(channel_url) in listed:
+            return
+
+        try:
+            channel_index_file(channel_url).unlink(missing_ok=True)
+        except OSError as e:
+            logger.warning(f"could not delete the cached list of {channel_url}: {e}")
+
+    def _added_channel_urls(self):
+        return [tab.channel_url for tab in self.tabs if tab.removable]
+
+    def _fresh_preferences(self):
+        """Re-read the preferences file so keys written elsewhere stay intact."""
+        filename = getattr(
+            getattr(self.preferences, "preferences", None), "filename", None
+        )
+
+        if filename:
+            return plugin_channels_preferences(filename)
+
+        return self.preferences
+
+    def _save(self):
+        """Write only the added channel URLs to their file, preserving every
+        other persisted key. A read-only or locked file must not break the
+        window; the change then holds for this session only."""
+        prefs = self._fresh_preferences()
+        prefs.channel_urls = self._added_channel_urls()
+
+        try:
+            prefs.preferences.flush()
+        except OSError as e:
+            logger.error(f"Could not save the added plugin channels: {e}")
+
+        self.preferences = prefs

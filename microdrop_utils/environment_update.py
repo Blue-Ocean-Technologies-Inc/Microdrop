@@ -36,6 +36,7 @@ building and running those commands, and importing a newly installed package;
 # Standard library imports.
 import importlib
 import os
+import re
 import shutil
 import site
 import subprocess
@@ -43,9 +44,10 @@ import sys
 import sysconfig
 from collections import deque
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # Enthought library imports.
-from traits.api import HasTraits, Instance, Interface, List, Str, Tuple
+from traits.api import Bool, HasTraits, Instance, Interface, List, Str, Tuple
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -81,6 +83,15 @@ GIT_PULL_COMMAND = ("git", "pull", "--ff-only", "--no-recurse-submodules")
 #: Lines of a failed command's output an EnvironmentUpdateError keeps.
 OUTPUT_TAIL_LINES = 40
 
+#: pixi's report of a refused channel request, e.g. ``HTTP status client
+#: error (401 Unauthorized) for url (...)``. pixi wraps long error lines,
+#: so the reason or URL may continue after a newline and a ``│`` gutter.
+HTTP_ACCESS_STATUS_RE = re.compile(r"\((401|403|404)\s[A-Za-z\s│]+\)")
+HTTP_AUTH_STATUS_RE = re.compile(
+    r"\((401|403)\s[A-Za-z\s│]+\)|\b(401|403)\s+(?:Unauthorized|Forbidden)\b"
+)
+HTTP_ACCESS_URL_RE = re.compile(r"for url[\s│]*\(([^)]+)\)", re.DOTALL)
+
 
 class EnvironmentUpdateError(RuntimeError):
     """An update step could not run or failed; ``output`` is the tail of
@@ -104,12 +115,19 @@ class ExternalPlugin(HasTraits):
     #: Channel the package was installed from.
     channel = Str()
 
+    #: True when ``channel`` is an added (non-public) channel: re-added after
+    #: public plugins, and a failure is reported at the end instead of
+    #: aborting the update.
+    from_added_channel = Bool(False)
+
 
 class UpdatePlan(HasTraits):
     """A planned update: the commands to run and what the user is told
     about them before it starts."""
 
-    #: The ``update_steps``, as ``(argv, cwd)`` pairs.
+    #: The ``update_steps``, as ``(argv, cwd, plugin_name)`` triples
+    #: (``plugin_name`` is None for required steps, or the plugin name for
+    #: best-effort added-channel re-adds).
     steps = List(Tuple())
 
     #: The external plugins the steps re-add after the reset.
@@ -224,12 +242,16 @@ def update_steps(
     environment=None,
     reinstall_arguments=(),
     branch=FALLBACK_BRANCH,
+    added_channel_reinstall_arguments=(),
 ):
-    """The update as ``[(argv, cwd), ...]``: log and reset the launcher
+    """The update as ``[(argv, cwd, plugin_name), ...]`` triples
+    (``plugin_name`` is None for required steps, or the plugin name for
+    best-effort added-channel re-adds): log and reset the launcher
     ``repository``, check out ``branch`` (off a detached HEAD), pull it, run
-    each of ``reinstall_arguments`` (pixi argument lists, duplicates
-    dropped) in the ``workspace``, then install ``environment`` (pixi's
-    default when None) from the result."""
+    ``reinstall_arguments`` (public plugins) then
+    ``added_channel_reinstall_arguments`` (``(arguments, plugin_name)`` pairs
+    for added-channel plugins, duplicates dropped) in the ``workspace``, then
+    install ``environment`` (pixi's default when None) from the result."""
     repository = Path(repository)
     workspace = Path(workspace)
     install = ["pixi", "install"]
@@ -238,15 +260,26 @@ def update_steps(
         install += ["--environment", environment]
 
     reinstall = dict.fromkeys(tuple(arguments) for arguments in reinstall_arguments)
+    added_reinstall = {}
+
+    for arguments, plugin_name in added_channel_reinstall_arguments:
+        key = tuple(arguments)
+
+        if key not in reinstall and key not in added_reinstall:
+            added_reinstall[key] = plugin_name
 
     return [
-        (list(GIT_STATUS_COMMAND), repository),
-        (list(GIT_RESET_COMMAND), repository),
+        (list(GIT_STATUS_COMMAND), repository, None),
+        (list(GIT_RESET_COMMAND), repository, None),
         # No --force: the reset just left the tree clean.
-        (["git", "checkout", branch], repository),
-        (list(GIT_PULL_COMMAND), repository),
-        *((["pixi", *arguments], workspace) for arguments in reinstall),
-        (install, workspace),
+        (["git", "checkout", branch], repository, None),
+        (list(GIT_PULL_COMMAND), repository, None),
+        *((["pixi", *arguments], workspace, None) for arguments in reinstall),
+        *(
+            (["pixi", *arguments], workspace, plugin_name)
+            for arguments, plugin_name in added_reinstall.items()
+        ),
+        (install, workspace, None),
     ]
 
 
@@ -290,9 +323,18 @@ def locate_update(prefix=None, plugins_provider=None):
         )
 
     plugins = list(plugins_provider.installed_external_plugins(workspace))
+    public_plugins = [plugin for plugin in plugins if not plugin.from_added_channel]
+    added_plugins = [plugin for plugin in plugins if plugin.from_added_channel]
+    ordered_plugins = [*public_plugins, *added_plugins]
+
     reinstall_arguments = [
         arguments
-        for plugin in plugins
+        for plugin in public_plugins
+        for arguments in plugins_provider.reinstall_arguments(plugin)
+    ]
+    added_reinstall_arguments = [
+        (arguments, plugin.name)
+        for plugin in added_plugins
         for arguments in plugins_provider.reinstall_arguments(plugin)
     ]
 
@@ -303,25 +345,91 @@ def locate_update(prefix=None, plugins_provider=None):
         pixi_environment_name(prefix),
         reinstall_arguments,
         branch,
+        added_reinstall_arguments,
     )
 
-    return UpdatePlan(steps=steps, plugins=plugins, branch=branch)
+    return UpdatePlan(steps=steps, plugins=ordered_plugins, branch=branch)
 
 
 def manual_update_commands(steps):
     """``steps`` as shell lines a user can run by hand."""
-    return "\n".join(f'cd "{cwd}" && {" ".join(argv)}' for argv, cwd in steps)
+    return "\n".join(
+        f'cd "{cwd}" && {" ".join(argv)}' for argv, cwd, _plugin_name in steps
+    )
+
+
+def _auth_warning_host(output, argv):
+    """Return (status, host) when ``output`` reports HTTP 401/403, else
+    (None, '')."""
+    match = HTTP_AUTH_STATUS_RE.search(output)
+
+    if not match:
+        return None, ""
+
+    status = int(match.group(1) or match.group(2))
+    url_match = HTTP_ACCESS_URL_RE.search(output)
+
+    if url_match:
+        url = re.sub(r"[\s│]+", "", url_match.group(1))
+        host = urlsplit(url).hostname or ""
+
+        if host:
+            return status, host
+
+    for arg in argv:
+        if "://" in arg:
+            host = urlsplit(arg.split("::", 1)[0]).hostname or ""
+
+            if host:
+                return status, host
+
+    return status, ""
+
+
+def _format_best_effort_warning(plugin_name, output, argv):
+    """One user-facing warning line for a failed added-channel re-add."""
+    status, host = _auth_warning_host(output, argv)
+    prefix = f"{plugin_name}: " if plugin_name else ""
+
+    if status is not None:
+        if host:
+            return f"{prefix}access refused (HTTP {status}) — sign in to {host} again."
+
+        return f"{prefix}access refused (HTTP {status}) — sign in to its channel again."
+
+    if plugin_name:
+        return f"{plugin_name}: could not be re-added."
+
+    return f"`{' '.join(argv)}` failed."
+
+
+def _record_best_effort_warning(warnings_by_key, plugin_name, output, argv):
+    """Record at most one warning per plugin, preferring an auth sign-in hint."""
+    key = plugin_name or " ".join(argv)
+    warning_line = _format_best_effort_warning(plugin_name, output, argv)
+
+    if key not in warnings_by_key or (
+        "sign in to" in warning_line and "sign in to" not in warnings_by_key[key]
+    ):
+        warnings_by_key[key] = warning_line
 
 
 def run_update_steps(steps):
     """Run ``steps`` in order, logging every line they print. Raises
-    EnvironmentUpdateError naming the first command that could not start or
-    exited non-zero; the steps after it do not run."""
+    EnvironmentUpdateError naming the first required command that could not
+    start or exited non-zero; the steps after it do not run.
+
+    A best-effort step (``(argv, cwd, plugin_name)`` with a non-None
+    ``plugin_name``, used for added-channel re-adds) logs and records one
+    user-facing warning per plugin instead of aborting, so the rest of the
+    update — including the final ``pixi install`` — completes. Returns the list
+    of recorded warning lines (empty when every step succeeded)."""
     # A pull that needs credentials fails instead of waiting on a prompt
     # nobody can see.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    warnings_by_key = {}
 
-    for argv, cwd in steps:
+    for argv, cwd, plugin_name in steps:
         command = " ".join(argv)
         logger.info(f"Environment update: running `{command}` in {cwd}")
 
@@ -338,7 +446,15 @@ def run_update_steps(steps):
                 errors="replace",
             )
         except OSError as e:
-            raise EnvironmentUpdateError(f"`{command}` could not start: {e}") from e
+            message = f"`{command}` could not start: {e}"
+
+            if plugin_name is not None:
+                logger.warning(f"Environment update: {message}")
+                _record_best_effort_warning(warnings_by_key, plugin_name, "", argv)
+
+                continue
+
+            raise EnvironmentUpdateError(message) from e
 
         tail = deque(maxlen=OUTPUT_TAIL_LINES)
 
@@ -352,11 +468,21 @@ def run_update_steps(steps):
         code = process.wait()
 
         if code != 0:
-            raise EnvironmentUpdateError(
-                f"`{command}` exited with code {code}", "\n".join(tail)
-            )
+            message = f"`{command}` exited with code {code}"
+
+            if plugin_name is not None:
+                logger.warning(f"Environment update: {message}")
+                _record_best_effort_warning(
+                    warnings_by_key, plugin_name, "\n".join(tail), argv
+                )
+
+                continue
+
+            raise EnvironmentUpdateError(message, "\n".join(tail))
 
     logger.info("Environment update finished")
+
+    return list(warnings_by_key.values())
 
 
 def make_importable(package):

@@ -24,9 +24,9 @@ import pytest
 # Microdrop package imports.
 from plugin_management import group_manager, hot_load
 from plugin_management.consts import GROUP_ENABLED_PREFERENCES_PATH
+from plugin_management.env_snapshot import EnvDiff
 from plugin_management.group_manager import PluginGroupManager
 from plugin_management.manifest import manifest_from_dict
-from plugin_management.package_installer import EnvDiff
 from plugin_management.tests.test_group_manager_adoption import FakeApp
 
 PURE_ADDITION = EnvDiff(added={"my-plugin": "1.0"}, changed={}, removed={})

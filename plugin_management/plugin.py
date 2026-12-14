@@ -37,6 +37,7 @@ from traits.api import Any, Bool, Instance, List, Str, observe
 from microdrop_application.consts import PKG as microdrop_application_PKG
 from microdrop_status_bar.consts import STATUS_BAR_ICONS
 from notifications.consts import (
+    NOTIFICATION_CATEGORIES,
     NOTIFICATION_SECTIONS,
     NOTIFICATIONS_PLUGIN_ID,
     show_notifications_panel_publisher,
@@ -49,16 +50,22 @@ from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 from microdrop_utils.tasks_runtime_helpers import restore_saved_task_layout
 
 # Local imports.
-from . import package_installer
+from . import external_plugins, package_installer
 from .consts import (
     LOAD_STATUS_SECTION_ID,
-    PKG,
+    PLUGIN_ID,
+    PLUGIN_MANAGEMENT_CATEGORIES,
     PLUGIN_MANAGEMENT_TUTORIAL_HTML_PATH,
     PKG_name,
 )
+from .errors import InstallError
 from .i_plugin_group_manager import IPluginGroupManager
 from .update_controller import show_update_dialog
-from .update_model import compute_update_report
+from .update_model import (
+    compute_channels_update_report,
+    fetch_added_channel_lists,
+    installed_plugin_channels,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -69,7 +76,7 @@ logger = get_logger(__name__)
 class PluginManagementPlugin(Plugin):
     """Reactive pane/menu mounting + the plugin-group manager service + UI."""
 
-    id = PKG + ".plugin"
+    id = PLUGIN_ID
     name = f"{PKG_name} Plugin"
 
     #: The task whose Tools menu we contribute to.
@@ -93,6 +100,17 @@ class PluginManagementPlugin(Plugin):
 
     #: The plugin load list as the notifications pane's top section.
     notification_sections = List(contributes_to=NOTIFICATION_SECTIONS)
+
+    #: Declared notification categories for background plugin jobs.
+    notification_categories = List(
+        PLUGIN_MANAGEMENT_CATEGORIES, contributes_to=NOTIFICATION_CATEGORIES
+    )
+
+    #: Plugin-owned FIFO job queue for background environment changes.
+    jobs = Instance("plugin_management.jobs_model.PluginJobsModel")
+
+    #: Plugin-owned runner executing post-job GUI work independently of dialogs.
+    job_runner = Instance("plugin_management.job_runner.PluginJobRunner")
 
     #: Keeps the indicator in step with the application's load records.
     _load_status_indicator = Instance(
@@ -134,6 +152,7 @@ class PluginManagementPlugin(Plugin):
 
     def stop(self):
         super().stop()
+        self.jobs.shutdown()
         self._withdraw_load_status_indicator()
 
         try:
@@ -210,6 +229,27 @@ class PluginManagementPlugin(Plugin):
         self._load_status_indicator = None
         self._load_status_controller = None
 
+    def _jobs_default(self):
+        from .jobs_model import PluginJobsModel
+
+        return PluginJobsModel()
+
+    def _job_runner_default(self):
+        from .job_runner import PluginJobRunner
+
+        return PluginJobRunner(
+            jobs=self.jobs,
+            application=self.application,
+            manager=self._create_plugin_group_manager(),
+        )
+
+    @observe("application:window_closing")
+    def _confirm_exit_while_jobs_busy(self, event):
+        """Ask before quitting while a background plugin change is running."""
+        from .job_runner import confirm_exit_while_jobs_busy
+
+        confirm_exit_while_jobs_busy(self.application, self.jobs, event.new)
+
     def _notification_sections_default(self):
         from .load_status_section import PluginLoadStatusSection
 
@@ -225,7 +265,7 @@ class PluginManagementPlugin(Plugin):
             ),
             ServiceOffer(
                 protocol=IExternalPluginsProvider,
-                factory=package_installer.ExternalPluginsProvider,
+                factory=external_plugins.ExternalPluginsProvider,
             ),
         ]
 
@@ -387,7 +427,7 @@ class PluginManagementPlugin(Plugin):
 
     @observe("application:application_initialized")
     def _check_plugin_updates_on_launch(self, event):
-        """Fetch the plugins channel in the background and, when an
+        """Fetch every plugin channel in the background and, when an
         installed package has an update or new plugins appeared since the
         last launch, show the update dialog. Never blocks launch; offline
         (or any fetch failure) is silent. Colon-observe for the same
@@ -411,11 +451,25 @@ class PluginManagementPlugin(Plugin):
         @dramatiq.actor(max_retries=0, queue_name=SESSION_LISTENER_QUEUE)
         def plugin_update_check():
             try:
+                public, *added = package_installer.known_channel_urls()
+
                 # Read the previous launch's copy BEFORE the fetch rewrites it.
-                old = package_installer.read_cached_index()
-                new = package_installer.search_channel()
+                old = package_installer.read_cached_index(public)
+                new = package_installer.search_channel(public)
                 installed = package_installer.installed_plugin_dists()
-            except package_installer.InstallError as e:
+
+                # Plugins from added channels are checked against their own
+                # channel; channels that fail to list are reported so they do
+                # not look up to date.
+                added_lists, failed_channels = fetch_added_channel_lists(added)
+                report = compute_channels_update_report(
+                    [(public, old, new), *added_lists],
+                    installed,
+                    installed_plugin_channels(),
+                    failed_channels=failed_channels,
+                )
+
+            except InstallError as e:
                 logger.info(f"plugin update check skipped: {e}")
                 return
             except Exception:
@@ -424,14 +478,21 @@ class PluginManagementPlugin(Plugin):
                 # read-only app home), which is not an InstallError.
                 logger.exception("plugin update check failed unexpectedly")
                 return
-            report = compute_update_report(old, new, installed)
+
             if not report.has_content:
                 logger.info("plugin update check: everything up to date")
                 return
             logger.info(
                 f"plugin update check: {len(report.updates)} update(s), "
-                f"{len(report.new_plugins)} new plugin(s)"
+                f"{len(report.new_plugins)} new plugin(s), "
+                f"{len(report.failed_channels)} unchecked channel(s)"
             )
-            GUI.invoke_later(show_update_dialog, report, self.application)
+            GUI.invoke_later(
+                show_update_dialog,
+                report,
+                self.application,
+                self.jobs,
+                self.job_runner,
+            )
 
         return plugin_update_check

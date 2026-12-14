@@ -12,14 +12,19 @@
 
 Contributed to the microdrop task's MenuBar/Tools by PluginManagementPlugin
 via TASK_EXTENSIONS."""
+
+# Enthought library imports.
 from pyface.tasks.action.api import TaskAction
 
-from logger.logger_service import get_logger
-
+# Local imports.
+from .consts import PLUGIN_ID
 from .i_plugin_group_manager import IPluginGroupManager
+from .manage_controller import ManagePluginsController
 from .manage_model import ManagePluginsModel
 from .manage_view import manage_plugins_view
-from .manage_controller import ManagePluginsController
+
+# Logger import.
+from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
@@ -43,6 +48,17 @@ class ManagePluginsAction(TaskAction):
             logger.error("Manage Plugins: PluginGroupManager service not found")
             return
 
-        model = ManagePluginsModel(manager=manager, application=application)
-        controller = ManagePluginsController(model=model, task=task)
+        plugin = application.get_plugin(PLUGIN_ID)
+        jobs = plugin.jobs if plugin is not None else None
+        job_runner = plugin.job_runner if plugin is not None else None
+
+        model_kwargs = {"manager": manager, "application": application}
+
+        if jobs is not None:
+            model_kwargs["jobs"] = jobs
+
+        model = ManagePluginsModel(**model_kwargs)
+        controller = ManagePluginsController(
+            model=model, task=task, job_runner=job_runner
+        )
         model.edit_traits(view=manage_plugins_view, handler=controller)

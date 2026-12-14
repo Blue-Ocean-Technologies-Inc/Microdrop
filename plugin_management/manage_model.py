@@ -22,9 +22,12 @@ import html
 from traits.api import Any, Bool, Event, HasTraits, Instance, List, Str, observe
 
 # Local imports.
-from . import package_installer, plugin_dependencies
+from . import channels, package_installer, plugin_dependencies
 from .browse_model import _DETAILS_CSS, _version_key
+from .consts import PLUGIN_CHANNEL_URL
+from .errors import InstallError
 from .group_manager import PluginGroupManager
+from .jobs_model import PluginJobsModel
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -37,13 +40,18 @@ def _available_versions(dist_name, channel, current=""):
     newest first. Always includes the currently-installed ``current`` version
     so the dropdown can preselect it even when the channel cache is stale or
     missing that build."""
+    target = package_installer.normalize_package_name(dist_name)
     versions = {
         str(pkg.get("version", ""))
         for pkg in channel
-        if pkg.get("name") == dist_name and pkg.get("version")
+        if pkg.get("name")
+        and package_installer.normalize_package_name(pkg["name"]) == target
+        and pkg.get("version")
     }
+
     if current:
         versions.add(current)
+
     return sorted((v for v in versions if v), key=_version_key, reverse=True)
 
 
@@ -71,7 +79,11 @@ class InstalledPackageRow(HasTraits):
 
     version = Str()  # current / selected version
     available_versions = List(Str)  # dropdown choices, newest first
+    channel_url = Str(PLUGIN_CHANNEL_URL)  # channel the package came from
     doc_url = Str()  # repo/docs URL, "" until the plugin re-releases
+
+    #: True while a plugin job is active; gates per-row mutations.
+    busy = Bool(False)
 
     open_docs = Event()
     upgrade = Event()
@@ -136,6 +148,48 @@ class ManagePluginsModel(HasTraits):
     #: The Envisage application the Apply reconciles against.
     application = Any()
 
+    #: Shared FIFO job queue (plugin-owned in the app, standalone otherwise).
+    jobs = Instance(PluginJobsModel)
+
+    #: Mirrored from ``jobs.busy`` so TraitsUI ``enabled_when``/``visible_when`` react.
+    busy = Bool(False)
+
+    #: Mirrored from ``jobs.status_text`` for the inline status line.
+    status_text = Str()
+
+    #: True while installed packages or channel versions are loading in the background.
+    loading_installed = Bool(False)
+
+    #: Inline status line shown in Installed Packages while loading.
+    loading_installed_message = Str()
+
+    def _jobs_default(self):
+        return PluginJobsModel()
+
+    def traits_init(self):
+        if self.jobs is not None:
+            self.busy = self.jobs.busy
+            self.status_text = self.jobs.status_text
+
+    @observe("jobs")
+    def _on_jobs_changed(self, event):
+        jobs = event.new
+        self.busy = bool(jobs.busy) if jobs is not None else False
+        self.status_text = (jobs.status_text or "") if jobs is not None else ""
+
+    @observe("jobs:busy")
+    def _on_jobs_busy(self, event):
+        self.busy = bool(event.new)
+
+    @observe("jobs:status_text")
+    def _on_jobs_status_text(self, event):
+        self.status_text = event.new or ""
+
+    @observe("busy")
+    def _sync_installed_rows_busy(self, event):
+        for row in self.installed_rows:
+            row.busy = self.busy
+
     @observe("installed_selected")
     def _update_installed_details(self, event):
         """Fill the details pane for the selected installed package (blank when
@@ -149,21 +203,23 @@ class ManagePluginsModel(HasTraits):
     def _rows_default(self):
         return self._build_rows()
 
-    def _installed_rows_default(self):
-        return self._build_installed_rows()
-
     def refresh(self):
         self.rows = self._build_rows()
 
     def refresh_installed(self):
-        """Rebuild the Installed Packages rows, re-selecting the same package
-        by name. The rows are FRESH objects — keeping the old selection object
-        would leave the details pane rendering the previous version's
-        metadata after a version change. Re-assigning the selection fires
-        ``_update_installed_details``, so the pane follows; a package that
-        vanished (uninstall) clears the selection and blanks the pane."""
+        """Synchronous helper (tests / standalone): read installed package
+        metadata and rebuild ``installed_rows``."""
+        self.apply_installed_rows_data(
+            self.fetch_installed_rows_data(self.installed_plugins())
+        )
+
+    def apply_installed_rows_data(self, row_specs):
+        """GUI thread: rebuild ``installed_rows`` from worker-collected specs,
+        re-selecting the same package by name so the details pane follows."""
         keep = self.installed_selected.dist_name if self.installed_selected else ""
-        self.installed_rows = self._build_installed_rows()
+        self.installed_rows = [
+            InstalledPackageRow(**spec, busy=self.busy) for spec in row_specs
+        ]
         self.installed_selected = next(
             (r for r in self.installed_rows if r.dist_name == keep), None
         )
@@ -189,51 +245,111 @@ class ManagePluginsModel(HasTraits):
         uninstallable (non-bundled) plugins."""
         return self.manager.installed_plugins()
 
-    def _build_installed_rows(self):
-        """One row per installed plugin package, joining the manager's
-        installed-plugin list with each dist's current version
-        (``installed_plugin_dists``), available versions (cached channel index),
-        and documentation URL (``documentation_url``)."""
-        dists = package_installer.installed_plugin_dists()
-        channel = package_installer.read_cached_index()
-        rows = []
-        for manifest_name, label, dist_name, group_names in self.installed_plugins():
-            current = dists.get(dist_name, "")
-            rows.append(
-                InstalledPackageRow(
-                    name=dist_name,
-                    dist_name=dist_name,
-                    label=label,
-                    manifest_name=manifest_name,
-                    group_names=list(group_names),
-                    version=current,
-                    available_versions=_available_versions(dist_name, channel, current),
-                    doc_url=package_installer.documentation_url(dist_name),
-                )
-            )
-        return rows
+    def _installed_channels(self):
+        """Return {normalized_name: normalized channel URL} of installed
+        packages from conda-meta, or None when conda-meta cannot be read
+        (logging a warning instead of silently assuming the public channel)."""
+        try:
+            installed = package_installer.installed_package_channels()
+        except InstallError as e:
+            logger.warning(f"could not read installed package channels: {e}")
 
-    def apply_channel_data(self, channel):
+            return None
+
+        return {
+            package_installer.normalize_package_name(name): (
+                channels.normalize_channel_url(url)
+            )
+            for name, url in installed.items()
+        }
+
+    def fetch_installed_rows_data(self, installed_plugins):
+        """Worker-thread safe (no trait mutation): gather row specs for
+        ``installed_plugins`` by reading ``conda-meta``, ``dist-info``,
+        per-channel caches, and documentation URLs."""
+        dists = package_installer.installed_plugin_dists()
+        installed_channels = self._installed_channels()
+        public = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
+        cache_by_channel = {}
+        row_specs = []
+
+        for manifest_name, label, dist_name, group_names in installed_plugins:
+            current = dists.get(dist_name, "")
+            norm_name = package_installer.normalize_package_name(dist_name)
+
+            if installed_channels is None:
+                channel_url = ""
+            else:
+                channel_url = installed_channels.get(norm_name, public)
+
+            cache_url = channel_url or public
+
+            if cache_url not in cache_by_channel:
+                cache_by_channel[cache_url] = package_installer.read_cached_index(
+                    cache_url
+                )
+
+            row_specs.append(
+                {
+                    "name": dist_name,
+                    "dist_name": dist_name,
+                    "label": label,
+                    "manifest_name": manifest_name,
+                    "group_names": list(group_names),
+                    "version": current,
+                    "available_versions": _available_versions(
+                        dist_name, cache_by_channel[cache_url], current
+                    ),
+                    "channel_url": channel_url,
+                    "doc_url": package_installer.documentation_url(dist_name),
+                }
+            )
+
+        return row_specs
+
+    def apply_channel_data(self, by_channel):
         """GUI-thread: refresh each row's available versions from freshly
-        fetched ``channel`` data (the result of ``do_search_channel``)."""
+        fetched per-channel data (the result of ``do_search_channel``)."""
+        public = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
+
         for row in self.installed_rows:
+            packages = by_channel.get(row.channel_url or public, ())
             row.available_versions = _available_versions(
-                row.dist_name, channel, row.version
+                row.dist_name, packages, row.version
             )
 
     # --- worker-thread safe ops (no trait mutation) ---
-    def do_install_version(self, dist_name, version):
+    def do_install_version(self, dist_name, version, channel_url=None):
         """Replace a package with a specific version (version dropdown select)."""
-        return package_installer.reinstall_from_channel(dist_name, version=version)
+        return package_installer.reinstall_from_channel(
+            dist_name, channel_url, version=version
+        )
 
-    def do_upgrade(self, dist_name):
+    def do_upgrade(self, dist_name, channel_url=None):
         """Upgrade a package to the latest channel version (upgrade button)."""
-        return package_installer.upgrade_package(dist_name)
+        return package_installer.upgrade_package(dist_name, channel_url)
 
     def do_search_channel(self):
-        """Re-fetch the channel package list (Refresh Versions). Returns the
-        data; the controller applies it on the GUI thread."""
-        return package_installer.search_channel()
+        """Re-fetch every channel's package list (Refresh Versions). Returns
+        ``{channel_url: packages}``; the controller applies it on the GUI
+        thread. The public channel's failure raises as before; an added
+        channel that cannot be listed contributes its cached list instead."""
+        public, *added = package_installer.known_channel_urls()
+        by_channel = {public: list(package_installer.search_channel(public))}
+
+        for channel_url in added:
+            try:
+                by_channel[channel_url] = list(
+                    package_installer.search_channel(channel_url)
+                )
+
+            except InstallError as e:
+                logger.warning(f"could not refresh {channel_url}, using its cache: {e}")
+                by_channel[channel_url] = package_installer.read_cached_index(
+                    channel_url
+                )
+
+        return by_channel
 
     def removable_plugin_dependencies(self, dist_name):
         """Plugin packages pixi would remove alongside ``dist_name``."""

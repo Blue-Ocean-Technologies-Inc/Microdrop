@@ -19,27 +19,24 @@ resolves the package + its run-dependencies. Qt-free; snapshots pyproject.toml
 import importlib.metadata
 import json
 import os
+import re
 import shutil
 import subprocess
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-# Enthought library imports.
-from traits.api import HasTraits, provides
-
 # Microdrop package imports.
-from plugin_management import paths
-from plugin_management.consts import ENTRY_POINT_GROUP, PLUGIN_CHANNEL_URL
-
-# Microdrop utils imports.
-from microdrop_utils.environment_update import (
-    EnvironmentUpdateError,
-    ExternalPlugin,
-    IExternalPluginsProvider,
+from plugin_management import channels
+from plugin_management.consts import (
+    CHANNEL_ADDRESS_HINT,
+    ENTRY_POINT_GROUP,
+    PLUGIN_CHANNEL_URL,
 )
 
 # Local imports.
+from . import env_snapshot
+from .errors import ChannelAccessError, ChannelNotFoundError, InstallError
 from .plugin_dependencies import (
     WORKSPACE_DIR,
     normalize_package_name,
@@ -52,10 +49,6 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
-class InstallError(Exception):
-    """A pixi command failed or a channel package could not be installed."""
-
-
 @dataclass
 class EnvChangeResult:
     """The outcome of an env-mutating pixi command.
@@ -64,37 +57,11 @@ class EnvChangeResult:
     must treat that as 'unknown' and relaunch."""
 
     name: str
-    diff: "EnvDiff | None"
+    diff: "env_snapshot.EnvDiff | None"
     requires_relaunch: bool
 
 
-@dataclass(frozen=True)
-class EnvDiff:
-    """What a pixi command did to the environment, keyed by package name.
-
-    ``added``/``removed`` map name -> version; ``changed`` maps
-    name -> (old_version, new_version)."""
-
-    added: dict
-    changed: dict
-    removed: dict
-
-    @property
-    def is_pure_addition(self):
-        """True when packages were only ADDED — nothing upgraded, downgraded,
-        rebuilt or removed. The only shape safe to import into a live
-        interpreter."""
-        return not self.changed and not self.removed
-
-    @property
-    def is_pure_removal(self):
-        """True when packages were only REMOVED. Safe once the affected
-        groups are disabled (the target beforehand, removed dependency
-        groups afterwards)."""
-        return not self.changed and not self.added
-
-
-def _pixi_executable():
+def pixi_executable():
     """Return the pixi to run: the one on PATH, else pixi's default install.
 
     A launch from a desktop entry or a service (the Pi's) can start without
@@ -117,11 +84,158 @@ def _pixi_executable():
     raise InstallError("pixi was found neither on PATH nor in ~/.pixi/bin")
 
 
-def _run(args, *, cwd=None):
+def _access_error_message(output, status, channel_url=None):
+    """User-facing message for a refused private-channel request, naming the
+    channel and how to sign in again."""
+    host = (
+        channels.channel_host(channel_url)
+        if channel_url
+        else channels.channel_access_host(output)
+    )
+    name = channels.channel_name(channel_url) if channel_url else ""
+
+    if host and name:
+        return (
+            f"{host} refused the saved sign-in for the {name} channel. "
+            f"Open Manage Plugins > Install, choose the {name} tab and sign in, "
+            f"then try again."
+        )
+
+    if host:
+        return (
+            f"{host} refused the saved sign-in (HTTP {status}). "
+            f"Open Manage Plugins > Install, choose the channel's tab and sign in, "
+            f"then try again."
+        )
+
+    return (
+        f"Access to the channel was refused (HTTP {status}). "
+        "Open Manage Plugins > Install, choose the channel's tab and sign in, "
+        "then try again."
+    )
+
+
+def _matching_private_channel(output, extra_channel_url=None):
+    """Return the known non-public channel URL whose host refused ``output``,
+    or None when the refusing host does not belong to any private channel."""
+    refusing_host = channels.channel_access_host(output)
+
+    if not refusing_host:
+        return None
+
+    public = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
+    candidates = [
+        url
+        for url in known_channel_urls()
+        if channels.normalize_channel_url(url) != public
+    ]
+
+    if extra_channel_url:
+        normalized_extra = channels.normalize_channel_url(extra_channel_url)
+
+        if normalized_extra != public and normalized_extra not in candidates:
+            candidates.append(normalized_extra)
+
+    if not candidates:
+        return None
+
+    refusing_url = channels.channel_access_url(output)
+    normalized_refusing = (
+        channels.normalize_channel_url(refusing_url) if refusing_url else ""
+    )
+
+    if normalized_refusing == public or normalized_refusing.startswith(f"{public}/"):
+        return None
+
+    for candidate in candidates:
+        if normalized_refusing == candidate or normalized_refusing.startswith(
+            f"{candidate}/"
+        ):
+            return candidate
+
+    for candidate in candidates:
+        if channels.channel_host(candidate) == refusing_host:
+            return candidate
+
+    return None
+
+
+def _not_found_message(channel_url):
+    """User-facing message for a channel address that answered 404."""
+    return f"No channel found at {channel_url}. {CHANNEL_ADDRESS_HINT}"
+
+
+#: Placeholder replacing redacted secrets and temporary auth paths in pixi output.
+_REDACTED = "***"
+
+_AUTH_PATTERNS = (
+    (
+        re.compile(r"(Authorization:\s*(?:Bearer|Basic|Token)\s+)\S+", re.IGNORECASE),
+        rf"\1{_REDACTED}",
+    ),
+    (re.compile(r"(Bearer\s+)\S+", re.IGNORECASE), rf"\1{_REDACTED}"),
+    (re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"), rf"\1{_REDACTED}@"),
+    (re.compile(r"(--token(?:=|\s+))\S+"), rf"\1{_REDACTED}"),
+)
+
+
+def _collect_json_strings(value, out):
+    """Collect leaf string values from a JSON structure (e.g. auth.json)."""
+    if isinstance(value, str):
+        if value:
+            out.add(value)
+    elif isinstance(value, dict):
+        for v in value.values():
+            _collect_json_strings(v, out)
+    elif isinstance(value, list):
+        for item in value:
+            _collect_json_strings(item, out)
+
+
+def _redact_output(text, env=None):
+    """Scrub tokens, credentials, and temporary auth paths from pixi output."""
+    if not text:
+        return text
+
+    secrets = set()
+    auth_file = env.get("RATTLER_AUTH_FILE") if isinstance(env, dict) else None
+
+    if auth_file:
+        auth_path = Path(auth_file)
+        secrets.update(
+            {
+                str(auth_path),
+                auth_path.as_posix(),
+                str(auth_path.parent),
+                auth_path.parent.as_posix(),
+            }
+        )
+
+        if auth_path.is_file():
+            try:
+                _collect_json_strings(
+                    json.loads(auth_path.read_text(encoding="utf-8")), secrets
+                )
+            except (OSError, ValueError):
+                # Best effort: unreadable auth file still has its path redacted.
+                pass
+
+    for secret in sorted(secrets, key=len, reverse=True):
+        if secret:
+            text = text.replace(secret, _REDACTED)
+
+    for pattern, replacement in _AUTH_PATTERNS:
+        text = pattern.sub(replacement, text)
+
+    return text
+
+
+def _run(args, *, cwd=None, env=None, channel_url=None):
     try:
         proc = subprocess.run(
-            [_pixi_executable(), *args],
+            [pixi_executable(), *args],
             cwd=str(cwd or WORKSPACE_DIR),
+            env=env,
             capture_output=True,
             text=True,
         )
@@ -130,10 +244,27 @@ def _run(args, *, cwd=None):
         raise InstallError(f"`pixi {' '.join(args)}` could not run: {e}") from e
 
     if proc.returncode != 0:
+        output = _redact_output(proc.stderr.strip() or proc.stdout.strip(), env=env)
+        status = channels.channel_access_status(output)
+
+        if status in (401, 403):
+            matched_channel = _matching_private_channel(
+                output, extra_channel_url=channel_url
+            )
+
+            if matched_channel is not None:
+                logger.warning(
+                    f"`pixi {' '.join(args)}` refused access (HTTP {status}): {output}"
+                )
+
+                raise ChannelAccessError(
+                    _access_error_message(output, status, matched_channel), status
+                )
+
         raise InstallError(
-            f"`pixi {' '.join(args)}` failed (exit {proc.returncode}): "
-            f"{proc.stderr.strip() or proc.stdout.strip()}"
+            f"`pixi {' '.join(args)}` failed (exit {proc.returncode}): {output}"
         )
+
     return proc
 
 
@@ -151,35 +282,146 @@ def _restore(cwd, snapshot):
         (Path(cwd) / name).write_bytes(data)
 
 
-#: (channel_url, workspace dir) pairs this process has already registered —
-#: `pixi workspace channel add` is idempotent but costs a subprocess, and the
-#: channel URL is a fixed constant, so paying it once per run is enough.
-_registered_channels = set()
-
-
 def channel_add_arguments(channel_url):
     """The pixi arguments registering ``channel_url`` with the workspace."""
+    # Added channels must stay appended (lowest priority, never --prepend)
+    # so the built-in channels win unpinned installs.
     return ["workspace", "channel", "add", channel_url]
 
 
-def add_arguments(name, version=None):
-    """The pixi arguments adding ``name``, pinned to ``version`` when given."""
-    return ["add", f"{name}=={version}" if version else name]
+def add_arguments(name, version=None, channel_url=None):
+    """The pixi arguments adding ``name``, pinned to ``version`` when given
+    and to ``channel_url`` when it is not the public channel."""
+    spec = f"{name}=={version}" if version else name
+
+    if channel_url:
+        normalized = channels.normalize_channel_url(channel_url)
+
+        if normalized != channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+            spec = f"{normalized}::{spec}"
+
+    return ["add", spec]
+
+
+def _manifest_channels(cwd):
+    """Normalised channel URLs listed in ``cwd``'s pixi manifest, or None
+    when the manifest cannot be read."""
+    try:
+        manifest = read_pixi_manifest(cwd or WORKSPACE_DIR)
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+
+    workspace = manifest.get("workspace") or manifest.get("project") or {}
+    raw_channels = workspace.get("channels")
+
+    if not isinstance(raw_channels, list):
+        return set()
+
+    result = set()
+
+    for entry in raw_channels:
+        raw = entry.get("channel") if isinstance(entry, dict) else entry
+
+        if isinstance(raw, str) and raw.strip():
+            result.add(channels.normalize_channel_url(raw))
+
+    return result
+
+
+def _prefs_filename(preferences):
+    """Return the backing file path of a preferences helper, or None."""
+    return getattr(getattr(preferences, "preferences", None), "filename", None)
+
+
+def _fresh_channel_preferences(preferences=None):
+    """Load a fresh ``PluginChannelsPreferences`` from disk (same file as
+    ``preferences`` when given, else the default channels file)."""
+    filename = _prefs_filename(preferences)
+
+    if filename:
+        return channels.plugin_channels_preferences(filename)
+
+    return channels.plugin_channels_preferences()
+
+
+def _update_channels_added_to_manifest(transform, *, preferences=None, action="update"):
+    """Freshly read, modify, and flush ``channels_added_to_manifest``.
+
+    Always re-reads from disk right before writing so keys changed elsewhere
+    (such as Browse tabs added during a slow pixi call) are never overwritten.
+    """
+    prefs = _fresh_channel_preferences(preferences)
+    recorded = getattr(prefs, "channels_added_to_manifest", None)
+
+    if recorded is None:
+        return
+
+    current = list(recorded)
+    updated = transform(current)
+
+    if updated == current:
+        return
+
+    prefs.channels_added_to_manifest = updated
+    backing = getattr(prefs, "preferences", None)
+
+    if backing is None:
+        return
+
+    try:
+        backing.flush()
+    except OSError as e:
+        logger.warning(f"could not {action}: {e}")
+
+
+def _record_channel_added_to_manifest(channel_url, preferences=None):
+    """Remember ``channel_url`` in preferences as a channel MicroDrop added
+    to the workspace manifest. Best effort: failures are only logged."""
+    normalized = channels.normalize_channel_url(channel_url)
+
+    if normalized == channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+        return
+
+    _update_channels_added_to_manifest(
+        lambda recorded: (
+            recorded if normalized in recorded else [*recorded, normalized]
+        ),
+        preferences=preferences,
+        action=f"record added channel {normalized}",
+    )
+
+
+def _forget_channel_added_to_manifest(channel_url, preferences=None):
+    """Drop ``channel_url`` from the preferences record of manifest channels
+    MicroDrop added. Best effort: failures are only logged."""
+    normalized = channels.normalize_channel_url(channel_url)
+
+    _update_channels_added_to_manifest(
+        lambda recorded: [u for u in recorded if u != normalized],
+        preferences=preferences,
+        action=f"clear removed channel {normalized}",
+    )
 
 
 def _ensure_channel_registered(channel_url, cwd):
-    """`pixi workspace channel add <url>`; tolerate an already-registered
-    channel, and skip the subprocess entirely once this process has
-    registered the pair."""
-    key = (channel_url, str(cwd or WORKSPACE_DIR))
-    if key in _registered_channels:
+    """`pixi workspace channel add <url>` when ``channel_url`` is absent from
+    the workspace manifest; tolerate an already-registered channel, and fall
+    back to running the add when the manifest cannot be read."""
+    registered = _manifest_channels(cwd)
+    normalized = channels.normalize_channel_url(channel_url)
+
+    if registered is not None and normalized in registered:
         return
+
     try:
         _run(channel_add_arguments(channel_url), cwd=cwd)
     except InstallError as e:
         if "already" not in str(e).lower():
             raise
-    _registered_channels.add(key)
+
+        return
+
+    _record_channel_added_to_manifest(normalized)
 
 
 def install_from_channel(
@@ -195,16 +437,17 @@ def install_from_channel(
     package already imported by this interpreter (needs a relaunch)."""
     cwd = Path(cwd or WORKSPACE_DIR)
     snapshot = _snapshot(cwd)
-    before = _try_snapshot(cwd)
+    before = env_snapshot._try_snapshot(cwd)
     spec = f"{name}=={version}" if version else name
     try:
         _ensure_channel_registered(channel_url, cwd)
-        _run(add_arguments(name, version), cwd=cwd)
+        _run(add_arguments(name, version, channel_url), cwd=cwd)
         _run(["install"], cwd=cwd)
     except Exception:
         _restore(cwd, snapshot)
+
         raise
-    diff = _diff_or_none(before, _try_snapshot(cwd))
+    diff = env_snapshot._diff_or_none(before, env_snapshot._try_snapshot(cwd))
     logger.info(f"installed plugin '{spec}' from {channel_url}")
     return EnvChangeResult(
         name=name,
@@ -213,9 +456,7 @@ def install_from_channel(
     )
 
 
-def upgrade_package(
-    name, channel_url=PLUGIN_CHANNEL_URL, *, cwd=None
-) -> EnvChangeResult:
+def upgrade_package(name, channel_url=None, *, cwd=None) -> EnvChangeResult:
     """Upgrade a plugin to the latest channel version. Thin wrapper over
     :func:`reinstall_from_channel`."""
     return reinstall_from_channel(name, channel_url, cwd=cwd)
@@ -231,7 +472,7 @@ def _snapshot_version(snapshot, target):
 
 
 def reinstall_from_channel(
-    name, channel_url=PLUGIN_CHANNEL_URL, *, cwd=None, version=None
+    name, channel_url=None, *, cwd=None, version=None
 ) -> EnvChangeResult:
     """Replace an installed package, then `pixi install`.
 
@@ -257,29 +498,48 @@ def reinstall_from_channel(
     a harmless addition while its old version is still imported.
 
     Rolls back pyproject + lock on failure and best-effort re-materializes
-    the env, so a failed reinstall does not leave the removed state on disk."""
+    the env, so a failed reinstall does not leave the removed state on disk.
+
+    ``channel_url`` None means the channel the package was installed from
+    (:func:`plugin_channel`)."""
     cwd = Path(cwd or WORKSPACE_DIR)
-    target = normalize_package_name(name)
+    pkg_name = name
+
+    if not channel_url:
+        try:
+            installed_channels = installed_package_channels(cwd)
+        except InstallError as e:
+            logger.warning(f"could not tell which channel '{name}' came from: {e}")
+            installed_channels = {}
+
+        pkg_name = _conda_package_name(name, installed_channels)
+        channel_url = installed_channels.get(pkg_name, PLUGIN_CHANNEL_URL)
+
+    target = normalize_package_name(pkg_name)
     is_declared = target in {
         normalize_package_name(dep) for dep in declared_dependencies(cwd)
     }
 
     snapshot = _snapshot(cwd)
-    before = _try_snapshot(cwd)
-    spec = f"{name}=={version}" if version else name
+    before = env_snapshot._try_snapshot(cwd)
+
+    if before:
+        pkg_name = _conda_package_name(pkg_name, before)
+
+    spec = f"{pkg_name}=={version}" if version else pkg_name
 
     try:
         if is_declared:
-            _run(["remove", name], cwd=cwd)
+            _run(["remove", pkg_name], cwd=cwd)
+
+        _ensure_channel_registered(channel_url, cwd)
 
         if is_declared or version:
-            _ensure_channel_registered(channel_url, cwd)
-            _run(add_arguments(name, version), cwd=cwd)
+            _run(add_arguments(pkg_name, version, channel_url), cwd=cwd)
         else:
-            _run(["update", name], cwd=cwd)
-
+            _run(["update", pkg_name], cwd=cwd)
         _run(["install"], cwd=cwd)
-        after = _try_snapshot(cwd)
+        after = env_snapshot._try_snapshot(cwd)
 
         if not is_declared and not version and before is not None and after is not None:
             old_version = _snapshot_version(before, target)
@@ -292,6 +552,7 @@ def reinstall_from_channel(
                 )
     except Exception:
         _restore(cwd, snapshot)
+
         try:
             _run(["install"], cwd=cwd)
         except InstallError as e:
@@ -300,7 +561,7 @@ def reinstall_from_channel(
                 f"of '{name}': {e}"
             )
         raise
-    diff = _diff_or_none(before, after)
+    diff = env_snapshot._diff_or_none(before, after)
     logger.info(f"reinstalled plugin '{spec}' from {channel_url}")
     return EnvChangeResult(
         name=name,
@@ -326,76 +587,41 @@ def _parse_search_json(stdout: str) -> list[dict]:
     return packages
 
 
-def _parse_list_json(stdout: str) -> list[dict]:
-    """Parse `pixi list --json` stdout (which may be preceded by warning
-    lines) into the package record list."""
-    start = stdout.find("[")
-    if start == -1:
-        raise InstallError("no JSON array in pixi list output")
-    try:
-        return json.loads(stdout[start:])
-    except ValueError as e:
-        raise InstallError(f"could not parse pixi list JSON: {e}") from e
-
-
-def env_snapshot(*, cwd=None) -> dict:
-    """{name: (version, build, kind)} for every package in the workspace env.
-
-    `pixi list` defaults to the platform best matching this machine — the
-    same platform, and the same prefix, the running interpreter uses."""
-    proc = _run(["list", "--json"], cwd=cwd)
-    return {
-        r["name"]: (r["version"], r["build"], r["kind"])
-        for r in _parse_list_json(proc.stdout)
-    }
-
-
-def diff_snapshots(before, after) -> EnvDiff:
-    """Classify per-package differences between two env_snapshot() results.
-
-    Compares the FULL (version, build, kind) record, so a same-version
-    rebuild counts as changed — it still replaces files on disk underneath
-    whatever is already imported."""
-    added = {n: rec[0] for n, rec in after.items() if n not in before}
-    removed = {n: rec[0] for n, rec in before.items() if n not in after}
-    changed = {
-        n: (before[n][0], after[n][0])
-        for n in before.keys() & after.keys()
-        if before[n] != after[n]
-    }
-    return EnvDiff(added=added, changed=changed, removed=removed)
-
-
-def _try_snapshot(cwd):
-    """env_snapshot() or None. Snapshotting must never break an install: it
-    runs through _run, which raises InstallError on a non-zero exit."""
-    try:
-        return env_snapshot(cwd=cwd)
-    except Exception as e:
-        logger.warning(f"could not snapshot the pixi environment: {e}")
-        return None
-
-
-def _diff_or_none(before, after):
-    """EnvDiff, or None when either snapshot is missing."""
-    if before is None or after is None:
-        return None
-    return diff_snapshots(before, after)
-
-
-def search_channel(channel_url: str = PLUGIN_CHANNEL_URL, *, cwd=None) -> list[dict]:
+def search_channel(
+    channel_url: str = PLUGIN_CHANNEL_URL, *, cwd=None, env=None
+) -> list[dict]:
     """Run `pixi search "*" -c <channel_url> --json`, parse + flatten the
-    result, write it to the app-data cache, and return the package list.
-    Raises InstallError on subprocess or parse failure."""
-    proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd)
+    result, write it to the channel's app-data cache, and return the package
+    list. Raises ChannelAccessError when the channel answered 401/403,
+    ChannelNotFoundError when it answered 404, InstallError on any other
+    subprocess or parse failure."""
+    try:
+        proc = _run(
+            ["search", "*", "-c", channel_url, "--json"],
+            cwd=cwd,
+            env=env,
+            channel_url=channel_url,
+        )
+    except ChannelAccessError:
+        raise
+    except InstallError as e:
+        if channels.channel_access_status(str(e)) == 404:
+            raise ChannelNotFoundError(_not_found_message(channel_url)) from e
+
+        raise
+
     packages = _parse_search_json(proc.stdout)
-    paths.plugin_index_file().write_text(json.dumps(packages), encoding="utf-8")
+    channels.channel_index_file(channel_url).write_text(
+        json.dumps(packages), encoding="utf-8"
+    )
+
     return packages
 
 
-def read_cached_index() -> list[dict]:
-    """Return the last cached channel package list, or [] if absent/unreadable."""
-    fp = paths.plugin_index_file()
+def read_cached_index(channel_url=PLUGIN_CHANNEL_URL) -> list[dict]:
+    """Return ``channel_url``'s last cached package list, or [] if
+    absent/unreadable."""
+    fp = channels.channel_index_file(channel_url)
     if not fp.exists():
         return []
     try:
@@ -403,6 +629,44 @@ def read_cached_index() -> list[dict]:
     except (OSError, ValueError) as e:
         logger.warning(f"could not read cached plugin index: {e}")
         return []
+
+
+def _conda_package_name(name, installed):
+    """The conda package name in ``installed`` matching ``name`` after PEP 503
+    normalisation, or ``name`` when none matches."""
+    target = normalize_package_name(name)
+
+    for pkg_name in installed:
+        if normalize_package_name(pkg_name) == target:
+            return pkg_name
+
+    return name
+
+
+def known_channel_urls():
+    """The public channel's URL, every channel the user added, and every
+    channel an installed plugin came from (so removing a channel tab does
+    not orphan its installed plugins)."""
+    added = channels.plugin_channels_preferences().channel_urls
+    plugin_names = {normalize_package_name(name) for name in installed_plugin_dists()}
+    installed = []
+
+    if plugin_names:
+        try:
+            installed = [
+                url
+                for name, url in installed_package_channels().items()
+                if normalize_package_name(name) in plugin_names
+            ]
+        except InstallError as e:
+            logger.warning(f"could not read installed package channels: {e}")
+
+    urls = (
+        channels.normalize_channel_url(url)
+        for url in (PLUGIN_CHANNEL_URL, *added, *installed)
+    )
+
+    return list(dict.fromkeys(urls))
 
 
 def installed_plugin_dists() -> dict[str, str]:
@@ -451,27 +715,45 @@ def documentation_url(dist_name) -> str:
 
 def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
     """`pixi remove <name>` + `pixi install`. When ``keep``
-    (``{name: version}``) is non-empty, registers the plugin channel and adds
-    each kept package to top-level dependencies with a ``>=<version>`` lower
-    bound (or unversioned when its version is empty) before removing ``name``,
+    (``{name: version}``) is non-empty, registers each kept package's channel
+    and adds it to top-level dependencies with a ``>=<version>`` lower bound
+    (or unversioned when its version is empty) before removing ``name``,
     rolling back the manifest and lock on failure.
 
     Raises InstallError on failure — swallowing it made a failed removal
     indistinguishable from a successful one that merely needs a relaunch, so
     the UI reported "Uninstalled X." for a package still on disk. InstallError
     names the failing pixi command, and the controllers' on_error path surfaces
-    it in an error dialog."""
+    it in an error dialog.
+
+    A private channel left without installed packages is dropped from the
+    manifest: while listed, every later solve would need its token."""
     cwd = Path(cwd or WORKSPACE_DIR)
-    before = _try_snapshot(cwd)
+
+    try:
+        installed_channels = installed_package_channels(cwd)
+    except InstallError as e:
+        logger.warning(f"could not tell which channel '{name}' came from: {e}")
+        installed_channels = {}
+
+    pkg_name = _conda_package_name(name, installed_channels)
+    channel_url = installed_channels.get(pkg_name, PLUGIN_CHANNEL_URL)
+    before = env_snapshot._try_snapshot(cwd)
 
     if keep:
         snapshot = _snapshot(cwd)
 
         try:
-            _ensure_channel_registered(PLUGIN_CHANNEL_URL, cwd)
-
             for dep_name, dep_version in keep.items():
+                dep_key = _conda_package_name(dep_name, installed_channels)
+                dep_channel = installed_channels.get(dep_key, PLUGIN_CHANNEL_URL)
+                _ensure_channel_registered(dep_channel, cwd)
                 spec = f"{dep_name}>={dep_version}" if dep_version else dep_name
+                normalized = channels.normalize_channel_url(dep_channel)
+
+                if normalized != channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+                    spec = f"{normalized}::{spec}"
+
                 _run(["add", spec], cwd=cwd)
 
             _run(["remove", name], cwd=cwd)
@@ -492,7 +774,9 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
         _run(["remove", name], cwd=cwd)
         _run(["install"], cwd=cwd)
 
-    diff = _diff_or_none(before, _try_snapshot(cwd))
+    remove_unused_added_channels(cwd, exclude=(channel_url,))
+    _remove_channel_if_unused(channel_url, cwd)
+    diff = env_snapshot._diff_or_none(before, env_snapshot._try_snapshot(cwd))
 
     return EnvChangeResult(
         name=name, diff=diff, requires_relaunch=diff is None or not diff.is_pure_removal
@@ -514,60 +798,146 @@ def declared_dependencies(workspace=WORKSPACE_DIR):
     return manifest.get("dependencies", {})
 
 
-def _pinned_version(spec):
-    """The version an install pinned (``==<version>``, as
-    ``install_from_channel`` records it), or "" for a range."""
-    if isinstance(spec, dict):
-        spec = spec.get("version", "")
+def installed_package_channels(cwd=None, *, strict=False):
+    """{name: channel URL} of every conda package in the environment, read
+    from ``conda-meta/*.json``. When ``strict`` is True, any unreadable or
+    malformed record raises InstallError."""
+    result = {}
 
-    spec = str(spec).strip()
+    for record in env_snapshot._read_conda_meta(cwd, strict=strict):
+        channel_url = env_snapshot._record_channel_url(record)
 
-    if spec.startswith("==") and "," not in spec:
-        return spec[2:].strip()
+        if channel_url:
+            result[record["name"]] = channel_url
 
-    return ""
+    return result
 
 
-def installed_external_plugins(workspace=WORKSPACE_DIR):
-    """The ExternalPlugins installed into ``workspace`` from the channel, in
-    manifest order: installed plugin distributions
-    (``installed_plugin_dists``) that the manifest's top-level dependencies
-    declare. Plugins the launcher ships in its own features are not
-    external, so they are left out. Raises InstallError when the manifest
-    cannot be read."""
-    installed = {normalize_package_name(name) for name in installed_plugin_dists()}
-    plugins = []
+def _package_sources(cwd=None):
+    """The channel URLs of every conda package in the environment —
+    dependencies included, not only the ones the manifest names."""
+    return set(installed_package_channels(cwd, strict=True).values())
 
-    for name, spec in declared_dependencies(workspace).items():
-        if normalize_package_name(name) not in installed:
+
+def plugin_channel(name, cwd=None):
+    """The channel ``name`` was installed from; the public channel when it
+    cannot be told. Falling back is safe: a channel a package came from is
+    still registered with the workspace, so `pixi add` finds it there."""
+    try:
+        installed = installed_package_channels(cwd)
+    except InstallError as e:
+        logger.warning(f"could not tell which channel '{name}' came from: {e}")
+
+        return PLUGIN_CHANNEL_URL
+
+    target = normalize_package_name(name)
+
+    for pkg_name, url in installed.items():
+        if normalize_package_name(pkg_name) == target:
+            return url
+
+    return PLUGIN_CHANNEL_URL
+
+
+def _delete_removed_channel_cache(channel_url, preferences=None):
+    """Delete ``channel_url``'s cached index when the channel is no longer in
+    the saved channel list. Best effort: failures are only logged."""
+    prefs = preferences or channels.plugin_channels_preferences()
+    saved = {channels.normalize_channel_url(url) for url in prefs.channel_urls}
+
+    if channel_url in saved:
+        return
+
+    try:
+        channels.channel_index_file(channel_url).unlink(missing_ok=True)
+    except OSError as e:
+        logger.warning(f"could not delete the cached list of {channel_url}: {e}")
+
+
+def _remove_channel_if_unused(channel_url, cwd, *, preferences=None):
+    """`pixi workspace channel remove` a non-public channel MicroDrop added
+    that no installed package comes from any more — a dependency of another
+    plugin counts. Also drops its kept cache file if the channel is no longer
+    saved. Best effort: a failure is only logged."""
+    channel_url = channels.normalize_channel_url(channel_url)
+
+    if channel_url == channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+        return
+
+    prefs = _fresh_channel_preferences(preferences)
+    recorded = {
+        channels.normalize_channel_url(u)
+        for u in (getattr(prefs, "channels_added_to_manifest", None) or ())
+    }
+
+    if channel_url not in recorded:
+        return
+
+    try:
+        if channel_url in _package_sources(cwd):
+            return
+
+        _delete_removed_channel_cache(channel_url, preferences=prefs)
+        _run(["workspace", "channel", "remove", channel_url], cwd=cwd)
+
+    except InstallError as e:
+        logger.warning(f"could not remove the unused channel {channel_url}: {e}")
+
+        return
+
+    _forget_channel_added_to_manifest(channel_url, preferences=preferences)
+    logger.info(f"removed the unused channel {channel_url}")
+
+
+def remove_unused_added_channels(cwd=None, *, exclude=(), preferences=None):
+    """Retry removing any channel MicroDrop previously added to the workspace
+    manifest that no installed package uses and no saved tab lists. Best
+    effort: failures are only logged."""
+    prefs = _fresh_channel_preferences(preferences)
+    recorded = list(getattr(prefs, "channels_added_to_manifest", None) or [])
+
+    if not recorded:
+        return
+
+    cwd = Path(cwd or WORKSPACE_DIR)
+    skip = {channels.normalize_channel_url(u) for u in exclude}
+    manifest = _manifest_channels(cwd)
+
+    try:
+        in_use = _package_sources(cwd)
+    except InstallError as e:
+        logger.warning(f"could not inspect installed channels for cleanup: {e}")
+
+        return
+
+    stale_missing = []
+
+    for url in recorded:
+        normalized = channels.normalize_channel_url(url)
+
+        if normalized in skip:
             continue
 
-        plugins.append(
-            ExternalPlugin(
-                name=name, version=_pinned_version(spec), channel=PLUGIN_CHANNEL_URL
-            )
+        if manifest is not None and normalized not in manifest:
+            stale_missing.append(normalized)
+            continue
+
+        saved_tabs = {
+            channels.normalize_channel_url(u)
+            for u in _fresh_channel_preferences(preferences).channel_urls
+        }
+
+        if normalized in saved_tabs or normalized in in_use:
+            continue
+
+        _remove_channel_if_unused(normalized, cwd, preferences=preferences)
+
+    if stale_missing:
+        missing = set(stale_missing)
+        _update_channels_added_to_manifest(
+            lambda current: [
+                u for u in current if channels.normalize_channel_url(u) not in missing
+            ],
+            preferences=preferences,
+            action="clear already-removed channels",
         )
-
-    return plugins
-
-
-@provides(IExternalPluginsProvider)
-class ExternalPluginsProvider(HasTraits):
-    """The plugins an environment update must re-add, and how — the same
-    channel registration and ``pixi add`` an install from the channel runs."""
-
-    def installed_external_plugins(self, workspace):
-        """``installed_external_plugins``, failing as the interface says."""
-        try:
-            return installed_external_plugins(workspace)
-        except InstallError as e:
-            raise EnvironmentUpdateError(
-                f"Could not tell which plugins are installed: {e}"
-            ) from e
-
-    def reinstall_arguments(self, plugin):
-        """Register the plugin's channel, then add it as it was installed."""
-        return [
-            channel_add_arguments(plugin.channel),
-            add_arguments(plugin.name, plugin.version or None),
-        ]

@@ -28,6 +28,7 @@ from microdrop_application.dialogs.pyface_wrapper import (
 from notifications.consts import LOG_RECORDED_EXTRA
 
 # Microdrop utils imports.
+from microdrop_utils import environment_lock
 from microdrop_utils.environment_update import (
     EnvironmentUpdateError,
     IExternalPluginsProvider,
@@ -105,41 +106,57 @@ def offer_environment_update(feature, package, application=None):
     returns True when the caller can retry ``feature`` right away — False on
     "Not now" or when the update or import failed (already reported to the
     user)."""
-    message = missing_package_message(feature, package)
-    logger.warning(message, extra=LOG_RECORDED_EXTRA)
+    if not environment_lock.try_acquire():
+        logger.warning("Environment update skipped: a plugin change is still running.")
+        information(
+            None,
+            "A plugin change is still running. Try again once it finishes.",
+            title="Plugin change in progress",
+            cancel=False,
+        )
 
-    # Planned before asking, so the question can name what the update
-    # discards and re-adds; a plan that fails is reported once the user
-    # chooses to update.
-    plan = failure = None
+        return False
 
     try:
-        plan = locate_update(plugins_provider=_external_plugins_provider(application))
-    except EnvironmentUpdateError as e:
-        failure = e
+        message = missing_package_message(feature, package)
+        logger.warning(message, extra=LOG_RECORDED_EXTRA)
 
-    if failure is None:
-        message = f"{message}<br><br>{reset_notice(plan)}"
+        # Planned before asking, so the question can name what the update
+        # discards and re-adds; a plan that fails is reported once the user
+        # chooses to update.
+        plan = failure = None
 
-    choice = warning(
-        None,
-        message,
-        title="Update required",
-        ok_label=UPDATE_LABEL,
-        cancel_label=NOT_NOW_LABEL,
-    )
+        try:
+            plan = locate_update(
+                plugins_provider=_external_plugins_provider(application)
+            )
+        except EnvironmentUpdateError as e:
+            failure = e
 
-    if choice != OK:
-        return False
+        if failure is None:
+            message = f"{message}<br><br>{reset_notice(plan)}"
 
-    if failure is not None:
-        _report_update_failure(failure, GENERIC_MANUAL_UPDATE)
+        choice = warning(
+            None,
+            message,
+            title="Update required",
+            ok_label=UPDATE_LABEL,
+            cancel_label=NOT_NOW_LABEL,
+        )
 
-        return False
+        if choice != OK:
+            return False
 
-    commands = manual_update_commands(plan.steps)
+        if failure is not None:
+            _report_update_failure(failure, GENERIC_MANUAL_UPDATE)
 
-    return _update_in_place(feature, package, plan, commands)
+            return False
+
+        commands = manual_update_commands(plan.steps)
+
+        return _update_in_place(feature, package, plan, commands)
+    finally:
+        environment_lock.release()
 
 
 def report_package_still_missing(package):
@@ -159,6 +176,20 @@ def _external_plugins_provider(application):
     return application.get_service(IExternalPluginsProvider)
 
 
+def _readd_warnings_html(warnings):
+    """HTML note naming added-channel plugin re-adds that failed, or ""."""
+    if not warnings:
+        return ""
+
+    lines = "<br>".join(f"- {escape_html_multiline(item)}" for item in warnings)
+
+    return (
+        "<br><br>Some plugins from added channels could not be re-added "
+        "automatically (reinstall them from Manage Plugins after signing "
+        f"in):<br>{lines}"
+    )
+
+
 def _update_in_place(feature, package, plan, commands):
     """Run the ``plan`` behind the progress dialog and wait for it, then
     import ``package`` into the running app. Returns whether ``feature`` can
@@ -166,8 +197,8 @@ def _update_in_place(feature, package, plan, commands):
     finished = []
     waiting = QtCore.QEventLoop()
 
-    def finish(succeeded):
-        finished.append(succeeded)
+    def finish(succeeded, warnings=()):
+        finished.append((succeeded, list(warnings or ())))
         waiting.quit()
 
     def fail(exception):
@@ -178,7 +209,7 @@ def _update_in_place(feature, package, plan, commands):
         lambda: run_update_steps(plan.steps),
         title=UPDATE_TITLE,
         message=UPDATE_MESSAGE,
-        on_success=lambda _result: finish(True),
+        on_success=lambda warnings: finish(True, warnings),
         on_error=fail,
     )
 
@@ -187,8 +218,12 @@ def _update_in_place(feature, package, plan, commands):
     if not finished:
         waiting.exec()
 
-    if not finished[0]:
+    succeeded, warnings = finished[0]
+
+    if not succeeded:
         return False
+
+    warning_note = _readd_warnings_html(warnings)
 
     try:
         make_importable(package)
@@ -198,7 +233,7 @@ def _update_in_place(feature, package, plan, commands):
             None,
             f"The environment is up to date, but <strong>{package}</strong> "
             "could not be loaded into the running MicroDrop. Restart MicroDrop "
-            "to use it.",
+            f"to use it.{warning_note}",
             title="Update complete",
             cancel=False,
         )
@@ -207,7 +242,7 @@ def _update_in_place(feature, package, plan, commands):
 
     information(
         None,
-        f"Update complete. <strong>{feature}</strong> can continue.",
+        f"Update complete. <strong>{feature}</strong> can continue.{warning_note}",
         title="Update complete",
         cancel=False,
     )
