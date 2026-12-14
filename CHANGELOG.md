@@ -1,3 +1,31 @@
+## [v1.61.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.61.0) (2026-12-14)
+
+### Feat
+
+- **plugin_management**: ask before removing dependency plugins ([`7e32609`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/7e32609886da026adeac8514cf5516b92d03709f))
+
+### Fix
+
+- **plugin_management**: accept already-applied bulk updates ([`11143df`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/11143df4090e645683eb32f4242c26bdbe1b6d38))
+- **plugin_management**: refuse unsafe dependency-plugin upgrades ([`19f7d58`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/19f7d58924e08b4515ecebda6c3a6746b4b58a54))
+- **plugin_management**: update dependency-only plugins without pixi remove ([`d35813f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/d35813f9bbb3dfc3871bdfb9e957707a7b79e428))
+- **plugin_management**: purge and verify removed dependency plugins ([`4f45083`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/4f450832c6200e158784d42b9c2adb917a05481f))
+- **plugin_management**: harden the dependency-plugin uninstall ([`705835d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/705835d9a0a803f97a2ac239ea4eef122cfd4fd8))
+- **plugin_management**: hot-load dependency plugins on install ([`7af66d2`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/7af66d292c9b4dcafdb3eaf8cae495fc96d16706))
+- **plugin_management**: apply icon font directly to refresh toolbar button ([`a42d4fc`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a42d4fcbc0bfa56ed5c4094307b526b18a640df1))
+- **protocol-tree**: raise IndexError for paths through a step ([`6373f9d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6373f9d873952a3181935189da20d7b4e040a07c))
+- **dropbot**: publish capacitance as plain text (#1270) ([`4f4d0a7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/4f4d0a7ecd5e7c05213774e7c9db12abb5680fee))
+
+### Refactor
+
+- **plugin_management**: trim the dependency lookup and tests ([`a2c563c`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a2c563c8438d06b7fcf65982f15320fb0599874f))
+- **plugin_management**: unload dependencies only after removal ([`6df349d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6df349d357d3d96510682972710bce7d79bff97f))
+- **plugin_management**: move icon toolbar helper to microdrop_utils ([`e47be18`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/e47be18a1f22e4d5bbea1993dfdd8a6de621ff99))
+
+### Test
+
+- **plugin_management**: restore dependency lookup coverage ([`3b6e299`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/3b6e2998508ebc3d3e60b05e7677491058e961c9))
+
 ## [v1.60.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.60.0) (2026-12-10)
 
 ### Feat
