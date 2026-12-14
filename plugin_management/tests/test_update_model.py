@@ -9,32 +9,44 @@
 # Thanks for using Microdrop open source!
 
 """compute_update_report is a pure function — these run Qt-free."""
-from plugin_management.update_model import compute_update_report
+
+# Microdrop package imports.
+from plugin_management import package_installer
+from plugin_management.package_installer import EnvChangeResult, EnvDiff, InstallError
+from plugin_management.update_model import (
+    UpdateDialogModel,
+    UpdateReport,
+    compute_update_report,
+)
 
 
 def _pkg(name, version):
     return {"name": name, "version": version}
 
 
-OLD = [_pkg("heater-microdrop-plugin", "1.0.0"),
-       _pkg("magnet-microdrop-plugin", "1.0.0")]
-NEW = [_pkg("heater-microdrop-plugin", "1.0.0"),
-       _pkg("heater-microdrop-plugin", "1.0.2"),
-       _pkg("magnet-microdrop-plugin", "1.0.0"),
-       _pkg("shiny-new-plugin", "0.1.0")]
+OLD = [
+    _pkg("heater-microdrop-plugin", "1.0.0"),
+    _pkg("magnet-microdrop-plugin", "1.0.0"),
+]
+NEW = [
+    _pkg("heater-microdrop-plugin", "1.0.0"),
+    _pkg("heater-microdrop-plugin", "1.0.2"),
+    _pkg("magnet-microdrop-plugin", "1.0.0"),
+    _pkg("shiny-new-plugin", "0.1.0"),
+]
 
 
 def test_update_detected_for_installed_older_version():
-    report = compute_update_report(
-        OLD, NEW, {"heater-microdrop-plugin": "1.0.0"})
-    assert report.updates == [
-        ("heater-microdrop-plugin", "1.0.0", "1.0.2")]
+    report = compute_update_report(OLD, NEW, {"heater-microdrop-plugin": "1.0.0"})
+    assert report.updates == [("heater-microdrop-plugin", "1.0.0", "1.0.2")]
 
 
 def test_no_update_when_installed_is_current_or_newer():
     report = compute_update_report(
-        OLD, NEW, {"heater-microdrop-plugin": "1.0.2",
-                   "magnet-microdrop-plugin": "2.0.0"})
+        OLD,
+        NEW,
+        {"heater-microdrop-plugin": "1.0.2", "magnet-microdrop-plugin": "2.0.0"},
+    )
     assert report.updates == []
 
 
@@ -46,8 +58,7 @@ def test_new_plugin_is_absent_from_old_cache_and_not_installed():
 def test_first_launch_baseline_reports_no_new_plugins():
     report = compute_update_report([], NEW, {"heater-microdrop-plugin": "1.0.0"})
     assert report.new_plugins == []
-    assert report.updates == [
-        ("heater-microdrop-plugin", "1.0.0", "1.0.2")]
+    assert report.updates == [("heater-microdrop-plugin", "1.0.0", "1.0.2")]
 
 
 def test_installed_but_gone_from_channel_is_ignored():
@@ -58,3 +69,75 @@ def test_installed_but_gone_from_channel_is_ignored():
 def test_has_content():
     assert not compute_update_report(OLD, OLD, {}).has_content
     assert compute_update_report(OLD, NEW, {}).has_content
+
+
+def test_do_update_all_skips_already_latest_and_upgrades_older(monkeypatch):
+    upgraded = []
+    app_result = EnvChangeResult(
+        name="app-plugin",
+        diff=EnvDiff({}, {"app-plugin": ("1.0.0", "1.1.0")}, {}),
+        requires_relaunch=False,
+    )
+
+    def _fake_upgrade(name):
+        upgraded.append(name)
+        return app_result
+
+    monkeypatch.setattr(
+        package_installer,
+        "installed_plugin_dists",
+        lambda: {"dep_plugin": "2.0.0", "app-plugin": "1.0.0"},
+    )
+    monkeypatch.setattr(package_installer, "upgrade_package", _fake_upgrade)
+
+    model = UpdateDialogModel(
+        report=UpdateReport(
+            updates=[
+                ("dep-plugin", "1.0.0", "2.0.0"),
+                ("app-plugin", "1.0.0", "1.1.0"),
+            ]
+        )
+    )
+    succeeded, failed = model.do_update_all()
+
+    assert upgraded == ["app-plugin"]
+    assert failed == []
+    assert succeeded == [
+        (
+            "dep-plugin",
+            EnvChangeResult(
+                name="dep-plugin",
+                diff=EnvDiff({}, {}, {}),
+                requires_relaunch=False,
+            ),
+        ),
+        ("app-plugin", app_result),
+    ]
+
+
+def test_do_update_all_falls_back_when_installed_dists_raises(monkeypatch):
+    upgraded = []
+    result = EnvChangeResult(
+        name="app-plugin",
+        diff=EnvDiff({}, {"app-plugin": ("1.0.0", "1.1.0")}, {}),
+        requires_relaunch=False,
+    )
+
+    def _fail_dists():
+        raise InstallError("boom")
+
+    def _fake_upgrade(name):
+        upgraded.append(name)
+        return result
+
+    monkeypatch.setattr(package_installer, "installed_plugin_dists", _fail_dists)
+    monkeypatch.setattr(package_installer, "upgrade_package", _fake_upgrade)
+
+    model = UpdateDialogModel(
+        report=UpdateReport(updates=[("app-plugin", "1.0.0", "1.1.0")])
+    )
+    succeeded, failed = model.do_update_all()
+
+    assert upgraded == ["app-plugin"]
+    assert failed == []
+    assert succeeded == [("app-plugin", result)]

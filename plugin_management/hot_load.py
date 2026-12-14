@@ -45,6 +45,10 @@ import sys
 # Microdrop package imports.
 from plugin_management.entry_point_discovery import discover_entry_point_manifests
 from plugin_management.group_manager import PluginGroupManager
+from plugin_management.plugin_dependencies import (
+    dependent_plugins,
+    normalize_package_name,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -311,6 +315,32 @@ def _refuse(dist_name, reason):
     return reason
 
 
+def _loaded_dependent_labels(manager, dist_name):
+    """Labels of installed plugins depending on ``dist_name`` that still
+    have a loaded group, or None when dependency metadata cannot be read."""
+    installed = manager.installed_plugins()
+
+    if not installed:
+        return []
+
+    raw_dependents = dependent_plugins(dist_name, [dist for _, _, dist, _ in installed])
+
+    if raw_dependents is None:
+        return None
+
+    dependents = {normalize_package_name(name) for name in raw_dependents}
+
+    if not dependents:
+        return []
+
+    return [
+        label or dist
+        for _, label, dist, group_names in installed
+        if normalize_package_name(dist) in dependents
+        and any(manager.is_loaded(g) for g in group_names)
+    ]
+
+
 def _hot_load_installed(application, manager, dist_name, diff):
     norm = PluginGroupManager._norm_dist
     if diff is None:
@@ -327,6 +357,26 @@ def _hot_load_installed(application, manager, dist_name, diff):
             f"existing packages were changed or removed: {', '.join(blocking)}",
         )
 
+    target = norm(dist_name)
+
+    if any(norm(pkg) == target for pkg in diff.changed):
+        loaded = _loaded_dependent_labels(manager, dist_name)
+
+        if loaded is None:
+            return _refuse(
+                dist_name,
+                "could not check which loaded plugins use this plugin",
+            )
+
+        if loaded:
+            plural = len(loaded) > 1
+
+            return _refuse(
+                dist_name,
+                f"{', '.join(loaded)} {'use' if plural else 'uses'} this plugin "
+                f"and {'are' if plural else 'is'} still running the previous version",
+            )
+
     # Snapshot sys.modules BEFORE discovery. discover_entry_point_manifests()
     # reads each entry point's package-data manifest via
     # importlib.resources.files(ep.module), which IMPORTS that module — so a
@@ -341,7 +391,6 @@ def _hot_load_installed(application, manager, dist_name, diff):
     importlib.invalidate_caches()
 
     discovered = discover_entry_point_manifests()
-    target = norm(dist_name)
     added = {norm(pkg) for pkg in diff.added} - {target}
 
     mine = [(m, d) for m, d in discovered if norm(d) == target]

@@ -275,3 +275,66 @@ def test_malformed_manifest_shape_returns_removable_dependency(tmp_path, monkeyp
     )
 
     assert result == {"dep-plugin": "1.1.0"}
+
+
+def test_dependent_plugins_direct(tmp_path):
+    _write_conda_meta(
+        tmp_path,
+        "lights-and-heater",
+        "1.0.0",
+        depends=["heater-microdrop-plugin >=1.10.0,<2"],
+    )
+    _write_conda_meta(tmp_path, "heater-microdrop-plugin", "1.10.1")
+
+    result = plugin_dependencies.dependent_plugins(
+        "heater_microdrop_plugin",
+        ["lights_and_heater", "heater_microdrop_plugin"],
+        prefix=tmp_path,
+    )
+
+    assert result == ["lights-and-heater"]
+
+
+def test_dependent_plugins_transitive(tmp_path):
+    _write_conda_meta(tmp_path, "top-plugin", "1.0.0", depends=["mid-plugin >=1.0"])
+    _write_conda_meta(tmp_path, "mid-plugin", "2.0.0", depends=["leaf-plugin >=0.5"])
+    _write_conda_meta(tmp_path, "leaf-plugin", "0.5.1")
+
+    result = plugin_dependencies.dependent_plugins(
+        "leaf-plugin",
+        ["top-plugin", "mid-plugin", "leaf-plugin"],
+        prefix=tmp_path,
+    )
+
+    assert result == ["mid-plugin", "top-plugin"]
+
+
+def test_dependent_plugins_none(tmp_path):
+    _write_conda_meta(tmp_path, "top-plugin", "1.0.0", depends=["leaf-plugin >=0.5"])
+    _write_conda_meta(tmp_path, "leaf-plugin", "0.5.1")
+
+    result = plugin_dependencies.dependent_plugins(
+        "top-plugin",
+        ["top-plugin", "leaf-plugin"],
+        prefix=tmp_path,
+    )
+
+    assert result == []
+
+
+@pytest.mark.parametrize("malformed", [False, True])
+def test_dependent_plugins_unreadable_conda_meta_returns_none(tmp_path, malformed):
+    if malformed:
+        meta_dir = tmp_path / "conda-meta"
+        meta_dir.mkdir()
+        (meta_dir / "heater-microdrop-plugin-1.10.1-py_0.json").write_text(
+            "{not json", encoding="utf-8"
+        )
+
+    result = plugin_dependencies.dependent_plugins(
+        "heater-microdrop-plugin",
+        ["lights-and-heater", "heater-microdrop-plugin"],
+        prefix=tmp_path,
+    )
+
+    assert result is None

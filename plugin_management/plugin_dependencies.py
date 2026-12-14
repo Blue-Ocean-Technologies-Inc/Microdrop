@@ -178,3 +178,27 @@ def removable_plugin_dependencies(
     removable = reachable - kept
 
     return dict(sorted((meta[norm][0], meta[norm][1]) for norm in removable))
+
+
+def dependent_plugins(name, installed_plugins, prefix=sys.prefix):
+    """Return sorted conda names of installed plugin packages that depend on
+    ``name`` directly or transitively, or None when conda metadata cannot be
+    read."""
+    plugin_norms = {normalize_package_name(dist) for dist in installed_plugins}
+    target = normalize_package_name(name)
+    meta = _read_plugin_conda_meta(prefix, plugin_norms | {target})
+
+    if meta is None:
+        return None
+
+    installed_in_meta = plugin_norms & meta.keys()
+    reverse = {}
+
+    for norm in installed_in_meta:
+        for dep in meta[norm][2]:
+            if dep != norm:
+                reverse.setdefault(dep, set()).add(norm)
+
+    dependents = _reachable_nodes(reverse.get(target, ()), reverse, exclude=target)
+
+    return sorted(meta[norm][0] for norm in dependents)
