@@ -46,12 +46,14 @@ from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 from .browse_controller import BrowsePluginsHandler
 from .browse_model import BrowsePluginsModel
 from .browse_view import browse_view
+from .consts import UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE
 from .hot_load import (
     hot_load_installed,
     unload_for_change,
     unload_removed_dependencies,
 )
-from .package_installer import EnvDiff, _normalized_name
+from .package_installer import EnvDiff
+from .plugin_dependencies import normalize_package_name
 from .relaunch import finish_change
 
 # Logger import.
@@ -62,11 +64,6 @@ logger = get_logger(__name__)
 #: Even, minimal gap (px) around the Installed Packages collapse button — the
 #: HSplit handle width and the pane layout spacing are both set to this.
 INSTALLED_SPLIT_GAP = 4
-
-#: Button labels for the uninstall dialog when dependency plugins would also be
-#: removed; the first option is the default (least destructive).
-UNINSTALL_KEEP_DEPS_CHOICE = "Uninstall Only This"
-UNINSTALL_REMOVE_ALL_CHOICE = "Uninstall All"
 
 
 def _esc(s):
@@ -250,7 +247,7 @@ class ManagePluginsController(SafeCancelTableController):
         by_norm = {}
 
         for dep_manifest, dep_label, dep_dist, _ in self.model.installed_plugins():
-            by_norm.setdefault(_normalized_name(dep_dist), []).append(
+            by_norm.setdefault(normalize_package_name(dep_dist), []).append(
                 (dep_manifest, dep_label, dep_dist)
             )
 
@@ -258,7 +255,7 @@ class ManagePluginsController(SafeCancelTableController):
         targets = []
 
         for pkg_name in dependencies:
-            entries = by_norm.get(_normalized_name(pkg_name), ())
+            entries = by_norm.get(normalize_package_name(pkg_name), ())
 
             if entries:
                 for dep_manifest, dep_label, dep_dist in entries:
@@ -315,23 +312,38 @@ class ManagePluginsController(SafeCancelTableController):
             else:
                 return
 
-        unload_for_change(self.model.manager, self.model.application, manifest, dist)
+        unloaded_selected = False
         unloaded_deps = []
 
-        for dep_manifest, dep_dist in dep_targets:
+        try:
             unload_for_change(
-                self.model.manager, self.model.application, dep_manifest, dep_dist
+                self.model.manager, self.model.application, manifest, dist
             )
+            unloaded_selected = True
 
-            if dep_dist not in unloaded_deps:
-                unloaded_deps.append(dep_dist)
+            for dep_manifest, dep_dist in dep_targets:
+                unload_for_change(
+                    self.model.manager, self.model.application, dep_manifest, dep_dist
+                )
+
+                if dep_dist not in unloaded_deps:
+                    unloaded_deps.append(dep_dist)
+        except Exception as e:
+            logger.exception(f"could not unload '{dist}' before uninstall")
+
+            if unloaded_selected:
+                self._reenable_from_disk(dist, unloaded_deps)
+
+            error_dialog(parent=None, title="Uninstalling plugin", message=str(e))
+
+            return
 
         self._run(
             lambda: self.model.do_uninstall(dist, keep=keep),
             title="Uninstalling plugin",
             message=f"Removing {label}…",
             done=lambda r: self._finish_uninstall_change(
-                f"Uninstalled <b>{_esc(label)}</b>.", dist, r
+                f"Uninstalled <b>{_esc(label)}</b>.", dist, r, unloaded_deps
             ),
             error=lambda e: self._reenable_from_disk(dist, unloaded_deps),
         )
@@ -381,12 +393,33 @@ class ManagePluginsController(SafeCancelTableController):
         self.model.refresh_installed()
         finish_change(self.task, msg_html, reason is None, reason or "")
 
-    def _finish_uninstall_change(self, msg_html, dist_name, result):
+    def _finish_uninstall_change(self, msg_html, dist_name, result, unloaded_deps=()):
         """GUI thread: unload any plugin dependencies pixi removed alongside
-        ``dist_name``, rebuild both tables, and report the outcome."""
+        ``dist_name``, re-enable any up-front unloaded dependencies that pixi
+        kept, rebuild both tables, and report the outcome."""
         reason = unload_removed_dependencies(
             self.model.manager, self.model.application, result.diff, dist_name
         )
+
+        if result.diff is not None and unloaded_deps:
+            removed = {normalize_package_name(pkg) for pkg in result.diff.removed}
+
+            for dep in reversed(unloaded_deps):
+                if normalize_package_name(dep) in removed:
+                    continue
+
+                reenable_reason = hot_load_installed(
+                    self.model.application,
+                    self.model.manager,
+                    dep,
+                    EnvDiff({}, {}, {}),
+                )
+
+                if reenable_reason is not None:
+                    logger.warning(
+                        f"could not re-enable kept dependency '{dep}' after "
+                        f"uninstalling '{dist_name}': {reenable_reason}"
+                    )
 
         self.model.refresh()
         self.model.refresh_installed()

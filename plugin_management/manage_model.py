@@ -22,7 +22,7 @@ import html
 from traits.api import Any, Bool, Event, HasTraits, Instance, List, Str, observe
 
 # Local imports.
-from . import package_installer
+from . import package_installer, plugin_dependencies
 from .browse_model import _DETAILS_CSS, _version_key
 from .group_manager import PluginGroupManager
 
@@ -238,7 +238,7 @@ class ManagePluginsModel(HasTraits):
 
     def removable_plugin_dependencies(self, dist_name):
         """Plugin packages pixi would remove alongside ``dist_name``."""
-        return package_installer.removable_plugin_dependencies(dist_name)
+        return plugin_dependencies.removable_plugin_dependencies(dist_name)
 
     def do_uninstall(self, dist_name, keep=None):
         """Worker-thread safe: remove the package (no trait mutation)."""

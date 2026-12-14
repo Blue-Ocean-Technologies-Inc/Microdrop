@@ -109,3 +109,8 @@ PLACEHOLDER_LOADING_COLORS = {False: GREY["dark"], True: GREY["lighter"]}
 
 #: Text style of a deferred pane's placeholder, before the colour.
 PLACEHOLDER_TEXT_STYLE = "font-size: 13pt; padding: 12px;"
+
+#: Button labels for the uninstall dialog when dependency plugins would also be
+#: removed; the first option is the default (least destructive).
+UNINSTALL_KEEP_DEPS_CHOICE = "Uninstall Only This"
+UNINSTALL_REMOVE_ALL_CHOICE = "Uninstall All"
