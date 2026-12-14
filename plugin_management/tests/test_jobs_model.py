@@ -513,3 +513,39 @@ def test_runner_skips_running_card_when_submit_refused(caplog):
     assert accepted is False
     assert cards == []
     assert "not queued" in caplog.text
+
+
+def test_relaunch_prompt_runs_after_finish_releases_environment_lock():
+    from microdrop_utils import environment_lock
+
+    dispatch, _pending, drain_one = _manual_dispatcher()
+    jobs = PluginJobsModel(dispatch=dispatch)
+    cards = []
+    prompts = []
+    runner = PluginJobRunner(jobs=jobs, post_notification=cards.append)
+
+    def on_relaunch(msg, reason):
+        prompts.append((msg, reason, environment_lock.is_busy()))
+
+    runner.submit_install(
+        "heater",
+        "1.0",
+        PLUGIN_CHANNEL_URL,
+        work=lambda: EnvChangeResult(name="heater", diff=None, requires_relaunch=True),
+        on_relaunch_needed=on_relaunch,
+    )
+
+    # First dispatch is _finish_job: posts the final card, schedules relaunch.
+    drain_one()
+    assert len(cards) == 2
+    assert prompts == []
+
+    # Worker unblocks from finished event and releases the environment lock.
+    jobs.shutdown()
+    jobs._worker.join(timeout=2.0)
+    assert environment_lock.is_busy() is False
+
+    # Deferred relaunch prompt runs with the environment lock already released.
+    drain_one()
+    assert len(prompts) == 1
+    assert prompts[0][2] is False

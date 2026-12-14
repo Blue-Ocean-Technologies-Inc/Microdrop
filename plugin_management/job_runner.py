@@ -186,6 +186,14 @@ class PluginJobRunner(HasTraits):
 
         return True
 
+    def _schedule_relaunch(self, on_relaunch_needed, msg, reason):
+        """Defer the modal relaunch prompt to a later GUI turn so ``_finish_job``
+        returns and releases the environment lock before the dialog blocks."""
+        if on_relaunch_needed is None:
+            return
+
+        self.jobs.dispatch(on_relaunch_needed, msg, reason or "")
+
     def submit_install(
         self, name, version, channel_url, *, work, on_relaunch_needed=None
     ):
@@ -200,9 +208,9 @@ class PluginJobRunner(HasTraits):
                 f"{target} installed", install_success_detail(ok, reason or "")
             )
 
-            if not ok and on_relaunch_needed is not None:
+            if not ok:
                 msg = f"Installed <b>{_esc(name)}</b> {_esc(version)}."
-                on_relaunch_needed(msg, reason or "")
+                self._schedule_relaunch(on_relaunch_needed, msg, reason)
 
         def on_error(exc):
             card.post_failure(f"{name} installation failed", exc)
@@ -243,9 +251,9 @@ class PluginJobRunner(HasTraits):
                 f"{target} installed", install_success_detail(ok, reason or "")
             )
 
-            if not ok and on_relaunch_needed is not None:
+            if not ok:
                 msg = f"Installed <b>{_esc(label)}</b> {_esc(version)}."
-                on_relaunch_needed(msg, reason or "")
+                self._schedule_relaunch(on_relaunch_needed, msg, reason)
 
         def on_error(exc):
             self._reenable_from_disk(dist_name)
@@ -288,9 +296,9 @@ class PluginJobRunner(HasTraits):
                 f"{target} upgraded", install_success_detail(ok, reason or "")
             )
 
-            if not ok and on_relaunch_needed is not None:
+            if not ok:
                 msg = f"Upgraded <b>{_esc(label)}</b>."
-                on_relaunch_needed(msg, reason or "")
+                self._schedule_relaunch(on_relaunch_needed, msg, reason)
 
         def on_error(exc):
             self._reenable_from_disk(dist_name)
@@ -333,9 +341,9 @@ class PluginJobRunner(HasTraits):
                 f"{label} uninstalled", uninstall_success_detail(ok, reason or "")
             )
 
-            if not ok and on_relaunch_needed is not None:
+            if not ok:
                 msg = f"Uninstalled <b>{_esc(label)}</b>."
-                on_relaunch_needed(msg, reason or "")
+                self._schedule_relaunch(on_relaunch_needed, msg, reason)
 
         def on_error(exc):
             self._reenable_from_disk(dist_name)
