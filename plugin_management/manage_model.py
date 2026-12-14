@@ -238,7 +238,9 @@ class ManagePluginsModel(HasTraits):
 
     def removable_plugin_dependencies(self, dist_name):
         """Plugin packages pixi would remove alongside ``dist_name``."""
-        return plugin_dependencies.removable_plugin_dependencies(dist_name)
+        return plugin_dependencies.removable_plugin_dependencies(
+            dist_name, package_installer.installed_plugin_dists()
+        )
 
     def do_uninstall(self, dist_name, keep=None):
         """Worker-thread safe: remove the package (no trait mutation)."""

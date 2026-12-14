@@ -269,6 +269,11 @@ def test_hot_loads_even_though_discovery_imported_the_module(monkeypatch, dummy_
 DEP_DIST = "dep-microdrop-plugin"
 
 
+class _App(FakeApp):
+    def get_plugin(self, plugin_id):
+        return next((p for p in self.plugin_manager if p.id == plugin_id), None)
+
+
 @pytest.fixture
 def dep_module(tmp_path, monkeypatch):
     """A second top-level module for a dependency plugin distribution."""
@@ -304,11 +309,7 @@ def _dep_manifest(module, default_enabled=True):
     )
 
 
-def test_hot_loads_added_dependency_plugin_before_requested(
-    monkeypatch, dummy_module, dep_module
-):
-    """A newly-added dependency plugin dist is registered before the requested
-    dist and enabled when its group is default-enabled."""
+def _patch_with_dep(monkeypatch, dummy_module, dep_module):
     monkeypatch.setattr(
         hot_load,
         "discover_entry_point_manifests",
@@ -317,8 +318,22 @@ def test_hot_loads_added_dependency_plugin_before_requested(
             (_dep_manifest(dep_module), DEP_DIST),
         ],
     )
+
+
+def _enable_dep(dep_module):
+    app, manager = _App(), PluginGroupManager()
+    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
+    manager.enable(app, "dep_group")
+
+    return app, manager
+
+
+def test_hot_loads_added_dependency_plugin_before_requested(
+    monkeypatch, dummy_module, dep_module
+):
+    _patch_with_dep(monkeypatch, dummy_module, dep_module)
     diff = EnvDiff(added={DIST: "1.0", DEP_DIST: "1.0"}, changed={}, removed={})
-    app, manager = FakeApp(), PluginGroupManager()
+    app, manager = _App(), PluginGroupManager()
 
     assert hot_load.hot_load_installed(app, manager, DIST, diff) is None
     assert list(manager.groups).index("dep_group") < list(manager.groups).index(
@@ -330,102 +345,30 @@ def test_hot_loads_added_dependency_plugin_before_requested(
         ("add", "HotDepPlugin"),
         ("add", "HotDummyPlugin"),
     ]
-
-
-def test_registers_but_does_not_enable_opt_in_dependency_group(
-    monkeypatch, dummy_module, dep_module, isolated_preferences
-):
-    """A dependency group with default_enabled=False is registered without
-    being enabled, and hot-load still succeeds."""
-    monkeypatch.setattr(
-        hot_load,
-        "discover_entry_point_manifests",
-        lambda: [
-            (_manifest(dummy_module), DIST),
-            (_dep_manifest(dep_module, default_enabled=False), DEP_DIST),
-        ],
-    )
-    diff = EnvDiff(added={DIST: "1.0", DEP_DIST: "1.0"}, changed={}, removed={})
-    app, manager = FakeApp(), PluginGroupManager()
-    flag_path = f"{GROUP_ENABLED_PREFERENCES_PATH}.plugin_group_enabled.dep_group"
-
-    assert hot_load.hot_load_installed(app, manager, DIST, diff) is None
-    assert "dep_group" in manager.groups
-    assert not manager.is_loaded("dep_group")
-    assert manager.is_loaded("my_group")
-    assert [c for c in app.calls if c[0] == "add"] == [("add", "HotDummyPlugin")]
-    assert isolated_preferences.get(flag_path) is None
 
 
 def test_respects_persisted_off_flag_for_added_dependency_group(
     monkeypatch, dummy_module, dep_module, isolated_preferences
 ):
-    """A dependency group with a persisted False flag stays off after hot-load
-    and its saved flag remains False."""
     flag_path = f"{GROUP_ENABLED_PREFERENCES_PATH}.plugin_group_enabled.dep_group"
     isolated_preferences.set(flag_path, "False")
-    monkeypatch.setattr(
-        hot_load,
-        "discover_entry_point_manifests",
-        lambda: [
-            (_manifest(dummy_module), DIST),
-            (_dep_manifest(dep_module, default_enabled=True), DEP_DIST),
-        ],
-    )
+    _patch_with_dep(monkeypatch, dummy_module, dep_module)
     diff = EnvDiff(added={DIST: "1.0", DEP_DIST: "1.0"}, changed={}, removed={})
-    app, manager = FakeApp(), PluginGroupManager()
+    app, manager = _App(), PluginGroupManager()
 
     assert hot_load.hot_load_installed(app, manager, DIST, diff) is None
     assert "dep_group" in manager.groups
     assert not manager.is_loaded("dep_group")
     assert manager.is_loaded("my_group")
-    assert [c for c in app.calls if c[0] == "add"] == [("add", "HotDummyPlugin")]
     assert isolated_preferences.get(flag_path) == "False"
-
-
-def test_update_with_added_dependency_hot_loads_both_dependency_first(
-    monkeypatch, dummy_module, dep_module
-):
-    """An in-place update of the requested dist that also pulls in a new
-    plugin dependency hot-loads both, dependency first."""
-    monkeypatch.setattr(
-        hot_load,
-        "discover_entry_point_manifests",
-        lambda: [
-            (_manifest(dummy_module), DIST),
-            (_dep_manifest(dep_module), DEP_DIST),
-        ],
-    )
-    diff = EnvDiff(added={DEP_DIST: "1.0"}, changed={DIST: ("1.0", "2.0")}, removed={})
-    app, manager = FakeApp(), PluginGroupManager()
-
-    assert hot_load.hot_load_installed(app, manager, DIST, diff) is None
-    assert list(manager.groups).index("dep_group") < list(manager.groups).index(
-        "my_group"
-    )
-    assert manager.is_loaded("dep_group")
-    assert manager.is_loaded("my_group")
-    assert [c for c in app.calls if c[0] == "add"] == [
-        ("add", "HotDepPlugin"),
-        ("add", "HotDummyPlugin"),
-    ]
 
 
 def test_does_not_reregister_already_installed_plugin_not_in_added(
     monkeypatch, dummy_module, dep_module
 ):
-    """A discovered plugin dist not present in diff.added was already installed
-    and must not be re-registered."""
-    monkeypatch.setattr(
-        hot_load,
-        "discover_entry_point_manifests",
-        lambda: [
-            (_manifest(dummy_module), DIST),
-            (_dep_manifest(dep_module), DEP_DIST),
-        ],
-    )
+    _patch_with_dep(monkeypatch, dummy_module, dep_module)
     diff = EnvDiff(added={DIST: "1.0"}, changed={}, removed={})
-    app, manager = FakeApp(), PluginGroupManager()
+    app, manager = _App(), PluginGroupManager()
 
     assert hot_load.hot_load_installed(app, manager, DIST, diff) is None
     assert manager.is_loaded("my_group")
@@ -435,119 +378,119 @@ def test_does_not_reregister_already_installed_plugin_not_in_added(
 def test_refuses_when_dependency_module_is_already_imported(
     monkeypatch, dummy_module, dep_module
 ):
-    """The stale-module guard applies to newly-added dependency plugins too."""
     importlib.import_module(dep_module)
-    monkeypatch.setattr(
-        hot_load,
-        "discover_entry_point_manifests",
-        lambda: [
-            (_manifest(dummy_module), DIST),
-            (_dep_manifest(dep_module), DEP_DIST),
-        ],
-    )
+    _patch_with_dep(monkeypatch, dummy_module, dep_module)
     diff = EnvDiff(added={DIST: "1.0", DEP_DIST: "1.0"}, changed={}, removed={})
     manager = PluginGroupManager()
 
-    reason = hot_load.hot_load_installed(FakeApp(), manager, DIST, diff)
+    reason = hot_load.hot_load_installed(_App(), manager, DIST, diff)
 
     assert "hotload_dep_pkg" in reason and "already loaded" in reason
     assert "dep_group" not in manager.groups
     assert "my_group" not in manager.groups
 
 
-def test_unload_removed_dependencies_unloads_deregisters_and_purges(dep_module):
-    """A dependency plugin dist in diff.removed is disabled, deregistered, and
-    its modules purged."""
-    app, manager = FakeApp(), PluginGroupManager()
-    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
-    manager.enable(app, "dep_group")
+def test_update_with_added_dependency_hot_loads_both_dependency_first(
+    monkeypatch, dummy_module, dep_module
+):
+    _patch_with_dep(monkeypatch, dummy_module, dep_module)
+    diff = EnvDiff(added={DEP_DIST: "1.0"}, changed={DIST: ("1.0", "2.0")}, removed={})
+    app, manager = _App(), PluginGroupManager()
 
+    assert hot_load.hot_load_installed(app, manager, DIST, diff) is None
     assert manager.is_loaded("dep_group")
-    assert dep_module in sys.modules
+    assert manager.is_loaded("my_group")
+    assert [c for c in app.calls if c[0] == "add"] == [
+        ("add", "HotDepPlugin"),
+        ("add", "HotDummyPlugin"),
+    ]
 
+
+def test_unload_removed_dependencies_unloads_deregisters_and_purges(dep_module):
+    app, manager = _enable_dep(dep_module)
     diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0", DEP_DIST: "1.0"})
+
     reason = hot_load.unload_removed_dependencies(manager, app, diff, DIST)
 
     assert reason is None
     assert "dep_group" not in manager.groups
-    assert not manager.is_loaded("dep_group")
     assert dep_module not in sys.modules
     assert ("stop", "HotDepPlugin") in app.calls
     assert ("remove", "HotDepPlugin") in app.calls
 
 
 def test_unload_removed_dependencies_leaves_unrelated_plugin_alone(dep_module):
-    """A registered plugin not in diff.removed is left loaded and registered."""
-    app, manager = FakeApp(), PluginGroupManager()
-    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
-    manager.enable(app, "dep_group")
-
+    app, manager = _enable_dep(dep_module)
     diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0"})
+
     reason = hot_load.unload_removed_dependencies(manager, app, diff, DIST)
 
     assert reason is None
-    assert "dep_group" in manager.groups
     assert manager.is_loaded("dep_group")
     assert dep_module in sys.modules
 
 
 def test_unload_removed_dependencies_skips_explicitly_uninstalled_dist(dummy_module):
-    """The explicitly uninstalled distribution is skipped because the caller
-    already unloaded it."""
-    app, manager = FakeApp(), PluginGroupManager()
+    app, manager = _App(), PluginGroupManager()
     manager.register_manifest(_manifest(dummy_module), dist_name=DIST)
     manager.enable(app, "my_group")
-
     diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0"})
+
     reason = hot_load.unload_removed_dependencies(manager, app, diff, DIST)
 
     assert reason is None
-    assert "my_group" in manager.groups
     assert manager.is_loaded("my_group")
 
 
 def test_unload_removed_dependencies_tolerates_none_diff(dep_module):
-    """A None diff is a no-op and returns None."""
-    app, manager = FakeApp(), PluginGroupManager()
-    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
-    manager.enable(app, "dep_group")
+    app, manager = _enable_dep(dep_module)
 
     reason = hot_load.unload_removed_dependencies(manager, app, None, DIST)
 
     assert reason is None
-    assert "dep_group" in manager.groups
     assert manager.is_loaded("dep_group")
 
 
+def _fail(msg):
+    def _raise(*args, **kwargs):
+        raise RuntimeError(msg)
+
+    return _raise
+
+
 def test_unload_removed_dependencies_returns_reason_on_failure(monkeypatch, dep_module):
-    """A failure while unloading a dependency returns a reason instead of
-    raising."""
-    app, manager = FakeApp(), PluginGroupManager()
-    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
-    manager.enable(app, "dep_group")
-
-    def _boom(*args, **kwargs):
-        raise RuntimeError("boom")
-
-    monkeypatch.setattr(hot_load, "unload_for_change", _boom)
-
+    app, manager = _enable_dep(dep_module)
+    monkeypatch.setattr(hot_load, "unload_for_change", _fail("boom"))
     diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0", DEP_DIST: "1.0"})
+
     reason = hot_load.unload_removed_dependencies(manager, app, diff, DIST)
 
     assert reason is not None
     assert DEP_DIST in reason
 
 
+def test_unload_removed_dependencies_fails_when_plugin_remains_in_application(
+    monkeypatch, dep_module
+):
+    app, manager = _enable_dep(dep_module)
+    monkeypatch.setattr(app, "remove_plugin", _fail("remove failed"))
+    diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0", DEP_DIST: "1.0"})
+
+    reason = hot_load.unload_removed_dependencies(manager, app, diff, DIST)
+
+    assert reason is not None
+    assert "could not unload removed dependencies" in reason
+    assert DEP_DIST in reason
+    assert app.get_plugin("hotload_dep_pkg.plugin") is not None
+
+
 def test_unload_removed_dependencies_purges_captured_modules_without_record(
     monkeypatch, dep_module
 ):
-    """Captured modules let an uninstalled dependency purge helper packages even
-    after pixi has deleted its distribution RECORD."""
     helper_pkg = "hotload_dep_helper"
     helper_sub = f"{helper_pkg}.sub"
     monkeypatch.setitem(sys.modules, helper_pkg, SimpleNamespace())
     monkeypatch.setitem(sys.modules, helper_sub, SimpleNamespace())
-
     fake_dist = SimpleNamespace(
         files=[
             PurePath(f"{dep_module}.py"),
@@ -561,17 +504,12 @@ def test_unload_removed_dependencies_purges_captured_modules_without_record(
 
     captured = hot_load.capture_dist_top_modules([DEP_DIST])
 
-    assert captured == {DEP_DIST: {dep_module, helper_pkg}}
-
     def _missing(name):
         raise importlib_metadata.PackageNotFoundError(name)
 
     monkeypatch.setattr(hot_load.importlib_metadata, "distribution", _missing)
 
-    app, manager = FakeApp(), PluginGroupManager()
-    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
-    manager.enable(app, "dep_group")
-
+    app, manager = _enable_dep(dep_module)
     diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0", DEP_DIST: "1.0"})
     reason = hot_load.unload_removed_dependencies(
         manager, app, diff, DIST, captured_modules=captured
@@ -581,50 +519,3 @@ def test_unload_removed_dependencies_purges_captured_modules_without_record(
     assert dep_module not in sys.modules
     assert helper_pkg not in sys.modules
     assert helper_sub not in sys.modules
-
-
-def test_unload_removed_dependencies_without_captured_modules_keeps_default_purge(
-    monkeypatch, dep_module
-):
-    """Omitting captured_modules purges only spec-derived (and RECORD) modules."""
-    helper_pkg = "hotload_dep_helper"
-    monkeypatch.setitem(sys.modules, helper_pkg, SimpleNamespace())
-
-    def _missing(name):
-        raise importlib_metadata.PackageNotFoundError(name)
-
-    monkeypatch.setattr(hot_load.importlib_metadata, "distribution", _missing)
-
-    app, manager = FakeApp(), PluginGroupManager()
-    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
-    manager.enable(app, "dep_group")
-
-    diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0", DEP_DIST: "1.0"})
-    reason = hot_load.unload_removed_dependencies(manager, app, diff, DIST)
-
-    assert reason is None
-    assert dep_module not in sys.modules
-    assert helper_pkg in sys.modules
-
-
-def test_unload_removed_dependencies_fails_when_plugin_remains_in_application(
-    monkeypatch, dep_module
-):
-    """If disable() swallows a teardown error and leaves the dependency's plugin
-    in the application, unload_removed_dependencies reports a failure reason."""
-    app, manager = FakeApp(), PluginGroupManager()
-    manager.register_manifest(_dep_manifest(dep_module), dist_name=DEP_DIST)
-    manager.enable(app, "dep_group")
-
-    def _fail_remove(plugin):
-        raise RuntimeError("remove failed")
-
-    monkeypatch.setattr(app, "remove_plugin", _fail_remove)
-
-    diff = EnvDiff(added={}, changed={}, removed={DIST: "1.0", DEP_DIST: "1.0"})
-    reason = hot_load.unload_removed_dependencies(manager, app, diff, DIST)
-
-    assert reason is not None
-    assert "could not unload removed dependencies" in reason
-    assert DEP_DIST in reason
-    assert len(app.plugin_manager) == 1

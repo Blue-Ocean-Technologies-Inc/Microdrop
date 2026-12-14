@@ -241,25 +241,18 @@ class ManagePluginsController(SafeCancelTableController):
         )
 
     def _dependency_labels(self, dependencies):
-        """Resolve ``dependencies`` (``{pkg_name: version}``) to display labels
-        using the manager's installed plugins, falling back to the package name."""
+        """Display labels for ``dependencies`` (``{pkg_name: version}``),
+        falling back to the package name."""
         by_norm = {}
 
         for _, dep_label, dep_dist, _ in self.model.installed_plugins():
             by_norm.setdefault(normalize_package_name(dep_dist), []).append(dep_label)
 
-        labels = []
-
-        for pkg_name in dependencies:
-            entries = by_norm.get(normalize_package_name(pkg_name), ())
-
-            if entries:
-                for dep_label in entries:
-                    labels.append(dep_label or pkg_name)
-            else:
-                labels.append(pkg_name)
-
-        return labels
+        return [
+            dep_label or pkg_name
+            for pkg_name in dependencies
+            for dep_label in by_norm.get(normalize_package_name(pkg_name), (pkg_name,))
+        ]
 
     @observe("model:installed_rows:items:uninstall")
     def _on_uninstall(self, event):

@@ -236,12 +236,12 @@ def unload_removed_dependencies(
 
     for manifest_name, dist in targets:
         try:
-            loaded_plugin_ids = {
-                getattr(plugin, "id", plugin)
+            plugin_ids = [
+                plugin.id
                 for group in manager.groups.values()
                 if group.manifest_name == manifest_name and group.loaded
                 for plugin in group.instances
-            }
+            ]
             extra = captured_modules.get(norm(dist)) if captured_modules else None
             unload_for_change(
                 manager, application, manifest_name, dist, extra_modules=extra
@@ -249,21 +249,19 @@ def unload_removed_dependencies(
 
             # PluginGroupManager.disable catches and logs teardown exceptions,
             # so verify that none of the dependency's plugins remained live.
-            if loaded_plugin_ids:
-                remaining = loaded_plugin_ids & {
-                    getattr(plugin, "id", plugin)
-                    for plugin in application.plugin_manager
-                }
+            remaining = [
+                pid for pid in plugin_ids if application.get_plugin(pid) is not None
+            ]
 
-                if remaining:
-                    logger.error(
-                        f"hot-unload of removed dependency '{dist}' "
-                        f"(manifest '{manifest_name}') left plugins "
-                        f"registered: {sorted(str(pid) for pid in remaining)}"
-                    )
-                    failed.append(dist)
+            if remaining:
+                logger.error(
+                    f"hot-unload of removed dependency '{dist}' "
+                    f"(manifest '{manifest_name}') left plugins "
+                    f"registered: {sorted(remaining)}"
+                )
+                failed.append(dist)
 
-                    continue
+                continue
 
             unloaded.append(dist)
         except Exception:

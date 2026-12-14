@@ -21,6 +21,7 @@ import json
 import os
 import shutil
 import subprocess
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,8 +42,8 @@ from microdrop_utils.environment_update import (
 # Local imports.
 from .plugin_dependencies import (
     WORKSPACE_DIR,
-    declared_dependencies,
     normalize_package_name,
+    read_pixi_manifest,
 )
 
 # Logger import.
@@ -454,6 +455,21 @@ def uninstall_package(name, *, cwd=None, keep=None) -> EnvChangeResult:
     return EnvChangeResult(
         name=name, diff=diff, requires_relaunch=diff is None or not diff.is_pure_removal
     )
+
+
+def declared_dependencies(workspace=WORKSPACE_DIR):
+    """{name: spec} of the workspace manifest's top-level conda dependencies
+    — the table an unfeatured `pixi add` writes to, so the record of external
+    plugins installed from the channel (excluding plugins declared under
+    launcher features). Raises InstallError when the manifest cannot be read."""
+    try:
+        manifest = read_pixi_manifest(workspace)
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise InstallError(
+            f"could not read the pixi manifest in {workspace}: {e}"
+        ) from e
+
+    return manifest.get("dependencies", {})
 
 
 def _pinned_version(spec):

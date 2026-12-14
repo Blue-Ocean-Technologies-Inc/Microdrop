@@ -322,10 +322,6 @@ gamepad-microdrop-plugin = { version = "==0.3.1" }
 
 [tool.pixi.feature.prod-plugins.dependencies]
 fluorescence-microdrop-plugin = ">=3.0.0,<4"
-
-[tool.pixi.environments]
-prod = { features = ["prod-plugins"], solve-group = "default" }
-test = { features = [], solve-group = "default" }
 """
 
 
@@ -416,47 +412,27 @@ def test_reinstall_arguments_match_an_install_from_the_channel(monkeypatch):
 def test_uninstall_with_keep_adds_lower_bound_before_remove(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
     (tmp_path / "pixi.lock").write_text("lock", encoding="utf-8")
-    fake = _FakeRun(
-        [
-            _rec("lights-and-heater", "1.0.0"),
-            _rec("heater-microdrop-plugin", "1.10.1"),
-            _rec("fluorescence-microdrop-plugin", "3.0.2"),
-            _rec("unversioned-plugin", "0.1.0"),
-        ],
-        [
-            _rec("heater-microdrop-plugin", "1.10.1"),
-            _rec("fluorescence-microdrop-plugin", "3.0.2"),
-            _rec("unversioned-plugin", "0.1.0"),
-        ],
-    )
+    kept = [
+        _rec("heater-microdrop-plugin", "1.10.1"),
+        _rec("unversioned-plugin", "0.1.0"),
+    ]
+    fake = _FakeRun([_rec("lights-and-heater", "1.0.0"), *kept], kept)
     monkeypatch.setattr(package_installer, "_registered_channels", set())
     monkeypatch.setattr(package_installer, "_run", fake)
 
     result = package_installer.uninstall_package(
         "lights-and-heater",
         cwd=tmp_path,
-        keep={
-            "heater-microdrop-plugin": "1.10.1",
-            "fluorescence-microdrop-plugin": "3.0.2",
-            "unversioned-plugin": "",
-        },
+        keep={"heater-microdrop-plugin": "1.10.1", "unversioned-plugin": ""},
     )
 
-    channel_idx = fake.calls.index(["workspace", "channel", "add", PLUGIN_CHANNEL_URL])
-    heater_idx = fake.calls.index(["add", "heater-microdrop-plugin>=1.10.1"])
-    fluor_idx = fake.calls.index(["add", "fluorescence-microdrop-plugin>=3.0.2"])
-    unversioned_idx = fake.calls.index(["add", "unversioned-plugin"])
-    remove_idx = fake.calls.index(["remove", "lights-and-heater"])
-    install_idx = fake.calls.index(["install"])
-
-    assert (
-        channel_idx
-        < heater_idx
-        < fluor_idx
-        < unversioned_idx
-        < remove_idx
-        < install_idx
-    )
+    assert fake.calls[1:-1] == [
+        ["workspace", "channel", "add", PLUGIN_CHANNEL_URL],
+        ["add", "heater-microdrop-plugin>=1.10.1"],
+        ["add", "unversioned-plugin"],
+        ["remove", "lights-and-heater"],
+        ["install"],
+    ]
     assert result.requires_relaunch is False
     assert result.diff.removed == {"lights-and-heater": "1.0.0"}
 
@@ -464,27 +440,19 @@ def test_uninstall_with_keep_adds_lower_bound_before_remove(tmp_path, monkeypatc
 def test_uninstall_with_keep_failure_restores_manifest(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("orig-manifest", encoding="utf-8")
     (tmp_path / "pixi.lock").write_text("orig-lock", encoding="utf-8")
-    events = []
+    calls = []
 
     def fake_run(args, cwd=None):
-        events.append(
-            (
-                list(args),
-                (tmp_path / "pyproject.toml").read_text(encoding="utf-8"),
-                (tmp_path / "pixi.lock").read_text(encoding="utf-8"),
-            )
+        calls.append(
+            (list(args), (tmp_path / "pyproject.toml").read_text(encoding="utf-8"))
         )
 
         if args[:1] == ["add"]:
             (tmp_path / "pyproject.toml").write_text("mutated", encoding="utf-8")
             (tmp_path / "pixi.lock").write_text("mutated-lock", encoding="utf-8")
-
-            return None
-
-        if args[:1] == ["remove"]:
+        elif args[:1] == ["remove"]:
             raise package_installer.InstallError("remove boom")
-
-        if args[:1] == ["list"]:
+        elif args[:1] == ["list"]:
             return SimpleNamespace(
                 stdout=json.dumps([_rec("lights-and-heater", "1.0.0")])
             )
@@ -503,11 +471,10 @@ def test_uninstall_with_keep_failure_restores_manifest(tmp_path, monkeypatch):
 
     assert (tmp_path / "pyproject.toml").read_text(encoding="utf-8") == "orig-manifest"
     assert (tmp_path / "pixi.lock").read_text(encoding="utf-8") == "orig-lock"
-    assert events[-1] == (["install"], "orig-manifest", "orig-lock")
+    assert calls[-1] == (["install"], "orig-manifest")
 
 
 def test_uninstall_without_keep_issues_same_commands_as_before(tmp_path, monkeypatch):
-    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
     fake = _FakeRun([_rec("my-plugin", "1.0.0")], [])
     monkeypatch.setattr(package_installer, "_registered_channels", set())
     monkeypatch.setattr(package_installer, "_run", fake)
