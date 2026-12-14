@@ -262,6 +262,8 @@ def _restore(cwd, snapshot):
 
 def channel_add_arguments(channel_url):
     """The pixi arguments registering ``channel_url`` with the workspace."""
+    # Added channels must stay appended (lowest priority, never --prepend)
+    # so the built-in channels win unpinned installs.
     return ["workspace", "channel", "add", channel_url]
 
 

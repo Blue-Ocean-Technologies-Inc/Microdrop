@@ -1031,3 +1031,10 @@ def test_uninstall_keeps_cache_of_saved_channel(tmp_path, monkeypatch):
     package_installer.uninstall_package("lab-plugin", cwd=tmp_path)
 
     assert cache.exists()
+
+
+def test_channel_add_arguments_append_without_prepend():
+    args = package_installer.channel_add_arguments(LAB)
+
+    assert args == ["workspace", "channel", "add", LAB]
+    assert "--prepend" not in args
