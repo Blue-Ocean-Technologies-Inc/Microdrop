@@ -50,6 +50,7 @@ class _QueuedJob:
     work: object
     on_success: object = None
     on_error: object = None
+    prepare: object = None
 
 
 def _format_status_text(current_label, pending_count):
@@ -107,10 +108,11 @@ class PluginJobsModel(HasTraits):
     def __worker_lock_default(self):
         return threading.Lock()
 
-    def submit(self, label, work, on_success=None, on_error=None):
+    def submit(self, label, work, on_success=None, on_error=None, prepare=None):
         """Enqueue ``work`` to run on the single background worker thread.
 
-        ``on_success(result)`` or ``on_error(exc)`` and all trait updates run
+        ``prepare()`` (optional, run on the GUI thread when the job starts),
+        ``on_success(result)`` or ``on_error(exc)``, and all trait updates run
         on the GUI thread via ``dispatch``. Call from the GUI thread.
         """
         job = _QueuedJob(
@@ -118,6 +120,7 @@ class PluginJobsModel(HasTraits):
             work=work,
             on_success=on_success,
             on_error=on_error,
+            prepare=prepare,
         )
 
         if not self.busy:
@@ -150,47 +153,72 @@ class PluginJobsModel(HasTraits):
         """Run queued jobs one at a time; never let an exception kill the thread."""
         while True:
             job = self._queue.get()
+            result = None
+            error = None
 
-            try:
-                result = job.work()
-                error = None
-            except Exception as exc:
-                logger.error(f"Plugin job failed ({job.label}): {exc}")
-                result = None
-                error = exc
-            finally:
-                self._queue.task_done()
+            if job.prepare is not None:
+                prepared = threading.Event()
+                prepare_error = [None]
+                self.dispatch(self._run_prepare, job, prepared, prepare_error)
+                prepared.wait()
+                error = prepare_error[0]
 
-            self.dispatch(self._finish_job, job, result, error)
+            if error is None:
+                try:
+                    result = job.work()
+                except Exception as exc:
+                    logger.error(f"Plugin job failed ({job.label}): {exc}")
+                    error = exc
 
-    def _finish_job(self, job, result, error):
+            finished = threading.Event()
+            self.dispatch(self._finish_job, job, result, error, finished)
+            self._queue.task_done()
+            finished.wait()
+
+    def _run_prepare(self, job, prepared, error_box):
+        """GUI thread: run ``job.prepare`` before the worker starts ``job.work``."""
+        try:
+            job.prepare()
+        except Exception as exc:
+            logger.exception(f"Plugin job prepare failed ({job.label})")
+            error_box[0] = exc
+        finally:
+            prepared.set()
+
+    def _finish_job(self, job, result, error, finished=None):
         """GUI thread: advance queue state, invoke callback, fire ``completed``."""
-        if self._pending_labels:
-            self.current_label = self._pending_labels.pop(0)
-            self.pending_count = len(self._pending_labels)
-            self.busy = True
-        else:
-            self.current_label = ""
-            self.pending_count = 0
-            self.busy = False
+        try:
+            if self._pending_labels:
+                self.current_label = self._pending_labels.pop(0)
+                self.pending_count = len(self._pending_labels)
+                self.busy = True
+            else:
+                self.current_label = ""
+                self.pending_count = 0
+                self.busy = False
 
-        self.status_text = _format_status_text(self.current_label, self.pending_count)
+            self.status_text = _format_status_text(
+                self.current_label, self.pending_count
+            )
 
-        if error is None and job.on_success is not None:
-            try:
-                job.on_success(result)
-            except Exception:
-                logger.exception(f"Plugin job on_success failed ({job.label})")
+            if error is None and job.on_success is not None:
+                try:
+                    job.on_success(result)
+                except Exception:
+                    logger.exception(f"Plugin job on_success failed ({job.label})")
 
-        if error is not None and job.on_error is not None:
-            try:
-                job.on_error(error)
-            except Exception:
-                logger.exception(f"Plugin job on_error failed ({job.label})")
+            if error is not None and job.on_error is not None:
+                try:
+                    job.on_error(error)
+                except Exception:
+                    logger.exception(f"Plugin job on_error failed ({job.label})")
 
-        self.completed = JobCompleted(
-            label=job.label,
-            succeeded=error is None,
-            result=result,
-            error=error,
-        )
+            self.completed = JobCompleted(
+                label=job.label,
+                succeeded=error is None,
+                result=result,
+                error=error,
+            )
+        finally:
+            if finished is not None:
+                finished.set()

@@ -167,13 +167,14 @@ class PluginJobRunner(HasTraits):
         work,
         on_relaunch_needed=None,
     ):
-        """Unload ``dist_name``, queue installing ``version``, then hot-load
-        or re-enable on failure."""
-        self._unload_for_change(manifest_name, dist_name)
-
+        """Unload ``dist_name`` when the job starts, install ``version``, then
+        hot-load or re-enable on failure."""
         card = self._make_card()
         target = target_label(label, version)
         card.post_running(f"Installing {target}", channel_display_name(channel_url))
+
+        def prepare():
+            self._unload_for_change(manifest_name, dist_name)
 
         def on_success(result):
             reason = self._hot_load(dist_name, result.diff)
@@ -195,6 +196,7 @@ class PluginJobRunner(HasTraits):
             work,
             on_success=on_success,
             on_error=on_error,
+            prepare=prepare,
         )
 
     def submit_upgrade(
@@ -208,13 +210,14 @@ class PluginJobRunner(HasTraits):
         work,
         on_relaunch_needed=None,
     ):
-        """Unload ``dist_name``, queue upgrading it, then hot-load or
-        re-enable on failure."""
-        self._unload_for_change(manifest_name, dist_name)
-
+        """Unload ``dist_name`` when the job starts, upgrade it, then hot-load
+        or re-enable on failure."""
         card = self._make_card()
         target = target_label(label, version)
         card.post_running(f"Upgrading {target}", channel_display_name(channel_url))
+
+        def prepare():
+            self._unload_for_change(manifest_name, dist_name)
 
         def on_success(result):
             reason = self._hot_load(dist_name, result.diff)
@@ -236,6 +239,7 @@ class PluginJobRunner(HasTraits):
             work,
             on_success=on_success,
             on_error=on_error,
+            prepare=prepare,
         )
 
     def submit_uninstall(
@@ -248,12 +252,13 @@ class PluginJobRunner(HasTraits):
         captured_modules=None,
         on_relaunch_needed=None,
     ):
-        """Unload ``dist_name``, queue uninstalling it, then clean up removed
-        dependencies or re-enable on failure."""
-        self._unload_for_change(manifest_name, dist_name)
-
+        """Unload ``dist_name`` when the job starts, uninstall it, then clean up
+        removed dependencies or re-enable on failure."""
         card = self._make_card()
         card.post_running(f"Uninstalling {label}")
+
+        def prepare():
+            self._unload_for_change(manifest_name, dist_name)
 
         def on_success(result):
             reason = self._unload_removed_dependencies(
@@ -277,14 +282,24 @@ class PluginJobRunner(HasTraits):
             work,
             on_success=on_success,
             on_error=on_error,
+            prepare=prepare,
         )
 
     def submit_bulk_update(self, updates, *, work):
-        """Unload updated plugins, queue the bulk update, and report via card."""
-        manager = self._resolve_manager()
+        """Unload updated plugins when the job starts, run the bulk update, and
+        report via card."""
         names = [name for name, _installed, _latest in updates]
+        count = len(updates)
+        noun = "plugin" if count == 1 else "plugins"
+        card = self._make_card()
+        card.post_running(f"Updating {count} {noun}", ", ".join(names))
 
-        if manager is not None and self.application is not None:
+        def prepare():
+            manager = self._resolve_manager()
+
+            if manager is None or self.application is None:
+                return
+
             norm = manager._norm_dist
             updating = {norm(name) for name in names}
 
@@ -298,11 +313,6 @@ class PluginJobRunner(HasTraits):
                     unload_for_change(
                         manager, self.application, manifest_name, dist_name
                     )
-
-        count = len(updates)
-        noun = "plugin" if count == 1 else "plugins"
-        card = self._make_card()
-        card.post_running(f"Updating {count} {noun}", ", ".join(names))
 
         def on_success(result):
             succeeded, failed = result
@@ -353,6 +363,7 @@ class PluginJobRunner(HasTraits):
             work,
             on_success=on_success,
             on_error=on_error,
+            prepare=prepare,
         )
 
     def submit_channel_cleanup(self, preferences, post_cleanup=None):

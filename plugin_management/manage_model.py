@@ -82,6 +82,9 @@ class InstalledPackageRow(HasTraits):
     channel_url = Str(PLUGIN_CHANNEL_URL)  # channel the package came from
     doc_url = Str()  # repo/docs URL, "" until the plugin re-releases
 
+    #: True while a plugin job is active; gates per-row mutations.
+    busy = Bool(False)
+
     open_docs = Event()
     upgrade = Event()
     uninstall = Event()
@@ -176,6 +179,11 @@ class ManagePluginsModel(HasTraits):
     def _on_jobs_status_text(self, event):
         self.status_text = (event.new or "") if self.jobs is not None else ""
 
+    @observe("busy")
+    def _sync_installed_rows_busy(self, event):
+        for row in self.installed_rows:
+            row.busy = self.busy
+
     @observe("installed_selected")
     def _update_installed_details(self, event):
         """Fill the details pane for the selected installed package (blank when
@@ -203,7 +211,9 @@ class ManagePluginsModel(HasTraits):
         """GUI thread: rebuild ``installed_rows`` from worker-collected specs,
         re-selecting the same package by name so the details pane follows."""
         keep = self.installed_selected.dist_name if self.installed_selected else ""
-        self.installed_rows = [InstalledPackageRow(**spec) for spec in row_specs]
+        self.installed_rows = [
+            InstalledPackageRow(**spec, busy=self.busy) for spec in row_specs
+        ]
         self.installed_selected = next(
             (r for r in self.installed_rows if r.dist_name == keep), None
         )

@@ -280,3 +280,60 @@ def test_dialog_model_mirrors_jobs_busy_and_status_text():
 
     assert dialog_model.busy is False
     assert dialog_model.status_text == ""
+
+
+def test_next_job_waits_for_previous_finish_and_runs_prepare_before_work():
+    dispatch, _pending, drain_one = _manual_dispatcher()
+    model = PluginJobsModel(dispatch=dispatch)
+    events = []
+
+    model.submit(
+        "Job 1",
+        lambda: events.append("work1"),
+        prepare=lambda: events.append("prepare1"),
+        on_success=lambda _r: events.append("finish1"),
+    )
+    model.submit(
+        "Job 2",
+        lambda: events.append("work2"),
+        prepare=lambda: events.append("prepare2"),
+        on_success=lambda _r: events.append("finish2"),
+    )
+
+    drain_one()  # prepare1
+    drain_one()  # finish1
+    drain_one()  # prepare2
+    drain_one()  # finish2
+
+    assert events == [
+        "prepare1",
+        "work1",
+        "finish1",
+        "prepare2",
+        "work2",
+        "finish2",
+    ]
+
+
+def test_prepare_exception_skips_work_and_calls_on_error():
+    dispatch, _pending, drain_one = _manual_dispatcher()
+    model = PluginJobsModel(dispatch=dispatch)
+    ran_work = []
+    errors = []
+
+    def bad_prepare():
+        raise RuntimeError("unload failed")
+
+    model.submit(
+        "Job",
+        lambda: ran_work.append(True),
+        prepare=bad_prepare,
+        on_error=errors.append,
+    )
+
+    drain_one()  # prepare
+    drain_one()  # finish
+
+    assert ran_work == []
+    assert len(errors) == 1
+    assert "unload failed" in str(errors[0])

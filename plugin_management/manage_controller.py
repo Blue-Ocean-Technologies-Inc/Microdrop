@@ -281,6 +281,11 @@ class ManagePluginsController(SafeCancelTableController):
         new_version, old_version = event.new, event.old
         if not new_version or new_version == old_version:
             return
+
+        if getattr(self.model, "busy", False):
+            self._set_row_version(row, old_version)
+
+            return
         # This fires from inside the cell editor's commit; running a modal
         # confirm (nested event loop) + reverting the trait here reentrantly
         # corrupts the item-view mid-edit and crashes Qt. Handle it after the
@@ -290,6 +295,11 @@ class ManagePluginsController(SafeCancelTableController):
         )
 
     def _prompt_install_version(self, row, new_version, old_version):
+        if getattr(self.model, "busy", False):
+            self._set_row_version(row, old_version)
+
+            return
+
         if (
             confirm(
                 parent=None,
@@ -319,6 +329,9 @@ class ManagePluginsController(SafeCancelTableController):
 
     @observe("model:installed_rows:items:upgrade")
     def _on_upgrade(self, event):
+        if getattr(self.model, "busy", False):
+            return
+
         row = event.object
         latest = row.available_versions[0] if row.available_versions else ""
         label, dist = row.label, row.dist_name
@@ -362,6 +375,9 @@ class ManagePluginsController(SafeCancelTableController):
 
     @observe("model:installed_rows:items:uninstall")
     def _on_uninstall(self, event):
+        if getattr(self.model, "busy", False):
+            return
+
         row = event.object
         label, dist, manifest = row.label, row.dist_name, row.manifest_name
         dependencies = self.model.removable_plugin_dependencies(dist)

@@ -85,9 +85,13 @@ def _row(
 def _capture_submit(monkeypatch):
     captured = {}
 
-    def fake_submit(self, label, work, on_success=None, on_error=None):
+    def fake_submit(self, label, work, on_success=None, on_error=None, prepare=None):
         captured.update(
-            label=label, work=work, on_success=on_success, on_error=on_error
+            label=label,
+            work=work,
+            on_success=on_success,
+            on_error=on_error,
+            prepare=prepare,
         )
 
     monkeypatch.setattr(PluginJobsModel, "submit", fake_submit)
@@ -156,6 +160,8 @@ def test_uninstall_without_dependencies_uses_confirm(monkeypatch):
     )
 
     controller._on_uninstall(SimpleNamespace(object=_row()))
+    assert unloaded == []
+    captured["prepare"]()
     captured["work"]()
 
     assert dialogs == ["confirm"]
@@ -182,6 +188,8 @@ def test_uninstall_keep_dependencies(monkeypatch):
     )
 
     controller._on_uninstall(SimpleNamespace(object=_row()))
+    assert unloaded == []
+    captured["prepare"]()
     captured["work"]()
 
     assert unloaded == [("lights_and_heater", "lights-and-heater")]
