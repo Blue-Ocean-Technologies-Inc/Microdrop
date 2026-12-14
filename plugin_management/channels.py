@@ -138,17 +138,23 @@ def channel_access_status(message):
     return int(match.group(1)) if match else None
 
 
-def channel_access_host(message):
-    """The host of the URL pixi reported in ``message`` (``for url (...)``),
-    or "" when no URL is present."""
+def channel_access_url(message):
+    """The URL pixi reported in ``message`` (``for url (...)``), unwrapped
+    across line gutters, or "" when no URL is present."""
     match = _HTTP_ACCESS_URL.search(message)
 
     if not match:
         return ""
 
-    url = re.sub(r"[\s│]+", "", match.group(1))
+    return re.sub(r"[\s│]+", "", match.group(1))
 
-    return channel_host(url)
+
+def channel_access_host(message):
+    """The host of the URL pixi reported in ``message`` (``for url (...)``),
+    or "" when no URL is present."""
+    url = channel_access_url(message)
+
+    return channel_host(url) if url else ""
 
 
 def channel_index_file(channel_url):

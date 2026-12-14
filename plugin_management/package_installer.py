@@ -127,20 +127,80 @@ def _pixi_executable():
     raise InstallError("pixi was found neither on PATH nor in ~/.pixi/bin")
 
 
-def _access_error_message(output, status):
-    """User-facing message for a refused channel request."""
-    host = channels.channel_access_host(output)
+def _access_error_message(output, status, channel_url=None):
+    """User-facing message for a refused private-channel request, naming the
+    channel and how to sign in again."""
+    host = (
+        channels.channel_host(channel_url)
+        if channel_url
+        else channels.channel_access_host(output)
+    )
+    name = channels.channel_name(channel_url) if channel_url else ""
+
+    if host and name:
+        return (
+            f"{host} refused the saved sign-in for the {name} channel. "
+            f"Open Manage Plugins > Install, choose the {name} tab and sign in, "
+            f"then try again."
+        )
 
     if host:
         return (
-            f"Access to {host} was refused (HTTP {status}). "
-            f"Sign in to {host} again in Manage Plugins > Install."
+            f"{host} refused the saved sign-in (HTTP {status}). "
+            f"Open Manage Plugins > Install, choose the channel's tab and sign in, "
+            f"then try again."
         )
 
     return (
         f"Access to the channel was refused (HTTP {status}). "
-        "Sign in to the channel's host again in Manage Plugins > Install."
+        "Open Manage Plugins > Install, choose the channel's tab and sign in, "
+        "then try again."
     )
+
+
+def _matching_private_channel(output, extra_channel_url=None):
+    """Return the known non-public channel URL whose host refused ``output``,
+    or None when the refusing host does not belong to any private channel."""
+    refusing_host = channels.channel_access_host(output)
+
+    if not refusing_host:
+        return None
+
+    public = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
+    candidates = [
+        url
+        for url in known_channel_urls()
+        if channels.normalize_channel_url(url) != public
+    ]
+
+    if extra_channel_url:
+        normalized_extra = channels.normalize_channel_url(extra_channel_url)
+
+        if normalized_extra != public and normalized_extra not in candidates:
+            candidates.append(normalized_extra)
+
+    if not candidates:
+        return None
+
+    refusing_url = channels.channel_access_url(output)
+    normalized_refusing = (
+        channels.normalize_channel_url(refusing_url) if refusing_url else ""
+    )
+
+    if normalized_refusing == public or normalized_refusing.startswith(f"{public}/"):
+        return None
+
+    for candidate in candidates:
+        if normalized_refusing == candidate or normalized_refusing.startswith(
+            f"{candidate}/"
+        ):
+            return candidate
+
+    for candidate in candidates:
+        if channels.channel_host(candidate) == refusing_host:
+            return candidate
+
+    return None
 
 
 def _not_found_message(channel_url):
@@ -148,7 +208,7 @@ def _not_found_message(channel_url):
     return f"No channel found at {channel_url}. {CHANNEL_ADDRESS_HINT}"
 
 
-def _run(args, *, cwd=None, env=None):
+def _run(args, *, cwd=None, env=None, channel_url=None):
     try:
         proc = subprocess.run(
             [_pixi_executable(), *args],
@@ -166,11 +226,18 @@ def _run(args, *, cwd=None, env=None):
         status = channels.channel_access_status(output)
 
         if status in (401, 403):
-            logger.warning(
-                f"`pixi {' '.join(args)}` refused access (HTTP {status}): {output}"
+            matched_channel = _matching_private_channel(
+                output, extra_channel_url=channel_url
             )
 
-            raise ChannelAccessError(_access_error_message(output, status), status)
+            if matched_channel is not None:
+                logger.warning(
+                    f"`pixi {' '.join(args)}` refused access (HTTP {status}): {output}"
+                )
+
+                raise ChannelAccessError(
+                    _access_error_message(output, status, matched_channel), status
+                )
 
         raise InstallError(
             f"`pixi {' '.join(args)}` failed (exit {proc.returncode}): {output}"
@@ -645,7 +712,12 @@ def search_channel(
     ChannelNotFoundError when it answered 404, InstallError on any other
     subprocess or parse failure."""
     try:
-        proc = _run(["search", "*", "-c", channel_url, "--json"], cwd=cwd, env=env)
+        proc = _run(
+            ["search", "*", "-c", channel_url, "--json"],
+            cwd=cwd,
+            env=env,
+            channel_url=channel_url,
+        )
     except ChannelAccessError:
         raise
     except InstallError as e:

@@ -46,12 +46,25 @@ from microdrop_utils.threaded_progress import (
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
+from . import package_installer
 from .browse_channels_model import ChannelUrlEntry
 from .browse_view import add_channel_view
+from .channels import channel_host, normalize_channel_url
+from .consts import PLUGIN_CHANNEL_URL
 from .hot_load import hot_load_installed
 from .i_plugin_group_manager import IPluginGroupManager
 from .package_installer import ChannelAccessError, ChannelNotFoundError
+from .plugin_dependencies import normalize_package_name
 from .relaunch import finish_change
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
+#: Maximum installed plugin names listed in the sign-out warning before
+#: collapsing the remainder into "and N more".
+_MAX_SIGN_OUT_PLUGINS_LISTED = 5
 
 
 def _consent_html(pkg):
@@ -66,6 +79,71 @@ def _consent_html(pkg):
         f"Dependencies: {deps}<br><br>"
         f"<b>Warning:</b> installing runs third-party code that has not been "
         f"verified. Only install plugins you trust.<br><br>Install this plugin?"
+    )
+
+
+def _installed_plugins_on_host(host):
+    """Sorted names of installed non-public plugins whose source channel lives
+    on ``host``."""
+    if not host:
+        return []
+
+    plugin_names = {
+        normalize_package_name(name): name
+        for name in package_installer.installed_plugin_dists()
+    }
+
+    if not plugin_names:
+        return []
+
+    try:
+        pkg_channels = package_installer.installed_package_channels()
+    except package_installer.InstallError as e:
+        logger.warning(f"could not read installed package channels: {e}")
+
+        return []
+
+    public = normalize_channel_url(PLUGIN_CHANNEL_URL)
+    affected = []
+
+    for pkg_name, url in pkg_channels.items():
+        norm = normalize_package_name(pkg_name)
+
+        if norm not in plugin_names:
+            continue
+
+        if normalize_channel_url(url) == public:
+            continue
+
+        if channel_host(url) == host:
+            affected.append(plugin_names[norm])
+
+    return sorted(set(affected))
+
+
+def _sign_out_message(host, affected_plugins):
+    """Confirmation HTML for signing out of ``host``."""
+    escaped_host = escape_html_multiline(host)
+    base = (
+        f"Sign this computer out of <b>{escaped_host}</b>? This signs out of "
+        f"every channel on {escaped_host}, not only this one."
+    )
+
+    if not affected_plugins:
+        return base
+
+    shown = affected_plugins[:_MAX_SIGN_OUT_PLUGINS_LISTED]
+    extra = len(affected_plugins) - len(shown)
+    listed = ", ".join(escape_html_multiline(name) for name in shown)
+
+    if extra > 0:
+        listed = f"{listed}, and {extra} more"
+
+    return (
+        f"{base}<br><br>"
+        f"Installed plugins from {escaped_host}: <b>{listed}</b>. "
+        f"They cannot be updated or removed, and other plugin changes may "
+        f"fail, until you sign in to {escaped_host} again."
     )
 
 
@@ -248,11 +326,8 @@ class BrowseChannelsController(SafeCancelTableController):
         """After confirming, remove the credential of the tab's host on a
         worker and list the channel again; a private one then asks for a
         sign-in."""
-        host = escape_html_multiline(tab.host)
-        message = (
-            f"Sign this computer out of <b>{host}</b>? This signs out of every "
-            f"channel on {host}, not only this one."
-        )
+        affected = _installed_plugins_on_host(tab.host)
+        message = _sign_out_message(tab.host, affected)
 
         if confirm(parent=None, title="Sign out?", message=message) != YES:
             return

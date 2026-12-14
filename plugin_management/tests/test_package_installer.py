@@ -71,6 +71,9 @@ def test_search_channel_writes_cache(tmp_path, monkeypatch):
 def test_search_channel_raises_access_error_with_status(monkeypatch):
     monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
     monkeypatch.setattr(
+        package_installer, "known_channel_urls", lambda: [PLUGIN_CHANNEL_URL, LAB]
+    )
+    monkeypatch.setattr(
         package_installer.subprocess,
         "run",
         lambda *a, **k: SimpleNamespace(
@@ -84,14 +87,23 @@ def test_search_channel_raises_access_error_with_status(monkeypatch):
     with pytest.raises(package_installer.ChannelAccessError) as excinfo:
         package_installer.search_channel("https://prefix.dev/lab")
 
+    message = str(excinfo.value)
+
     assert excinfo.value.status == 403
-    assert "sign in to prefix.dev again" in str(excinfo.value).lower()
-    assert "HTTP status client error" not in str(excinfo.value)
+    assert (
+        message == "prefix.dev refused the saved sign-in for the lab channel. "
+        "Open Manage Plugins > Install, choose the lab tab and sign in, "
+        "then try again."
+    )
+    assert "HTTP status client error" not in message
 
 
 def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch):
     (tmp_path / "pyproject.toml").write_text("orig", encoding="utf-8")
     monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(
+        package_installer, "known_channel_urls", lambda: [PLUGIN_CHANNEL_URL, LAB]
+    )
 
     def fake_subprocess(argv, **kwargs):
         if argv[1:2] == ["list"]:
@@ -115,9 +127,70 @@ def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch
         with pytest.raises(package_installer.ChannelAccessError) as excinfo:
             action()
 
+        message = str(excinfo.value)
+
         assert excinfo.value.status == 401
-        assert "sign in to prefix.dev again" in str(excinfo.value).lower()
-        assert "HTTP status client error" not in str(excinfo.value)
+        assert "prefix.dev refused the saved sign-in for the lab channel." in message
+        assert "Manage Plugins > Install, choose the lab tab and sign in" in message
+        assert "HTTP status client error" not in message
+
+
+def test_run_keeps_install_error_for_non_private_host_401_403(tmp_path, monkeypatch):
+    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(
+        package_installer, "known_channel_urls", lambda: [PLUGIN_CHANNEL_URL, LAB]
+    )
+
+    for url in (
+        "https://conda.anaconda.org/conda-forge/win-64/repodata.json",
+        f"{PLUGIN_CHANNEL_URL}/noarch/repodata.json",
+    ):
+        monkeypatch.setattr(
+            package_installer.subprocess,
+            "run",
+            lambda *a, url=url, **k: SimpleNamespace(
+                returncode=1,
+                stdout="",
+                stderr=f"HTTP status client error (403 Forbidden) for url ({url})",
+            ),
+        )
+
+        with pytest.raises(package_installer.InstallError) as excinfo:
+            package_installer._run(["install"], cwd=tmp_path)
+
+        assert not isinstance(excinfo.value, package_installer.ChannelAccessError)
+        assert "403 Forbidden" in str(excinfo.value)
+        assert "Manage Plugins > Install" not in str(excinfo.value)
+
+
+def test_run_access_error_names_the_refusing_private_channel(tmp_path, monkeypatch):
+    research = "https://prefix.dev/vigne-hub/Research"
+    monkeypatch.setattr(package_installer, "_pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(
+        package_installer,
+        "known_channel_urls",
+        lambda: [PLUGIN_CHANNEL_URL, LAB, research],
+    )
+    monkeypatch.setattr(
+        package_installer.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(
+            returncode=1,
+            stdout="",
+            stderr="HTTP status client error (401 Unauthorized) for url "
+            f"({research}/noarch/repodata.json)",
+        ),
+    )
+
+    with pytest.raises(package_installer.ChannelAccessError) as excinfo:
+        package_installer._run(["install"], cwd=tmp_path)
+
+    assert (
+        str(excinfo.value)
+        == "prefix.dev refused the saved sign-in for the Research channel. "
+        "Open Manage Plugins > Install, choose the Research tab and sign in, "
+        "then try again."
+    )
 
 
 def test_404_is_not_found_only_in_search_channel(tmp_path, monkeypatch):
