@@ -328,11 +328,12 @@ class PluginJobRunner(HasTraits):
                 if reason is not None:
                     refusals.append((name, reason))
 
+            relaunch_reason = "; ".join(
+                f"{name}: {reason}" for name, reason in refusals
+            )
+
             if not failed:
                 ok = not refusals
-                relaunch_reason = "; ".join(
-                    f"{name}: {reason}" for name, reason in refusals
-                )
                 card.post_success(
                     f"Updated {count} {noun}",
                     install_success_detail(ok, relaunch_reason),
@@ -346,8 +347,15 @@ class PluginJobRunner(HasTraits):
             )
 
             if succeeded:
+                detail = causes
+
+                if relaunch_reason:
+                    detail = (
+                        f"{causes}. {install_success_detail(False, relaunch_reason)}"
+                    )
+
                 card.post_failure(
-                    f"Updated {len(succeeded)} of {count} plugins", causes
+                    f"Updated {len(succeeded)} of {count} plugins", detail
                 )
             else:
                 card.post_failure("Plugin update failed", causes)

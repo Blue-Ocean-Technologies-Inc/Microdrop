@@ -38,7 +38,9 @@ from plugin_management.job_cards import (
     short_error_cause,
     uninstall_success_detail,
 )
+from plugin_management.job_runner import PluginJobRunner
 from plugin_management.jobs_model import PluginJobsModel
+from plugin_management.package_installer import EnvChangeResult
 from plugin_management.update_model import UpdateDialogModel, UpdateReport
 
 # Microdrop utils imports.
@@ -403,3 +405,33 @@ def test_reassigning_jobs_syncs_and_clears_without_trait_error():
     dialog_model.jobs = busy_jobs
     assert dialog_model.busy is True
     assert dialog_model.status_text == "Installing Heater…"
+
+
+def test_partial_bulk_update_keeps_relaunch_notes():
+    dispatch, _pending, drain_one = _manual_dispatcher()
+    jobs = PluginJobsModel(dispatch=dispatch)
+    cards = []
+    runner = PluginJobRunner(jobs=jobs, post_notification=cards.append)
+
+    updates = [("alpha", "1.0", "2.0"), ("beta", "1.0", "2.0")]
+
+    def work():
+        return (
+            [
+                (
+                    "alpha",
+                    EnvChangeResult(name="alpha", diff=None, requires_relaunch=True),
+                )
+            ],
+            [("beta", "network error")],
+        )
+
+    runner.submit_bulk_update(updates, work=work)
+    drain_one()  # prepare
+    drain_one()  # finish
+
+    final = cards[-1]
+    assert final["title"] == "Updated 1 of 2 plugins"
+    assert "beta: network error" in final["detail"]
+    assert "Relaunch MicroDrop" in final["detail"]
+    assert "alpha:" in final["detail"]
