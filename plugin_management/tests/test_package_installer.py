@@ -322,6 +322,10 @@ gamepad-microdrop-plugin = { version = "==0.3.1" }
 
 [tool.pixi.feature.prod-plugins.dependencies]
 fluorescence-microdrop-plugin = ">=3.0.0,<4"
+
+[tool.pixi.environments]
+prod = { features = ["prod-plugins"], solve-group = "default" }
+test = { features = [], solve-group = "default" }
 """
 
 
@@ -404,3 +408,448 @@ def test_reinstall_arguments_match_an_install_from_the_channel(monkeypatch):
     assert provider.reinstall_arguments(
         ExternalPlugin(name="heater-microdrop-plugin", channel=PLUGIN_CHANNEL_URL)
     )[1] == ["add", "heater-microdrop-plugin"]
+
+
+# --- feature-declared plugins ---
+
+
+def test_declaring_feature_returns_feature_in_running_environment(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: "prod")
+
+    dashed = package_installer.declaring_feature(
+        "fluorescence-microdrop-plugin", tmp_path
+    )
+    underscored = package_installer.declaring_feature(
+        "fluorescence_microdrop_plugin", tmp_path
+    )
+    undeclared = package_installer.declaring_feature("undeclared-plugin", tmp_path)
+
+    assert dashed == "prod-plugins"
+    assert underscored == "prod-plugins"
+    assert undeclared is None
+
+
+def test_declaring_feature_ignores_feature_not_in_running_environment(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: "test")
+
+    result = package_installer.declaring_feature(
+        "fluorescence-microdrop-plugin", tmp_path
+    )
+
+    assert result is None
+
+
+def test_declaring_feature_returns_none_when_environment_is_none(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: None)
+
+    result = package_installer.declaring_feature(
+        "fluorescence-microdrop-plugin", tmp_path
+    )
+
+    assert result is None
+
+
+def test_declaring_feature_returns_none_when_environment_not_in_manifest(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: "unknown")
+
+    result = package_installer.declaring_feature(
+        "fluorescence-microdrop-plugin", tmp_path
+    )
+
+    assert result is None
+
+
+@pytest.mark.parametrize(
+    "env_entry",
+    [
+        'prod = ["first", "second"]',
+        'prod = { features = ["first", "second"], solve-group = "default" }',
+    ],
+)
+def test_declaring_feature_reads_list_and_table_environment_entries(
+    tmp_path, monkeypatch, env_entry
+):
+    manifest = f"""
+[tool.pixi.feature.first.dependencies]
+shared-plugin = ">=1.0"
+
+[tool.pixi.feature.second.dependencies]
+shared-plugin = ">=1.0"
+second-only-plugin = ">=1.0"
+
+[tool.pixi.environments]
+{env_entry}
+"""
+    (tmp_path / "pyproject.toml").write_text(manifest, encoding="utf-8")
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: "prod")
+
+    shared = package_installer.declaring_feature("shared-plugin", tmp_path)
+    second_only = package_installer.declaring_feature("second-only-plugin", tmp_path)
+
+    assert shared == "first"
+    assert second_only == "second"
+
+
+def test_declaring_feature_prefers_top_level_over_feature(tmp_path, monkeypatch):
+    manifest = """
+[tool.pixi.dependencies]
+heater-microdrop-plugin = ">=1.0"
+
+[tool.pixi.feature.prod-plugins.dependencies]
+heater-microdrop-plugin = ">=1.0"
+
+[tool.pixi.environments]
+prod = ["prod-plugins"]
+"""
+    (tmp_path / "pyproject.toml").write_text(manifest, encoding="utf-8")
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: "prod")
+
+    dashed = package_installer.declaring_feature("heater-microdrop-plugin", tmp_path)
+    underscored = package_installer.declaring_feature(
+        "heater_microdrop_plugin", tmp_path
+    )
+
+    assert dashed is None
+    assert underscored is None
+
+
+def test_declaring_feature_unreadable_manifest_returns_none(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pixi.dependencies", encoding="utf-8"
+    )
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: "prod")
+
+    result = package_installer.declaring_feature(
+        "fluorescence-microdrop-plugin", tmp_path
+    )
+
+    assert result is None
+
+
+def test_declaring_feature_reads_pixi_toml(tmp_path, monkeypatch):
+    (tmp_path / "pixi.toml").write_text(
+        """
+[dependencies]
+numpy = ">=2,<3"
+
+[feature.plugins.dependencies]
+magnet-microdrop-plugin = ">=1.2.0,<2"
+
+[environments]
+default = ["plugins"]
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: "default")
+
+    top_level = package_installer.declaring_feature("numpy", tmp_path)
+    featured = package_installer.declaring_feature("magnet_microdrop_plugin", tmp_path)
+
+    assert top_level is None
+    assert featured == "plugins"
+
+
+# --- removable plugin dependencies and keeping them on uninstall ---
+
+
+def _write_conda_meta(prefix, name, version, depends=(), build="py_0"):
+    meta_dir = prefix / "conda-meta"
+    meta_dir.mkdir(parents=True, exist_ok=True)
+    record = {
+        "name": name,
+        "version": version,
+        "build": build,
+        "depends": list(depends),
+    }
+    (meta_dir / f"{name}-{version}-{build}.json").write_text(
+        json.dumps(record), encoding="utf-8"
+    )
+
+
+def test_removable_plugin_dependencies_direct_and_non_plugin(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[tool.pixi.dependencies]
+lights-and-heater = ">=1.0"
+""",
+        encoding="utf-8",
+    )
+    _write_conda_meta(
+        tmp_path,
+        "lights-and-heater",
+        "1.0.0",
+        depends=[
+            "heater-microdrop-plugin >=1.10.0,<2",
+            "fluorescence-microdrop-plugin >=3.0.0",
+            "numpy >=2.0",
+        ],
+    )
+    _write_conda_meta(tmp_path, "heater-microdrop-plugin", "1.10.1")
+    _write_conda_meta(tmp_path, "fluorescence-microdrop-plugin", "3.0.2")
+    _write_conda_meta(tmp_path, "numpy", "2.1.0")
+    _installed_plugins(
+        monkeypatch,
+        "lights_and_heater",
+        "heater_microdrop_plugin",
+        "fluorescence-microdrop-plugin",
+    )
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: None)
+
+    result = package_installer.removable_plugin_dependencies(
+        "lights_and_heater", prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert result == {
+        "fluorescence-microdrop-plugin": "3.0.2",
+        "heater-microdrop-plugin": "1.10.1",
+    }
+
+
+def test_removable_plugin_dependencies_transitive(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[tool.pixi.dependencies]
+top-plugin = ">=1.0"
+""",
+        encoding="utf-8",
+    )
+    _write_conda_meta(tmp_path, "top-plugin", "1.0.0", depends=["mid-plugin >=1.0"])
+    _write_conda_meta(tmp_path, "mid-plugin", "2.0.0", depends=["leaf-plugin >=0.5"])
+    _write_conda_meta(tmp_path, "leaf-plugin", "0.5.1")
+    _installed_plugins(monkeypatch, "top-plugin", "mid-plugin", "leaf-plugin")
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: None)
+
+    result = package_installer.removable_plugin_dependencies(
+        "top-plugin", prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert list(result.items()) == [
+        ("mid-plugin", "2.0.0"),
+        ("leaf-plugin", "0.5.1"),
+    ]
+
+
+def test_removable_plugin_dependencies_excludes_top_level_declared(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
+    _write_conda_meta(
+        tmp_path,
+        "lights-and-heater",
+        "1.0.0",
+        depends=[
+            "heater-microdrop-plugin >=1.10.0",
+            "other-dep-plugin >=0.1.0",
+        ],
+    )
+    _write_conda_meta(tmp_path, "heater-microdrop-plugin", "1.10.1")
+    _write_conda_meta(tmp_path, "other-dep-plugin", "0.2.0")
+    _installed_plugins(
+        monkeypatch,
+        "lights-and-heater",
+        "heater-microdrop-plugin",
+        "other-dep-plugin",
+    )
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: "test")
+
+    result = package_installer.removable_plugin_dependencies(
+        "lights-and-heater", prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert result == {"other-dep-plugin": "0.2.0"}
+
+
+def test_removable_plugin_dependencies_excludes_running_env_feature(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
+    _write_conda_meta(
+        tmp_path,
+        "lights-and-heater",
+        "1.0.0",
+        depends=[
+            "fluorescence-microdrop-plugin >=3.0.0",
+            "other-dep-plugin >=0.1.0",
+        ],
+    )
+    _write_conda_meta(tmp_path, "fluorescence-microdrop-plugin", "3.0.2")
+    _write_conda_meta(tmp_path, "other-dep-plugin", "0.2.0")
+    _installed_plugins(
+        monkeypatch,
+        "lights-and-heater",
+        "fluorescence-microdrop-plugin",
+        "other-dep-plugin",
+    )
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: "prod")
+
+    result = package_installer.removable_plugin_dependencies(
+        "lights-and-heater", prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert result == {"other-dep-plugin": "0.2.0"}
+
+
+def test_removable_plugin_dependencies_excludes_shared_dependency(
+    tmp_path, monkeypatch
+):
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[tool.pixi.dependencies]
+plugin-a = ">=1.0"
+plugin-b = ">=1.0"
+""",
+        encoding="utf-8",
+    )
+    _write_conda_meta(
+        tmp_path,
+        "plugin-a",
+        "1.0.0",
+        depends=["shared-plugin >=1.0", "only-a-plugin >=1.0"],
+    )
+    _write_conda_meta(tmp_path, "plugin-b", "1.0.0", depends=["shared-plugin >=1.0"])
+    _write_conda_meta(tmp_path, "shared-plugin", "1.2.0")
+    _write_conda_meta(tmp_path, "only-a-plugin", "0.4.0")
+    _installed_plugins(
+        monkeypatch,
+        "plugin-a",
+        "plugin-b",
+        "shared-plugin",
+        "only-a-plugin",
+    )
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: None)
+
+    result = package_installer.removable_plugin_dependencies(
+        "plugin-a", prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert result == {"only-a-plugin": "0.4.0"}
+
+
+def test_removable_plugin_dependencies_missing_conda_meta_returns_empty(
+    tmp_path, monkeypatch
+):
+    _installed_plugins(monkeypatch, "lights-and-heater", "heater-microdrop-plugin")
+
+    result = package_installer.removable_plugin_dependencies(
+        "lights-and-heater", prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert result == {}
+
+
+def test_removable_plugin_dependencies_unreadable_meta_returns_empty(
+    tmp_path, monkeypatch
+):
+    meta_dir = tmp_path / "conda-meta"
+    meta_dir.mkdir()
+    (meta_dir / "lights-and-heater-1.0.0-py_0.json").write_text(
+        "{not json", encoding="utf-8"
+    )
+    _installed_plugins(monkeypatch, "lights-and-heater")
+
+    result = package_installer.removable_plugin_dependencies(
+        "lights-and-heater", prefix=tmp_path, workspace=tmp_path
+    )
+
+    assert result == {}
+
+
+def test_uninstall_with_keep_adds_pinned_before_remove(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
+    (tmp_path / "pixi.lock").write_text("lock", encoding="utf-8")
+    fake = _FakeRun(
+        [
+            _rec("lights-and-heater", "1.0.0"),
+            _rec("heater-microdrop-plugin", "1.10.1"),
+            _rec("fluorescence-microdrop-plugin", "3.0.2"),
+        ],
+        [
+            _rec("heater-microdrop-plugin", "1.10.1"),
+            _rec("fluorescence-microdrop-plugin", "3.0.2"),
+        ],
+    )
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: None)
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+    monkeypatch.setattr(package_installer, "_run", fake)
+
+    result = package_installer.uninstall_package(
+        "lights-and-heater",
+        cwd=tmp_path,
+        keep={
+            "heater-microdrop-plugin": "1.10.1",
+            "fluorescence-microdrop-plugin": "3.0.2",
+        },
+    )
+
+    channel_idx = fake.calls.index(["workspace", "channel", "add", PLUGIN_CHANNEL_URL])
+    heater_idx = fake.calls.index(["add", "heater-microdrop-plugin==1.10.1"])
+    fluor_idx = fake.calls.index(["add", "fluorescence-microdrop-plugin==3.0.2"])
+    remove_idx = fake.calls.index(["remove", "lights-and-heater"])
+    install_idx = fake.calls.index(["install"])
+
+    assert channel_idx < heater_idx < fluor_idx < remove_idx < install_idx
+    assert result.requires_relaunch is False
+    assert result.diff.removed == {"lights-and-heater": "1.0.0"}
+
+
+def test_uninstall_with_keep_failure_restores_manifest(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text("orig-manifest", encoding="utf-8")
+    (tmp_path / "pixi.lock").write_text("orig-lock", encoding="utf-8")
+
+    def fake_run(args, cwd=None):
+        if args[:1] == ["add"]:
+            (tmp_path / "pyproject.toml").write_text("mutated", encoding="utf-8")
+            (tmp_path / "pixi.lock").write_text("mutated-lock", encoding="utf-8")
+
+            return None
+
+        if args[:1] == ["remove"]:
+            raise package_installer.InstallError("remove boom")
+
+        if args[:1] == ["list"]:
+            return SimpleNamespace(
+                stdout=json.dumps([_rec("lights-and-heater", "1.0.0")])
+            )
+
+        return None
+
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: None)
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+    monkeypatch.setattr(package_installer, "_run", fake_run)
+
+    with pytest.raises(package_installer.InstallError):
+        package_installer.uninstall_package(
+            "lights-and-heater",
+            cwd=tmp_path,
+            keep={"heater-microdrop-plugin": "1.10.1"},
+        )
+
+    assert (tmp_path / "pyproject.toml").read_text(encoding="utf-8") == "orig-manifest"
+    assert (tmp_path / "pixi.lock").read_text(encoding="utf-8") == "orig-lock"
+
+
+def test_uninstall_without_keep_issues_same_commands_as_before(tmp_path, monkeypatch):
+    (tmp_path / "pyproject.toml").write_text(LAUNCHER_MANIFEST, encoding="utf-8")
+    fake = _FakeRun([_rec("my-plugin", "1.0.0")], [])
+    monkeypatch.setattr(package_installer, "pixi_environment_name", lambda: None)
+    monkeypatch.setattr(package_installer, "_registered_channels", set())
+    monkeypatch.setattr(package_installer, "_run", fake)
+
+    package_installer.uninstall_package("my-plugin", cwd=tmp_path)
+
+    assert fake.calls == [
+        ["list", "--json"],
+        ["remove", "my-plugin"],
+        ["install"],
+        ["list", "--json"],
+    ]

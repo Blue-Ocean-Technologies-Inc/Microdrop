@@ -31,6 +31,7 @@ from traits.api import Bool, Button, Instance, Str, observe
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
     YES,
+    choose,
     confirm,
     escape_html_multiline,
 )
@@ -45,8 +46,12 @@ from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 from .browse_controller import BrowsePluginsHandler
 from .browse_model import BrowsePluginsModel
 from .browse_view import browse_view
-from .hot_load import hot_load_installed, unload_for_change
-from .package_installer import EnvDiff
+from .hot_load import (
+    hot_load_installed,
+    unload_for_change,
+    unload_removed_dependencies,
+)
+from .package_installer import EnvDiff, _normalized_name
 from .relaunch import finish_change
 
 # Logger import.
@@ -57,6 +62,11 @@ logger = get_logger(__name__)
 #: Even, minimal gap (px) around the Installed Packages collapse button — the
 #: HSplit handle width and the pane layout spacing are both set to this.
 INSTALLED_SPLIT_GAP = 4
+
+#: Button labels for the uninstall dialog when dependency plugins would also be
+#: removed; the first option is the default (least destructive).
+UNINSTALL_KEEP_DEPS_CHOICE = "Uninstall Only This"
+UNINSTALL_REMOVE_ALL_CHOICE = "Uninstall All"
 
 
 def _esc(s):
@@ -232,36 +242,98 @@ class ManagePluginsController(SafeCancelTableController):
             error=lambda e: self._reenable_from_disk(dist),
         )
 
+    def _dependency_entries(self, dependencies):
+        """Resolve ``dependencies`` (``{pkg_name: version}``) against the
+        manager's installed plugins, returning ``(display_labels, targets)``
+        where ``targets`` is ``[(manifest_name, dist_name), ...]`` in
+        dependency order."""
+        by_norm = {}
+
+        for dep_manifest, dep_label, dep_dist, _ in self.model.installed_plugins():
+            by_norm.setdefault(_normalized_name(dep_dist), []).append(
+                (dep_manifest, dep_label, dep_dist)
+            )
+
+        labels = []
+        targets = []
+
+        for pkg_name in dependencies:
+            entries = by_norm.get(_normalized_name(pkg_name), ())
+
+            if entries:
+                for dep_manifest, dep_label, dep_dist in entries:
+                    labels.append(dep_label or pkg_name)
+                    targets.append((dep_manifest, dep_dist))
+            else:
+                labels.append(pkg_name)
+
+        return labels, targets
+
     @observe("model:installed_rows:items:uninstall")
     def _on_uninstall(self, event):
         row = event.object
         label, dist, manifest = row.label, row.dist_name, row.manifest_name
-        if (
-            confirm(
+        dependencies = self.model.removable_plugin_dependencies(dist)
+
+        if not dependencies:
+            if (
+                confirm(
+                    parent=None,
+                    title="Uninstall Plugin?",
+                    message=f"Uninstall <b>{_esc(label)}</b>? This removes its "
+                    f"package from the environment.",
+                    cancel=False,
+                )
+                != YES
+            ):
+                return
+
+            keep = None
+            dep_targets = ()
+        else:
+            dep_labels, dep_targets = self._dependency_entries(dependencies)
+            items = "".join(f"<li>{_esc(dep)}</li>" for dep in dep_labels)
+            choice = choose(
                 parent=None,
                 title="Uninstall Plugin?",
-                message=f"Uninstall <b>{_esc(label)}</b>? This removes its "
-                f"package from the environment.",
-                cancel=False,
+                message=(
+                    f"Uninstalling <b>{_esc(label)}</b> will also remove the "
+                    f"following plugin(s) installed as its dependencies:"
+                    f"<ul>{items}</ul>"
+                    f"Choose whether to uninstall only <b>{_esc(label)}</b> "
+                    f"and keep the others, or uninstall all of them."
+                ),
+                choices=(UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE),
+                cancel=True,
             )
-            != YES
-        ):
-            return
+
+            if choice == UNINSTALL_KEEP_DEPS_CHOICE:
+                keep = dependencies
+                dep_targets = ()
+            elif choice == UNINSTALL_REMOVE_ALL_CHOICE:
+                keep = None
+            else:
+                return
+
         unload_for_change(self.model.manager, self.model.application, manifest, dist)
+        unloaded_deps = []
+
+        for dep_manifest, dep_dist in dep_targets:
+            unload_for_change(
+                self.model.manager, self.model.application, dep_manifest, dep_dist
+            )
+
+            if dep_dist not in unloaded_deps:
+                unloaded_deps.append(dep_dist)
+
         self._run(
-            lambda: self.model.do_uninstall(dist),
+            lambda: self.model.do_uninstall(dist, keep=keep),
             title="Uninstalling plugin",
             message=f"Removing {label}…",
-            done=lambda r: (
-                self.model.refresh(),
-                self.model.refresh_installed(),
-                finish_change(
-                    self.task,
-                    f"Uninstalled <b>{_esc(label)}</b>.",
-                    not r.requires_relaunch,
-                ),
+            done=lambda r: self._finish_uninstall_change(
+                f"Uninstalled <b>{_esc(label)}</b>.", dist, r
             ),
-            error=lambda e: self._reenable_from_disk(dist),
+            error=lambda e: self._reenable_from_disk(dist, unloaded_deps),
         )
 
     # --- helpers ---
@@ -278,18 +350,22 @@ class ManagePluginsController(SafeCancelTableController):
             work, title=title, message=message, on_success=done, on_error=_on_error
         )
 
-    def _reenable_from_disk(self, dist_name):
-        """GUI thread: a failed pixi step left the plugin unloaded + purged
-        while its files are still on disk (install rolls back). Re-register
-        and re-enable from disk so the failure costs only the error dialog —
-        an empty diff passes the gate, and the purge means fresh imports."""
-        reason = hot_load_installed(
-            self.model.application, self.model.manager, dist_name, EnvDiff({}, {}, {})
-        )
-        if reason is not None:
-            logger.warning(
-                f"could not re-enable '{dist_name}' after a failed change: {reason}"
+    def _reenable_from_disk(self, dist_name, dependencies=()):
+        """GUI thread: a failed pixi step left the plugin (and any unloaded
+        dependency plugins) unloaded + purged while their files are still on
+        disk (install rolls back). Re-register and re-enable from disk so the
+        failure costs only the error dialog — an empty diff passes the gate,
+        and the purge means fresh imports."""
+        for name in (*reversed(dependencies), dist_name):
+            reason = hot_load_installed(
+                self.model.application, self.model.manager, name, EnvDiff({}, {}, {})
             )
+
+            if reason is not None:
+                logger.warning(
+                    f"could not re-enable '{name}' after a failed change: {reason}"
+                )
+
         self.model.refresh()
         self.model.refresh_installed()
 
@@ -304,6 +380,19 @@ class ManagePluginsController(SafeCancelTableController):
         self.model.refresh()
         self.model.refresh_installed()
         finish_change(self.task, msg_html, reason is None, reason or "")
+
+    def _finish_uninstall_change(self, msg_html, dist_name, result):
+        """GUI thread: unload any plugin dependencies pixi removed alongside
+        ``dist_name``, rebuild both tables, and report the outcome."""
+        reason = unload_removed_dependencies(
+            self.model.manager, self.model.application, result.diff, dist_name
+        )
+
+        self.model.refresh()
+        self.model.refresh_installed()
+
+        ok = not result.requires_relaunch and reason is None
+        finish_change(self.task, msg_html, ok, reason or "")
 
     def _set_row_version(self, row, version):
         """Revert a cancelled dropdown selection without re-triggering the
