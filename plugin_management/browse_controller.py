@@ -49,7 +49,11 @@ from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 from . import package_installer
 from .browse_channels_model import ChannelUrlEntry
 from .browse_view import add_channel_view
-from .channels import channel_host, normalize_channel_url
+from .channels import (
+    CREDENTIALS_IN_CHANNEL_URL_MESSAGE,
+    channel_host,
+    normalize_channel_url,
+)
 from .consts import PLUGIN_CHANNEL_URL
 from .hot_load import hot_load_installed
 from .i_plugin_group_manager import IPluginGroupManager
@@ -250,17 +254,24 @@ class BrowseChannelsController(SafeCancelTableController):
 
     def add_channel(self, info):
         """Ask for a channel URL and add a tab for it; the new tab is shown,
-        which lists it."""
-        entry = ChannelUrlEntry()
-        ui = entry.edit_traits(view=add_channel_view, kind="livemodal")
+        which lists it. On an invalid URL, show the error and reopen the
+        dialog with the typed text (cleared if it carried credentials)."""
+        url = ""
 
-        if not ui.result:
-            return
+        while True:
+            entry = ChannelUrlEntry(url=url)
+            ui = entry.edit_traits(view=add_channel_view, kind="livemodal")
 
-        try:
-            self.model.add_channel(entry.url)
-        except ValueError as e:
-            error_dialog(parent=None, title="Cannot add channel", message=str(e))
+            if not ui.result:
+                return
+
+            try:
+                self.model.add_channel(entry.url)
+
+                return
+            except ValueError as e:
+                error_dialog(parent=None, title="Cannot add channel", message=str(e))
+                url = "" if str(e) == CREDENTIALS_IN_CHANNEL_URL_MESSAGE else entry.url
 
     @observe("model:tabs:items:remove_channel")
     def _on_remove_channel(self, event):

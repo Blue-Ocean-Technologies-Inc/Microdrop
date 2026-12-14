@@ -55,11 +55,21 @@ _HTTP_ACCESS_URL = re.compile(r"for url[\s│]*\(([^)]+)\)", re.DOTALL)
 _PREFIX_DEV_WEBSITE_PATH = re.compile(r"^/(?:channels/)?@([^/]+)/([^/]+)(?:/.*)?$")
 
 
+def _with_default_scheme(url):
+    """Assume ``https://`` for a host/path typed without a scheme, leaving
+    explicit schemes and bare channel names like ``conda-forge`` untouched."""
+    if "://" in url or "/" not in url or url.startswith("/"):
+        return url
+
+    return f"https://{url}"
+
+
 def normalize_channel_url(url):
-    """``url`` without surrounding whitespace or trailing slashes, with its
-    scheme and host lowercased (the path keeps its case). A prefix.dev
+    """``url`` without surrounding whitespace, query string, fragment or
+    trailing slashes, with ``https://`` assumed when a host/path has no scheme
+    and its scheme and host lowercased (the path keeps its case). A prefix.dev
     website page of a channel becomes the channel's conda URL."""
-    parts = urlsplit(url.strip())
+    parts = urlsplit(_with_default_scheme(url.strip()))
     host = parts.netloc.lower()
     path = parts.path.rstrip("/")
     website_page = (
@@ -70,28 +80,17 @@ def normalize_channel_url(url):
         owner, channel = website_page.groups()
         path = f"/{owner}/{channel}"
 
-    return urlunsplit(
-        (
-            parts.scheme.lower(),
-            host,
-            path,
-            parts.query,
-            parts.fragment,
-        )
-    )
+    return urlunsplit((parts.scheme.lower(), host, path, "", ""))
 
 
 def _carries_credentials(url):
-    """True when ``url`` has user info, a query string, a fragment or an
-    anaconda-style ``/t/<token>/`` path segment — any place a token hides."""
-    parts = urlsplit(url)
+    """True when ``url`` has user info or an anaconda-style
+    ``/t/<token>/<channel...>`` path — places a secret hides."""
+    parts = urlsplit(_with_default_scheme(url.strip()))
     segments = [segment for segment in parts.path.split("/") if segment]
-    token_segment = any(
-        segment == "t" and index + 1 < len(segments)
-        for index, segment in enumerate(segments)
-    )
+    token_path = len(segments) >= 3 and segments[0] == "t"
 
-    return "@" in parts.netloc or "?" in url or "#" in url or token_segment
+    return "@" in parts.netloc or token_path
 
 
 def validate_channel_url(url, existing):

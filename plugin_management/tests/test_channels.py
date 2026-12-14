@@ -70,13 +70,37 @@ def test_website_page_duplicates_an_added_channel():
 
 
 @pytest.mark.parametrize(
+    "url, expected",
+    [
+        ("prefix.dev/lab", "https://prefix.dev/lab"),
+        ("prefix.dev/owner/channel", "https://prefix.dev/owner/channel"),
+        (
+            "prefix.dev/channels/@owner/channel",
+            "https://prefix.dev/owner/channel",
+        ),
+        ("https://prefix.dev/lab?token=S3cret", "https://prefix.dev/lab"),
+        ("https://prefix.dev/lab#section", "https://prefix.dev/lab"),
+        ("https://prefix.dev/lab?a=1#frag", "https://prefix.dev/lab"),
+    ],
+)
+def test_validate_assumes_https_and_drops_query_and_fragment(url, expected):
+    assert normalize_channel_url(url) == expected
+    assert validate_channel_url(url, []) == expected
+
+
+def test_normalise_leaves_bare_channel_name_unchanged():
+    assert normalize_channel_url("conda-forge") == "conda-forge"
+
+
+@pytest.mark.parametrize(
     "url",
     [
-        "prefix.dev/lab",
+        "conda-forge",
         "ftp://prefix.dev/lab",
         "http://prefix.dev/lab",
         "https://prefix.dev",
         "https:///lab",
+        "/lab",
     ],
 )
 def test_validate_rejects_non_channel_urls(url):
@@ -89,9 +113,10 @@ def test_validate_rejects_non_channel_urls(url):
     [
         "https://user:S3cret@prefix.dev/lab",
         "https://S3cret@prefix.dev/lab",
-        "https://prefix.dev/lab?token=S3cret",
-        "https://prefix.dev/lab#S3cret",
+        "user:S3cret@prefix.dev/lab",
         "https://conda.anaconda.org/t/S3cret/lab",
+        "conda.anaconda.org/t/S3cret/lab",
+        "https://conda.anaconda.org/t/S3cret/owner/lab",
         "http://user:S3cret@prefix.dev/lab",
     ],
 )
@@ -102,8 +127,17 @@ def test_validate_rejects_credentials_without_echoing_them(url):
     assert "S3cret" not in str(refused.value)
 
 
-def test_validate_accepts_a_channel_named_t():
-    assert validate_channel_url("https://prefix.dev/t", []) == "https://prefix.dev/t"
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://prefix.dev/t",
+        "https://prefix.dev/t/lab",
+        "https://prefix.dev/owner/t",
+        "https://prefix.dev/owner/t/lab",
+    ],
+)
+def test_validate_accepts_t_outside_anaconda_token_position(url):
+    assert validate_channel_url(url, []) == url
 
 
 def test_validate_returns_the_normalised_url():

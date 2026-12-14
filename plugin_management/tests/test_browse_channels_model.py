@@ -10,6 +10,9 @@
 
 """Tests for the Browse Plugins channel tabs and their saved list."""
 
+# Standard library imports.
+from types import SimpleNamespace
+
 # Third-party imports.
 import pytest
 
@@ -233,3 +236,39 @@ def test_finish_install_drops_installed_plugin_from_every_loaded_tab(
     assert model.tabs[0].packages == []
     assert other.packages == []
     assert not unloaded.loaded
+
+
+def test_add_channel_reopens_with_typed_text_except_on_credentials(
+    channels_file, monkeypatch
+):
+    model = _model(channels_file)
+    controller = browse_controller.BrowseChannelsController(model=model)
+    seen_initial = []
+    errors = []
+    responses = iter(
+        [
+            ("http://prefix.dev/lab", True),
+            ("https://user:S3cret@prefix.dev/lab", True),
+            ("prefix.dev/lab", True),
+        ]
+    )
+
+    def fake_edit(self, view=None, kind=None):
+        seen_initial.append(self.url)
+        typed, ok = next(responses)
+        self.url = typed
+
+        return SimpleNamespace(result=ok)
+
+    monkeypatch.setattr(browse_controller.ChannelUrlEntry, "edit_traits", fake_edit)
+    monkeypatch.setattr(
+        browse_controller,
+        "error_dialog",
+        lambda **kwargs: errors.append(kwargs["message"]),
+    )
+
+    controller.add_channel(info=None)
+
+    assert seen_initial == ["", "http://prefix.dev/lab", ""]
+    assert len(errors) == 2
+    assert [tab.channel_url for tab in model.tabs] == [PLUGIN_CHANNEL_URL, LAB]
