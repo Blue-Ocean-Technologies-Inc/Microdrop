@@ -10,6 +10,9 @@
 
 """Tests for the channel URL rules and the saved channel list."""
 
+# Standard library imports.
+import hashlib
+
 # Third-party imports.
 import pytest
 
@@ -181,11 +184,26 @@ def test_public_channel_keeps_plugin_index_json(tmp_path, monkeypatch):
     monkeypatch.setattr(
         paths, "plugin_index_file", lambda: tmp_path / "plugin_index.json"
     )
+    lab = "https://prefix.dev/lab"
+    digest = hashlib.sha1(lab.encode("utf-8")).hexdigest()[:8]
 
     assert (
         channel_index_file(PLUGIN_CHANNEL_URL + "/") == tmp_path / "plugin_index.json"
     )
     assert (
-        channel_index_file("https://prefix.dev/lab")
-        == tmp_path / "plugin_index_prefix_dev_lab.json"
+        channel_index_file(lab)
+        == tmp_path / f"plugin_index_prefix_dev_lab_{digest}.json"
     )
+
+
+def test_similar_channel_urls_get_distinct_cache_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        paths, "plugin_index_file", lambda: tmp_path / "plugin_index.json"
+    )
+
+    dashed = channel_index_file("https://prefix.dev/lab-tools")
+    slashed = channel_index_file("https://prefix.dev/lab/tools")
+
+    assert dashed != slashed
+    assert dashed.name.startswith("plugin_index_prefix_dev_lab_tools_")
+    assert slashed.name.startswith("plugin_index_prefix_dev_lab_tools_")

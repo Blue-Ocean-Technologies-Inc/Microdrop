@@ -16,6 +16,7 @@ subprocess. An access token is never part of anything here.
 """
 
 # Standard library imports.
+import hashlib
 import re
 from urllib.parse import urlsplit, urlunsplit
 
@@ -169,8 +170,9 @@ def channel_index_file(channel_url):
 
     without_scheme = normalized.split("://", 1)[-1]
     slug = re.sub(r"[^A-Za-z0-9]+", "_", without_scheme).strip("_")
+    digest = hashlib.sha1(normalized.encode("utf-8")).hexdigest()[:8]
 
-    return public_index.with_name(f"plugin_index_{slug}.json")
+    return public_index.with_name(f"plugin_index_{slug}_{digest}.json")
 
 
 class PluginChannelsPreferences(PreferencesHelper):
