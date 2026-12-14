@@ -67,6 +67,7 @@ from .browse_qt_helpers import (
 )
 from .browse_view import add_channel_view
 from .channels import CREDENTIALS_IN_CHANNEL_URL_MESSAGE
+from .dialog_styles import html_theme_css
 from .errors import ChannelAccessError, ChannelNotFoundError
 from .job_runner import PluginJobRunner
 from .relaunch import finish_change
@@ -148,12 +149,20 @@ class BrowseChannelsController(SafeCancelTableController):
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
         self._control = getattr(info.ui, "control", None)
+        self._apply_details_theme()
         self._setup_channel_tabs(info)
 
         if self.model.selected_tab is not None and not self.model.selected_tab.loaded:
             self._load(self.model.selected_tab, message="Loading plugins…")
 
         return True
+
+    def _apply_details_theme(self):
+        """Inject the live-palette HTML stylesheet into every channel tab."""
+        css_text = html_theme_css()
+
+        for tab in self.model.tabs:
+            tab.details_css = css_text
 
     def _setup_channel_tabs(self, info):
         """Configure the permanent channel tab strip, corner Add Channel button,
@@ -177,6 +186,7 @@ class BrowseChannelsController(SafeCancelTableController):
         if self._closed or self._tab_widget is None:
             return
 
+        self._apply_details_theme()
         GUI.invoke_later(self._sync_channel_tabs)
 
     @observe("model:tabs:items:open_menu")
@@ -251,6 +261,11 @@ class BrowseChannelsController(SafeCancelTableController):
 
         if isinstance(e, ChannelNotFoundError):
             tab.show_not_found(str(e))
+
+            return
+
+        if not tab.packages:
+            tab.show_fetch_error(str(e))
 
             return
 
@@ -454,14 +469,27 @@ class BrowseChannelsController(SafeCancelTableController):
 
     # --- install ----------------------------------------------------------
 
+    @observe("model:tabs:items:install_current")
+    def _on_install_current(self, event):
+        GUI.invoke_later(self._install_from_tab, event.object)
+
     def install_selected(self, info):
-        tab = self.model.selected_tab
+        self._install_from_tab(self.model.selected_tab)
+
+    def _install_from_tab(self, tab):
+        if tab is None or self.model.busy:
+            return
+
         pkg = tab.selected
 
         if pkg is None:
             information(
                 parent=None, title="No selection", message="Select a plugin to install."
             )
+
+            return
+
+        if pkg.installed:
             return
 
         consent = confirm(

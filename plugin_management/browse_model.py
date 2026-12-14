@@ -11,9 +11,9 @@
 """Qt-free model for the Browse Plugins window.
 
 Lists the packages available in one conda channel (one row per package),
-formats a package's full metadata for the details panel, and delegates
-fetch/install/sign-in to ``package_installer`` and ``channel_auth``. No Qt,
-no dialogs, no threading — the controller owns those.
+formats a package's human-readable and technical metadata for the details
+panel, and delegates fetch/install/sign-in to ``package_installer`` and
+``channel_auth``. No Qt, no dialogs, no threading — the controller owns those.
 """
 
 # Enthought library imports.
@@ -37,6 +37,8 @@ from plugin_management.browse_details import (
 )
 from plugin_management.browse_details import (
     format_details_html,
+    format_metadata_html,
+    format_summary_html,
 )
 from plugin_management.browse_details import (
     format_size as _format_size,
@@ -47,6 +49,12 @@ from plugin_management.browse_details import (
 from plugin_management.browse_details import (
     version_key as _version_key,
 )
+from plugin_management.browse_rows import (
+    AvailablePackage,
+    build_package_rows,
+    derive_access_state,
+    format_package_count,
+)
 from plugin_management.channels import (
     channel_host,
     channel_name,
@@ -55,12 +63,10 @@ from plugin_management.channels import (
 from plugin_management.consts import (
     CHANNEL_ACCESS_BROWSER_PENDING,
     CHANNEL_ACCESS_CREDENTIALS_REJECTED,
-    CHANNEL_ACCESS_FETCHING,
     CHANNEL_ACCESS_NOT_FOUND,
     CHANNEL_ACCESS_OFFLINE,
     CHANNEL_ACCESS_PUBLIC,
     CHANNEL_ACCESS_SIGN_IN_REQUIRED,
-    CHANNEL_ACCESS_SIGNED_IN,
     CHANNEL_ACCOUNT_REJECTED_MESSAGE,
     CHANNEL_ADDRESS_HINT,
     CHANNEL_BROWSER_SIGN_IN_MESSAGE,
@@ -81,7 +87,6 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-# Re-exported for tests and manage_model.
 __all__ = [
     "AvailablePackage",
     "BrowsePluginsModel",
@@ -93,33 +98,44 @@ __all__ = [
 ]
 
 
-class AvailablePackage(HasTraits):
-    """One package available in the channel: name + its metadata. ``version`` is
-    the version selected for install (defaults to the latest); ``available_versions``
-    lists every channel version (newest first) for the version dropdown."""
-
-    name = Str()
-    version = Str()
-    available_versions = List(Str)
-    raw = Dict()
-
-
 class BrowsePluginsModel(HasTraits):
     """The packages available in one channel — one Browse Plugins tab — plus
     its fetch/install/sign-in operations."""
 
     channel_url = Str(PLUGIN_CHANNEL_URL)
     packages = List(Instance(AvailablePackage))
+    filtered_packages = List(Instance(AvailablePackage))
     selected = Instance(AvailablePackage)
+
+    #: Search query filtering ``packages`` into ``filtered_packages``.
+    search_query = Str()
+
+    #: Package count label shown beside the search input.
+    package_count_label = Str()
+
+    #: Theme CSS injected by the controller for HTML details rendering.
+    details_css = Str()
+
+    #: Legacy full HTML details (kept for existing tests and callers).
     details_text = Str()
+
+    #: Human-readable details shown at the top of the details pane.
+    details_summary_html = Str()
+
+    #: Technical metadata (build id, hashes, raw URL) shown when expanded.
+    details_metadata_html = Str()
+
+    #: Whether the technical Package metadata group is expanded.
+    metadata_expanded = Bool(False)
+    metadata_toggle_label = Str("▸ Package metadata")
+    toggle_metadata = Button()
+
     stale = Bool(False)
 
-    #: The tab label: "MicroDrop" for the public channel, else the channel's
-    #: name (the last segment of its URL).
+    #: The tab label: "MicroDrop" for the public channel, else its short name.
     title = Property(Str, observe="channel_url")
 
-    #: Label shown on the tab strip; matches ``title`` unless disambiguated
-    #: by ``BrowseChannelsModel`` when two channels share a short name.
+    #: Label shown on the tab strip; may be disambiguated by BrowseChannelsModel.
     tab_label = Str()
 
     #: True for a channel the user added; the public channel stays.
@@ -148,44 +164,45 @@ class BrowsePluginsModel(HasTraits):
 
     #: Single-line status text shown beside the channel name in the header.
     status_line = Str("Public channel")
-
-    #: Severity flags mirroring ``access_state`` for declarative header styling.
     status_is_muted = Bool(True)
     status_is_success = Bool(False)
     status_is_warning = Bool(False)
     status_is_error = Bool(False)
     status_is_info = Bool(False)
 
-    #: Visibility flags for contextual inline panels under the channel header.
+    #: Visibility flags for contextual inline panels and empty/error states.
     show_auth_panel = Bool(False)
     show_token_field = Bool(False)
     show_token_input = Bool(False)
     show_offline_banner = Bool(False)
     show_not_found_banner = Bool(False)
     show_browser_pending_banner = Bool(False)
+    show_browser_body = Bool(True)
+    show_table = Bool(False)
+    show_empty_state = Bool(False)
+    empty_state_message = Str()
+    all_installed_notice = Str()
+    has_fetch_error = Bool(False)
+    fetch_error_message = Str()
+    has_selection = Bool(False)
+    show_no_selection = Bool(True)
+
+    #: Contextual install button label in the details pane.
+    install_button_label = Str("Install")
+    can_install_selection = Bool(False)
+    busy = Bool(False)
+    install_current = Button()
 
     #: Toggle label for expanding/collapsing the masked token field on prefix.dev.
     token_toggle_label = Str("Use an access token ▾")
-
-    #: Inline scope note under the sign-in controls.
     auth_scope_note = Str()
-
-    #: Address correction guidance shown when a channel is not found.
     not_found_guidance = Str(CHANNEL_ADDRESS_HINT)
 
-    #: Re-fetch this channel's package list (header refresh icon button).
+    #: Header and banner action buttons.
     refresh_channel = Button()
-
-    #: Copy this channel's URL to the clipboard.
     copy_url = Button()
-
-    #: Retry fetching this channel after an offline or error state.
     retry_fetch = Button("Retry")
-
-    #: Cancel an in-flight browser sign-in.
     cancel_browser_sign_in = Button("Cancel")
-
-    #: Expand or collapse the masked access-token row on prefix.dev.
     toggle_token_panel = Button()
 
     #: Inline status line shown on the tab while ``loading`` is True.
@@ -194,42 +211,24 @@ class BrowsePluginsModel(HasTraits):
     #: Inline notice shown on the tab when offline and showing cached packages.
     stale_message = Str()
 
-    #: True while an added channel refused its listing (HTTP 401/403):
-    #: the tab then asks for an access token.
+    #: True while an added channel refused its listing (HTTP 401/403).
     needs_sign_in = Bool(False)
 
     #: Why the tab asks for a token, or why nothing is listed (HTTP 404).
     access_message = Str()
 
-    #: The token being typed. Never saved, logged or put in a message; the
-    #: controller takes it out (``take_token``) before signing in.
+    #: The token being typed. Never saved, logged or put in a message.
     token = Password(transient=True)
 
-    #: Sign in with ``token`` and list the channel again.
     sign_in = Button("Sign in")
-
-    #: The host ``pixi auth`` keeps this channel's credential under.
     host = Property(Str, observe="channel_url")
-
-    #: True for a prefix.dev channel, which can be signed in to in the
-    #: browser; the token field stays as the fallback.
     browser_sign_in_available = Property(Bool, observe="channel_url")
-
-    #: Sign in to the channel's host in the browser and list it again.
     sign_in_with_browser = Button("Sign in with browser")
-
-    #: Sign this computer out of the channel's host and list it again.
     sign_out = Button("Sign out")
-
-    #: Forget this added channel (its installed plugins stay installed).
     remove_channel = Button("Remove channel")
-
-    #: Open the channel overflow (⋮) menu (Copy URL, Sign out, Remove).
     open_menu = Button()
 
-    #: The raw channel payload behind ``packages``, kept so the rows can be
-    #: rebuilt against a CHANGED INSTALLED SET without re-fetching. An install
-    #: does not change what the channel offers, only what is already installed.
+    #: Raw channel payload kept so rows rebuild when installed state changes.
     _channel_data = List(Dict)
 
     def _tab_label_default(self):
@@ -237,6 +236,7 @@ class BrowsePluginsModel(HasTraits):
 
     def traits_init(self):
         self._refresh_access_state()
+        self._apply_search_filter()
 
     @observe("toggle_token_panel")
     def _on_toggle_token_panel(self, event):
@@ -248,54 +248,25 @@ class BrowsePluginsModel(HasTraits):
             self.show_token_field or not self.browser_sign_in_available
         )
 
+    @observe("toggle_metadata")
+    def _on_toggle_metadata(self, event):
+        self.metadata_expanded = not self.metadata_expanded
+        self.metadata_toggle_label = (
+            "▾ Package metadata" if self.metadata_expanded else "▸ Package metadata"
+        )
+
     @observe(
-        "channel_url,loading,stale,needs_sign_in,not_found,"
-        "credentials_rejected,browser_sign_in_pending,loaded,show_token_field"
+        "channel_url,loading,loading_message,stale,needs_sign_in,not_found,"
+        "credentials_rejected,browser_sign_in_pending,loaded,show_token_field,"
+        "has_fetch_error"
     )
     def _on_access_inputs_changed(self, event):
         self._refresh_access_state()
 
     def _refresh_access_state(self):
-        """Derive ``access_state`` and header/banner display traits from the
-        tab's current status flags."""
-        if self.browser_sign_in_pending:
-            state = CHANNEL_ACCESS_BROWSER_PENDING
-        elif self.loading:
-            state = CHANNEL_ACCESS_FETCHING
-        elif self.not_found:
-            state = CHANNEL_ACCESS_NOT_FOUND
-        elif self.credentials_rejected:
-            state = CHANNEL_ACCESS_CREDENTIALS_REJECTED
-        elif self.needs_sign_in:
-            state = CHANNEL_ACCESS_SIGN_IN_REQUIRED
-        elif self.stale:
-            state = CHANNEL_ACCESS_OFFLINE
-        elif self.is_public:
-            state = CHANNEL_ACCESS_PUBLIC
-        elif self.loaded:
-            state = CHANNEL_ACCESS_SIGNED_IN
-        else:
-            state = CHANNEL_ACCESS_PUBLIC
-
+        """Derive ``access_state`` and header/banner display traits."""
+        state, line, tone = derive_access_state(self)
         self.access_state = state
-
-        status_map = {
-            CHANNEL_ACCESS_PUBLIC: ("Public channel", "muted"),
-            CHANNEL_ACCESS_SIGNED_IN: ("✓ Signed in", "success"),
-            CHANNEL_ACCESS_SIGN_IN_REQUIRED: ("Sign-in required", "warning"),
-            CHANNEL_ACCESS_CREDENTIALS_REJECTED: ("Credentials rejected", "error"),
-            CHANNEL_ACCESS_NOT_FOUND: ("Channel not found", "error"),
-            CHANNEL_ACCESS_OFFLINE: ("Showing cached packages", "warning"),
-            CHANNEL_ACCESS_FETCHING: (
-                self.loading_message or "Refreshing…",
-                "info",
-            ),
-            CHANNEL_ACCESS_BROWSER_PENDING: (
-                "Finish signing in in your browser",
-                "info",
-            ),
-        }
-        line, tone = status_map[state]
         self.status_line = line
         self.status_is_muted = tone == "muted"
         self.status_is_success = tone == "success"
@@ -313,6 +284,12 @@ class BrowsePluginsModel(HasTraits):
         self.show_offline_banner = state == CHANNEL_ACCESS_OFFLINE
         self.show_not_found_banner = state == CHANNEL_ACCESS_NOT_FOUND
         self.show_browser_pending_banner = state == CHANNEL_ACCESS_BROWSER_PENDING
+        self.show_browser_body = not (
+            self.show_auth_panel
+            or self.show_not_found_banner
+            or self.show_browser_pending_banner
+            or self.has_fetch_error
+        )
 
         if self.browser_sign_in_available:
             self.auth_scope_note = (
@@ -324,6 +301,63 @@ class BrowsePluginsModel(HasTraits):
             )
         else:
             self.auth_scope_note = ""
+
+        self._refresh_list_visibility()
+
+    @observe("packages,search_query")
+    def _on_packages_or_search_changed(self, event):
+        self._apply_search_filter()
+
+    def _apply_search_filter(self):
+        query = self.search_query.strip().lower()
+
+        if query:
+            matched = [pkg for pkg in self.packages if query in pkg.name.lower()]
+        else:
+            matched = list(self.packages)
+
+        self.filtered_packages = matched
+        self.package_count_label = (
+            format_package_count(len(self.packages), len(matched), self.search_query)
+            if self.loaded and self.show_browser_body
+            else ""
+        )
+
+        if self.selected is not None and self.selected not in matched:
+            self.selected = None
+
+        self._refresh_list_visibility()
+
+    def _refresh_list_visibility(self):
+        has_rows = bool(self.filtered_packages)
+        self.show_table = self.show_browser_body and has_rows
+        self.show_empty_state = (
+            self.show_browser_body and self.loaded and not self.loading and not has_rows
+        )
+
+        if not self.show_empty_state:
+            self.empty_state_message = ""
+        elif self.search_query.strip():
+            self.empty_state_message = (
+                f'No plugins match "{self.search_query.strip()}".'
+            )
+        else:
+            self.empty_state_message = "This channel has no plugins yet."
+
+        if (
+            self.show_browser_body
+            and self.loaded
+            and self.packages
+            and all(pkg.installed for pkg in self.packages)
+        ):
+            self.all_installed_notice = (
+                "All plugins in this channel are already installed."
+            )
+        else:
+            self.all_installed_notice = ""
+
+        self.has_selection = self.selected is not None
+        self.show_no_selection = self.show_browser_body and self.selected is None
 
     def _get_title(self):
         if self.is_public:
@@ -339,18 +373,25 @@ class BrowsePluginsModel(HasTraits):
 
     @property
     def is_public(self):
-        """True for the public MicroDrop channel, which never asks for a
-        token."""
+        """True for the public MicroDrop channel, which never asks for a token."""
         return normalize_channel_url(self.channel_url) == normalize_channel_url(
             PLUGIN_CHANNEL_URL
         )
 
+    def _read_installed_state(self):
+        """Return ``(installed_dists, installed_channels)`` for row markers."""
+        installed_dists = package_installer.installed_plugin_dists()
+
+        try:
+            installed_channels = package_installer.installed_package_channels()
+        except InstallError as e:
+            logger.warning(f"could not read installed package channels: {e}")
+            installed_channels = {}
+
+        return installed_dists, installed_channels
+
     def fetch_data(self):
-        """Worker-thread safe: return (packages, stale). Does NOT touch traits.
-        Tries the channel; on failure falls back to its app-data cache —
-        except when an added channel refused access (ChannelAccessError
-        propagates, so the tab can ask for a token) or was not found
-        (ChannelNotFoundError propagates, so the tab can say so)."""
+        """Worker-thread safe: return (packages, stale). Does NOT touch traits."""
         try:
             return package_installer.search_channel(self.channel_url), False
 
@@ -366,13 +407,7 @@ class BrowsePluginsModel(HasTraits):
         return package_installer.read_cached_index(self.channel_url), True
 
     def do_sign_in(self, token):
-        """Worker-thread safe: verify ``token`` against the channel using a
-        temporary credentials file, and save it to pixi's real credential
-        store only after the listing succeeds; return (packages, False).
-
-        A refused token (ChannelAccessError), missing channel
-        (ChannelNotFoundError), or network error leaves the host's saved
-        credential untouched."""
+        """Worker-thread safe: verify ``token`` against the channel and save it."""
         packages = channel_auth.verify_and_sign_in(
             self.channel_url, token, package_installer.search_channel
         )
@@ -380,11 +415,7 @@ class BrowsePluginsModel(HasTraits):
         return packages, False
 
     def do_sign_in_with_browser(self, cancel=None):
-        """Worker-thread safe: sign in to the channel's host in the browser
-        and list the channel again; return (packages, False), (None, False)
-        when sign-in succeeded just as cancel arrived, or None when cancelled
-        before sign-in succeeded. A channel the signed-in account still cannot
-        see raises ChannelAccessError."""
+        """Worker-thread safe: sign in to the channel's host in the browser."""
         if cancel is None:
             signed_in = channel_auth.sign_in_to_channel_with_browser(self.channel_url)
         else:
@@ -401,25 +432,20 @@ class BrowsePluginsModel(HasTraits):
         return package_installer.search_channel(self.channel_url), False
 
     def do_sign_out(self):
-        """Worker-thread safe: remove the credential of the channel's host —
-        for every channel on it — and list the channel again, like
-        ``fetch_data``. A private channel then raises ChannelAccessError, so
-        the tab asks for a sign-in."""
+        """Worker-thread safe: remove the credential of the channel's host."""
         channel_auth.sign_out_of_channel(self.channel_url)
 
         return self.fetch_data()
 
     def take_token(self):
-        """GUI thread: return the typed token, stripped, and clear the
-        field."""
+        """GUI thread: return the typed token, stripped, and clear the field."""
         token = self.token.strip()
         self.token = ""
 
         return token
 
     def show_access_error(self, after_sign_in=False, after_browser_sign_in=False):
-        """GUI thread: the channel refused its listing — empty the list and
-        ask for a sign-in, saying so when one was just refused."""
+        """GUI thread: the channel refused its listing — ask for a sign-in."""
         self._channel_data = []
         self.packages = []
         self.selected = None
@@ -428,6 +454,8 @@ class BrowsePluginsModel(HasTraits):
         self.loading_message = ""
         self.stale = False
         self.stale_message = ""
+        self.has_fetch_error = False
+        self.fetch_error_message = ""
         self.not_found = False
         self.browser_sign_in_pending = False
         self.credentials_rejected = bool(after_sign_in or after_browser_sign_in)
@@ -445,8 +473,7 @@ class BrowsePluginsModel(HasTraits):
             self.access_message = CHANNEL_SIGN_IN_MESSAGE
 
     def show_not_found(self, message):
-        """GUI thread: nothing is at the channel's address — empty the list
-        and show ``message``, without a sign-in prompt."""
+        """GUI thread: nothing is at the channel's address."""
         self._channel_data = []
         self.packages = []
         self.selected = None
@@ -455,97 +482,108 @@ class BrowsePluginsModel(HasTraits):
         self.loading_message = ""
         self.stale = False
         self.stale_message = ""
+        self.has_fetch_error = False
+        self.fetch_error_message = ""
         self.not_found = True
         self.credentials_rejected = False
         self.browser_sign_in_pending = False
         self.needs_sign_in = False
         self.access_message = message
 
+    def show_fetch_error(self, message):
+        """GUI thread: show a centered error explanation with Retry when no
+        usable package list exists."""
+        self._channel_data = []
+        self.packages = []
+        self.selected = None
+        self.loaded = True
+        self.loading = False
+        self.loading_message = ""
+        self.has_fetch_error = True
+        self.fetch_error_message = message
+
     def mark_for_reload(self):
-        """GUI thread: clear any sign-in prompt and mark the tab unloaded so
-        the next visit or refresh lists it again without showing a dialog."""
+        """GUI thread: clear any sign-in prompt and mark the tab unloaded."""
         self.loaded = False
         self.loading = False
         self.loading_message = ""
         self.stale = False
         self.stale_message = ""
+        self.has_fetch_error = False
+        self.fetch_error_message = ""
         self.not_found = False
         self.credentials_rejected = False
         self.browser_sign_in_pending = False
         self.needs_sign_in = False
         self.access_message = ""
 
-    @observe("selected")
+    @observe("selected,selected:version,details_css")
     def _update_details(self, event):
-        """Auto-fill the details panel for the selected row (selection happens
-        on the GUI thread). Blank when nothing is selected."""
-        self.details_text = (
-            format_details_html(self.selected.raw) if self.selected else ""
+        """Fill the details pane for the selected row (blank when none)."""
+        pkg = self.selected
+        self.has_selection = pkg is not None
+        self.show_no_selection = self.show_browser_body and pkg is None
+
+        if pkg is None:
+            self.details_text = ""
+            self.details_summary_html = ""
+            self.details_metadata_html = ""
+            self.can_install_selection = False
+            self.install_button_label = "Install"
+
+            return
+
+        self.details_text = format_details_html(pkg.raw, stylesheet=self.details_css)
+        self.details_summary_html = format_summary_html(
+            pkg.raw,
+            channel_label=self.title,
+            status_text=pkg.status_text,
+            version=pkg.version,
+            stylesheet=self.details_css,
+        )
+        self.details_metadata_html = format_metadata_html(
+            pkg.raw, stylesheet=self.details_css
+        )
+        self.can_install_selection = not pkg.installed
+        self.install_button_label = (
+            f"Install {pkg.version}" if pkg.version else "Install"
         )
 
     def set_packages(self, data, stale):
-        """GUI thread: build one row per package + flags."""
+        """GUI thread: build one row per package + installed/update markers."""
         self.stale = stale
         self.stale_message = "Offline, showing cached packages." if stale else ""
         self._channel_data = list(data)
-        self.packages = self._rows_from(data)
-        self.loaded = True
-        self.loading = False
-        self.loading_message = ""
+        self.has_fetch_error = False
+        self.fetch_error_message = ""
         self.not_found = False
         self.credentials_rejected = False
         self.browser_sign_in_pending = False
         self.needs_sign_in = False
         self.access_message = ""
+        self.loaded = True
+        self.loading = False
+        self.loading_message = ""
+        self.packages = self._rows_from(data)
 
     def drop_installed(self):
-        """GUI thread: rebuild the rows against the CURRENT installed set.
-
-        Call after an install so the package just installed leaves the list.
-        Deliberately does NOT re-fetch: the channel still offers exactly what
-        it did a moment ago — the only thing that changed is what is installed,
-        and ``_rows_from`` re-reads that itself.
-
-        Re-selects by NAME rather than keeping the old object: ``_rows_from``
-        builds fresh AvailablePackage rows every call, so an identity check
-        would drop a selection that is still perfectly valid."""
+        """GUI thread: rebuild the rows against the CURRENT installed set
+        without re-fetching."""
         keep = self.selected.name if self.selected else ""
         self.packages = self._rows_from(self._channel_data)
         self.selected = next((p for p in self.packages if p.name == keep), None)
 
     def _rows_from(self, data):
-        """One AvailablePackage per channel package name, **excluding packages
-        already installed** (this window is for installing new ones). ``version``
-        defaults to the latest; ``available_versions`` holds every channel
-        version (newest first) for the dropdown."""
-        installed = set(package_installer.installed_plugin_dists())
-        by_name = {}
-        for pkg in data:
-            name = pkg.get("name")
-            if not name or name in installed:
-                continue
-            by_name.setdefault(name, []).append(pkg)
-        rows = []
-        for name in sorted(by_name):
-            pkgs = sorted(
-                by_name[name],
-                key=lambda p: _version_key(p.get("version", "")),
-                reverse=True,
-            )
-            latest = pkgs[0]
-            rows.append(
-                AvailablePackage(
-                    name=name,
-                    version=str(latest.get("version", "")),
-                    available_versions=[str(p.get("version", "")) for p in pkgs],
-                    raw=latest,
-                )
-            )
-        return rows
+        """One AvailablePackage per channel package name, with Installed /
+        Update available markers."""
+        installed_dists, installed_channels = self._read_installed_state()
+
+        return build_package_rows(
+            data, self.channel_url, installed_dists, installed_channels
+        )
 
     def do_install(self, name, version=None):
-        """Worker-thread safe: install the package (optionally a specific
-        version) via package_installer (no trait mutation)."""
+        """Worker-thread safe: install the package via package_installer."""
         return package_installer.install_from_channel(
             name, self.channel_url, version=version
         )

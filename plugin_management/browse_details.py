@@ -46,6 +46,10 @@ def version_key(version):
     return tuple(parts)
 
 
+def _esc(value):
+    return html.escape(str(value if value is not None else ""))
+
+
 # Fallback CSS when rendered without a Qt palette (e.g. Qt-free unit tests).
 DEFAULT_DETAILS_CSS = (
     "body { font-family: sans-serif; font-size: 10pt; margin: 10px; }"
@@ -59,36 +63,107 @@ DEFAULT_DETAILS_CSS = (
 )
 
 
-def format_details_html(raw, *, channel_label="", status_note="", stylesheet=""):
-    """Render a package's human-readable details as themed HTML.
+def format_summary_html(
+    raw, *, channel_label="", status_text="", version="", stylesheet=""
+):
+    """Render human-readable package details (name, version, channel, status,
+    size, release date, dependencies) without technical hashes or raw URLs."""
+    name = raw.get("name", "") or ""
+    ver = version or str(raw.get("version", ""))
+    meta_parts = [p for p in (f"Version {ver}" if ver else "", channel_label) if p]
+    meta_html = (
+        f"<p class='meta'>{_esc(' · '.join(meta_parts))}</p>" if meta_parts else ""
+    )
+    status_html = (
+        f"<p><span class='chip'>{_esc(status_text)}</span></p>" if status_text else ""
+    )
 
-    Technical metadata (hashes, build id, filename, raw URL) is formatted
-    separately by :func:`format_technical_metadata_html` for a collapsed
-    TraitsUI group, though callers that only call ``format_details_html(raw)``
-    still receive complete, escaped metadata when ``stylesheet`` is omitted.
-    """
+    rows = []
+    size_str = format_size(raw.get("size"))
 
-    def esc(value):
-        return html.escape(str(value if value is not None else ""))
+    if size_str:
+        rows.append(("Download size", _esc(size_str)))
 
+    ts_str = format_timestamp(raw.get("timestamp"))
+
+    if ts_str:
+        rows.append(("Published", _esc(ts_str)))
+
+    table_html = ""
+
+    if rows:
+        row_html = "".join(
+            f"<tr><th>{label}</th><td>{value}</td></tr>" for label, value in rows
+        )
+        table_html = f"<table>{row_html}</table>"
+
+    depends = raw.get("depends") or []
+    deps_html = ""
+
+    if depends:
+        items = "".join(f"<li>{_esc(dep)}</li>" for dep in depends)
+        deps_html = f"<h3>Dependencies</h3><ul class='deps'>{items}</ul>"
+
+    css_text = stylesheet or DEFAULT_DETAILS_CSS
+
+    return (
+        f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        f"<style>{css_text}</style></head><body>"
+        f"<h2>{_esc(name)}</h2>{meta_html}{status_html}{table_html}{deps_html}"
+        f"</body></html>"
+    )
+
+
+def format_metadata_html(raw, *, stylesheet=""):
+    """Render technical package metadata (build id, subdir, noarch, filename,
+    hashes, clickable raw URL) for the collapsed Package metadata section."""
+    fn = raw.get("fn", "") or ""
+    url = raw.get("url", "") or ""
+    url_html = f'<a href="{_esc(url)}">{_esc(url)}</a>' if url else ""
+    rows = [
+        ("Build", _esc(raw.get("build", ""))),
+        ("Subdir", _esc(raw.get("subdir", ""))),
+        ("NoArch", _esc(raw.get("noarch", "") or "")),
+        ("File Name", _esc(fn)),
+        ("MD5", _esc(raw.get("md5", ""))),
+        ("SHA256", _esc(raw.get("sha256", ""))),
+        ("URL", url_html),
+    ]
+    row_html = "".join(
+        f"<tr><th>{label}</th><td class='mono'>{value}</td></tr>"
+        for label, value in rows
+        if value
+    )
+    css_text = stylesheet or DEFAULT_DETAILS_CSS
+
+    return (
+        f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        f"<style>{css_text}</style></head><body>"
+        f"<table>{row_html}</table>"
+        f"</body></html>"
+    )
+
+
+def format_details_html(raw, *, stylesheet=""):
+    """Render a package's full metadata as a single HTML document."""
     fn = raw.get("fn", "") or ""
     header = (
         fn[: -len(".conda")] if fn.endswith(".conda") else (raw.get("name", "") or "")
     )
     url = raw.get("url", "") or ""
-    url_html = f'<a href="{esc(url)}">{esc(url)}</a>' if url else ""
+    url_html = f'<a href="{_esc(url)}">{_esc(url)}</a>' if url else ""
     rows = [
-        ("Name", esc(raw.get("name", ""))),
-        ("Version", esc(raw.get("version", ""))),
-        ("Build", esc(raw.get("build", ""))),
-        ("Size", esc(format_size(raw.get("size")))),
-        ("Timestamp", esc(format_timestamp(raw.get("timestamp")))),
-        ("Subdir", esc(raw.get("subdir", ""))),
-        ("NoArch", esc(raw.get("noarch", "") or "")),
-        ("File Name", esc(fn)),
+        ("Name", _esc(raw.get("name", ""))),
+        ("Version", _esc(raw.get("version", ""))),
+        ("Build", _esc(raw.get("build", ""))),
+        ("Size", _esc(format_size(raw.get("size")))),
+        ("Timestamp", _esc(format_timestamp(raw.get("timestamp")))),
+        ("Subdir", _esc(raw.get("subdir", ""))),
+        ("NoArch", _esc(raw.get("noarch", "") or "")),
+        ("File Name", _esc(fn)),
         ("URL", url_html),
-        ("MD5", esc(raw.get("md5", ""))),
-        ("SHA256", esc(raw.get("sha256", ""))),
+        ("MD5", _esc(raw.get("md5", ""))),
+        ("SHA256", _esc(raw.get("sha256", ""))),
     ]
     row_html = "".join(
         f"<tr><th>{label}</th><td>{value}</td></tr>" for label, value in rows
@@ -97,20 +172,14 @@ def format_details_html(raw, *, channel_label="", status_note="", stylesheet="")
     deps_html = ""
 
     if depends:
-        items = "".join(f"<li>{esc(d)}</li>" for d in depends)
+        items = "".join(f"<li>{_esc(dep)}</li>" for dep in depends)
         deps_html = f"<h3>Dependencies</h3><ul class='deps'>{items}</ul>"
 
     css_text = stylesheet or DEFAULT_DETAILS_CSS
-    subtitle_parts = [p for p in (channel_label, status_note) if p]
-    subtitle_html = (
-        f"<p class='meta'>{esc(' · '.join(subtitle_parts))}</p>"
-        if subtitle_parts
-        else ""
-    )
 
     return (
         f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
         f"<style>{css_text}</style></head><body>"
-        f"<h2>{esc(header)}</h2>{subtitle_html}<table>{row_html}</table>{deps_html}"
+        f"<h2>{_esc(header)}</h2><table>{row_html}</table>{deps_html}"
         f"</body></html>"
     )

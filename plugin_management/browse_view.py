@@ -10,8 +10,8 @@
 
 """TraitsUI layout for the Browse Plugins window: permanent channel tab strip,
 compact per-channel header with contextual inline authentication/status panels,
-package table + details pane. Pure presentation — the controller handles
-actions and the models supply the data.
+searchable package table with column headings and installed/update markers, and
+a themed details pane with collapsed technical metadata.
 """
 
 # Enthought library imports.
@@ -26,6 +26,7 @@ from traitsui.api import (
     ListEditor,
     OKCancelButtons,
     TableEditor,
+    TextEditor,
     UItem,
     VGroup,
     View,
@@ -33,6 +34,7 @@ from traitsui.api import (
 )
 
 # Microdrop style imports.
+from microdrop_style.colors import INFO_COLOR, SUCCESS_COLOR
 from microdrop_style.icons.icons import ICON_COPY, ICON_MORE_VERT, ICON_REFRESH
 
 # Microdrop utils imports.
@@ -53,27 +55,56 @@ from .dialog_styles import (
 )
 
 install_action = Action(
-    name="Install", action="install_selected", enabled_when="not object.busy"
+    name="Install",
+    action="install_selected",
+    enabled_when="object.can_install_selected",
 )
 close_action = Action(name="Close", action="do_close")
 
+
+class PackageStatusColumn(ObjectColumn):
+    """Read-only status marker: 'Installed' or 'Update available (<ver>)'."""
+
+    def get_value(self, object):
+        if object.update_available:
+            return f"↑ {object.update_target_version}"
+
+        if object.installed:
+            return "✓ Installed"
+
+        return ""
+
+    def get_text_color(self, object):
+        if object.update_available:
+            return INFO_COLOR
+
+        if object.installed:
+            return SUCCESS_COLOR
+
+        return super().get_text_color(object)
+
+    def get_tooltip(self, object):
+        return object.status_text or ""
+
+
 _packages_table = TableEditor(
     columns=[
-        ObjectColumn(name="name", label="Name", editable=False),
+        ObjectColumn(name="name", label="Package", editable=False),
         EnumSelectColumn(
             name="version", label="Version", values_name="available_versions"
         ),
+        PackageStatusColumn(name="status_text", label="Status", editable=False),
     ],
     selected="selected",
     selection_mode="row",
     editable=True,
-    show_column_labels=False,
+    show_column_labels=True,
+    auto_size=True,
 )
 
 
 def _channel_header_group():
-    """Compact two-line channel identity header: title + status + actions on
-    line 1, muted URL + copy icon on line 2."""
+    """Compact two-line channel identity header."""
     return VGroup(
         HGroup(
             UItem("title", style="readonly", style_sheet=section_title_css()),
@@ -136,8 +167,8 @@ def _channel_header_group():
 
 
 def _contextual_banners_group():
-    """Inline panels shown only when a channel needs sign-in, is waiting on
-    browser sign-in, was not found, or is showing cached offline data."""
+    """Inline panels for sign-in, browser pending, not found, offline, and
+    unrecoverable fetch errors."""
     auth_panel = VGroup(
         Label("Sign in to access this channel", style_sheet=subsection_title_css()),
         UItem(
@@ -224,7 +255,138 @@ def _contextual_banners_group():
         visible_when="show_offline_banner",
     )
 
-    return VGroup(auth_panel, browser_pending_panel, not_found_panel, offline_banner)
+    fetch_error_panel = VGroup(
+        spring,
+        HGroup(
+            spring,
+            Label("Could not load channel", style_sheet=status_label_css("error")),
+            spring,
+        ),
+        HGroup(
+            spring,
+            UItem("fetch_error_message", style="readonly"),
+            spring,
+        ),
+        HGroup(
+            spring,
+            UItem("retry_fetch", style_sheet=outlined_button_css()),
+            spring,
+        ),
+        spring,
+        visible_when="has_fetch_error",
+    )
+
+    return VGroup(
+        auth_panel,
+        browser_pending_panel,
+        not_found_panel,
+        offline_banner,
+        fetch_error_panel,
+    )
+
+
+def _package_browser_group():
+    """Search bar + loading line + master/detail split with empty states and
+    collapsed technical metadata."""
+    search_bar = HGroup(
+        UItem(
+            "search_query",
+            editor=TextEditor(placeholder="Search plugins…"),
+        ),
+        UItem(
+            "package_count_label",
+            style="readonly",
+            style_sheet=muted_label_css(),
+        ),
+    )
+
+    left_pane = VGroup(
+        UItem(
+            "filtered_packages",
+            editor=_packages_table,
+            visible_when="show_table",
+        ),
+        VGroup(
+            spring,
+            HGroup(
+                spring,
+                UItem(
+                    "empty_state_message",
+                    style="readonly",
+                    style_sheet=muted_label_css(),
+                ),
+                spring,
+            ),
+            spring,
+            visible_when="show_empty_state",
+        ),
+    )
+
+    right_pane = VGroup(
+        VGroup(
+            spring,
+            HGroup(
+                spring,
+                Label(
+                    "Select a plugin to see its details.",
+                    style_sheet=muted_label_css(),
+                ),
+                spring,
+            ),
+            spring,
+            visible_when="show_no_selection",
+        ),
+        VGroup(
+            HGroup(
+                UItem(
+                    "install_current",
+                    editor=ButtonEditor(label_value="install_button_label"),
+                    style_sheet=primary_button_css(),
+                    visible_when="can_install_selection",
+                    enabled_when="can_install_selection and not busy",
+                ),
+                spring,
+            ),
+            UItem(
+                "details_summary_html",
+                style="custom",
+                editor=HTMLEditor(open_externally=True),
+            ),
+            HGroup(
+                UItem(
+                    "toggle_metadata",
+                    editor=ButtonEditor(label_value="metadata_toggle_label"),
+                    style_sheet=link_button_css(),
+                ),
+                spring,
+            ),
+            UItem(
+                "details_metadata_html",
+                style="custom",
+                editor=HTMLEditor(open_externally=True),
+                visible_when="metadata_expanded",
+            ),
+            visible_when="has_selection",
+        ),
+    )
+
+    return VGroup(
+        search_bar,
+        UItem(
+            "loading_message",
+            style="readonly",
+            visible_when="loading",
+            style_sheet=status_label_css("info"),
+        ),
+        UItem(
+            "all_installed_notice",
+            style="readonly",
+            visible_when="all_installed_notice",
+            style_sheet=muted_label_css(),
+        ),
+        HSplit(left_pane, right_pane),
+        visible_when="show_browser_body",
+    )
 
 
 def make_channel_page_view():
@@ -233,14 +395,7 @@ def make_channel_page_view():
         VGroup(
             _channel_header_group(),
             _contextual_banners_group(),
-            HSplit(
-                UItem("packages", editor=_packages_table),
-                UItem(
-                    "details_text",
-                    style="custom",
-                    editor=HTMLEditor(open_externally=True),
-                ),
-            ),
+            _package_browser_group(),
         )
     )
 
@@ -269,8 +424,8 @@ def make_browse_view():
         ),
         buttons=[install_action, close_action],
         title="Browse Plugins",
-        width=780,
-        height=520,
+        width=820,
+        height=540,
         resizable=True,
         kind="livemodal",
     )

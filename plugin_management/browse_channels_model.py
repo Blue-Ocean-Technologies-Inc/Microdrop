@@ -114,6 +114,9 @@ class BrowseChannelsModel(HasTraits):
     #: True while the shown tab has a token sign-in in flight (gates Refresh).
     selected_tab_signing_in = Bool(False)
 
+    #: True when the footer Install button may act on the selected row.
+    can_install_selected = Bool(False)
+
     def _jobs_default(self):
         return PluginJobsModel()
 
@@ -123,10 +126,26 @@ class BrowseChannelsModel(HasTraits):
             self.status_text = self.jobs.status_text
 
         self._update_tab_labels()
+        self._update_can_install()
+
+    def _update_can_install(self):
+        tab = self.selected_tab
+        pkg = tab.selected if tab is not None else None
+        self.can_install_selected = (
+            not self.busy and pkg is not None and not pkg.installed
+        )
 
     @observe("tabs,tabs:items")
     def _on_tabs_changed(self, event):
         self._update_tab_labels()
+        self._update_can_install()
+
+    def _update_can_install(self):
+        tab = self.selected_tab
+        pkg = tab.selected if tab is not None else None
+        self.can_install_selected = (
+            not self.busy and pkg is not None and not pkg.installed
+        )
 
     def _update_tab_labels(self):
         """Set ``tab_label`` on every tab, disambiguating identical names with
@@ -153,6 +172,7 @@ class BrowseChannelsModel(HasTraits):
     @observe("jobs:busy")
     def _on_jobs_busy(self, event):
         self.busy = bool(event.new)
+        self._update_can_install()
 
     @observe("jobs:status_text")
     def _on_jobs_status_text(self, event):
@@ -164,6 +184,14 @@ class BrowseChannelsModel(HasTraits):
         self.selected_tab_signing_in = (
             bool(tab.signing_in) if tab is not None else False
         )
+        self._update_can_install()
+
+    @observe("selected_tab:selected,selected_tab:selected:installed,busy")
+    def _on_install_eligibility_changed(self, event):
+        for tab in self.tabs:
+            tab.busy = self.busy
+
+        self._update_can_install()
 
     @observe("selected_tab:signing_in")
     def _on_selected_tab_signing_in(self, event):
