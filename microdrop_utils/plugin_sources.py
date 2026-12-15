@@ -66,6 +66,10 @@ _PREFIX_DEV_WEBSITE_PATH = re.compile(r"^/(?:channels/)?@([^/]+)/([^/]+)(?:/.*)?
 _PEP503_RUN = re.compile(r"[-_.]+")
 
 
+#: Marks the stub standing in for an unreadable ``conda-meta`` record.
+UNREADABLE_RECORD_KEY = "_unreadable"
+
+
 class ProvenanceError(RuntimeError):
     """Raised when strict conda-meta provenance cannot be determined."""
 
@@ -173,7 +177,11 @@ def read_conda_meta(env_prefix=None, *, strict=False, package_names=None):
     """Read JSON records in ``conda-meta`` (all, or filtered by ``package_names``).
 
     Raises ``ProvenanceError`` when the directory is missing/unreadable or,
-    with ``strict=True``, when any matching record is unreadable or malformed.
+    with ``strict=True`` and no ``package_names``, when any record is
+    unreadable or malformed. With ``package_names``, an unreadable or
+    malformed record becomes a stub carrying only the name from its filename
+    (and ``UNREADABLE_RECORD_KEY``), so only that package loses its
+    provenance.
     """
     meta_dir = conda_meta_dir(env_prefix)
 
@@ -194,11 +202,15 @@ def read_conda_meta(env_prefix=None, *, strict=False, package_names=None):
     records = []
 
     for path in entries:
+        stem_name = ""
+
         if wanted is not None:
             parts = path.stem.rsplit("-", 2)
 
             if len(parts) != 3 or normalize_package_name(parts[0]) not in wanted:
                 continue
+
+            stem_name = parts[0]
 
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -206,20 +218,21 @@ def read_conda_meta(env_prefix=None, *, strict=False, package_names=None):
         except (OSError, ValueError) as error:
             logger.warning(f"could not read conda-meta record {path}: {error}")
 
-            if strict:
-                raise ProvenanceError(
-                    f"could not read conda-meta record {path}: {error}"
-                ) from error
+            data = None
+
+        if isinstance(data, dict) and isinstance(data.get("name"), str):
+            if wanted is None or normalize_package_name(data["name"]) in wanted:
+                records.append(data)
 
             continue
 
-        if isinstance(data, dict) and data.get("name"):
-            if wanted is None or normalize_package_name(data["name"]) in wanted:
-                records.append(data)
-        elif strict:
+        if data is not None:
             logger.warning(f"malformed conda-meta record {path}")
 
-            raise ProvenanceError(f"malformed conda-meta record {path}")
+        if stem_name:
+            records.append({"name": stem_name, UNREADABLE_RECORD_KEY: True})
+        elif strict:
+            raise ProvenanceError(f"unreadable or malformed conda-meta record {path}")
 
     return records
 
@@ -286,17 +299,24 @@ def installed_package_dependencies(
     env_prefix=None, *, package_names=None, strict=False
 ):
     """Return ``{normalized_pkg_name: set(normalized_dep_names)}`` from
-    ``conda-meta`` records."""
+    ``conda-meta`` records. A package whose record or ``depends`` is
+    unreadable is left out, so callers can lock that package alone; only
+    ``strict`` without ``package_names`` raises instead."""
     deps_map = {}
 
     for record in read_conda_meta(
         env_prefix, strict=strict, package_names=package_names
     ):
         norm = normalize_package_name(record["name"])
-        raw_depends = record.get("depends") or ()
+        raw_depends = record.get("depends") or []
+
+        if record.get(UNREADABLE_RECORD_KEY):
+            continue
 
         if not isinstance(raw_depends, list):
-            if strict:
+            logger.warning(f"malformed depends for '{record['name']}'")
+
+            if strict and package_names is None:
                 raise ProvenanceError(f"malformed depends for '{record['name']}'")
 
             continue

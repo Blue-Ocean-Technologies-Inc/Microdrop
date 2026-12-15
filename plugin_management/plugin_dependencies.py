@@ -71,9 +71,10 @@ def _conda_meta_entry(path):
     return str(conda_name), str(version), deps
 
 
-def _read_plugin_conda_meta(prefix, wanted_norms):
+def _read_plugin_conda_meta(prefix, wanted_norms, *, skip_unreadable=False):
     """Return ``{norm: (conda_name, version, deps)}`` for ``wanted_norms``
-    under ``<prefix>/conda-meta``, or None if unreadable."""
+    under ``<prefix>/conda-meta``, or None if unreadable. With
+    ``skip_unreadable`` an unreadable record is left out instead."""
     meta_dir = Path(prefix) / "conda-meta"
 
     if not meta_dir.is_dir():
@@ -90,6 +91,9 @@ def _read_plugin_conda_meta(prefix, wanted_norms):
                 continue
 
             entry = _conda_meta_entry(path)
+
+            if entry is None and skip_unreadable:
+                continue
 
             if entry is None:
                 return None
@@ -183,10 +187,13 @@ def removable_plugin_dependencies(
 def dependent_plugins(name, installed_plugins, prefix=sys.prefix):
     """Return sorted conda names of installed plugin packages that depend on
     ``name`` directly or transitively, or None when conda metadata cannot be
-    read."""
+    read. An unreadable record is skipped: the access gate locks that plugin
+    itself, so it must not lock every other plugin through this lookup."""
     plugin_norms = {normalize_package_name(dist) for dist in installed_plugins}
     target = normalize_package_name(name)
-    meta = _read_plugin_conda_meta(prefix, plugin_norms | {target})
+    meta = _read_plugin_conda_meta(
+        prefix, plugin_norms | {target}, skip_unreadable=True
+    )
 
     if meta is None:
         return None

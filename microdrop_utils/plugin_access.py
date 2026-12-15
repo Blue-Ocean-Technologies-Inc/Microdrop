@@ -343,6 +343,9 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
                 if not dep_status["authorized"]:
                     return dep_name
 
+                if dep_norm not in self._package_dependencies:
+                    return dep_name
+
             stack.extend(self._package_dependencies.get(dep_norm, ()))
 
         return ""
@@ -357,7 +360,10 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
         if not is_conda_distribution(dist_name, self._package_channels):
             return own
 
-        if self._package_dependencies is None:
+        if (
+            self._package_dependencies is None
+            or normalize_package_name(dist_name) not in self._package_dependencies
+        ):
             return _decision(
                 False,
                 own["channel_url"],

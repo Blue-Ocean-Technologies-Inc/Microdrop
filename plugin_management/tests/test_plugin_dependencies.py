@@ -322,15 +322,7 @@ def test_dependent_plugins_none(tmp_path):
     assert result == []
 
 
-@pytest.mark.parametrize("malformed", [False, True])
-def test_dependent_plugins_unreadable_conda_meta_returns_none(tmp_path, malformed):
-    if malformed:
-        meta_dir = tmp_path / "conda-meta"
-        meta_dir.mkdir()
-        (meta_dir / "heater-microdrop-plugin-1.10.1-py_0.json").write_text(
-            "{not json", encoding="utf-8"
-        )
-
+def test_dependent_plugins_missing_conda_meta_returns_none(tmp_path):
     result = plugin_dependencies.dependent_plugins(
         "heater-microdrop-plugin",
         ["lights-and-heater", "heater-microdrop-plugin"],
@@ -338,3 +330,24 @@ def test_dependent_plugins_unreadable_conda_meta_returns_none(tmp_path, malforme
     )
 
     assert result is None
+
+
+def test_dependent_plugins_skips_an_unrelated_unreadable_record(tmp_path):
+    _write_conda_meta(
+        tmp_path,
+        "lights-and-heater",
+        "1.0.0",
+        depends=["heater-microdrop-plugin >=1.10.0,<2"],
+    )
+    _write_conda_meta(tmp_path, "heater-microdrop-plugin", "1.10.1")
+    (tmp_path / "conda-meta" / "broken-plugin-1.0.0-py_0.json").write_text(
+        "{not json", encoding="utf-8"
+    )
+
+    result = plugin_dependencies.dependent_plugins(
+        "heater-microdrop-plugin",
+        ["lights-and-heater", "heater-microdrop-plugin", "broken-plugin"],
+        prefix=tmp_path,
+    )
+
+    assert result == ["lights-and-heater"]

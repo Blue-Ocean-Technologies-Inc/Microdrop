@@ -190,3 +190,34 @@ def test_undecodable_manifest_skips_only_its_own_entry_point():
     assert spec_to_dist == {"priv_pkg.plugin:PrivatePlugin": "priv-plugin"}
     assert module_to_dist["bad_pkg"] == "bad-plugin"
     assert plugin_dists == {"bad-plugin", "priv-plugin"}
+
+
+def test_bad_record_becomes_a_stub_when_package_names_are_given(tmp_path):
+    meta_dir = tmp_path / "conda-meta"
+    _write_meta(
+        meta_dir,
+        "good-plugin-1.0-py_0.json",
+        {"name": "good-plugin", "channel": "https://prefix.dev/org/lab"},
+    )
+    _write_meta(
+        meta_dir,
+        "odd-plugin-1.0-py_0.json",
+        {"name": "odd-plugin", "channel": "https://prefix.dev/org/lab", "depends": 1},
+    )
+    (meta_dir / "bad-plugin-1.0-py_0.json").write_text("{not json", encoding="utf-8")
+    names = ["good-plugin", "odd-plugin", "bad-plugin"]
+
+    channels = ps.installed_package_channels(
+        tmp_path, strict=True, include_unknown=True, package_names=names
+    )
+    deps = ps.installed_package_dependencies(tmp_path, strict=True, package_names=names)
+
+    assert channels == {
+        "good-plugin": "https://prefix.dev/org/lab",
+        "odd-plugin": "https://prefix.dev/org/lab",
+        "bad-plugin": "",
+    }
+    assert deps == {"good-plugin": set()}
+
+    with pytest.raises(ps.ProvenanceError):
+        ps.installed_package_channels(tmp_path, strict=True)

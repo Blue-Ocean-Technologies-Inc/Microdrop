@@ -12,6 +12,7 @@
 IsolatingPluginManager final guard."""
 
 # Standard library imports.
+import json
 from datetime import datetime, timedelta, timezone
 
 # Enthought library imports.
@@ -22,6 +23,10 @@ from microdrop_utils.deferred_plugins import DeferredPlugin
 from microdrop_utils.isolating_plugin_manager import IsolatingPluginManager
 from microdrop_utils.json_state_file import write_json_state
 from microdrop_utils.plugin_access import ActivationGate
+from microdrop_utils.plugin_sources import (
+    installed_package_channels,
+    installed_package_dependencies,
+)
 
 PRIVATE_CHANNEL = "https://prefix.dev/org/lab"
 PUBLIC_CHANNEL = "https://prefix.dev/microdrop-plugins"
@@ -39,15 +44,17 @@ class _FakeClock:
 
 
 def _make_gate(tmp_path, clock, *, channels_map=None, ownership=None):
+    if channels_map is None:
+        channels_map = {"priv-plugin": PRIVATE_CHANNEL, "pub-plugin": PUBLIC_CHANNEL}
+
     return ActivationGate(
         environment_id="env-local",
         state_path=tmp_path / "plugin_access.json",
         clock=clock,
-        package_channels_provider=lambda _names=None: (
-            channels_map
-            if channels_map is not None
-            else {"priv-plugin": PRIVATE_CHANNEL, "pub-plugin": PUBLIC_CHANNEL}
-        ),
+        package_channels_provider=lambda _names=None: channels_map,
+        package_dependencies_provider=lambda _names=None: {
+            name: set() for name in channels_map
+        },
         ownership_provider=lambda: (
             ownership
             if ownership is not None
@@ -358,3 +365,41 @@ def test_isolating_plugin_manager_withdraws_denied_plugin_without_failure(tmp_pa
     assert plugin.started is False
     assert app.get_plugin("locked.plugin") is None
     assert manager.load_status.get_record("locked.plugin") is None
+
+
+def test_bad_conda_record_locks_only_its_own_plugin(tmp_path):
+    meta_dir = tmp_path / "conda-meta"
+    meta_dir.mkdir()
+    (meta_dir / "pub-plugin-1.0-py_0.json").write_text(
+        json.dumps({"name": "pub-plugin", "channel": PUBLIC_CHANNEL, "depends": []}),
+        encoding="utf-8",
+    )
+    (meta_dir / "odd-plugin-1.0-py_0.json").write_text(
+        json.dumps({"name": "odd-plugin", "channel": PUBLIC_CHANNEL, "depends": 1}),
+        encoding="utf-8",
+    )
+    (meta_dir / "bad-plugin-1.0-py_0.json").write_text("{not json", encoding="utf-8")
+    gate = ActivationGate(
+        environment_id="env-local",
+        state_path=tmp_path / "plugin_access.json",
+        clock=_FakeClock(),
+        package_channels_provider=lambda names: installed_package_channels(
+            tmp_path, strict=True, include_unknown=True, package_names=names
+        ),
+        package_dependencies_provider=lambda names: installed_package_dependencies(
+            tmp_path, strict=True, package_names=names
+        ),
+        ownership_provider=lambda: (
+            {},
+            {},
+            {"pub-plugin", "odd-plugin", "bad-plugin", "editable-plugin"},
+        ),
+    )
+
+    bad = gate.distribution_status("bad-plugin")
+    odd = gate.distribution_status("odd-plugin")
+
+    assert bad["reason"] == "Source channel could not be determined."
+    assert odd["reason"] == "Plugin dependency information could not be read."
+    assert gate.is_distribution_authorized("pub-plugin") is True
+    assert gate.is_distribution_authorized("editable-plugin") is True

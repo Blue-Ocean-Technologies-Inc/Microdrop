@@ -51,7 +51,9 @@ def _gate(tmp_path, **providers):
         "state_path": state_path,
         "ownership_provider": _ownership,
         "package_channels_provider": _channels,
-        "package_dependencies_provider": lambda names=None: {},
+        "package_dependencies_provider": lambda names=None: {
+            name: set() for name in _channels()
+        },
     }
     traits.update(providers)
 
