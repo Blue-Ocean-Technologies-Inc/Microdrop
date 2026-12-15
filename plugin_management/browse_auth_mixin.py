@@ -15,7 +15,7 @@ import threading
 
 # Enthought library imports.
 from pyface.api import GUI
-from traits.api import observe
+from traits.api import HasTraits, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import error as error_dialog
@@ -29,7 +29,7 @@ from .browse_qt_helpers import read_clipboard_text, sync_tab_disclosure_tooltips
 from .errors import ChannelAccessError, ChannelNotFoundError
 
 
-class BrowseAuthMixin:
+class BrowseAuthMixin(HasTraits):
     """Mixin handling token sign-in, token paste, and browser sign-in for
     ``BrowseChannelsController``."""
 
