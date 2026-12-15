@@ -27,7 +27,7 @@ import webbrowser
 # Enthought library imports.
 from pyface.api import GUI
 from pyface.qt.QtCore import QTimer
-from pyface.qt.QtWidgets import QSplitter, QWidget
+from pyface.qt.QtWidgets import QPushButton, QSplitter, QWidget
 from pyface.tasks.api import Task
 from traits.api import Any, Bool, Button, Instance, Int, Str, observe
 
@@ -111,6 +111,7 @@ class ManagePluginsController(SafeCancelTableController):
 
     #: Retained Qt event filter for touch sizing, accessibility, and palette.
     _touch_theme_filter = Any()
+    _control = Any()
 
     def _runner(self):
         if self.job_runner is not None:
@@ -138,12 +139,14 @@ class ManagePluginsController(SafeCancelTableController):
     # --- lifecycle: wire per-row installed-package Events -----------------
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
+        self._control = getattr(info.ui, "control", None)
         self.model.details_css = html_theme_css()
-        style_icon_toolbar(info.ui.control)
-        self._tighten_splitters(info.ui.control)
+        style_icon_toolbar(self._control)
+        self._tighten_splitters(self._control)
         self._touch_theme_filter = attach_dialog_touch_theme(
-            info.ui.control, on_refresh=self._on_touch_or_palette_refresh
+            self._control, on_refresh=self._on_touch_or_palette_refresh
         )
+        self._sync_details_tooltip()
 
         if self.auto_load_installed:
             self._load_installed_rows()
@@ -164,6 +167,7 @@ class ManagePluginsController(SafeCancelTableController):
             self._touch_theme_filter = None
 
         self.model.jobs = None
+        self._control = None
 
     @observe("model:jobs:completed")
     def _on_job_completed(self, event):
@@ -221,6 +225,18 @@ class ManagePluginsController(SafeCancelTableController):
         self.details_btn_label = (
             ICON_CHEVRON_RIGHT if self.details_shown else ICON_CHEVRON_LEFT
         )
+        self._sync_details_tooltip()
+
+    def _sync_details_tooltip(self):
+        if self._control is None:
+            return
+
+        tip = "Hide details" if self.details_shown else "Show details"
+
+        for button in self._control.findChildren(QPushButton):
+            if button.toolTip() in ("Show details", "Hide details"):
+                button.setToolTip(tip)
+                button.setAccessibleName(tip)
 
     def _tighten_splitters(self, control):
         """Shrink the Installed Packages HSplit divider and zero the pane inner

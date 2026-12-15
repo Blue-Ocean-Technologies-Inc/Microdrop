@@ -39,6 +39,7 @@ from microdrop_style.icons.icons import (
     ICON_CLOSE,
     ICON_ERROR,
     ICON_MORE_VERT,
+    ICON_PASTE,
     ICON_REFRESH,
     ICON_SEARCH,
     ICON_SYNC,
@@ -176,8 +177,8 @@ def _contextual_banners_group():
             UItem(
                 "toggle_token_panel",
                 editor=ButtonEditor(label_value="token_toggle_glyph"),
-                style_sheet=icon_button_css(20),
-                tooltip="Show / Hide access token",
+                style_sheet=icon_button_css(),
+                tooltip="Show access token",
             ),
             UItem(
                 "token_toggle_label",
@@ -189,6 +190,13 @@ def _contextual_banners_group():
         ),
         HGroup(
             Item("token", label="Access token", enabled_when="not signing_in"),
+            UItem(
+                "paste_token",
+                editor=ButtonEditor(label=ICON_PASTE),
+                style_sheet=icon_button_css(),
+                enabled_when="not signing_in",
+                tooltip="Paste access token",
+            ),
             UItem(
                 "sign_in",
                 style_sheet=primary_button_css(),
@@ -247,7 +255,12 @@ def _contextual_banners_group():
             severity="warning",
         ),
         spring,
-        UItem("retry_fetch", style_sheet=outlined_button_css()),
+        UItem(
+            "retry_fetch",
+            editor=ButtonEditor(label=ICON_REFRESH),
+            style_sheet=icon_button_css(),
+            tooltip="Retry connection",
+        ),
         visible_when="show_offline_banner",
     )
 
@@ -265,6 +278,7 @@ def _contextual_banners_group():
         spring,
         HGroup(
             spring,
+            styled_label(ICON_ERROR, "icon_label", severity="error"),
             styled_label("Could not load channel", "status", severity="error"),
             spring,
         ),
@@ -275,7 +289,12 @@ def _contextual_banners_group():
         ),
         HGroup(
             spring,
-            UItem("retry_fetch", style_sheet=outlined_button_css()),
+            UItem(
+                "retry_fetch",
+                editor=ButtonEditor(label=ICON_REFRESH),
+                style_sheet=icon_button_css(),
+                tooltip="Retry connection",
+            ),
             spring,
         ),
         spring,
@@ -354,8 +373,8 @@ def _package_browser_group():
                 UItem(
                     "toggle_metadata",
                     editor=ButtonEditor(label_value="metadata_toggle_glyph"),
-                    style_sheet=icon_button_css(20),
-                    tooltip="Show / Hide package metadata",
+                    style_sheet=icon_button_css(),
+                    tooltip="Show package metadata",
                 ),
                 styled_label("Package metadata", "muted"),
                 spring,
@@ -366,11 +385,15 @@ def _package_browser_group():
 
     return VGroup(
         search_bar,
-        UItem(
-            "loading_message",
-            style="readonly",
+        HGroup(
+            styled_label(ICON_SYNC, "icon_label", severity="info"),
+            UItem(
+                "loading_message",
+                style="readonly",
+                style_sheet=status_label_css("info"),
+            ),
+            spring,
             visible_when="loading",
-            style_sheet=status_label_css("info"),
         ),
         UItem(
             "all_installed_notice",

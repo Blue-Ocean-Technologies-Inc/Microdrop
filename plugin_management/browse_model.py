@@ -241,6 +241,7 @@ class BrowsePluginsModel(HasTraits):
 
     #: The token being typed. Never saved, logged or put in a message.
     token = Password(transient=True)
+    paste_token = Button()
 
     sign_in = Button("Sign in")
     host = Property(Str, observe="channel_url")

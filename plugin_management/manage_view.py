@@ -89,11 +89,19 @@ _INSTALLED_HELP = (
 
 
 class GroupCheckboxColumn(CustomCheckboxColumn):
-    """Group toggle checkbox using the unified plugin-dialog glyph size."""
+    """Group toggle checkbox using the unified plugin-dialog glyph size and
+    state-aware tooltips."""
 
     def traits_init(self):
         super().traits_init()
         self.text_font = glyph_font(DESKTOP_GLYPH_PX)
+
+    def get_tooltip(self, object):
+        name = getattr(object, "label", "") or getattr(object, "name", "group")
+
+        return (
+            f"Disable {name}" if getattr(object, "enabled", False) else f"Enable {name}"
+        )
 
 
 groups_table = TableEditor(

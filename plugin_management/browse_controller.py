@@ -488,6 +488,57 @@ class BrowseChannelsController(SafeCancelTableController):
             button.setToolTip(text)
             button.setAccessibleName(text)
 
+    @observe("model:tabs:items:paste_token")
+    def _on_paste_token(self, event):
+        tab = event.object
+
+        if tab is None or tab.signing_in:
+            return
+
+        clipboard = QtWidgets.QApplication.clipboard()
+
+        if clipboard is not None:
+            text = clipboard.text().strip()
+
+            if text:
+                tab.token = text
+
+    @observe("model:tabs:items:show_token_field,model:tabs:items:metadata_expanded")
+    def _on_disclosure_toggled(self, event):
+        tab = event.object
+
+        if self._closed or self._tab_widget is None or tab not in self.model.tabs:
+            return
+
+        GUI.invoke_later(self._sync_disclosure_tooltips, tab)
+
+    def _sync_disclosure_tooltips(self, tab):
+        if self._closed or self._tab_widget is None or tab not in self.model.tabs:
+            return
+
+        tab_index = self.model.tabs.index(tab)
+        page = self._tab_widget.widget(tab_index)
+
+        if page is None:
+            return
+
+        token_tip = "Hide access token" if tab.show_token_field else "Show access token"
+        meta_tip = (
+            "Hide package metadata"
+            if tab.metadata_expanded
+            else "Show package metadata"
+        )
+
+        for button in page.findChildren(QtWidgets.QPushButton):
+            tip = button.toolTip()
+
+            if tip in ("Show access token", "Hide access token"):
+                button.setToolTip(token_tip)
+                button.setAccessibleName(token_tip)
+            elif tip in ("Show package metadata", "Hide package metadata"):
+                button.setToolTip(meta_tip)
+                button.setAccessibleName(meta_tip)
+
     @observe("model:tabs:items:cancel_browser_sign_in")
     def _on_cancel_browser_sign_in(self, event):
         tab = event.object

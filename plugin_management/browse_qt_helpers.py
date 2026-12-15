@@ -226,7 +226,7 @@ def show_channel_overflow_menu(
     anchor=None,
 ):
     """Pop up the overflow menu for ``tab``, anchored to its trigger button."""
-    if not tab.removable:
+    if not tab.removable or anchor is None:
         return
 
     menu = QtWidgets.QMenu(parent)
@@ -250,9 +250,4 @@ def show_channel_overflow_menu(
     if on_remove_channel is not None:
         remove_action.triggered.connect(lambda _checked=False: on_remove_channel(tab))
 
-    pos = (
-        anchor.mapToGlobal(QtCore.QPoint(0, anchor.height()))
-        if anchor is not None
-        else QtGui.QCursor.pos()
-    )
-    menu.exec(pos)
+    menu.exec(anchor.mapToGlobal(QtCore.QPoint(0, anchor.height())))
