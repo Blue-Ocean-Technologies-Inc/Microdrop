@@ -210,7 +210,7 @@ def test_rows_waiting_for_an_access_check_say_checking_access():
 
     assert GroupLockColumn(name="sign_in").get_tooltip(group_row) == retry
     assert GroupCheckboxColumn(name="enabled").get_tooltip(group_row) == (
-        "Private Lab: checking access. Saved setting is disabled."
+        "Private Lab: checking access. Saved setting is enabled."
     )
     assert UpgradeColumn(name="upgrade").get_tooltip(installed_row) == retry
 
