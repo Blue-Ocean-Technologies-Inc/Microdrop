@@ -101,7 +101,7 @@ def test_sign_out_clears_sibling_auth_even_when_refetch_denied(monkeypatch):
     monkeypatch.setattr(channel_auth, "sign_out_of_channel", removed.append)
 
     def _refuse(url):
-        raise ChannelAccessError("401 Unauthorized")
+        raise ChannelAccessError("401 Unauthorized", 401)
 
     monkeypatch.setattr(package_installer, "search_channel", _refuse)
     monkeypatch.setattr(
