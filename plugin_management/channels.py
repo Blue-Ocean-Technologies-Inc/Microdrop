@@ -54,6 +54,27 @@ DUPLICATE_CHANNEL_MESSAGE = "This channel is already added."
 #: conda URL path is ``/owner/channel``.
 _PREFIX_DEV_WEBSITE_PATH = re.compile(r"^/(?:channels/)?@([^/]+)/([^/]+)(?:/.*)?$")
 
+#: Allowed characters in a channel owner or name path segment.
+_VALID_CHANNEL_SEGMENT = re.compile(r"^[A-Za-z0-9._-]+$")
+
+#: A placeholder segment such as ``<channel>`` or ``<owner>``.
+_PLACEHOLDER_SEGMENT = re.compile(r"^<[^<>]+>$")
+
+
+def _validate_path_segments(path):
+    """Refuse empty, placeholder, or invalid channel path segments."""
+    segments = path[1:].split("/") if path.startswith("/") else path.split("/")
+
+    for segment in segments:
+        if not segment:
+            raise ValueError("Channel path has an empty segment.")
+
+        if _PLACEHOLDER_SEGMENT.match(segment):
+            raise ValueError(f"Replace {segment} with the channel's name")
+
+        if not _VALID_CHANNEL_SEGMENT.match(segment):
+            raise ValueError(f"Invalid channel path segment '{segment}'.")
+
 
 def _with_default_scheme(url):
     """Assume ``https://`` for a host/path typed without a scheme, leaving
@@ -109,6 +130,8 @@ def validate_channel_url(url, existing):
 
     if not channel_name(normalized):
         raise ValueError(INVALID_CHANNEL_URL_MESSAGE)
+
+    _validate_path_segments(parts.path)
 
     taken = {normalize_channel_url(other) for other in (PLUGIN_CHANNEL_URL, *existing)}
 

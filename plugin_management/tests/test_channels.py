@@ -109,6 +109,65 @@ def test_validate_rejects_non_channel_urls(url):
 
 
 @pytest.mark.parametrize(
+    "url, expected",
+    [
+        ("https://prefix.dev/vigne-hub/tools", "https://prefix.dev/vigne-hub/tools"),
+        (
+            "https://prefix.dev/channels/@acme/tools",
+            "https://prefix.dev/acme/tools",
+        ),
+        (
+            "https://prefix.dev/owner_1/my.channel-2",
+            "https://prefix.dev/owner_1/my.channel-2",
+        ),
+    ],
+)
+def test_validate_accepts_valid_segment_forms(url, expected):
+    assert validate_channel_url(url, []) == expected
+
+
+@pytest.mark.parametrize(
+    "url, placeholder",
+    [
+        ("https://prefix.dev/vigne-hub/<channel>", "<channel>"),
+        ("https://prefix.dev/channels/@acme/<my-channel>", "<my-channel>"),
+        ("https://prefix.dev/<owner>/tools", "<owner>"),
+    ],
+)
+def test_validate_rejects_placeholder_segments(url, placeholder):
+    with pytest.raises(
+        ValueError, match=f"Replace {placeholder} with the channel's name"
+    ):
+        validate_channel_url(url, [])
+
+
+@pytest.mark.parametrize(
+    "url, bad_part",
+    [
+        ("https://prefix.dev/vigne-hub/my channel", "my channel"),
+        ("https://prefix.dev/my owner/tools", "my owner"),
+        ("https://prefix.dev/vigne-hub/tools!", "tools!"),
+        ("https://prefix.dev/vigne-hub/<broken", "<broken"),
+    ],
+)
+def test_validate_rejects_invalid_segment_characters(url, bad_part):
+    with pytest.raises(ValueError, match=bad_part):
+        validate_channel_url(url, [])
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://prefix.dev/vigne-hub//tools",
+        "https://prefix.dev//tools",
+    ],
+)
+def test_validate_rejects_empty_path_segments(url):
+    with pytest.raises(ValueError, match="empty segment"):
+        validate_channel_url(url, [])
+
+
+@pytest.mark.parametrize(
     "url",
     [
         "https://user:S3cret@prefix.dev/lab",
