@@ -26,10 +26,10 @@ from traitsui.api import (
     Label,
     Tabbed,
     TableEditor,
-    ToolBar,
     UItem,
     VGroup,
     View,
+    spring,
 )
 
 # Microdrop style imports.
@@ -41,23 +41,12 @@ from microdrop_utils.traitsui_qt_helpers import CustomCheckboxColumn, ObjectColu
 
 # Local imports.
 from .consts import INLINE_STATUS_STYLE_SHEET
+from .dialog_styles import icon_button_css, muted_label_css, primary_button_css
 from .installed_table import installed_table_editor
 
 # Buttons -> Handler methods of the same `action` name.
-apply_action = Action(
-    name="Apply", action="apply_changes", enabled_when="not object.busy"
-)
-install_action = Action(name="Install Plugin…", action="install_plugin")
+install_action = Action(name="Install Plugin", action="install_plugin")
 close_action = Action(name="Close", action="do_close")
-
-# Refresh is a Material-glyph toolbar icon (top-left), like the Browse window;
-# the controller applies the icon font to the toolbar so the label renders as a
-# glyph (see ManagePluginsController._style_toolbar).
-refresh_versions_action = Action(
-    name=ICON_REFRESH,
-    action="refresh_versions",
-    tooltip="Refresh available versions from the plugin channel",
-)
 
 _INSTALLED_HELP = (
     "Installed plugin packages. Open docs, switch the version "
@@ -87,12 +76,35 @@ manage_plugins_view = View(
             VGroup(
                 Label(
                     "Tick a group and Apply to load it now; untick to unload. "
-                    "Choices persist across launches."
+                    "Choices persist across launches.",
+                    style_sheet=muted_label_css(),
                 ),
                 UItem("rows", editor=groups_table),
+                HGroup(
+                    spring,
+                    UItem(
+                        "handler.apply_groups",
+                        style_sheet=primary_button_css(),
+                        enabled_when="not busy",
+                    ),
+                ),
                 label="Available Groups",
             ),
             VGroup(
+                HGroup(
+                    Label(
+                        "Installed plugin packages and their source channels.",
+                        style_sheet=muted_label_css(),
+                    ),
+                    spring,
+                    UItem(
+                        "handler.refresh_installed_btn",
+                        editor=ButtonEditor(label=ICON_REFRESH),
+                        style_sheet=icon_button_css(18),
+                        enabled_when="not loading_installed and not busy",
+                        tooltip="Refresh available versions from plugin channels",
+                    ),
+                ),
                 UItem(
                     "loading_installed_message",
                     style="readonly",
@@ -143,11 +155,10 @@ manage_plugins_view = View(
             style_sheet=INLINE_STATUS_STYLE_SHEET,
         ),
     ),
-    toolbar=ToolBar(refresh_versions_action, show_tool_names=True),
     title="Manage Plugins",
-    width=680,
-    height=380,
+    width=760,
+    height=420,
     resizable=True,
-    buttons=[apply_action, install_action, close_action],
+    buttons=[install_action, close_action],
     kind="livemodal",
 )

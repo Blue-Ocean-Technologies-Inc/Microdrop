@@ -41,7 +41,6 @@ from microdrop_application.dialogs.pyface_wrapper import (
 from microdrop_application.dialogs.pyface_wrapper import error as error_dialog
 
 # Microdrop utils imports.
-from microdrop_utils.icon_toolbar import style_icon_toolbar
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
@@ -90,6 +89,11 @@ class ManagePluginsController(SafeCancelTableController):
     #: Latest-request-wins counter for background channel version refreshes.
     _versions_request_id = Int(0)
 
+    # --- Tab-scoped action buttons (Apply on Available Groups, Refresh on
+    #     Installed Packages) ---
+    apply_groups = Button("Apply")
+    refresh_installed_btn = Button()
+
     # --- Installed Packages details-pane collapse (state lives on the handler;
     #     the view binds the button + visible_when to these) ---
     toggle_details = Button()
@@ -127,7 +131,6 @@ class ManagePluginsController(SafeCancelTableController):
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
         self.model.details_css = html_theme_css()
-        style_icon_toolbar(info.ui.control)
         self._tighten_splitters(info.ui.control)
 
         if self.auto_load_installed:
@@ -213,10 +216,17 @@ class ManagePluginsController(SafeCancelTableController):
                         layout.setSpacing(INSTALLED_SPLIT_GAP)
 
     # --- Apply: live hot-load, no relaunch ---
+    @observe("apply_groups")
+    def _on_apply_groups(self, event):
+        self._apply_changes(self.model)
+
     def apply_changes(self, info):
+        self._apply_changes(info.object)
+
+    def _apply_changes(self, model):
         try:
-            info.object.apply()
-            info.object.refresh()
+            model.apply()
+            model.refresh()
         except Exception as e:
             logger.exception("apply enable/disable failed")
             error_dialog(parent=None, title="Apply failed", message=str(e))
@@ -246,8 +256,14 @@ class ManagePluginsController(SafeCancelTableController):
         self._open_browse_for_channel()
 
     # --- Refresh Versions: re-fetch the channel, update the dropdowns ---
+    @observe("refresh_installed_btn")
+    def _on_refresh_installed_btn(self, event):
+        self._start_versions_refresh(self.model)
+
     def refresh_versions(self, info):
-        model = info.object
+        self._start_versions_refresh(info.object)
+
+    def _start_versions_refresh(self, model):
         self._versions_request_id += 1
         req_id = self._versions_request_id
         model.loading_installed = True
