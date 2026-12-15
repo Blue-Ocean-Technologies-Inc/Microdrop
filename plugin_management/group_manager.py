@@ -262,9 +262,11 @@ class PluginGroupManager(GroupAccessMixin, HasTraits):
         return self.preference_store.get(group)
 
     def set_user_enabled(self, application, group_name, enabled):
-        """Persist the user's enabled choice for ``group_name`` and reconcile
-        runtime load state. A locked group's saved choice is frozen, so it is
-        skipped; return False when nothing was saved."""
+        """Persist the user's enabled choice for ``group_name`` and load or
+        unload that group only: other groups follow access changes through
+        the access reconcile, which defers unloads while a protocol runs. A
+        locked group's saved choice is frozen, so it is skipped; return False
+        when nothing was saved."""
         group = self.groups.get(group_name)
 
         if group is None:
@@ -281,7 +283,11 @@ class PluginGroupManager(GroupAccessMixin, HasTraits):
             return False
 
         self.preference_store.set(group, bool(enabled))
-        self.reconcile_access(application)
+
+        if enabled:
+            self.enable(application, group_name, persist=False)
+        else:
+            self.disable(application, group_name, persist=False)
 
         return True
 

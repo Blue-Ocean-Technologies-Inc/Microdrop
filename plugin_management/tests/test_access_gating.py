@@ -168,6 +168,23 @@ def test_preference_preserved_through_lock_and_unlock():
     assert len(prefs.set_calls) == writes_before
 
 
+def test_toggling_a_group_never_unloads_another_locked_group():
+    prefs = _MemoryPrefs()
+    gate = _FakeGate(allowed={"priv-dist"})
+    manager = _make_manager(gate, prefs)
+    app = Application(plugins=[])
+
+    manager.set_user_enabled(app, "priv_g", True)
+
+    # The gate's grace deadline passes: only the access reconcile, which
+    # defers while a protocol runs, may unload the private group.
+    gate.allowed.clear()
+    manager.set_user_enabled(app, "builtin_g", False)
+
+    assert manager.is_loaded("priv_g") is True
+    assert manager.is_loaded("builtin_g") is False
+
+
 def test_builtin_exempt_and_dependents_blocked():
     prefs = _MemoryPrefs()
     # dep-dist is authorized itself, but depends on locked priv-dist.

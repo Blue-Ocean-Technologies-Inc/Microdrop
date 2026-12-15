@@ -13,6 +13,7 @@
 # Standard library imports.
 import json
 import logging
+from datetime import datetime, timedelta, timezone
 
 # Microdrop package imports.
 from plugin_access_controller.consts import (
@@ -267,13 +268,27 @@ def test_credential_bearing_urls_never_probed_stored_published_or_logged(
         assert secret not in caplog.text
 
 
-def test_unchanged_probe_publishes_nothing(tmp_path):
+def test_saved_renewal_is_republished_at_the_same_revision(tmp_path):
     controller, published, _scheduled = _make_controller(tmp_path)
+    now = [datetime(2026, 12, 15, 12, 0, 0, tzinfo=timezone.utc)]
+    controller.service.clock = lambda: now[0]
 
-    controller.execute_probe(PRIVATE_CHANNEL)
-    count = len(published)
+    first = controller.execute_probe(PRIVATE_CHANNEL)
     revision = controller.service.revision
+    count = len(published)
+
+    # A renewal inside the save interval stays unsaved and unpublished.
+    now[0] += timedelta(minutes=15)
     controller.execute_probe(PRIVATE_CHANNEL)
 
     assert len(published) == count
-    assert controller.service.revision == revision
+
+    now[0] += timedelta(hours=2)
+    renewed = controller.execute_probe(PRIVATE_CHANNEL)
+
+    assert len(published) == count + 1
+    assert published[-1].revision == revision
+    assert renewed.valid_until_utc != first.valid_until_utc
+    assert published[-1].channels[PRIVATE_CHANNEL].valid_until_utc == (
+        renewed.valid_until_utc
+    )

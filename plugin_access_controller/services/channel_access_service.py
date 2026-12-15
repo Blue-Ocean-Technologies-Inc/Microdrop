@@ -123,6 +123,10 @@ class ChannelAccessService(HasTraits):
     #: Monotonic revision number persisted with the environment's state.
     revision = Int(0)
 
+    #: Count of renewed grants written to disk without a revision bump; the
+    #: controller republishes when it advances so consumers renew deadlines.
+    renewals_saved = Int(0)
+
     #: Per-host credential generation counter (kept inside this service).
     host_generations = Dict(Str, Int)
 
@@ -328,6 +332,7 @@ class ChannelAccessService(HasTraits):
 
         if self._persisted_at is None or self.clock() - self._persisted_at >= interval:
             self._persist_locked()
+            self.renewals_saved += 1
 
     def flush(self):
         """Save a renewed grant the throttle has not written yet."""
@@ -417,14 +422,6 @@ class ChannelAccessService(HasTraits):
                 valid_until_utc=valid_until,
             )
 
-        if auth in (AuthCheckOutcome.DENIED, AuthCheckOutcome.MISSING_CREDENTIAL):
-            return _locked(
-                normalized,
-                ChannelVisibility.PRIVATE,
-                gen,
-                f"Sign in to {channel_name(normalized)} on {host}.",
-            )
-
         if auth is AuthCheckOutcome.NOT_FOUND:
             return _locked(
                 normalized,
@@ -433,8 +430,10 @@ class ChannelAccessService(HasTraits):
                 "Channel not found (HTTP 404).",
             )
 
-        # Transient failure during authenticated check: allow grace if valid.
-        if self._within_grace(previous, gen, now):
+        # Only a transient failure of the authenticated check allows grace.
+        denied = auth in (AuthCheckOutcome.DENIED, AuthCheckOutcome.MISSING_CREDENTIAL)
+
+        if not denied and self._within_grace(previous, gen, now):
             return _grace(normalized, previous)
 
         return _locked(

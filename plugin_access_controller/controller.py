@@ -316,6 +316,7 @@ class PluginAccessController(HasTraits):
 
         normalized = normalize_channel_url(channel_url)
         rev_before = self.service.revision
+        renewals_before = self.service.renewals_saved
         updated = self.service.probe_channel(
             normalized,
             expected_generation=expected_generation,
@@ -331,9 +332,14 @@ class PluginAccessController(HasTraits):
                     self._initial_probe_complete = True
                     completed_initial = True
 
-        if (updated is not None and self.service.revision != rev_before) or (
-            completed_initial
-        ):
+        # A saved renewal is republished at the same revision so running
+        # frontends move their grace deadlines too.
+        changed = updated is not None and (
+            self.service.revision != rev_before
+            or self.service.renewals_saved != renewals_before
+        )
+
+        if changed or completed_initial:
             self._publish_current_status()
 
         return updated
