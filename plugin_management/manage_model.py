@@ -23,6 +23,7 @@ from traits.api import Any, Bool, Event, HasTraits, Instance, List, Str, observe
 
 # Local imports.
 from . import channels, package_installer, plugin_dependencies
+from .access_model import lock_tooltip_for_channel
 from .browse_model import _DETAILS_CSS, _version_key
 from .consts import (
     DEFAULT_CHANNEL_TAB_LABEL,
@@ -100,6 +101,10 @@ class GroupRow(HasTraits):
     name = Str()
     label = Str()
     enabled = Bool(False)
+    locked = Bool(False)
+    lock_tooltip = Str()
+    channel_url = Str()
+    sign_in = Event()
 
 
 class InstalledPackageRow(HasTraits):
@@ -130,6 +135,12 @@ class InstalledPackageRow(HasTraits):
 
     #: True while a plugin job is active; gates per-row mutations.
     busy = Bool(False)
+
+    #: True when the package's private source channel is currently locked.
+    locked = Bool(False)
+
+    #: Tooltip explaining why the package is locked and which channel to sign in to.
+    lock_tooltip = Str()
 
     open_docs = Event()
     upgrade = Event()
@@ -182,7 +193,9 @@ def format_installed_details_html(row, stylesheet=""):
 
     status_text = _INSTALLED_STATE_LABELS.get(row.check_state, "")
 
-    if row.upgrade_available():
+    if row.locked:
+        status_text = row.lock_tooltip or lock_tooltip_for_channel(row.channel_url)
+    elif row.upgrade_available():
         status_text = f"Update available ({row.available_versions[0]})"
 
     detail_rows = [
@@ -305,12 +318,44 @@ class ManagePluginsModel(HasTraits):
         )
 
     def _build_rows(self):
-        return [
-            GroupRow(
-                name=group.name, label=group.label or group.name, enabled=group.loaded
+        gate = getattr(self.manager, "access_gate", None)
+        rows = []
+
+        for group in self.manager.groups.values():
+            authorized = (
+                self.manager.is_group_authorized(group.name)
+                if hasattr(self.manager, "is_group_authorized")
+                else True
             )
-            for group in self.manager.groups.values()
-        ]
+            channel_url = ""
+            tooltip = ""
+
+            if not authorized:
+                reason = (
+                    self.manager.group_lock_reason(group.name)
+                    if hasattr(self.manager, "group_lock_reason")
+                    else ""
+                )
+
+                if gate is not None and group.dist_name:
+                    channel_url = gate.distribution_status(group.dist_name).get(
+                        "channel_url", ""
+                    )
+
+                tooltip = lock_tooltip_for_channel(channel_url, reason)
+
+            rows.append(
+                GroupRow(
+                    name=group.name,
+                    label=group.label or group.name,
+                    enabled=self.manager.persisted_enabled(group.name),
+                    locked=not authorized,
+                    lock_tooltip=tooltip,
+                    channel_url=channel_url,
+                )
+            )
+
+        return rows
 
     def desired(self):
         """{group_name: enabled} from the current checkbox states."""
@@ -378,6 +423,20 @@ class ManagePluginsModel(HasTraits):
             else:
                 check_state = INSTALLED_STATE_CURRENT
 
+            gate = getattr(self.manager, "access_gate", None)
+            locked = False
+            lock_tooltip = ""
+
+            if gate is not None:
+                decision = gate.distribution_status(dist_name)
+                locked = not decision["authorized"]
+
+                if locked:
+                    lock_tooltip = lock_tooltip_for_channel(
+                        channel_url or decision.get("channel_url", ""),
+                        decision.get("reason", ""),
+                    )
+
             row_specs.append(
                 {
                     "name": dist_name,
@@ -391,6 +450,8 @@ class ManagePluginsModel(HasTraits):
                     "source_label": source_display_name(channel_url),
                     "check_state": check_state,
                     "doc_url": package_installer.documentation_url(dist_name),
+                    "locked": locked,
+                    "lock_tooltip": lock_tooltip,
                 }
             )
 

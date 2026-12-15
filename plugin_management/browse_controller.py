@@ -418,7 +418,12 @@ class BrowseChannelsController(BrowseAuthMixin, SafeCancelTableController):
     on_credentials_changed = Any(None)
 
     def _default_credentials_changed_callback(self):
-        get_plugin = getattr(self.application, "get_plugin", None)
+        app = getattr(self, "application", None)
+
+        if app is None:
+            app = getattr(getattr(self, "job_runner", None), "application", None)
+
+        get_plugin = getattr(app, "get_plugin", None)
         plugin = (
             get_plugin("plugin_management.plugin") if callable(get_plugin) else None
         )

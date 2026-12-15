@@ -271,11 +271,13 @@ class PluginManagementPlugin(Plugin):
 
     def _access_controller_default(self):
         from .access_controller import PluginAccessFrontendController
+        from .job_cards import dispatch_access_notice
 
         return PluginAccessFrontendController(
             model=self.access_model,
             access_gate=self._get_access_gate(),
             job_runner=self.job_runner,
+            on_access_notice=dispatch_access_notice,
         )
 
     def _jobs_default(self):

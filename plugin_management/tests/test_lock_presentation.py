@@ -1,0 +1,162 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Unit tests for lock presentation in manage_model, installed_table,
+manage_view, and job_cards."""
+
+# Microdrop package imports.
+from plugin_management.group_access import EnabledPreferenceStore
+from plugin_management.group_manager import PluginGroup, PluginGroupManager
+from plugin_management.installed_table import UpgradeColumn, VersionSelectColumn
+from plugin_management.job_cards import (
+    dispatch_access_notice,
+    post_plugins_deferred_card,
+    post_plugins_locked_card,
+    post_plugins_unlocked_card,
+    post_startup_locked_card,
+)
+from plugin_management.manage_model import (
+    GroupRow,
+    InstalledPackageRow,
+    ManagePluginsModel,
+)
+from plugin_management.manage_view import GroupCheckboxColumn, GroupLockColumn
+
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_LOCK
+
+
+class _MemoryPrefs:
+    def __init__(self, initial=None):
+        self.data = dict(initial or {})
+
+    def get(self, key, default=None):
+        return self.data.get(key, default)
+
+    def set(self, key, value):
+        self.data[key] = str(value)
+
+    def remove(self, key):
+        self.data.pop(key, None)
+
+    def flush(self):
+        pass
+
+
+class _LockedGate:
+    def distribution_status(self, dist_name):
+        if dist_name == "priv-dist":
+            return {
+                "authorized": False,
+                "channel_url": "https://prefix.dev/org/lab",
+                "visibility": "private",
+                "eligibility": "locked",
+                "reason": "Sign in to lab on prefix.dev to use this plugin.",
+            }
+
+        return {
+            "authorized": True,
+            "channel_url": "",
+            "visibility": "public",
+            "eligibility": "allowed",
+            "reason": "",
+        }
+
+
+def test_manage_model_build_rows_shows_saved_choice_and_lock():
+    prefs = _MemoryPrefs({"microdrop.plugin_groups.priv_key": "True"})
+    store = EnabledPreferenceStore(preferences_provider=lambda: prefs)
+    group = PluginGroup(
+        name="priv_g",
+        label="Private Lab",
+        enabled_key="priv_key",
+        default_enabled=False,
+        dist_name="priv-dist",
+        loaded=False,
+    )
+    manager = PluginGroupManager(
+        groups={"priv_g": group},
+        access_gate=_LockedGate(),
+        preference_store=store,
+        dependents_provider=lambda _d, _a: [],
+    )
+    model = ManagePluginsModel(manager=manager)
+
+    assert len(model.rows) == 1
+    row = model.rows[0]
+    assert row.enabled is True
+    assert row.locked is True
+    assert row.lock_tooltip == "Sign in to lab on prefix.dev to use this plugin."
+    assert row.channel_url == "https://prefix.dev/org/lab"
+
+
+def test_locked_group_checkbox_disabled_and_lock_glyph_opens_sign_in():
+    row = GroupRow(
+        name="priv_g",
+        label="Private Lab",
+        enabled=True,
+        locked=True,
+        channel_url="https://prefix.dev/org/lab",
+        lock_tooltip="Sign in to lab on prefix.dev to use this plugin.",
+    )
+    checkbox_col = GroupCheckboxColumn(name="enabled")
+    lock_col = GroupLockColumn(name="sign_in")
+    sign_in_fired = []
+    row.on_trait_change(lambda: sign_in_fired.append(True), "sign_in")
+
+    # Checkbox click does not flip saved state while locked.
+    checkbox_col.on_click(row)
+    assert row.enabled is True
+    assert checkbox_col.get_tooltip(row) == row.lock_tooltip
+
+    # Lock column shows ICON_LOCK and fires sign_in on click.
+    assert lock_col.get_value(row) == ICON_LOCK
+    assert lock_col.get_tooltip(row) == row.lock_tooltip
+    lock_col.on_click(row)
+    assert sign_in_fired == [True]
+
+
+def test_locked_installed_row_shows_lock_glyph_and_disables_version_select():
+    row = InstalledPackageRow(
+        name="priv-dist",
+        dist_name="priv-dist",
+        version="1.0.0",
+        available_versions=["2.0.0", "1.0.0"],
+        channel_url="https://prefix.dev/org/lab",
+        locked=True,
+        lock_tooltip="Sign in to lab on prefix.dev to use this plugin.",
+    )
+    upgrade_col = UpgradeColumn(name="upgrade")
+    version_col = VersionSelectColumn(name="version")
+    sign_in_fired = []
+    row.on_trait_change(lambda: sign_in_fired.append(True), "sign_in")
+
+    assert version_col.is_editable(row) is False
+    assert upgrade_col.get_value(row) == ICON_LOCK
+    assert upgrade_col.get_tooltip(row) == row.lock_tooltip
+    upgrade_col.on_click(row)
+    assert sign_in_fired == [True]
+
+
+def test_access_notification_cards_wording():
+    posted = []
+    post_plugins_locked_card(3, "prefix.dev", post_notification=posted.append)
+    post_plugins_deferred_card(post_notification=posted.append)
+    post_plugins_unlocked_card(3, 2, post_notification=posted.append)
+    post_startup_locked_card(2, post_notification=posted.append)
+    dispatch_access_notice("deferred", {}, post_notification=posted.append)
+
+    assert posted[0]["title"] == "3 plugins locked · Signed out of prefix.dev."
+    assert (
+        posted[1]["title"] == "Access locked. Plugins will stop when the protocol ends."
+    )
+    assert posted[2]["title"] == "3 plugins unlocked · 2 enabled."
+    assert posted[3]["title"] == "2 plugins locked · Sign in to use."
+    assert posted[4]["title"] == posted[1]["title"]

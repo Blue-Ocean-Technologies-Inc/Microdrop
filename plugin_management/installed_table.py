@@ -40,6 +40,7 @@ from microdrop_utils.traitsui_qt_helpers import (
 )
 
 # Local imports.
+from .access_model import lock_tooltip_for_channel
 from .consts import (
     INSTALLED_STATE_OFFLINE,
     INSTALLED_STATE_SIGN_IN_REQUIRED,
@@ -59,6 +60,9 @@ class SourceColumn(ObjectColumn):
     """Provenance column showing the short channel name and full URL tooltip."""
 
     def get_value(self, object):
+        if getattr(object, "locked", False):
+            return ICON_LOCK
+
         state = getattr(object, "check_state", "")
 
         if state == INSTALLED_STATE_UNKNOWN_SOURCE:
@@ -125,7 +129,7 @@ class VersionSelectColumn(EnumSelectColumn):
     source channel cannot be queried."""
 
     def is_editable(self, object):
-        if getattr(object, "busy", False):
+        if getattr(object, "busy", False) or getattr(object, "locked", False):
             return False
 
         state = getattr(object, "check_state", "")
@@ -145,6 +149,11 @@ class VersionSelectColumn(EnumSelectColumn):
         if getattr(object, "busy", False):
             return _BUSY_TOOLTIP
 
+        if getattr(object, "locked", False):
+            return getattr(object, "lock_tooltip", "") or lock_tooltip_for_channel(
+                getattr(object, "channel_url", "")
+            )
+
         state = getattr(object, "check_state", "")
 
         if state == INSTALLED_STATE_SIGN_IN_REQUIRED:
@@ -163,6 +172,9 @@ class UpgradeColumn(_PluginGlyphColumn):
     to date."""
 
     def get_value(self, object):
+        if getattr(object, "locked", False):
+            return ICON_LOCK
+
         state = getattr(object, "check_state", "")
 
         if state == INSTALLED_STATE_SIGN_IN_REQUIRED:
@@ -183,6 +195,9 @@ class UpgradeColumn(_PluginGlyphColumn):
         if getattr(object, "busy", False):
             return muted_cell_color()
 
+        if getattr(object, "locked", False):
+            return muted_cell_color()
+
         state = getattr(object, "check_state", "")
 
         if state in (INSTALLED_STATE_SIGN_IN_REQUIRED, INSTALLED_STATE_OFFLINE):
@@ -199,6 +214,11 @@ class UpgradeColumn(_PluginGlyphColumn):
     def get_tooltip(self, object):
         if getattr(object, "busy", False):
             return _BUSY_TOOLTIP
+
+        if getattr(object, "locked", False):
+            return getattr(object, "lock_tooltip", "") or lock_tooltip_for_channel(
+                getattr(object, "channel_url", "")
+            )
 
         state = getattr(object, "check_state", "")
 
@@ -218,6 +238,11 @@ class UpgradeColumn(_PluginGlyphColumn):
 
     def on_click(self, object):
         if getattr(object, "busy", False):
+            return
+
+        if getattr(object, "locked", False):
+            object.sign_in = True
+
             return
 
         state = getattr(object, "check_state", "")

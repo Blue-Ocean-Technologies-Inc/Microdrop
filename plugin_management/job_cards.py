@@ -25,6 +25,7 @@ from notifications.consts import (
     SEVERITY_ERROR,
     SEVERITY_INFO,
     SEVERITY_SUCCESS,
+    SEVERITY_WARNING,
     notification_publisher,
 )
 
@@ -179,3 +180,110 @@ class PluginJobCard:
         }
 
         self._post_notification(payload)
+
+
+def _plural_plugins(count):
+    return f"{count} {'plugin' if count == 1 else 'plugins'}"
+
+
+def _post_access_card(
+    *,
+    title,
+    detail="",
+    severity=SEVERITY_WARNING,
+    pop_up=True,
+    thread_id,
+    post_notification=None,
+):
+    publish = (
+        post_notification
+        if post_notification is not None
+        else notification_publisher.publish
+    )
+    publish(
+        {
+            "title": title,
+            "detail": detail,
+            "severity": severity,
+            "category": CATEGORY_PLUGINS,
+            "category_id": PLUGIN_JOBS_CATEGORY_ID,
+            "source": PKG,
+            "thread_id": thread_id,
+            "pop_up": pop_up,
+            "needs_attention": severity == SEVERITY_WARNING,
+            "origin": SESSION_LISTENER_QUEUE,
+        }
+    )
+
+
+def post_plugins_locked_card(locked_count, host="", *, post_notification=None):
+    """Post a card announcing that private-channel plugins were locked."""
+    prefix = f"{_plural_plugins(locked_count)} locked"
+    title = f"{prefix} · Signed out of {host}." if host else f"{prefix}."
+    _post_access_card(
+        title=title,
+        severity=SEVERITY_WARNING,
+        pop_up=True,
+        thread_id=f"{PKG}.access.locked",
+        post_notification=post_notification,
+    )
+
+
+def post_plugins_deferred_card(*, post_notification=None):
+    """Post a card announcing that locked plugins will stop when the protocol ends."""
+    _post_access_card(
+        title="Access locked. Plugins will stop when the protocol ends.",
+        severity=SEVERITY_WARNING,
+        pop_up=True,
+        thread_id=f"{PKG}.access.deferred",
+        post_notification=post_notification,
+    )
+
+
+def post_plugins_unlocked_card(
+    unlocked_count, enabled_count, *, post_notification=None
+):
+    """Post a card announcing that private-channel plugins were unlocked."""
+    title = f"{_plural_plugins(unlocked_count)} unlocked · {enabled_count} enabled."
+    _post_access_card(
+        title=title,
+        severity=SEVERITY_SUCCESS,
+        pop_up=True,
+        thread_id=f"{PKG}.access.unlocked",
+        post_notification=post_notification,
+    )
+
+
+def post_startup_locked_card(locked_count, *, post_notification=None):
+    """Post one grouped startup card when private plugins start locked."""
+    _post_access_card(
+        title=f"{_plural_plugins(locked_count)} locked · Sign in to use.",
+        detail="Open Manage Plugins to sign in to the required private channel.",
+        severity=SEVERITY_WARNING,
+        pop_up=True,
+        thread_id=f"{PKG}.access.startup",
+        post_notification=post_notification,
+    )
+
+
+def dispatch_access_notice(kind, payload, *, post_notification=None):
+    """Route a ``PluginAccessFrontendController`` notice to its card helper."""
+    if kind == "startup_locked":
+        post_startup_locked_card(
+            payload.get("locked_count", 0),
+            post_notification=post_notification,
+        )
+    elif kind == "locked":
+        post_plugins_locked_card(
+            payload.get("locked_count", 0),
+            payload.get("host", ""),
+            post_notification=post_notification,
+        )
+    elif kind == "deferred":
+        post_plugins_deferred_card(post_notification=post_notification)
+    elif kind == "unlocked":
+        post_plugins_unlocked_card(
+            payload.get("unlocked_count", 0),
+            payload.get("enabled_count", 0),
+            post_notification=post_notification,
+        )

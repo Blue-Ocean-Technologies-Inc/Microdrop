@@ -379,8 +379,43 @@ class DemoManagePluginsModel(ManagePluginsModel):
         return [
             GroupRow(name="heater_ui", label="Heater controls", enabled=True),
             GroupRow(name="magnet_ui", label="Magnet / Z-Stage", enabled=True),
-            GroupRow(name="camera_optics", label="Camera optics", enabled=False),
+            GroupRow(
+                name="camera_optics",
+                label="Camera optics",
+                enabled=True,
+                locked=True,
+                channel_url=_RESEARCH_URL,
+                lock_tooltip="Sign in to research on prefix.dev to use this plugin.",
+            ),
         ]
+
+    def lock_private_host(self, host):
+        """Simulate signing out of ``host``: lock private-channel rows while
+        preserving every group's saved enabled checkbox state."""
+        clean_host = (host or "").strip().lower()
+
+        for row in self.rows:
+            if row.channel_url and clean_host in row.channel_url.lower():
+                row.locked = True
+                row.lock_tooltip = (
+                    f"Sign in to {row.channel_url.rsplit('/', 1)[-1]} on "
+                    f"{clean_host} to use this plugin."
+                )
+
+        for row in self.installed_rows:
+            if (
+                row.channel_url
+                and row.channel_url != PLUGIN_CHANNEL_URL
+                and clean_host in row.channel_url.lower()
+            ):
+                row.locked = True
+                row.check_state = INSTALLED_STATE_SIGN_IN_REQUIRED
+                row.lock_tooltip = (
+                    f"Sign in to {row.channel_url.rsplit('/', 1)[-1]} on "
+                    f"{clean_host} to use this plugin."
+                )
+
+        self._update_installed_details(None)
 
     def traits_init(self):
         super().traits_init()
@@ -424,6 +459,8 @@ class DemoManagePluginsModel(ManagePluginsModel):
                 available_versions=["3.0.0"],
                 channel_url=_RESEARCH_URL,
                 check_state=INSTALLED_STATE_SIGN_IN_REQUIRED,
+                locked=True,
+                lock_tooltip="Sign in to research on prefix.dev to use this plugin.",
                 busy=self.busy,
             ),
             InstalledPackageRow(
@@ -538,7 +575,9 @@ class DemoLauncher(HasTraits):
     open_manage = Button("Manage Plugins (Installed Packages)")
     open_updates = Button("Plugin Updates")
     run_busy_job = Button("Run 5s fake job")
+    sign_out_private = Button("Sign out of prefix.dev (lock private)")
     busy_status = Str("Idle — click 'Run 5s fake job' to preview busy states.")
+    _manage_model = Instance(DemoManagePluginsModel)
 
     def _jobs_default(self):
         return PluginJobsModel()
@@ -567,7 +606,11 @@ class DemoLauncher(HasTraits):
         if channel_url:
             model.select_channel(channel_url)
 
-        controller = BrowseChannelsController(model=model, job_runner=self.runner)
+        controller = BrowseChannelsController(
+            model=model,
+            job_runner=self.runner,
+            on_credentials_changed=self._on_demo_credentials_changed,
+        )
 
         return controller.edit_traits(view=make_browse_view(), kind=kind)
 
@@ -586,6 +629,7 @@ class DemoLauncher(HasTraits):
 
     def launch_manage(self, *, kind="live"):
         model = DemoManagePluginsModel(jobs=self.jobs)
+        self._manage_model = model
         controller = DemoManageController(
             model=model,
             job_runner=self.runner,
@@ -630,6 +674,15 @@ class DemoLauncher(HasTraits):
     def _on_run_busy_job(self, event):
         self.runner.run_fake_job("Installing heater-microdrop-plugin 2.1.0…")
 
+    @observe("sign_out_private")
+    def _on_sign_out_private(self, event):
+        self._on_demo_credentials_changed("prefix.dev", signed_out=True)
+
+    def _on_demo_credentials_changed(self, host, *, signed_out):
+        if signed_out and self._manage_model is not None:
+            self._manage_model.lock_private_host(host)
+            self.busy_status = f"Private plugins locked · Signed out of {host}."
+
 
 def _launcher_view():
     switches_group = HGroup(
@@ -655,6 +708,7 @@ def _launcher_view():
             UItem("open_manage", style_sheet=outlined_button_css()),
             UItem("open_updates", style_sheet=outlined_button_css()),
             HGroup(UItem("run_busy_job", style_sheet=outlined_button_css())),
+            HGroup(UItem("sign_out_private", style_sheet=outlined_button_css())),
             UItem("busy_status", style="readonly", style_sheet=muted_label_css()),
         ),
         title="Plugin Visuals Demo",
