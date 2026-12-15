@@ -429,12 +429,19 @@ class PluginGroupManager(HasTraits):
                     self.enable(application, group_name)
 
         for group_name in reversed(names):
-            if (
-                group_name in desired
-                and not desired[group_name]
-                and self.is_loaded(group_name)
-            ):
-                self.disable(application, group_name)
+            if group_name in desired and not desired[group_name]:
+                group = self.groups.get(group_name)
+
+                if group is not None and not self.is_group_authorized(group_name):
+                    self.preference_store.set(group, False)
+                    logger.info(
+                        f"apply: group '{group_name}' is locked; saved preference only"
+                    )
+
+                    continue
+
+                if self.is_loaded(group_name):
+                    self.disable(application, group_name)
 
     def enable(self, application, group_name, *, persist=True):
         """Resolve the group's plugin specs, add + start them, capture the

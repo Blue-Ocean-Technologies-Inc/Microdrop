@@ -264,3 +264,24 @@ def test_blocked_distributions_fails_closed_when_dependencies_unreadable():
     assert "priv-dist" in blocked
     assert "pub-dist" in blocked
     assert "dependency" in blocked["pub-dist"].lower()
+
+
+def test_unchecking_locked_group_saves_false_and_stays_unloaded_on_unlock():
+    prefs = _MemoryPrefs()
+    prefs.data["microdrop.plugin_groups.plugin_group_enabled.priv_g"] = "True"
+    gate = _FakeGate(allowed=set())
+    manager = _make_manager(gate, prefs)
+    app = Application(plugins=[])
+
+    # Uncheck the locked, unloaded group via apply().
+    manager.apply(app, {"priv_g": False})
+
+    assert manager.is_loaded("priv_g") is False
+    assert manager.persisted_enabled("priv_g") is False
+
+    # Later sign-in + reconcile must respect the saved False preference.
+    gate.allowed.add("priv-dist")
+    summary = manager.reconcile_access(app)
+
+    assert "priv_g" not in summary["loaded"]
+    assert manager.is_loaded("priv_g") is False
