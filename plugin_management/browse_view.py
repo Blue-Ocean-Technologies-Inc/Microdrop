@@ -34,7 +34,6 @@ from traitsui.api import (
 )
 
 # Microdrop style imports.
-from microdrop_style.colors import INFO_COLOR, SUCCESS_COLOR
 from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY
 from microdrop_style.icons.icons import (
     ICON_CHECK,
@@ -62,6 +61,7 @@ from .dialog_styles import (
     outlined_button_css,
     primary_button_css,
     quiet_button_css,
+    readable_severity_color,
     status_label_css,
     subsection_title_css,
 )
@@ -95,10 +95,10 @@ class PackageStatusColumn(ObjectColumn):
 
     def get_text_color(self, object):
         if object.update_available:
-            return INFO_COLOR
+            return readable_severity_color("info")
 
         if object.installed:
-            return SUCCESS_COLOR
+            return readable_severity_color("success")
 
         return super().get_text_color(object)
 

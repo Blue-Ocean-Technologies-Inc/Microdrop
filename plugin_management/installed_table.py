@@ -22,7 +22,6 @@ docs- and upgrade-specific enabled/disabled treatments are defined locally.
 from traitsui.api import TableEditor
 
 # Microdrop style imports.
-from microdrop_style.colors import GREY, INFO_COLOR, SUCCESS_COLOR, WARNING_COLOR
 from microdrop_style.icons.icons import (
     ICON_CHECK,
     ICON_DELETE,
@@ -46,6 +45,7 @@ from .consts import (
     INSTALLED_STATE_SIGN_IN_REQUIRED,
     INSTALLED_STATE_UNKNOWN_SOURCE,
 )
+from .dialog_styles import muted_cell_color, readable_severity_color
 
 _BUSY_TOOLTIP = "Wait for the current plugin change to finish."
 
@@ -92,9 +92,9 @@ class DocColumn(GlyphActionColumn):
 
     def get_text_color(self, object):
         if not getattr(object, "doc_url", ""):
-            return GREY["dark"]
+            return muted_cell_color()
 
-        return INFO_COLOR
+        return readable_severity_color("info")
 
     def get_tooltip(self, object):
         if not getattr(object, "doc_url", ""):
@@ -124,7 +124,7 @@ class VersionSelectColumn(EnumSelectColumn):
 
     def get_text_color(self, object):
         if getattr(object, "busy", False):
-            return GREY["dark"]
+            return muted_cell_color()
 
         return super().get_text_color(object)
 
@@ -168,20 +168,20 @@ class UpgradeColumn(GlyphActionColumn):
 
     def get_text_color(self, object):
         if getattr(object, "busy", False):
-            return GREY["dark"]
+            return muted_cell_color()
 
         state = getattr(object, "check_state", "")
 
         if state in (INSTALLED_STATE_SIGN_IN_REQUIRED, INSTALLED_STATE_OFFLINE):
-            return WARNING_COLOR
+            return readable_severity_color("warning")
 
         if state == INSTALLED_STATE_UNKNOWN_SOURCE:
-            return GREY["dark"]
+            return muted_cell_color()
 
         if object.upgrade_available():
-            return SUCCESS_COLOR
+            return readable_severity_color("success")
 
-        return GREY["dark"]
+        return muted_cell_color()
 
     def get_tooltip(self, object):
         if getattr(object, "busy", False):
@@ -224,7 +224,7 @@ class UninstallColumn(GlyphActionColumn):
 
     def get_text_color(self, object):
         if getattr(object, "busy", False):
-            return GREY["dark"]
+            return muted_cell_color()
 
         return super().get_text_color(object)
 

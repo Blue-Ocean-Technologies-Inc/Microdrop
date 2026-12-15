@@ -63,6 +63,7 @@ from .browse_messages import (
     sign_out_message as _sign_out_message,
 )
 from .browse_qt_helpers import (
+    apply_channel_tab_strip_style,
     configure_channel_tab_strip,
     copy_to_clipboard,
     find_channel_tab_widget,
@@ -72,6 +73,7 @@ from .browse_qt_helpers import (
 )
 from .browse_view import add_channel_view
 from .dialog_styles import html_theme_css
+from .dialog_touch_theme import attach_dialog_touch_theme
 from .errors import ChannelAccessError, ChannelNotFoundError
 from .job_runner import PluginJobRunner
 from .relaunch import finish_change
@@ -113,6 +115,9 @@ class BrowseChannelsController(SafeCancelTableController):
     #: Generation counter per tab id for reverting the copied-check glyph.
     _copy_tokens = Dict()
 
+    #: Retained Qt event filter for touch sizing, accessibility, and palette.
+    _touch_theme_filter = Any()
+
     def __requests_default(self):
         return TabRequestRunner(get_tabs=lambda: self.model.tabs)
 
@@ -141,6 +146,10 @@ class BrowseChannelsController(SafeCancelTableController):
         self._closed = True
         self._requests.closed = True
 
+        if self._touch_theme_filter is not None:
+            self._touch_theme_filter.detach()
+            self._touch_theme_filter = None
+
         for handle in list(self._browser_cancels.values()):
             handle.cancel()
 
@@ -162,12 +171,22 @@ class BrowseChannelsController(SafeCancelTableController):
         self._apply_details_theme()
         self._setup_channel_tabs(info)
         self._find_install_button()
-        self._apply_layout_spacing()
+        self._touch_theme_filter = attach_dialog_touch_theme(
+            self._control, on_refresh=self._on_touch_or_palette_refresh
+        )
 
         if self.model.selected_tab is not None and not self.model.selected_tab.loaded:
             self._load(self.model.selected_tab, message="Loading plugins…")
 
         return True
+
+    def _on_touch_or_palette_refresh(self, touch):
+        if self._closed:
+            return
+
+        self._apply_details_theme()
+        apply_channel_tab_strip_style(self._tab_widget, touch=touch)
+        sync_channel_tabs(self._tab_widget, self.model.tabs)
 
     def _find_install_button(self):
         """Locate the footer Install QPushButton so its label tracks the
@@ -191,17 +210,6 @@ class BrowseChannelsController(SafeCancelTableController):
     def _on_install_action_label_changed(self, event):
         if not self._closed:
             self._sync_install_button_label()
-
-    def _apply_layout_spacing(self):
-        """Set consistent outer margins (12 px) and vertical row gaps (6 px)."""
-        if self._control is None:
-            return
-
-        root_layout = self._control.layout()
-
-        if root_layout is not None:
-            root_layout.setContentsMargins(12, 10, 12, 12)
-            root_layout.setSpacing(6)
 
     def _apply_details_theme(self):
         """Inject the live-palette HTML stylesheet into every channel tab."""

@@ -73,9 +73,14 @@ def find_channel_tab_widget(control):
     return widgets[0] if widgets else None
 
 
-def _tab_strip_style_sheet(palette):
-    """Lightweight tab-strip style with a thin PRIMARY_COLOR selection underline."""
+def _tab_strip_style_sheet(palette, touch=False):
+    """Tab-strip style: thin selection underline on desktop; in touch mode
+    defer tab geometry to the application's touch stylesheet."""
     border = css(panel_theme.card_border(palette))
+
+    if touch:
+        return f"QTabWidget::pane {{ border: none; border-top: 1px solid {border}; }}"
+
     muted = css(panel_theme.muted_text(palette))
     text = css(palette.color(QtGui.QPalette.ColorRole.Text))
 
@@ -98,9 +103,18 @@ def _tab_strip_style_sheet(palette):
     )
 
 
-def configure_channel_tab_strip(tab_widget, on_add_channel):
+def apply_channel_tab_strip_style(tab_widget, touch=False):
+    """Apply live-palette and touch-aware tab-strip QSS to ``tab_widget``."""
+    if tab_widget is None:
+        return
+
+    palette = panel_theme.theme_palette()
+    tab_widget.setStyleSheet(_tab_strip_style_sheet(palette, touch=touch))
+
+
+def configure_channel_tab_strip(tab_widget, on_add_channel, touch=False):
     """Style ``tab_widget`` as a permanent channel strip with a corner Add
-    Channel button. Safe to call once from ``Handler.init``."""
+    button. Safe to call once from ``Handler.init``."""
     if tab_widget is None:
         return None
 
@@ -108,7 +122,7 @@ def configure_channel_tab_strip(tab_widget, on_add_channel):
     tab_widget.setTabBarAutoHide(False)
     tab_widget.setDocumentMode(True)
     tab_widget.setUsesScrollButtons(True)
-    tab_widget.setStyleSheet(_tab_strip_style_sheet(palette))
+    apply_channel_tab_strip_style(tab_widget, touch=touch)
 
     add_btn = QtWidgets.QToolButton(tab_widget)
     add_btn.setText(ICON_ADD)

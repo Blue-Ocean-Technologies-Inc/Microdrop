@@ -29,7 +29,7 @@ from pyface.api import GUI
 from pyface.qt.QtCore import QTimer
 from pyface.qt.QtWidgets import QSplitter, QWidget
 from pyface.tasks.api import Task
-from traits.api import Bool, Button, Instance, Int, Str, observe
+from traits.api import Any, Bool, Button, Instance, Int, Str, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
@@ -54,6 +54,7 @@ from .browse_controller import BrowseChannelsController
 from .browse_view import browse_view
 from .consts import UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE
 from .dialog_styles import html_theme_css
+from .dialog_touch_theme import attach_dialog_touch_theme
 from .hot_load import capture_dist_top_modules
 from .job_runner import PluginJobRunner
 from .plugin_dependencies import normalize_package_name
@@ -108,6 +109,9 @@ class ManagePluginsController(SafeCancelTableController):
     # cancelled selection (so the revert doesn't re-prompt).
     _suppress_version = Bool(False)
 
+    #: Retained Qt event filter for touch sizing, accessibility, and palette.
+    _touch_theme_filter = Any()
+
     def _runner(self):
         if self.job_runner is not None:
             return self.job_runner
@@ -137,18 +141,28 @@ class ManagePluginsController(SafeCancelTableController):
         self.model.details_css = html_theme_css()
         style_icon_toolbar(info.ui.control)
         self._tighten_splitters(info.ui.control)
-
-        if info.ui.control is not None and info.ui.control.layout() is not None:
-            info.ui.control.layout().setContentsMargins(12, 10, 12, 12)
-            info.ui.control.layout().setSpacing(6)
+        self._touch_theme_filter = attach_dialog_touch_theme(
+            info.ui.control, on_refresh=self._on_touch_or_palette_refresh
+        )
 
         if self.auto_load_installed:
             self._load_installed_rows()
 
         return True
 
+    def _on_touch_or_palette_refresh(self, touch):
+        if self._closed or self.model is None:
+            return
+
+        self.model.details_css = html_theme_css()
+
     def closed(self, info, is_ok):
         self._closed = True
+
+        if self._touch_theme_filter is not None:
+            self._touch_theme_filter.detach()
+            self._touch_theme_filter = None
+
         self.model.jobs = None
 
     @observe("model:jobs:completed")

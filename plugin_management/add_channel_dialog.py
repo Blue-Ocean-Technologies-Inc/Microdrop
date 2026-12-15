@@ -13,6 +13,7 @@ preview, examples, and 'Open existing channel' for duplicates."""
 
 # Enthought library imports.
 from pyface.qt import QtWidgets
+from traits.api import Any
 from traitsui.api import (
     Action,
     ButtonEditor,
@@ -44,6 +45,7 @@ from .dialog_styles import (
     status_label_css,
     subsection_title_css,
 )
+from .dialog_touch_theme import attach_dialog_touch_theme
 
 _EXAMPLES_TEXT = (
     "https://prefix.dev/acme/tools\nhttps://prefix.dev/channels/@acme/tools"
@@ -54,8 +56,11 @@ class AddChannelHandler(Handler):
     """Focuses the URL input, pastes from the clipboard, and closes on
     Add / Cancel / Open existing channel."""
 
+    _touch_theme_filter = Any()
+
     def init(self, info):
         control = getattr(info.ui, "control", None)
+        self._touch_theme_filter = attach_dialog_touch_theme(control)
 
         if control is not None:
             edits = control.findChildren(QtWidgets.QLineEdit)
@@ -64,6 +69,11 @@ class AddChannelHandler(Handler):
                 edits[0].setFocus()
 
         return True
+
+    def closed(self, info, is_ok):
+        if self._touch_theme_filter is not None:
+            self._touch_theme_filter.detach()
+            self._touch_theme_filter = None
 
     def object_paste_url_changed(self, info):
         clipboard = QtWidgets.QApplication.clipboard()

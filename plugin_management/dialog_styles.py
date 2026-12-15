@@ -36,19 +36,45 @@ def current_palette():
     return QtGui.QPalette()
 
 
-def primary_button_css():
+def _strip_padding(qss):
+    """Remove local padding declarations so application touch QSS governs size."""
+    import re
+
+    return re.sub(r"\s*padding\s*:[^;]+;", "", qss)
+
+
+def primary_button_css(touch=False):
     """Filled brand-green style for the primary action in a dialog or panel."""
-    return panel_theme.primary_button_style(current_palette())
+    qss = panel_theme.primary_button_style(current_palette())
+
+    return _strip_padding(qss) if touch else qss
 
 
-def quiet_button_css():
+def quiet_button_css(touch=False):
     """Subtle outlined style for secondary actions such as Cancel or Later."""
-    return panel_theme.quiet_button_style(current_palette())
+    qss = panel_theme.quiet_button_style(current_palette())
+
+    return _strip_padding(qss) if touch else qss
 
 
-def outlined_button_css():
+def outlined_button_css(touch=False):
     """Link-coloured outlined button for recovery actions (Retry, Sign in)."""
-    return panel_theme.outlined_button_style(current_palette())
+    qss = panel_theme.outlined_button_style(current_palette())
+
+    return _strip_padding(qss) if touch else qss
+
+
+def readable_severity_color(severity):
+    """Resolve a semantic severity colour against the live application palette."""
+    palette = current_palette()
+    raw = panel_theme.role_color(palette, colour_roles.SEVERITY[severity])
+
+    return panel_theme.readable_accent(raw, palette)
+
+
+def muted_cell_color():
+    """Resolve muted table-cell colour against the live application palette."""
+    return panel_theme.muted_text(current_palette())
 
 
 def link_button_css():

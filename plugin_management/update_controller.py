@@ -22,6 +22,7 @@ from .browse_channels_model import BrowseChannelsModel
 from .browse_controller import BrowseChannelsController
 from .browse_view import browse_view
 from .dialog_styles import html_theme_css
+from .dialog_touch_theme import attach_dialog_touch_theme
 from .i_plugin_group_manager import IPluginGroupManager
 from .job_runner import PluginJobRunner
 from .update_model import run_bulk_update
@@ -78,11 +79,22 @@ class UpdateDialogHandler(Handler):
     #: Model reference captured in ``init`` for observing failed-channel buttons.
     _model = Any(None)
 
+    #: Retained Qt event filter for touch sizing, accessibility, and palette.
+    _touch_theme_filter = Any(None)
+
     def init(self, info):
         self._model = info.object
         info.object.details_css = html_theme_css()
+        self._touch_theme_filter = attach_dialog_touch_theme(
+            getattr(info.ui, "control", None),
+            on_refresh=self._on_touch_or_palette_refresh,
+        )
 
         return True
+
+    def _on_touch_or_palette_refresh(self, touch):
+        if self._model is not None:
+            self._model.details_css = html_theme_css()
 
     def _runner(self, model):
         if self.job_runner is not None:
@@ -120,6 +132,10 @@ class UpdateDialogHandler(Handler):
         browse.edit_traits(view=browse_view, kind="livemodal")
 
     def closed(self, info, is_ok):
+        if self._touch_theme_filter is not None:
+            self._touch_theme_filter.detach()
+            self._touch_theme_filter = None
+
         self._model = None
         info.object.jobs = None
 
