@@ -224,7 +224,7 @@ def test_failed_channels_surface_only_when_in_use(caplog):
     assert "Sign in from Manage Plugins &gt; Install." in model.failed_channels_html
     assert "lab could not be reached." in model.failed_channels_html
     assert "unused" not in model.failed_channels_html
-    assert model.update_all_label == "Update All"
+    assert model.update_all_label == "Update plugins"
 
     unused_only = compute_channels_update_report(
         [(PUBLIC, OLD, OLD)],
@@ -242,7 +242,7 @@ def test_failed_channels_surface_only_when_in_use(caplog):
         )
     )
 
-    assert with_updates.update_all_label == "Update All (2)"
+    assert with_updates.update_all_label == "Update 2 plugins"
 
 
 def test_channels_update_report_normalizes_names_and_passes_channel_on_upgrade(

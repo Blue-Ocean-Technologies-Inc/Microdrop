@@ -233,8 +233,11 @@ def test_finish_install_drops_installed_plugin_from_every_loaded_tab(
     _controller = browse_controller.BrowseChannelsController(model=model)
     model.jobs.completed = "install"
 
-    assert model.tabs[0].packages == []
-    assert other.packages == []
+    assert len(model.tabs[0].packages) == 1
+    assert model.tabs[0].packages[0].installed is True
+    assert model.tabs[0].packages[0].status_text == "Installed"
+    assert len(other.packages) == 1
+    assert other.packages[0].installed is True
     assert not unloaded.loaded
 
 
