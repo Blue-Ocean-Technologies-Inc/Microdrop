@@ -36,6 +36,57 @@ def error_input_css():
     return f"QLineEdit {{ border: 1.5px solid {color}; border-radius: 3px; }}"
 
 
+def find_paste_action(menu):
+    """Return the standard Paste ``QAction`` from ``menu``, or ``None``."""
+    if menu is None:
+        return None
+
+    for action in menu.actions():
+        if action.objectName() == "edit-paste":
+            return action
+
+    for action in menu.actions():
+        label = action.text().split("\t", 1)[0].replace("&", "").strip().lower()
+
+        if label == "paste":
+            return action
+
+    return None
+
+
+def build_owner_context_menu(edit, on_paste):
+    """Return ``edit``'s standard context menu with Paste routed to ``on_paste``."""
+    menu = edit.createStandardContextMenu()
+    paste_action = find_paste_action(menu)
+
+    if paste_action is not None:
+        try:
+            paste_action.triggered.disconnect()
+        except RuntimeError:
+            # Already disconnected; connect our handler regardless.
+            pass
+
+        paste_action.triggered.connect(lambda _checked=False: on_paste())
+
+    return menu
+
+
+def _extract_drop_text(mime_data):
+    if mime_data is None:
+        return ""
+
+    if mime_data.hasText():
+        return mime_data.text()
+
+    if mime_data.hasUrls():
+        urls = mime_data.urls()
+
+        if urls:
+            return urls[0].toString()
+
+    return ""
+
+
 class AddChannelEventFilter(QtCore.QObject):
     """Handles field blur, Enter/Escape keys, Owner-field paste, and resize."""
 
@@ -66,6 +117,19 @@ class AddChannelEventFilter(QtCore.QObject):
         if event_type == QtCore.QEvent.Type.KeyPress:
             return self._handle_key_press(field, event)
 
+        if field == "owner":
+            if event_type == QtCore.QEvent.Type.ContextMenu:
+                return self._handle_context_menu(watched, event)
+
+            if event_type == QtCore.QEvent.Type.Drop:
+                return self._handle_drop(event)
+
+            if (
+                event_type == QtCore.QEvent.Type.MouseButtonRelease
+                and event.button() == QtCore.Qt.MouseButton.MiddleButton
+            ):
+                return self._handle_middle_click_paste()
+
         return False
 
     def _mark_blurred(self, field):
@@ -78,16 +142,53 @@ class AddChannelEventFilter(QtCore.QObject):
         elif field == "url":
             entry.mark_url_blurred()
 
+    def _paste_from_clipboard(self, mode=QtGui.QClipboard.Mode.Clipboard):
+        clipboard = QtWidgets.QApplication.clipboard()
+        text = clipboard.text(mode) if clipboard is not None else ""
+
+        if text.strip():
+            self._info.object.apply_paste(text)
+
+            return True
+
+        return False
+
+    def _handle_context_menu(self, edit, event):
+        menu = build_owner_context_menu(edit, self._paste_from_clipboard)
+
+        if menu is None:
+            return False
+
+        event.accept()
+        menu.exec(event.globalPos())
+        menu.deleteLater()
+
+        return True
+
+    def _handle_drop(self, event):
+        text = _extract_drop_text(event.mimeData())
+
+        if text.strip():
+            self._info.object.apply_paste(text)
+            event.acceptProposedAction()
+
+            return True
+
+        return False
+
+    def _handle_middle_click_paste(self):
+        clipboard = QtWidgets.QApplication.clipboard()
+
+        if clipboard is None or not clipboard.supportsSelection():
+            return False
+
+        return self._paste_from_clipboard(QtGui.QClipboard.Mode.Selection)
+
     def _handle_key_press(self, field, event):
         entry = self._info.object
 
         if field == "owner" and event.matches(QtGui.QKeySequence.StandardKey.Paste):
-            clipboard = QtWidgets.QApplication.clipboard()
-            text = clipboard.text() if clipboard is not None else ""
-
-            if text.strip():
-                entry.apply_paste(text)
-
+            if self._paste_from_clipboard():
                 return True
 
         key = event.key()
