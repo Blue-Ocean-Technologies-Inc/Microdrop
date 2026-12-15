@@ -16,13 +16,13 @@ channel saves the list at once; a token is never part of it."""
 from urllib.parse import urlsplit
 
 # Enthought library imports.
-from traits.api import Bool, Button, HasTraits, Instance, List, Str, observe
+from traits.api import Bool, HasTraits, Instance, List, Str, observe
 
 # Local imports.
 from . import external_plugins, package_installer
 from .browse_model import BrowsePluginsModel
+from .channel_url_entry import ChannelUrlEntry
 from .channels import (
-    DUPLICATE_CHANNEL_MESSAGE,
     PluginChannelsPreferences,
     channel_host,
     channel_index_file,
@@ -82,86 +82,6 @@ def _installed_plugin_channels():
             channels.add(normalized)
 
     return sorted(channels)
-
-
-class ChannelUrlEntry(HasTraits):
-    """Qt-free model edited by the Add Channel dialog, with live validation."""
-
-    #: The channel URL as typed; ``BrowseChannelsModel.add_channel`` checks it.
-    url = Str()
-
-    #: Already-added channel URLs used for live duplicate detection.
-    existing_urls = List(Str)
-
-    #: Live validation state flags driving the dialog's inline preview.
-    is_valid = Bool(False)
-    is_duplicate = Bool(False)
-    is_error = Bool(False)
-    is_neutral = Bool(True)
-
-    #: Normalised destination shown when ``is_valid`` or ``is_duplicate``.
-    normalized_url = Str()
-
-    #: Neutral hint, recognition line, duplicate notice, or inline error.
-    validation_message = Str("Paste or type a conda channel address.")
-
-    #: Paste from clipboard (handled by AddChannelHandler).
-    paste_url = Button()
-
-    #: Jump to the existing tab when the typed URL is already added.
-    open_existing = Button("Open existing channel")
-
-    #: Set True when the user clicked ``open_existing`` instead of Add/Cancel.
-    open_existing_requested = Bool(False)
-
-    def traits_init(self):
-        self._validate()
-
-    @observe("url,existing_urls")
-    def _on_url_changed(self, event):
-        self._validate()
-
-    def _validate(self):
-        raw = self.url.strip()
-
-        if not raw:
-            self.is_valid = False
-            self.is_duplicate = False
-            self.is_error = False
-            self.is_neutral = True
-            self.normalized_url = ""
-            self.validation_message = "Paste or type a conda channel address."
-
-            return
-
-        try:
-            normalized = validate_channel_url(raw, self.existing_urls)
-        except ValueError as exc:
-            message = str(exc)
-
-            if message == DUPLICATE_CHANNEL_MESSAGE:
-                self.is_valid = False
-                self.is_duplicate = True
-                self.is_error = False
-                self.is_neutral = False
-                self.normalized_url = normalize_channel_url(raw)
-                self.validation_message = message
-            else:
-                self.is_valid = False
-                self.is_duplicate = False
-                self.is_error = True
-                self.is_neutral = False
-                self.normalized_url = ""
-                self.validation_message = message
-
-            return
-
-        self.is_valid = True
-        self.is_duplicate = False
-        self.is_error = False
-        self.is_neutral = False
-        self.normalized_url = normalized
-        self.validation_message = "Channel address recognised"
 
 
 class BrowseChannelsModel(HasTraits):
@@ -391,3 +311,6 @@ class BrowseChannelsModel(HasTraits):
             logger.error(f"Could not save the added plugin channels: {e}")
 
         self.preferences = prefs
+
+
+__all__ = ["BrowseChannelsModel", "ChannelUrlEntry"]

@@ -345,7 +345,7 @@ class BrowseChannelsController(BrowseAuthMixin, SafeCancelTableController):
             return
 
         try:
-            self.model.add_channel(entry.url)
+            self.model.add_channel(entry.normalized_url or entry.url)
         except ValueError as e:
             error_dialog(parent=None, title="Cannot add channel", message=str(e))
 

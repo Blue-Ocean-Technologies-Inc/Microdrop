@@ -573,7 +573,6 @@ class DemoLauncher(HasTraits):
 
     def launch_add_channel(self, *, kind="live"):
         entry = ChannelUrlEntry(
-            url="https://prefix.dev/channels/@acme/tools",
             existing_urls=[
                 _LAB_TOOLS_URL,
                 _RESEARCH_URL,
