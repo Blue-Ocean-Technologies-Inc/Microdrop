@@ -319,9 +319,9 @@ class PluginManagementPlugin(LaunchUpdateCheckMixin, Plugin):
         gate = getattr(pm, "access_gate", None)
 
         if gate is None:
-            from microdrop_utils.plugin_access import ActivationGate
+            from microdrop_utils.plugin_access_fallback import build_activation_gate
 
-            gate = ActivationGate()
+            gate = build_activation_gate()
 
             if pm is not None and hasattr(pm, "access_gate"):
                 pm.access_gate = gate

@@ -125,3 +125,17 @@ class FallbackActivationGate(ActivationGate):
             return is_builtin_module(getattr(cls, "__module__", ""))
 
         return super().is_plugin_authorized(plugin)
+
+
+def build_activation_gate():
+    """Build the normal activation gate, or the fallback when it fails, so a
+    broken gate never stops the application from launching."""
+    try:
+        return ActivationGate()
+
+    except Exception:
+        logger.error(
+            "Plugin activation gate failed; using the fallback gate.", exc_info=True
+        )
+
+    return FallbackActivationGate()

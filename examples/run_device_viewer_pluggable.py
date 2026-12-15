@@ -105,12 +105,14 @@ def _gate_startup_plugins(plugins):
     tuple
         The gate, and the plugins it allows.
     """
-    from microdrop_utils.plugin_access import ActivationGate
-    from microdrop_utils.plugin_access_fallback import FallbackActivationGate
+    from microdrop_utils.plugin_access_fallback import (
+        FallbackActivationGate,
+        build_activation_gate,
+    )
+
+    access_gate = build_activation_gate()
 
     try:
-        access_gate = ActivationGate()
-
         return access_gate, access_gate.filter_startup_plugins(plugins)
 
     except Exception:

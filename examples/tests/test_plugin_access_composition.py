@@ -10,6 +10,9 @@
 
 """Unit tests for plugin_access_controller composition in plugin_consts."""
 
+# Standard library imports.
+import types
+
 # Enthought library imports.
 from traits.api import Callable, Str
 
@@ -21,7 +24,7 @@ from examples.plugin_consts import (
 )
 
 # Microdrop utils imports.
-from microdrop_utils import plugin_access, plugin_access_fallback
+from microdrop_utils import plugin_access_fallback
 from microdrop_utils.deferred_plugins import DeferredPlugin
 from microdrop_utils.plugin_access_fallback import FallbackActivationGate
 
@@ -51,7 +54,7 @@ def test_startup_gate_falls_back_and_blocks_external_specs(monkeypatch):
     def broken_gate(**_traits):
         raise TypeError("malformed state")
 
-    monkeypatch.setattr(plugin_access, "ActivationGate", broken_gate)
+    monkeypatch.setattr(plugin_access_fallback, "ActivationGate", broken_gate)
     monkeypatch.setattr(
         plugin_access_fallback, "FallbackActivationGate", _UnreadableOwnershipGate
     )
@@ -62,3 +65,23 @@ def test_startup_gate_falls_back_and_blocks_external_specs(monkeypatch):
 
     assert isinstance(gate, FallbackActivationGate)
     assert plugins == [builtin]
+
+
+def test_plugin_management_builds_a_guarded_gate(monkeypatch):
+    def broken_gate(**_traits):
+        raise TypeError("malformed state")
+
+    monkeypatch.setattr(plugin_access_fallback, "ActivationGate", broken_gate)
+    monkeypatch.setattr(
+        plugin_access_fallback, "FallbackActivationGate", _UnreadableOwnershipGate
+    )
+    plugin_manager = types.SimpleNamespace(access_gate=None)
+    plugin = types.SimpleNamespace(
+        _access_gate=None,
+        application=types.SimpleNamespace(plugin_manager=plugin_manager),
+    )
+
+    gate = PluginManagementPlugin._get_access_gate(plugin)
+
+    assert isinstance(gate, FallbackActivationGate)
+    assert plugin_manager.access_gate is gate
