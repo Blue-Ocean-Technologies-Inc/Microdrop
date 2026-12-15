@@ -52,6 +52,9 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
+#: Eligibilities under which a private channel's plugins may load.
+_GRANTED = (ChannelEligibility.ALLOWED, ChannelEligibility.GRACE)
+
 
 def _format_utc(dt):
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -65,9 +68,34 @@ def _locked(channel_url, visibility, generation, reason):
         eligibility=ChannelEligibility.LOCKED,
         reason=reason,
         generation=generation,
-        last_validated_utc=None,
-        valid_until_utc=None,
     )
+
+
+def _grace(channel_url, previous):
+    """Return ``previous``'s private grant, unchanged, as offline grace."""
+    return previous.model_copy(
+        update={
+            "channel_url": channel_url,
+            "visibility": ChannelVisibility.PRIVATE,
+            "eligibility": ChannelEligibility.GRACE,
+            "reason": "Offline; using cached channel access.",
+        }
+    )
+
+
+def _unverified_sign_in(status):
+    """Lock a grant read from disk whose new sign-in was never confirmed."""
+    if status.revalidation_pending and status.eligibility in _GRANTED:
+        name = channel_name(status.channel_url)
+
+        return _locked(
+            status.channel_url,
+            status.visibility,
+            status.generation,
+            f"Verifying the new sign-in for {name}.",
+        )
+
+    return status
 
 
 class ChannelAccessService(HasTraits):
@@ -122,7 +150,9 @@ class ChannelAccessService(HasTraits):
                 ) = self.store.load(self.environment_id)
                 self.revision = revision
                 self.host_generations = generations
-                self.channels = channels
+                self.channels = {
+                    url: _unverified_sign_in(status) for url, status in channels.items()
+                }
                 self._signed_out_hosts = set(signed_out_hosts)
 
             self._seed_default_public_channel()
@@ -179,9 +209,9 @@ class ChannelAccessService(HasTraits):
         """Advance ``host``'s generation; revoke private grants only on sign-out.
 
         Explicit sign-out ends any offline grace immediately so stale grants
-        cannot survive. On sign-in (``signed_out=False``), existing records and
-        grants are kept intact until the follow-up probe completes so running
-        plugins are not unloaded mid-reverification.
+        cannot survive. On sign-in, grants keep their original deadline until
+        the follow-up probe so running plugins stay loaded, but are marked
+        ``revalidation_pending``: a restart before an authorised probe locks.
         """
         clean_host = (host or "").strip().lower()
 
@@ -212,12 +242,9 @@ class ChannelAccessService(HasTraits):
                         next_gen,
                         f"Signed out of {clean_host}.",
                     )
-                elif status.eligibility in (
-                    ChannelEligibility.ALLOWED,
-                    ChannelEligibility.GRACE,
-                ):
+                elif status.eligibility in _GRANTED:
                     self.channels[url] = status.model_copy(
-                        update={"generation": next_gen}
+                        update={"generation": next_gen, "revalidation_pending": True}
                     )
 
             if signed_out:
@@ -346,15 +373,7 @@ class ChannelAccessService(HasTraits):
 
         if prev_visibility is ChannelVisibility.PRIVATE:
             if self._within_grace(previous, gen, now):
-                return ChannelStatus(
-                    channel_url=normalized,
-                    visibility=ChannelVisibility.PRIVATE,
-                    eligibility=ChannelEligibility.GRACE,
-                    reason="Offline; using cached channel access.",
-                    generation=previous.generation,
-                    last_validated_utc=previous.last_validated_utc,
-                    valid_until_utc=previous.valid_until_utc,
-                )
+                return _grace(normalized, previous)
 
             reason = (
                 "Channel not found (HTTP 404)."
@@ -416,15 +435,7 @@ class ChannelAccessService(HasTraits):
 
         # Transient failure during authenticated check: allow grace if valid.
         if self._within_grace(previous, gen, now):
-            return ChannelStatus(
-                channel_url=normalized,
-                visibility=ChannelVisibility.PRIVATE,
-                eligibility=ChannelEligibility.GRACE,
-                reason="Offline; using cached channel access.",
-                generation=previous.generation,
-                last_validated_utc=previous.last_validated_utc,
-                valid_until_utc=previous.valid_until_utc,
-            )
+            return _grace(normalized, previous)
 
         return _locked(
             normalized,
@@ -443,8 +454,7 @@ class ChannelAccessService(HasTraits):
             for url, status in self.channels.items():
                 if (
                     status.visibility is ChannelVisibility.PRIVATE
-                    and status.eligibility
-                    in (ChannelEligibility.ALLOWED, ChannelEligibility.GRACE)
+                    and status.eligibility in _GRANTED
                     and not self._within_grace(
                         status,
                         self.host_generations.get(channel_host(url), 0),

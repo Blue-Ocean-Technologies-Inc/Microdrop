@@ -403,3 +403,41 @@ def test_bad_conda_record_locks_only_its_own_plugin(tmp_path):
     assert odd["reason"] == "Plugin dependency information could not be read."
     assert gate.is_distribution_authorized("pub-plugin") is True
     assert gate.is_distribution_authorized("editable-plugin") is True
+
+
+def test_unconfirmed_sign_in_locks_at_startup_but_not_live(tmp_path):
+    clock = _FakeClock()
+    record = {
+        "channel_url": PRIVATE_CHANNEL,
+        "visibility": "private",
+        "eligibility": "grace",
+        "generation": 1,
+        "last_validated_utc": clock().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "valid_until_utc": (clock() + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "revalidation_pending": True,
+    }
+    write_json_state(
+        tmp_path / "plugin_access.json",
+        {
+            "environments": {
+                "env-local": {
+                    "revision": 1,
+                    "host_generations": {"prefix.dev": 1},
+                    "channels": {PRIVATE_CHANNEL: record},
+                }
+            }
+        },
+    )
+
+    gate = _make_gate(tmp_path, clock)
+
+    assert gate.is_distribution_authorized("priv-plugin") is False
+
+    snapshot = {
+        "environment_id": "env-local",
+        "revision": 1,
+        "channels": {PRIVATE_CHANNEL: record},
+    }
+
+    assert gate.apply_snapshot(snapshot) is True
+    assert gate.is_distribution_authorized("priv-plugin") is True

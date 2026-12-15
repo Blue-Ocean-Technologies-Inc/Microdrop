@@ -146,6 +146,8 @@ class ChannelStatus(BaseModel):
     generation: int = 0
     last_validated_utc: str | None = None
     valid_until_utc: str | None = None
+    #: The grant predates a sign-in not yet confirmed by an authorised probe.
+    revalidation_pending: bool = False
 
 
 class RefreshAccessRequest(BaseModel):

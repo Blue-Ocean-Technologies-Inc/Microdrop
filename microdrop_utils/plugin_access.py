@@ -184,6 +184,12 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
                     normalized = normalize_channel_url(status.get("channel_url") or url)
                     channels[normalized] = dict(status)
 
+                    # A sign-in never confirmed by an authorised probe grants
+                    # nothing at startup; live snapshots keep it until then.
+                    if status.get("revalidation_pending"):
+                        channels[normalized]["eligibility"] = "locked"
+                        channels[normalized]["reason"] = "Verifying the new sign-in."
+
         raw_signed_out = entry.get("signed_out_hosts")
         signed_out_hosts = set()
 
