@@ -24,7 +24,9 @@ from plugin_access_controller.services.channel_probe import (
 )
 from plugin_access_controller.services.credential_provider import (
     AuthCheckOutcome,
+    CredentialCheckState,
     PixiCredentialProvider,
+    _default_run_subprocess,
 )
 
 
@@ -123,3 +125,86 @@ def test_authenticated_check_missing_credential_and_timeout():
         timeout_provider.check_channel_access("https://prefix.dev/org/lab")
         is AuthCheckOutcome.TRANSIENT_ERROR
     )
+
+
+def test_pixi_failures_map_to_could_not_check_and_transient_error():
+    missing_pixi = PixiCredentialProvider(pixi_finder=lambda: None)
+    assert (
+        missing_pixi.check_credential("prefix.dev")
+        is CredentialCheckState.COULD_NOT_CHECK
+    )
+    assert (
+        missing_pixi.check_channel_access("https://prefix.dev/org/lab")
+        is AuthCheckOutcome.TRANSIENT_ERROR
+    )
+
+    def raise_timeout(args, *, timeout, env=None):
+        raise subprocess.TimeoutExpired(cmd=args, timeout=timeout)
+
+    timeout_auth = PixiCredentialProvider(
+        run_subprocess=raise_timeout,
+        pixi_finder=lambda: "/fake/pixi",
+    )
+    assert (
+        timeout_auth.check_credential("prefix.dev")
+        is CredentialCheckState.COULD_NOT_CHECK
+    )
+    assert (
+        timeout_auth.check_channel_access("https://prefix.dev/org/lab")
+        is AuthCheckOutcome.TRANSIENT_ERROR
+    )
+
+    def raise_oserror(args, *, timeout, env=None):
+        raise OSError("spawn failed")
+
+    oserror_auth = PixiCredentialProvider(
+        run_subprocess=raise_oserror,
+        pixi_finder=lambda: "/fake/pixi",
+    )
+    assert (
+        oserror_auth.check_credential("prefix.dev")
+        is CredentialCheckState.COULD_NOT_CHECK
+    )
+    assert (
+        oserror_auth.check_channel_access("https://prefix.dev/org/lab")
+        is AuthCheckOutcome.TRANSIENT_ERROR
+    )
+
+
+def test_pixi_search_discards_stdout_and_uses_utf8_replace(monkeypatch):
+    captured = []
+
+    def fake_subprocess_run(args, **kwargs):
+        captured.append((args, kwargs))
+
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
+
+    _default_run_subprocess(["pixi", "search"], timeout=5.0, discard_stdout=True)
+
+    assert len(captured) == 1
+    kwargs = captured[0][1]
+    assert kwargs["stdout"] is subprocess.DEVNULL
+    assert kwargs["encoding"] == "utf-8"
+    assert kwargs["errors"] == "replace"
+
+    discard_flags = []
+
+    def recording_run(args, *, timeout, env=None, discard_stdout=False):
+        discard_flags.append((args[1], discard_stdout))
+
+        if args[1:3] == ["auth", "token"]:
+            return types.SimpleNamespace(returncode=0, stdout="tok\n", stderr="")
+
+        return types.SimpleNamespace(returncode=0, stdout=None, stderr="")
+
+    provider = PixiCredentialProvider(
+        run_subprocess=recording_run,
+        pixi_finder=lambda: "/fake/pixi",
+    )
+    assert (
+        provider.check_channel_access("https://prefix.dev/org/lab")
+        is AuthCheckOutcome.AUTHORIZED
+    )
+    assert discard_flags == [("auth", False), ("search", True)]

@@ -45,6 +45,14 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
+class CredentialCheckState(str, Enum):
+    """Tri-state result of checking whether pixi holds a token for a host."""
+
+    PRESENT = "present"
+    ABSENT = "absent"
+    COULD_NOT_CHECK = "could_not_check"
+
+
 class AuthCheckOutcome(str, Enum):
     """Sanitized result of an authenticated private-channel check."""
 
@@ -72,14 +80,17 @@ def find_pixi_executable():
     return None
 
 
-def _default_run_subprocess(args, *, timeout, env=None):
-    """Run ``args`` with stdin closed and stdout/stderr captured in memory."""
+def _default_run_subprocess(args, *, timeout, env=None, discard_stdout=False):
+    """Run ``args`` with stdin closed, UTF-8 decoding, and optional DEVNULL stdout."""
     return subprocess.run(
         args,
         env=env,
         stdin=subprocess.DEVNULL,
-        capture_output=True,
+        stdout=subprocess.DEVNULL if discard_stdout else subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
     )
 
@@ -109,8 +120,20 @@ class PixiCredentialProvider(HasTraits):
     #: Injectable pixi executable finder for pure unit tests.
     pixi_finder = Callable(find_pixi_executable)
 
-    def has_credential(self, host):
-        """Return True when pixi holds a stored credential for ``host``.
+    def _invoke_subprocess(self, args, *, timeout, env=None, discard_stdout=False):
+        if discard_stdout:
+            try:
+                return self.run_subprocess(
+                    args, timeout=timeout, env=env, discard_stdout=True
+                )
+
+            except TypeError:
+                pass
+
+        return self.run_subprocess(args, timeout=timeout, env=env)
+
+    def check_credential(self, host):
+        """Return a tri-state ``CredentialCheckState`` for ``host``.
 
         Captures ``pixi auth token <host>`` stdout in memory only; the token
         is never returned or logged.
@@ -118,17 +141,17 @@ class PixiCredentialProvider(HasTraits):
         clean_host = (host or "").strip().lower()
 
         if not clean_host:
-            return False
+            return CredentialCheckState.ABSENT
 
         pixi = self.pixi_finder()
 
         if not pixi:
             logger.warning("pixi executable not found during credential check")
 
-            return False
+            return CredentialCheckState.COULD_NOT_CHECK
 
         try:
-            proc = self.run_subprocess(
+            proc = self._invoke_subprocess(
                 [pixi, "auth", "token", clean_host],
                 timeout=self.timeout_s,
                 env=None,
@@ -137,15 +160,22 @@ class PixiCredentialProvider(HasTraits):
         except subprocess.TimeoutExpired:
             logger.warning(f"pixi auth token timed out for {clean_host}")
 
-            return False
+            return CredentialCheckState.COULD_NOT_CHECK
 
         except OSError:
             logger.warning(f"pixi auth token could not run for {clean_host}")
 
-            return False
+            return CredentialCheckState.COULD_NOT_CHECK
 
         # Never log or expose proc.stdout / proc.stderr.
-        return proc.returncode == 0 and bool((proc.stdout or "").strip())
+        if proc.returncode == 0 and bool((proc.stdout or "").strip()):
+            return CredentialCheckState.PRESENT
+
+        return CredentialCheckState.ABSENT
+
+    def has_credential(self, host):
+        """Return True when pixi holds a stored credential for ``host``."""
+        return self.check_credential(host) is CredentialCheckState.PRESENT
 
     def check_channel_access(self, channel_url):
         """Verify access to ``channel_url`` through pixi with an isolated fresh
@@ -156,8 +186,13 @@ class PixiCredentialProvider(HasTraits):
         if not host:
             return AuthCheckOutcome.DENIED
 
-        if not self.has_credential(host):
+        cred_state = self.check_credential(host)
+
+        if cred_state is CredentialCheckState.ABSENT:
             return AuthCheckOutcome.MISSING_CREDENTIAL
+
+        if cred_state is CredentialCheckState.COULD_NOT_CHECK:
+            return AuthCheckOutcome.TRANSIENT_ERROR
 
         pixi = self.pixi_finder()
 
@@ -171,10 +206,11 @@ class PixiCredentialProvider(HasTraits):
             env["PIXI_CACHE_DIR"] = temp_dir.name
 
             try:
-                proc = self.run_subprocess(
+                proc = self._invoke_subprocess(
                     [pixi, "search", "*", "-c", normalized, "--json"],
                     timeout=self.timeout_s,
                     env=env,
+                    discard_stdout=True,
                 )
 
             except subprocess.TimeoutExpired:
