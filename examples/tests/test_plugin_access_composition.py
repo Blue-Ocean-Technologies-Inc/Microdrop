@@ -24,3 +24,27 @@ def test_with_plugin_access_controller_composition_and_dedup():
     assert result == [PluginAccessControllerPlugin, PluginManagementPlugin]
     assert with_plugin_access_controller(result) == result
     assert with_plugin_access_controller([]) == []
+
+
+def test_startup_gate_falls_back_when_the_normal_gate_fails(monkeypatch):
+    from examples import run_device_viewer_pluggable as runner
+
+    from microdrop_utils import plugin_access, plugin_access_fallback
+
+    class _BrokenGate:
+        def __init__(self, **_traits):
+            raise TypeError("malformed state")
+
+    class _FakeFallbackGate:
+        def filter_startup_plugins(self, plugins):
+            return plugins[:1]
+
+    monkeypatch.setattr(plugin_access, "ActivationGate", _BrokenGate)
+    monkeypatch.setattr(
+        plugin_access_fallback, "FallbackActivationGate", _FakeFallbackGate
+    )
+
+    gate, plugins = runner._gate_startup_plugins(["a", "b"])
+
+    assert isinstance(gate, _FakeFallbackGate)
+    assert plugins == ["a"]

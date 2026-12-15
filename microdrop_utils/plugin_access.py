@@ -226,16 +226,21 @@ class ActivationGate(HasTraits):
         except TypeError:
             raw_deps = self.package_dependencies_provider()
 
+        self._package_dependencies = self._normalize_dependencies(raw_deps)
+
+    @staticmethod
+    def _normalize_dependencies(raw_deps):
+        """Normalize ``{pkg: deps}`` names; None stays None (unreadable)."""
         if raw_deps is None:
-            self._package_dependencies = None
-        else:
-            self._package_dependencies = {
-                normalize_package_name(pkg): {
-                    normalize_package_name(dep) for dep in deps if dep
-                }
-                for pkg, deps in raw_deps.items()
-                if pkg
+            return None
+
+        return {
+            normalize_package_name(pkg): {
+                normalize_package_name(dep) for dep in deps if dep
             }
+            for pkg, deps in raw_deps.items()
+            if pkg
+        }
 
     def apply_snapshot(self, snapshot):
         """Apply a live ``AccessStatusMessage`` (or dict) if it belongs to this

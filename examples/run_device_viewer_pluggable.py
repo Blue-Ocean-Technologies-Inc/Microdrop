@@ -93,6 +93,36 @@ def _split_deferred_plugins(plugins, application):
     ], []
 
 
+def _gate_startup_plugins(plugins):
+    """Build the activation gate and drop the plugins it locks.
+
+    A failure of the normal gate must not stop the launch: it is logged and
+    the fallback gate decides instead, locking external conda plugins from
+    unclassified channels and allowing everything else.
+
+    Returns
+    -------
+    tuple
+        The gate, and the plugins it allows.
+    """
+    from microdrop_utils.plugin_access import ActivationGate
+    from microdrop_utils.plugin_access_fallback import FallbackActivationGate
+
+    try:
+        access_gate = ActivationGate()
+
+        return access_gate, access_gate.filter_startup_plugins(plugins)
+
+    except Exception:
+        logger.error(
+            "Plugin activation gate failed; using the fallback gate.", exc_info=True
+        )
+
+    access_gate = FallbackActivationGate()
+
+    return access_gate, access_gate.filter_startup_plugins(plugins)
+
+
 def main(plugins, contexts, application, persist, splash_screen=None):
     """
     Run the application.
@@ -130,10 +160,7 @@ def main(plugins, contexts, application, persist, splash_screen=None):
     plugins = with_notifications_demo(plugins)
 
     # Synchronous activation gate before any external plugin spec is resolved.
-    from microdrop_utils.plugin_access import ActivationGate
-
-    access_gate = ActivationGate()
-    plugins = access_gate.filter_startup_plugins(plugins)
+    access_gate, plugins = _gate_startup_plugins(plugins)
 
     plugins, deferred_plugins = _split_deferred_plugins(plugins, application)
 

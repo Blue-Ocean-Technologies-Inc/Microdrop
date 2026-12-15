@@ -122,3 +122,34 @@ def test_include_unknown_distinguishes_conda_without_channel(tmp_path):
     assert ps.is_conda_distribution("no_channel_pkg", with_unknown) is True
     assert ps.is_conda_distribution("editable-pkg", with_unknown) is False
     assert ps.resolve_distribution_channel("no_channel_pkg", with_unknown) is None
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        "groups = 1\n",
+        'groups = "x"\n',
+        "groups = [1, 2]\n",
+        '[[groups]]\nname = "g"\nplugins = 3\n',
+        "[groups]\nplugins = []\n",
+    ],
+)
+def test_malformed_manifest_shapes_are_skipped(manifest, caplog):
+    dist = types.SimpleNamespace(
+        name="bad-plugin",
+        files=[
+            _FakeFile(("bad_pkg", "__init__.py")),
+            _FakeFile(("bad_pkg", "microdrop_plugin.toml"), manifest),
+        ],
+        read_text=lambda _n: None,
+    )
+    ep = types.SimpleNamespace(name="bad", module="bad_pkg", dist=dist)
+
+    spec_to_dist, module_to_dist, plugin_dists = ps.discover_plugin_spec_ownership(
+        entry_points=[ep]
+    )
+
+    assert spec_to_dist == {}
+    assert module_to_dist == {"bad_pkg": "bad-plugin"}
+    assert plugin_dists == {"bad-plugin"}
+    assert "malformed" in caplog.text or "non-table" in caplog.text

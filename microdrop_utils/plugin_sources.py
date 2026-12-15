@@ -448,11 +448,37 @@ def discover_plugin_spec_ownership(entry_points=None, distributions=None):
 
             continue
 
-        for group in data.get("groups") or ():
+        raw_groups = data.get("groups")
+
+        if raw_groups is None:
+            continue
+
+        if not isinstance(raw_groups, list):
+            logger.warning(f"ignoring malformed 'groups' in manifest of '{dist_name}'")
+
+            continue
+
+        for group in raw_groups:
             if not isinstance(group, dict):
+                logger.warning(
+                    f"ignoring non-table group entry in manifest of '{dist_name}'"
+                )
+
                 continue
 
-            for spec in group.get("plugins") or ():
+            raw_plugins = group.get("plugins")
+
+            if raw_plugins is None:
+                continue
+
+            if not isinstance(raw_plugins, list):
+                logger.warning(
+                    f"ignoring malformed 'plugins' in manifest of '{dist_name}'"
+                )
+
+                continue
+
+            for spec in raw_plugins:
                 if isinstance(spec, str) and spec:
                     spec_to_dist[spec] = dist_name
                     top = spec.partition(":")[0].split(".")[0]
