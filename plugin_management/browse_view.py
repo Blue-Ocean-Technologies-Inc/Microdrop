@@ -23,7 +23,6 @@ from traitsui.api import (
     HSplit,
     HTMLEditor,
     Item,
-    Label,
     ListEditor,
     TableEditor,
     TextEditor,
@@ -56,14 +55,13 @@ from .consts import INLINE_STATUS_STYLE_SHEET
 from .dialog_styles import (
     banner_style_sheet,
     icon_button_css,
-    icon_label_css,
     muted_label_css,
     outlined_button_css,
     primary_button_css,
     quiet_button_css,
     readable_severity_color,
     status_label_css,
-    subsection_title_css,
+    styled_label,
 )
 
 install_action = Action(
@@ -162,7 +160,7 @@ def _contextual_banners_group():
     """Conditional status surface for sign-in, browser pending, not found,
     offline, and unrecoverable fetch errors."""
     auth_panel = VGroup(
-        Label("Sign in to access this channel", style_sheet=subsection_title_css()),
+        styled_label("Sign in to access this channel", "subsection_title"),
         UItem(
             "access_message",
             style="readonly",
@@ -215,11 +213,8 @@ def _contextual_banners_group():
     )
 
     browser_pending_panel = HGroup(
-        Label(ICON_SYNC, style_sheet=icon_label_css("info", pixel_size=18)),
-        Label(
-            "Waiting for browser sign-in…",
-            style_sheet=status_label_css("info"),
-        ),
+        styled_label(ICON_SYNC, "icon_label", severity="info"),
+        styled_label("Waiting for browser sign-in…", "status", severity="info"),
         spring,
         UItem("cancel_browser_sign_in", style_sheet=quiet_button_css()),
         visible_when="show_browser_pending_banner",
@@ -227,8 +222,8 @@ def _contextual_banners_group():
 
     not_found_panel = VGroup(
         HGroup(
-            Label(ICON_ERROR, style_sheet=icon_label_css("error", pixel_size=18)),
-            Label("Channel not found", style_sheet=status_label_css("error")),
+            styled_label(ICON_ERROR, "icon_label", severity="error"),
+            styled_label("Channel not found", "status", severity="error"),
             spring,
         ),
         UItem("access_message", style="readonly", visible_when="access_message"),
@@ -245,10 +240,11 @@ def _contextual_banners_group():
     )
 
     offline_banner = HGroup(
-        Label(ICON_SYNC_PROBLEM, style_sheet=icon_label_css("warning", pixel_size=18)),
-        Label(
+        styled_label(ICON_SYNC_PROBLEM, "icon_label", severity="warning"),
+        styled_label(
             "Offline · showing cached plugins",
-            style_sheet=status_label_css("warning"),
+            "status",
+            severity="warning",
         ),
         spring,
         UItem("retry_fetch", style_sheet=outlined_button_css()),
@@ -269,7 +265,7 @@ def _contextual_banners_group():
         spring,
         HGroup(
             spring,
-            Label("Could not load channel", style_sheet=status_label_css("error")),
+            styled_label("Could not load channel", "status", severity="error"),
             spring,
         ),
         HGroup(
@@ -296,7 +292,7 @@ def _package_browser_group():
     """Search bar + loading line + master/detail split with empty states and
     collapsed technical metadata."""
     search_bar = HGroup(
-        Label(ICON_SEARCH, style_sheet=icon_label_css(None, pixel_size=18)),
+        styled_label(ICON_SEARCH, "icon_label"),
         UItem(
             "search_query",
             editor=TextEditor(placeholder="Search plugins…"),
@@ -342,10 +338,7 @@ def _package_browser_group():
             spring,
             HGroup(
                 spring,
-                Label(
-                    "Select a plugin to see its details.",
-                    style_sheet=muted_label_css(),
-                ),
+                styled_label("Select a plugin to see its details.", "muted"),
                 spring,
             ),
             spring,
@@ -364,7 +357,7 @@ def _package_browser_group():
                     style_sheet=icon_button_css(20),
                     tooltip="Show / Hide package metadata",
                 ),
-                Label("Package metadata", style_sheet=muted_label_css()),
+                styled_label("Package metadata", "muted"),
                 spring,
             ),
             visible_when="has_selection",

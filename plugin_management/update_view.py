@@ -20,7 +20,6 @@ from traitsui.api import (
     HTMLEditor,
     InstanceEditor,
     Item,
-    Label,
     ListEditor,
     UItem,
     VGroup,
@@ -35,6 +34,7 @@ from .dialog_styles import (
     icon_label_css,
     outlined_button_css,
     status_label_css,
+    styled_label,
     subsection_title_css,
 )
 from .update_model import format_update_button_label
@@ -94,7 +94,7 @@ def make_update_view(update_count=0):
                 visible_when="has_updates",
             ),
             VGroup(
-                Label("New plugins available", style_sheet=subsection_title_css()),
+                styled_label("New plugins available", "subsection_title"),
                 Item(
                     "new_plugins_html",
                     show_label=False,

@@ -16,7 +16,8 @@ colours or font names.
 """
 
 # Enthought library imports.
-from pyface.qt import QtGui, QtWidgets
+from pyface.qt import QtCore, QtGui, QtWidgets
+from traitsui.api import CustomEditor, UItem
 
 # Microdrop style imports.
 from microdrop_style import colour_roles, panel_theme
@@ -157,6 +158,63 @@ def status_label_css(severity=None):
         f"QLabel {{ font-family: '{TEXT_FONT_FAMILY}';"
         f" font-size: {BODY_TEXT.points}pt;"
         f" color: {css(color)}; }}"
+    )
+
+
+def label_css_for_role(role, severity=None, pixel_size=18):
+    """Return the QSS string for a styled label ``role``."""
+    if role == "icon_label":
+        return icon_label_css(severity, pixel_size=pixel_size)
+
+    if role == "section_title":
+        return section_title_css()
+
+    if role == "subsection_title":
+        return subsection_title_css()
+
+    if role == "muted":
+        return muted_label_css()
+
+    if role == "status":
+        return status_label_css(severity)
+
+    return ""
+
+
+def _make_styled_label(parent, editor, text, role, severity, pixel_size, tooltip):
+    """CustomEditor factory for static styled text and Material glyph labels."""
+    label = QtWidgets.QLabel(text)
+    label.setProperty("_plugin_style_role", role)
+
+    if severity is not None:
+        label.setProperty("_plugin_severity", severity)
+
+    if role == "icon_label":
+        font = QtGui.QFont(ICON_FONT_FAMILY)
+        font.setPixelSize(pixel_size)
+        label.setFont(font)
+        label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+
+    if tooltip:
+        label.setToolTip(tooltip)
+        label.setAccessibleName(tooltip)
+
+    return label
+
+
+def styled_label(text, role, severity=None, pixel_size=18, tooltip="", **item_kwargs):
+    """Return a TraitsUI ``UItem`` rendering static text or a Material glyph
+    with ``style_sheet`` applied (unlike ``traitsui.api.Label``, which skips
+    ``item.style_sheet`` in TraitsUI Qt)."""
+    qss = label_css_for_role(role, severity=severity, pixel_size=pixel_size)
+
+    return UItem(
+        "trait_added",
+        editor=CustomEditor(
+            _make_styled_label, text, role, severity, pixel_size, tooltip
+        ),
+        style_sheet=qss,
+        **item_kwargs,
     )
 
 

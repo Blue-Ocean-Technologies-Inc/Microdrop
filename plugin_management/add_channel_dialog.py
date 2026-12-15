@@ -19,7 +19,6 @@ from traitsui.api import (
     ButtonEditor,
     Handler,
     HGroup,
-    Label,
     TextEditor,
     UItem,
     VGroup,
@@ -39,11 +38,10 @@ from microdrop_style.icons.icons import (
 from .consts import CHANNEL_URL_EXAMPLE, CHANNEL_URL_TOOLTIP
 from .dialog_styles import (
     icon_button_css,
-    icon_label_css,
     muted_label_css,
     outlined_button_css,
     status_label_css,
-    subsection_title_css,
+    styled_label,
 )
 from .dialog_touch_theme import attach_dialog_touch_theme
 
@@ -112,7 +110,7 @@ def make_add_channel_view():
 
     return View(
         VGroup(
-            Label("Channel URL", style_sheet=subsection_title_css()),
+            styled_label("Channel URL", "subsection_title"),
             HGroup(
                 UItem(
                     "url",
@@ -134,10 +132,7 @@ def make_add_channel_view():
             ),
             VGroup(
                 HGroup(
-                    Label(
-                        ICON_CHECK_CIRCLE,
-                        style_sheet=icon_label_css("success", pixel_size=18),
-                    ),
+                    styled_label(ICON_CHECK_CIRCLE, "icon_label", severity="success"),
                     UItem(
                         "validation_message",
                         style="readonly",
@@ -154,10 +149,7 @@ def make_add_channel_view():
             ),
             VGroup(
                 HGroup(
-                    Label(
-                        ICON_WARNING,
-                        style_sheet=icon_label_css("warning", pixel_size=18),
-                    ),
+                    styled_label(ICON_WARNING, "icon_label", severity="warning"),
                     UItem(
                         "validation_message",
                         style="readonly",
@@ -177,10 +169,7 @@ def make_add_channel_view():
                 visible_when="is_duplicate",
             ),
             HGroup(
-                Label(
-                    ICON_ERROR,
-                    style_sheet=icon_label_css("error", pixel_size=18),
-                ),
+                styled_label(ICON_ERROR, "icon_label", severity="error"),
                 UItem(
                     "validation_message",
                     style="readonly",
@@ -189,8 +178,8 @@ def make_add_channel_view():
                 spring,
                 visible_when="is_error",
             ),
-            Label("Examples", style_sheet=subsection_title_css()),
-            Label(_EXAMPLES_TEXT, style_sheet=muted_label_css()),
+            styled_label("Examples", "subsection_title"),
+            styled_label(_EXAMPLES_TEXT, "muted"),
         ),
         handler=AddChannelHandler(),
         buttons=[cancel_action, add_action],

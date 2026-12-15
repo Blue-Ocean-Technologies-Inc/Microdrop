@@ -25,7 +25,6 @@ from traitsui.api import (
     HSplit,
     HTMLEditor,
     Item,
-    Label,
     Tabbed,
     TableEditor,
     UItem,
@@ -42,7 +41,7 @@ from microdrop_utils.traitsui_qt_helpers import CustomCheckboxColumn, ObjectColu
 
 # Local imports.
 from .consts import INLINE_STATUS_STYLE_SHEET
-from .dialog_styles import icon_button_css, muted_label_css, primary_button_css
+from .dialog_styles import icon_button_css, primary_button_css, styled_label
 from .installed_table import installed_table_editor
 
 # Buttons -> Handler methods of the same `action` name.
@@ -101,10 +100,10 @@ manage_plugins_view = View(
     VGroup(
         Tabbed(
             VGroup(
-                Label(
+                styled_label(
                     "Tick a group and Apply to load it now; untick to unload. "
                     "Choices persist across launches.",
-                    style_sheet=muted_label_css(),
+                    "muted",
                 ),
                 UItem("rows", editor=groups_table),
                 HGroup(
