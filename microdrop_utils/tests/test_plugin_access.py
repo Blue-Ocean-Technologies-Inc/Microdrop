@@ -534,3 +534,22 @@ def test_locked_decisions_carry_the_kind_of_their_lock(tmp_path):
     gate.apply_snapshot(snapshot(3, visibility="unknown", eligibility="locked"))
 
     assert gate.distribution_status("priv-plugin")["lock_kind"] == "unverified"
+
+
+def test_unreadable_requirements_are_read_again(tmp_path):
+    answers = [None, {"priv-plugin"}]
+    gate = ActivationGate(
+        environment_id="env-local",
+        state_path=tmp_path / "plugin_access.json",
+        clock=_FakeClock(),
+        package_channels_provider=lambda _names=None: {"priv-plugin": PRIVATE_CHANNEL},
+        package_dependencies_provider=lambda _names=None: {"priv-plugin": set()},
+        ownership_provider=lambda: ({}, {}, {"priv-plugin", "editable-plugin"}),
+        python_requirements_provider=lambda _name: answers.pop(0),
+    )
+
+    unreadable = gate.distribution_status("editable-plugin")
+    readable = gate.distribution_status("editable-plugin")
+
+    assert unreadable["reason"] == "Plugin dependency information could not be read."
+    assert readable["reason"] == "Requires locked plugin 'priv-plugin'."

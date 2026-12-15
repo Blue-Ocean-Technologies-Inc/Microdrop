@@ -149,6 +149,14 @@ class PluginJobRunner(BulkUpdateMixin, HasTraits):
             captured_modules=captured_modules,
         )
 
+    def _invalidate_provenance(self):
+        """Make the access gate forget provenance the environment change made
+        stale, such as the requirements of a removed editable clone."""
+        invalidate = getattr(self._resolve_manager(), "invalidate_provenance", None)
+
+        if invalidate is not None:
+            invalidate()
+
     def _reenable_from_disk(self, dist_name):
         """Re-register and re-enable ``dist_name`` from disk after a failed
         pixi change rolled back the environment."""
@@ -364,6 +372,7 @@ class PluginJobRunner(BulkUpdateMixin, HasTraits):
             self._unload_for_change(manifest_name, dist_name)
 
         def on_success(result):
+            self._invalidate_provenance()
             reason = self._unload_removed_dependencies(
                 result.diff, dist_name, captured_modules=captured_modules
             )

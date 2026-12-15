@@ -393,11 +393,16 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
         if dist_name in self._resolving:
             return own
 
-        # Read once per provenance refresh: callers ask per table row.
-        if dist_name not in self._requirements:
-            self._requirements[dist_name] = self.python_requirements_provider(dist_name)
+        # Read once per provenance refresh: callers ask per table row. An
+        # unreadable result (None) is read again at the next decision.
+        required = self._requirements.get(dist_name)
 
-        required = self._requirements[dist_name]
+        if required is None:
+            required = self.python_requirements_provider(dist_name)
+
+            if required is not None:
+                self._requirements[dist_name] = required
+
         plugins = {normalize_package_name(name): name for name in self._plugin_dists}
         self._resolving.add(dist_name)
 
