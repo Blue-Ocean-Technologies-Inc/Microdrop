@@ -45,6 +45,31 @@ def lock_tooltip_for_channel(channel_url, reason=""):
     return reason or "Sign in to use this plugin."
 
 
+def unlock_tooltip_for_channel(channel_url, name):
+    """Sign-in action tooltip, also the accessible name, for unlocking ``name``."""
+    normalized = normalize_channel_url(channel_url) if channel_url else ""
+    channel = channel_name(normalized) if normalized else ""
+    host = channel_host(normalized) if normalized else ""
+
+    if channel and host:
+        return f"Sign in to {channel} on {host} to unlock {name}."
+
+    return f"Sign in to unlock {name}."
+
+
+def locked_choice_tooltip(name, enabled):
+    """Tooltip, also the accessible name, of a locked group's frozen choice."""
+    if enabled:
+        return (
+            f"{name} is locked. Saved setting is enabled. "
+            "Sign in to use it or change this setting."
+        )
+
+    return (
+        f"{name} is locked. Saved setting is disabled. Sign in to change this setting."
+    )
+
+
 class PluginAccessModel(HasTraits):
     """Frontend model of sanitized per-channel access status and lock state."""
 

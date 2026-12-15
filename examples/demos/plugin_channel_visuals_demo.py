@@ -766,6 +766,55 @@ def _self_check_dialog(dialog_name, ui, totals):
             )
 
 
+def _self_check_locked_groups(dialog_name, ui, totals):
+    """Verify a locked group's Enabled cell shows the crossed-out glyph, never
+    a checkbox state."""
+    control = getattr(ui, "control", None)
+
+    if control is None:
+        return
+
+    display = QtCore.Qt.ItemDataRole.DisplayRole
+    user = QtCore.Qt.ItemDataRole.UserRole
+    checked = 0
+
+    for table in control.findChildren(QtWidgets.QTableView):
+        model = table.model()
+
+        if model is None:
+            continue
+
+        horizontal = QtCore.Qt.Orientation.Horizontal
+        enabled_column = next(
+            (
+                col
+                for col in range(model.columnCount())
+                if model.headerData(col, horizontal, display) == "Enabled"
+            ),
+            None,
+        )
+
+        if enabled_column is None:
+            continue
+
+        for row in range(model.rowCount()):
+            group = model.data(model.index(row, 0), user)
+
+            if not getattr(group, "locked", False):
+                continue
+
+            checked += 1
+            text = model.data(model.index(row, enabled_column), display)
+
+            if text != icon_consts.ICON_BLOCK:
+                totals["failures"].append(
+                    f"{dialog_name}: locked group {group.label!r} cell={text!r}"
+                )
+
+    if not checked:
+        totals["failures"].append(f"{dialog_name}: no locked group row found")
+
+
 def _run_auto_quit_tour(app, launcher, launcher_ui, seconds, self_check=False):
     """Open every dialog in turn, flip touch mode and theme live while dialogs
     are open, cycle Browse tabs, and exit within ``seconds``."""
@@ -817,6 +866,7 @@ def _run_auto_quit_tour(app, launcher, launcher_ui, seconds, self_check=False):
 
         if self_check:
             _self_check_dialog("Manage", ui, totals)
+            _self_check_locked_groups("Manage", ui, totals)
 
     def step_updates():
         close_opened()

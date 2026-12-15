@@ -34,17 +34,16 @@ from traitsui.api import (
 )
 
 # Microdrop style imports.
-from microdrop_style.icons.icons import ICON_LOCK, ICON_REFRESH
+from microdrop_style.icons.icons import ICON_BLOCK, ICON_LOCK, ICON_REFRESH
 
 # Microdrop utils imports.
 from microdrop_utils.traitsui_qt_helpers import (
     CustomCheckboxColumn,
     GlyphActionColumn,
-    ObjectColumn,
 )
 
 # Local imports.
-from .access_model import lock_tooltip_for_channel
+from .access_model import locked_choice_tooltip
 from .dialog_styles import (
     DESKTOP_GLYPH_PX,
     glyph_font,
@@ -54,7 +53,11 @@ from .dialog_styles import (
     status_label_css,
     styled_label,
 )
-from .installed_table import installed_table_editor
+from .installed_table import (
+    LockedRowTextColumn,
+    installed_table_editor,
+    sign_in_action_tooltip,
+)
 
 # Buttons -> Handler methods of the same `action` name.
 install_action = Action(name="Browse Plugins…", action="install_plugin")
@@ -96,12 +99,19 @@ _INSTALLED_HELP = (
 
 class GroupCheckboxColumn(CustomCheckboxColumn):
     """Group toggle checkbox using the unified plugin-dialog glyph size and
-    state-aware tooltips. Retains saved state and disables interaction while
-    the group is locked."""
+    state-aware tooltips. A locked group shows a muted crossed-out glyph in
+    place of either checkbox state, ignores clicks, and names its frozen
+    saved choice in the tooltip."""
 
     def traits_init(self):
         super().traits_init()
         self.text_font = glyph_font(DESKTOP_GLYPH_PX)
+
+    def get_value(self, object):
+        if getattr(object, "locked", False):
+            return ICON_BLOCK
+
+        return super().get_value(object)
 
     def get_text_color(self, object):
         if getattr(object, "locked", False):
@@ -110,12 +120,10 @@ class GroupCheckboxColumn(CustomCheckboxColumn):
         return super().get_text_color(object)
 
     def get_tooltip(self, object):
-        if getattr(object, "locked", False):
-            return getattr(object, "lock_tooltip", "") or lock_tooltip_for_channel(
-                getattr(object, "channel_url", "")
-            )
-
         name = getattr(object, "label", "") or getattr(object, "name", "group")
+
+        if getattr(object, "locked", False):
+            return locked_choice_tooltip(name, getattr(object, "enabled", False))
 
         return (
             f"Disable {name}" if getattr(object, "enabled", False) else f"Enable {name}"
@@ -129,7 +137,8 @@ class GroupCheckboxColumn(CustomCheckboxColumn):
 
 
 class GroupLockColumn(GlyphActionColumn):
-    """Muted lock glyph beside locked plugin groups; click opens Sign in."""
+    """Lock glyph beside locked plugin groups, in the actionable colour: it is
+    the row's Sign in action, kept apart from the crossed-out checkbox."""
 
     def traits_init(self):
         super().traits_init()
@@ -138,16 +147,11 @@ class GroupLockColumn(GlyphActionColumn):
     def get_value(self, object):
         return ICON_LOCK if getattr(object, "locked", False) else ""
 
-    def get_text_color(self, object):
-        return muted_cell_color()
-
     def get_tooltip(self, object):
         if not getattr(object, "locked", False):
             return ""
 
-        return getattr(object, "lock_tooltip", "") or lock_tooltip_for_channel(
-            getattr(object, "channel_url", "")
-        )
+        return sign_in_action_tooltip(object)
 
     def on_click(self, object):
         if getattr(object, "locked", False):
@@ -162,7 +166,7 @@ groups_table = TableEditor(
             editable=False,
             horizontal_alignment="center",
         ),
-        ObjectColumn(name="label", label="Plugin group", editable=False),
+        LockedRowTextColumn(name="label", label="Plugin group", editable=False),
         GroupLockColumn(
             name="sign_in",
             label="Access",

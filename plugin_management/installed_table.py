@@ -40,7 +40,7 @@ from microdrop_utils.traitsui_qt_helpers import (
 )
 
 # Local imports.
-from .access_model import lock_tooltip_for_channel
+from .access_model import lock_tooltip_for_channel, unlock_tooltip_for_channel
 from .consts import (
     INSTALLED_STATE_OFFLINE,
     INSTALLED_STATE_SIGN_IN_REQUIRED,
@@ -56,13 +56,28 @@ from .dialog_styles import (
 _BUSY_TOOLTIP = "Wait for the current plugin change to finish."
 
 
-class SourceColumn(ObjectColumn):
+def sign_in_action_tooltip(object):
+    """Tooltip and accessible name of a locked row's Sign in lock glyph."""
+    name = getattr(object, "label", "") or getattr(object, "name", "plugin")
+
+    return unlock_tooltip_for_channel(getattr(object, "channel_url", ""), name)
+
+
+class LockedRowTextColumn(ObjectColumn):
+    """Text column whose cells are muted while the row's channel is locked;
+    selected rows keep the palette's highlighted-text contrast."""
+
+    def get_text_color(self, object):
+        if getattr(object, "locked", False):
+            return muted_cell_color()
+
+        return super().get_text_color(object)
+
+
+class SourceColumn(LockedRowTextColumn):
     """Provenance column showing the short channel name and full URL tooltip."""
 
     def get_value(self, object):
-        if getattr(object, "locked", False):
-            return ICON_LOCK
-
         state = getattr(object, "check_state", "")
 
         if state == INSTALLED_STATE_UNKNOWN_SOURCE:
@@ -140,7 +155,7 @@ class VersionSelectColumn(EnumSelectColumn):
         )
 
     def get_text_color(self, object):
-        if getattr(object, "busy", False):
+        if getattr(object, "busy", False) or getattr(object, "locked", False):
             return muted_cell_color()
 
         return super().get_text_color(object)
@@ -195,8 +210,9 @@ class UpgradeColumn(_PluginGlyphColumn):
         if getattr(object, "busy", False):
             return muted_cell_color()
 
+        # The lock is the row's Sign in action, so it keeps the actionable colour.
         if getattr(object, "locked", False):
-            return muted_cell_color()
+            return super().get_text_color(object)
 
         state = getattr(object, "check_state", "")
 
@@ -216,9 +232,7 @@ class UpgradeColumn(_PluginGlyphColumn):
             return _BUSY_TOOLTIP
 
         if getattr(object, "locked", False):
-            return getattr(object, "lock_tooltip", "") or lock_tooltip_for_channel(
-                getattr(object, "channel_url", "")
-            )
+            return sign_in_action_tooltip(object)
 
         state = getattr(object, "check_state", "")
 
@@ -281,7 +295,7 @@ class UninstallColumn(_PluginGlyphColumn):
 
 installed_table_editor = TableEditor(
     columns=[
-        ObjectColumn(name="name", label="Package", editable=False),
+        LockedRowTextColumn(name="name", label="Package", editable=False),
         SourceColumn(name="source_label", label="Source", editable=False),
         VersionSelectColumn(
             name="version", label="Version", values_name="available_versions", width=90

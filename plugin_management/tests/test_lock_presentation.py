@@ -14,7 +14,11 @@ manage_view, and job_cards."""
 # Microdrop package imports.
 from plugin_management.group_access import EnabledPreferenceStore
 from plugin_management.group_manager import PluginGroup, PluginGroupManager
-from plugin_management.installed_table import UpgradeColumn, VersionSelectColumn
+from plugin_management.installed_table import (
+    SourceColumn,
+    UpgradeColumn,
+    VersionSelectColumn,
+)
 from plugin_management.job_cards import (
     dispatch_access_notice,
     post_plugins_deferred_card,
@@ -32,7 +36,7 @@ from plugin_management.manage_model import (
 from plugin_management.manage_view import GroupCheckboxColumn, GroupLockColumn
 
 # Microdrop style imports.
-from microdrop_style.icons.icons import ICON_LOCK
+from microdrop_style.icons.icons import ICON_BLOCK, ICON_LOCK
 
 
 class _MemoryPrefs:
@@ -113,14 +117,30 @@ def test_locked_group_checkbox_disabled_and_lock_glyph_opens_sign_in():
     sign_in_fired = []
     row.on_trait_change(lambda: sign_in_fired.append(True), "sign_in")
 
-    # Checkbox click does not flip saved state while locked.
+    # Checkbox shows the crossed-out glyph and click does not flip saved state.
     checkbox_col.on_click(row)
     assert row.enabled is True
-    assert checkbox_col.get_tooltip(row) == row.lock_tooltip
+    assert checkbox_col.get_value(row) == ICON_BLOCK
+    assert checkbox_col.get_tooltip(row) == (
+        "Private Lab is locked. Saved setting is enabled. "
+        "Sign in to use it or change this setting."
+    )
+
+    row.enabled = False
+    assert checkbox_col.get_value(row) == ICON_BLOCK
+    assert checkbox_col.get_tooltip(row) == (
+        "Private Lab is locked. Saved setting is disabled. "
+        "Sign in to change this setting."
+    )
 
     # Lock column shows ICON_LOCK and fires sign_in on click.
     assert lock_col.get_value(row) == ICON_LOCK
-    assert lock_col.get_tooltip(row) == row.lock_tooltip
+    assert lock_col.get_tooltip(row) == (
+        "Sign in to lab on prefix.dev to unlock Private Lab."
+    )
+
+    row.channel_url = ""
+    assert lock_col.get_tooltip(row) == "Sign in to unlock Private Lab."
     lock_col.on_click(row)
     assert sign_in_fired == [True]
 
@@ -142,7 +162,10 @@ def test_locked_installed_row_shows_lock_glyph_and_disables_version_select():
 
     assert version_col.is_editable(row) is False
     assert upgrade_col.get_value(row) == ICON_LOCK
-    assert upgrade_col.get_tooltip(row) == row.lock_tooltip
+    assert upgrade_col.get_tooltip(row) == (
+        "Sign in to lab on prefix.dev to unlock priv-dist."
+    )
+    assert SourceColumn(name="source_label").get_value(row) == "lab"
     upgrade_col.on_click(row)
     assert sign_in_fired == [True]
 
