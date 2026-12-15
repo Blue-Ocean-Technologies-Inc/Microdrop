@@ -28,10 +28,12 @@ import time
 
 # Enthought library imports.
 from pyface.qt import QtCore, QtWidgets
-from traits.api import Button, HasTraits, Instance, Str, observe
-from traitsui.api import HGroup, Label, UItem, VGroup, View
+from traits.api import Bool, Button, Enum, HasTraits, Instance, Str, observe
+from traitsui.api import CustomEditor, HGroup, Item, Label, UItem, VGroup, View
 
 # Microdrop package imports.
+from microdrop_application.touch_mode.controller import TouchModeController
+from microdrop_application.touch_mode.help_controls import make_help_toggle_button
 from plugin_management.add_channel_dialog import make_add_channel_view
 from plugin_management.browse_channels_model import (
     BrowseChannelsModel,
@@ -54,6 +56,7 @@ from plugin_management.dialog_styles import (
     primary_button_css,
     section_title_css,
 )
+from plugin_management.dialog_touch_theme import attach_dialog_touch_theme
 from plugin_management.job_runner import PluginJobRunner
 from plugin_management.jobs_model import PluginJobsModel
 from plugin_management.manage_controller import ManagePluginsController
@@ -68,7 +71,7 @@ from plugin_management.update_model import UpdateDialogModel, UpdateReport
 from plugin_management.update_view import make_update_view
 
 # Microdrop style imports.
-from microdrop_style.helpers import style_app
+from microdrop_style.helpers import apply_color_scheme, style_app
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -77,6 +80,7 @@ logger = get_logger(__name__)
 
 _LAB_TOOLS_URL = "https://prefix.dev/acme/lab-tools"
 _RESEARCH_URL = "https://prefix.dev/acme/research"
+_PARTNER_URL = "https://prefix.dev/acme/partner"
 _BETA_URL = "https://prefix.dev/acme/beta"
 _FIELD_KIT_URL = "https://prefix.dev/acme/field-kit"
 
@@ -129,7 +133,13 @@ def _public_packages():
             size_kb=218,
             depends=["python >=3.12", "numpy >=1.26", "traits >=6.4"],
         ),
-        _pkg("heater-microdrop-plugin", "2.0.0", PLUGIN_CHANNEL_URL, size_kb=210),
+        _pkg(
+            "heater-microdrop-plugin",
+            "2.0.0",
+            PLUGIN_CHANNEL_URL,
+            size_kb=204,
+            depends=["python >=3.11", "traits >=6.4"],
+        ),
         _pkg("magnet-microdrop-plugin", "1.4.0", PLUGIN_CHANNEL_URL, size_kb=164),
         _pkg("magnet-microdrop-plugin", "1.3.0", PLUGIN_CHANNEL_URL, size_kb=158),
         _pkg("fluorescence-plugin", "0.8.2", PLUGIN_CHANNEL_URL, size_kb=312),
@@ -154,6 +164,19 @@ def _research_packages():
         _pkg("camera-optics-plugin", "3.1.0", _RESEARCH_URL, size_kb=512),
         _pkg("camera-optics-plugin", "3.0.0", _RESEARCH_URL, size_kb=498),
         _pkg("spectral-analyzer", "0.3.0", _RESEARCH_URL, size_kb=384),
+    ]
+
+
+def _partner_packages():
+    return [
+        _pkg(
+            "assay-sequencer",
+            "1.5.0",
+            _PARTNER_URL,
+            size_kb=326,
+            depends=["python >=3.12", "scipy >=1.12"],
+        ),
+        _pkg("barcode-scanner", "0.7.1", _PARTNER_URL, size_kb=154),
     ]
 
 
@@ -229,7 +252,7 @@ class DemoBrowseTab(BrowsePluginsModel):
         self._fake_packages = list(fake_packages or [])
         self._stale_result = stale_result
 
-    def _installed_context(self):
+    def _read_installed_state(self):
         return dict(_DEMO_INSTALLED_DISTS), dict(_DEMO_INSTALLED_CHANNELS)
 
     def fetch_data(self):
@@ -258,13 +281,14 @@ class DemoBrowseTab(BrowsePluginsModel):
 
 
 class DemoBrowseChannelsModel(BrowseChannelsModel):
-    """Pre-populated tabbed Browse model covering all five channel states."""
+    """Pre-populated tabbed Browse model covering all six channel states:
+    public, access-unknown, restricted, signed-in, offline-with-cache, and
+    not-found."""
 
-    def _build_tabs(self):
+    def _tabs_default(self):
         public_tab = DemoBrowseTab(
             fake_packages=_public_packages(),
             channel_url=PLUGIN_CHANNEL_URL,
-            title="MicroDrop",
             tab_label="MicroDrop",
             removable=False,
         )
@@ -273,7 +297,6 @@ class DemoBrowseChannelsModel(BrowseChannelsModel):
         lab_tab = DemoBrowseTab(
             fake_packages=_lab_tools_packages(),
             channel_url=_LAB_TOOLS_URL,
-            title="Lab Tools",
             tab_label="Lab Tools",
             removable=True,
         )
@@ -282,41 +305,52 @@ class DemoBrowseChannelsModel(BrowseChannelsModel):
         research_tab = DemoBrowseTab(
             fake_packages=_research_packages(),
             channel_url=_RESEARCH_URL,
-            title="Research",
             tab_label="Research",
             removable=True,
         )
         research_tab.show_access_error()
 
-        beta_tab = DemoBrowseTab(
-            fake_packages=[],
-            channel_url=_BETA_URL,
-            title="Beta",
-            tab_label="Beta",
+        partner_tab = DemoBrowseTab(
+            fake_packages=_partner_packages(),
+            channel_url=_PARTNER_URL,
+            tab_label="Partner",
             removable=True,
+            authenticated=True,
         )
-        beta_tab.show_not_found("HTTP 404 Not Found for https://prefix.dev/acme/beta")
+        partner_tab.set_packages(_partner_packages(), stale=False)
 
         field_tab = DemoBrowseTab(
             fake_packages=_field_kit_packages(),
             stale_result=True,
             channel_url=_FIELD_KIT_URL,
-            title="Field Kit",
             tab_label="Field Kit",
             removable=True,
         )
         field_tab.set_packages(_field_kit_packages(), stale=True)
 
-        return [public_tab, lab_tab, research_tab, beta_tab, field_tab]
+        beta_tab = DemoBrowseTab(
+            fake_packages=[],
+            channel_url=_BETA_URL,
+            tab_label="Beta",
+            removable=True,
+        )
+        beta_tab.show_not_found("HTTP 404 Not Found for https://prefix.dev/acme/beta")
+
+        return [public_tab, lab_tab, research_tab, partner_tab, field_tab, beta_tab]
 
     def _added_channel_urls(self):
-        return [_LAB_TOOLS_URL, _RESEARCH_URL, _BETA_URL, _FIELD_KIT_URL]
+        return [
+            _LAB_TOOLS_URL,
+            _RESEARCH_URL,
+            _PARTNER_URL,
+            _FIELD_KIT_URL,
+            _BETA_URL,
+        ]
 
     def add_channel(self, url):
         new_tab = DemoBrowseTab(
             fake_packages=[],
             channel_url=url,
-            title=url.rsplit("/", 1)[-1],
             tab_label=url.rsplit("/", 1)[-1],
             removable=True,
         )
@@ -487,10 +521,15 @@ def _demo_update_report():
 
 
 class DemoLauncher(HasTraits):
-    """Small launcher window with one button per redesigned plugin dialog."""
+    """Small launcher window with Touch/Theme/Help controls and one button per
+    redesigned plugin dialog."""
+
+    touch_mode = Bool(False)
+    color_scheme = Enum("light", "dark")
 
     jobs = Instance(PluginJobsModel)
     runner = Instance(DemoJobRunner)
+    _touch_controller = Instance(TouchModeController, ())
 
     open_browse = Button("Browse Plugins")
     open_add_channel = Button("Add Channel")
@@ -504,6 +543,14 @@ class DemoLauncher(HasTraits):
 
     def _runner_default(self):
         return DemoJobRunner(jobs=self.jobs)
+
+    @observe("touch_mode")
+    def _on_touch_mode_changed(self, event):
+        self._touch_controller.enabled = self.touch_mode
+
+    @observe("color_scheme")
+    def _on_color_scheme_changed(self, event):
+        apply_color_scheme(self.color_scheme)
 
     @observe("jobs:busy,jobs:status_text")
     def _sync_busy_status(self, event):
@@ -525,7 +572,13 @@ class DemoLauncher(HasTraits):
     def launch_add_channel(self, *, kind="live"):
         entry = ChannelUrlEntry(
             url="https://prefix.dev/channels/@acme/tools",
-            existing_urls=[_LAB_TOOLS_URL, _RESEARCH_URL, _BETA_URL, _FIELD_KIT_URL],
+            existing_urls=[
+                _LAB_TOOLS_URL,
+                _RESEARCH_URL,
+                _PARTNER_URL,
+                _BETA_URL,
+                _FIELD_KIT_URL,
+            ],
         )
 
         return entry.edit_traits(view=make_add_channel_view(), kind=kind)
@@ -578,6 +631,16 @@ class DemoLauncher(HasTraits):
 
 
 def _launcher_view():
+    switches_group = HGroup(
+        Item("touch_mode", label="Touch mode"),
+        Item("color_scheme", label="Theme"),
+        Item(
+            "_touch_controller",
+            show_label=False,
+            editor=CustomEditor(lambda parent, editor: make_help_toggle_button()),
+        ),
+    )
+
     return View(
         VGroup(
             Label("Plugin Dialog Visuals Demo", style_sheet=section_title_css()),
@@ -585,6 +648,7 @@ def _launcher_view():
                 "Opens each redesigned dialog with fake data (no pixi, no network).",
                 style_sheet=muted_label_css(),
             ),
+            switches_group,
             UItem("open_browse", style_sheet=primary_button_css()),
             UItem("open_add_channel", style_sheet=outlined_button_css()),
             UItem("open_manage", style_sheet=outlined_button_css()),
@@ -593,15 +657,16 @@ def _launcher_view():
             UItem("busy_status", style="readonly", style_sheet=muted_label_css()),
         ),
         title="Plugin Visuals Demo",
-        width=360,
+        width=400,
         resizable=True,
     )
 
 
 def _run_auto_quit_tour(app, launcher, launcher_ui, seconds):
-    """Open every dialog in turn, cycle Browse tabs, and exit within ``seconds``."""
+    """Open every dialog in turn, flip touch mode and theme live while dialogs
+    are open, cycle Browse tabs, and exit within ``seconds``."""
     opened = []
-    step_ms = max(250, int((seconds * 1000) / 7))
+    step_ms = max(250, int((seconds * 1000) / 9))
 
     def close_opened():
         while opened:
@@ -619,6 +684,14 @@ def _run_auto_quit_tour(app, launcher, launcher_ui, seconds):
         for tab in model.tabs:
             model.selected_tab = tab
 
+    def step_touch_on():
+        print("[demo] enabling touch mode live")
+        launcher.touch_mode = True
+
+    def step_dark_theme():
+        print("[demo] switching to dark theme live")
+        launcher.color_scheme = "dark"
+
     def step_add():
         close_opened()
         print("[demo] opening Add Channel")
@@ -635,13 +708,16 @@ def _run_auto_quit_tour(app, launcher, launcher_ui, seconds):
         opened.append(launcher.launch_updates(kind="live"))
 
     def step_busy():
-        print("[demo] starting fake busy job")
+        print("[demo] starting fake busy job and restoring desktop light theme")
         launcher.runner.run_fake_job(
             "Installing heater-microdrop-plugin 2.1.0…", duration_s=1.0
         )
+        launcher.touch_mode = False
+        launcher.color_scheme = "light"
 
     def step_quit():
         close_opened()
+        launcher.touch_mode = False
         launcher.jobs.shutdown()
 
         if launcher_ui is not None:
@@ -651,7 +727,16 @@ def _run_auto_quit_tour(app, launcher, launcher_ui, seconds):
         app.quit()
 
     for idx, fn in enumerate(
-        (step_browse, step_add, step_manage, step_updates, step_busy, step_quit),
+        (
+            step_browse,
+            step_touch_on,
+            step_dark_theme,
+            step_add,
+            step_manage,
+            step_updates,
+            step_busy,
+            step_quit,
+        ),
         start=1,
     ):
         QtCore.QTimer.singleShot(idx * step_ms, fn)
@@ -673,11 +758,17 @@ def main(argv=None):
 
     launcher = DemoLauncher()
     launcher_ui = launcher.edit_traits(view=_launcher_view(), kind="live")
+    _launcher_filter = attach_dialog_touch_theme(getattr(launcher_ui, "control", None))
 
     if args.auto_quit is not None:
         _run_auto_quit_tour(app, launcher, launcher_ui, args.auto_quit)
 
-    return app.exec()
+    exit_code = app.exec()
+
+    if _launcher_filter is not None:
+        _launcher_filter.detach()
+
+    return exit_code
 
 
 if __name__ == "__main__":
