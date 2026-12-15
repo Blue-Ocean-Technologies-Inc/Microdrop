@@ -74,9 +74,7 @@ def format_summary_html(
     meta_html = (
         f"<p class='meta'>{_esc(' · '.join(meta_parts))}</p>" if meta_parts else ""
     )
-    status_html = (
-        f"<p><span class='chip'>{_esc(status_text)}</span></p>" if status_text else ""
-    )
+    status_html = f"<p class='status'>{_esc(status_text)}</p>" if status_text else ""
 
     rows = []
     size_str = format_size(raw.get("size"))
@@ -114,9 +112,8 @@ def format_summary_html(
     )
 
 
-def format_metadata_html(raw, *, stylesheet=""):
-    """Render technical package metadata (build id, subdir, noarch, filename,
-    hashes, clickable raw URL) for the collapsed Package metadata section."""
+def _metadata_table_html(raw):
+    """Build the inner ``<table>`` HTML for technical package metadata."""
     fn = raw.get("fn", "") or ""
     url = raw.get("url", "") or ""
     url_html = f'<a href="{_esc(url)}">{_esc(url)}</a>' if url else ""
@@ -134,14 +131,48 @@ def format_metadata_html(raw, *, stylesheet=""):
         for label, value in rows
         if value
     )
+
+    return f"<table>{row_html}</table>"
+
+
+def format_metadata_html(raw, *, stylesheet=""):
+    """Render technical package metadata (build id, subdir, noarch, filename,
+    hashes, clickable raw URL) for the collapsed Package metadata section."""
     css_text = stylesheet or DEFAULT_DETAILS_CSS
 
     return (
         f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
         f"<style>{css_text}</style></head><body>"
-        f"<table>{row_html}</table>"
+        f"{_metadata_table_html(raw)}"
         f"</body></html>"
     )
+
+
+def format_combined_details_html(
+    raw,
+    *,
+    channel_label="",
+    status_text="",
+    version="",
+    include_metadata=False,
+    stylesheet="",
+):
+    """Render package summary and (when expanded) technical metadata in one
+    HTML document so the details pane has a single scroll region."""
+    summary_doc = format_summary_html(
+        raw,
+        channel_label=channel_label,
+        status_text=status_text,
+        version=version,
+        stylesheet=stylesheet,
+    )
+
+    if not include_metadata:
+        return summary_doc
+
+    metadata_block = f"<h3>Package metadata</h3>{_metadata_table_html(raw)}"
+
+    return summary_doc.replace("</body></html>", f"{metadata_block}</body></html>")
 
 
 def format_details_html(raw, *, stylesheet=""):

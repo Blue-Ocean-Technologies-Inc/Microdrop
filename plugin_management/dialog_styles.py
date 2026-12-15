@@ -128,13 +128,13 @@ def status_label_css(severity=None):
 
     return (
         f"QLabel {{ font-family: '{TEXT_FONT_FAMILY}';"
-        f" font-size: {BODY_TEXT.points}pt; font-weight: 600;"
+        f" font-size: {BODY_TEXT.points}pt;"
         f" color: {css(color)}; }}"
     )
 
 
-def banner_style_sheet(severity=None):
-    """Subtle card surface for inline auth, offline, or not-found panels."""
+def banner_style_sheet(severity=None, selector="QWidget#status_banner"):
+    """Subtle card surface scoped to its container so children are untouched."""
     palette = current_palette()
     fill = css(panel_theme.card_fill(palette))
 
@@ -145,8 +145,9 @@ def banner_style_sheet(severity=None):
         border = css(panel_theme.card_border(palette))
 
     return (
-        f"background-color: {fill}; border: 1px solid {border};"
-        " border-radius: 6px; padding: 8px 10px;"
+        f"{selector} {{"
+        f" background-color: {fill}; border: 1px solid {border};"
+        " border-radius: 6px; }"
     )
 
 
@@ -157,8 +158,6 @@ def html_theme_css():
     bg = css(palette.color(_ROLE.Base))
     muted = css(panel_theme.muted_text(palette))
     link = css(panel_theme.readable_accent(panel_theme.link_color(palette), palette))
-    border = css(panel_theme.card_border(palette))
-    card = css(panel_theme.card_fill(palette))
     warn = css(
         panel_theme.readable_accent(
             panel_theme.role_color(palette, colour_roles.SEVERITY["warning"]), palette
@@ -174,6 +173,7 @@ def html_theme_css():
         f" h3 {{ font-size: {SUBSECTION_TITLE.points}pt; font-weight: 600;"
         " margin: 12px 0 4px; }"
         f" .meta {{ color: {muted}; font-size: {META.points}pt; margin: 0 0 10px; }}"
+        f" .status {{ color: {muted}; font-size: {META.points}pt; margin: 0 0 8px; }}"
         f" .notice {{ color: {warn}; margin: 6px 0; }}"
         " table { border-collapse: collapse; width: 100%; }"
         f" th {{ text-align: left; vertical-align: top; padding: 3px 12px 3px 0;"
@@ -183,7 +183,4 @@ def html_theme_css():
         f" a {{ color: {link}; text-decoration: none; }}"
         " a:hover { text-decoration: underline; }"
         " ul.deps { margin: 4px 0; padding-left: 18px; }"
-        f" .chip {{ display: inline-block; padding: 1px 7px; border-radius: 10px;"
-        f" background: {card}; border: 1px solid {border};"
-        f" font-size: {META.points}pt; color: {muted}; }}"
     )

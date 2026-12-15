@@ -15,9 +15,11 @@ presentation — the controller (a Handler) handles the buttons + per-row action
 the model supplies ``rows`` / ``installed_rows`` / ``installed_details_text``."""
 
 # Enthought library imports.
+from pyface.qt import QtCore, QtWidgets
 from traitsui.api import (
     Action,
     ButtonEditor,
+    CustomEditor,
     Group,
     HGroup,
     HSplit,
@@ -33,7 +35,6 @@ from traitsui.api import (
 )
 
 # Microdrop style imports.
-from microdrop_style.button_styles import NARROW_BUTTON_STYLE
 from microdrop_style.icons.icons import ICON_REFRESH
 
 # Microdrop utils imports.
@@ -45,8 +46,34 @@ from .dialog_styles import icon_button_css, muted_label_css, primary_button_css
 from .installed_table import installed_table_editor
 
 # Buttons -> Handler methods of the same `action` name.
-install_action = Action(name="Install Plugin", action="install_plugin")
+install_action = Action(name="Browse Plugins…", action="install_plugin")
 close_action = Action(name="Close", action="do_close")
+
+
+def _make_installed_refresh_toolbar(parent, editor):
+    """Tab-scoped icon toolbar carrying the Refresh action, styled by
+    ``style_icon_toolbar`` in ``ManagePluginsController.init``."""
+    toolbar = QtWidgets.QToolBar(parent)
+    toolbar.setMovable(False)
+    toolbar.setFloatable(False)
+    toolbar.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextOnly)
+    toolbar.setContentsMargins(0, 0, 0, 0)
+
+    action = toolbar.addAction(ICON_REFRESH)
+    action.setToolTip("Refresh plugins")
+    action.setObjectName("refresh_installed_action")
+    action.triggered.connect(
+        lambda _checked=False: setattr(editor.ui.handler, "refresh_installed_btn", True)
+    )
+    widget = toolbar.widgetForAction(action)
+
+    if widget is not None:
+        widget.setToolTip("Refresh plugins")
+        widget.setAccessibleName("Refresh plugins")
+        widget.setFocusPolicy(QtCore.Qt.FocusPolicy.StrongFocus)
+
+    return toolbar
+
 
 _INSTALLED_HELP = (
     "Installed plugin packages. Open docs, switch the version "
@@ -92,18 +119,12 @@ manage_plugins_view = View(
             ),
             VGroup(
                 HGroup(
-                    Label(
-                        "Installed plugin packages and their source channels.",
-                        style_sheet=muted_label_css(),
-                    ),
-                    spring,
                     UItem(
                         "handler.refresh_installed_btn",
-                        editor=ButtonEditor(label=ICON_REFRESH),
-                        style_sheet=icon_button_css(18),
+                        editor=CustomEditor(_make_installed_refresh_toolbar),
                         enabled_when="not loading_installed and not busy",
-                        tooltip="Refresh available versions from plugin channels",
                     ),
+                    spring,
                 ),
                 UItem(
                     "loading_installed_message",
@@ -112,7 +133,7 @@ manage_plugins_view = View(
                     style_sheet=INLINE_STATUS_STYLE_SHEET,
                 ),
                 HSplit(
-                    # Left: the table + a full-height chevron button that collapses
+                    # Left: the table + a chevron button that collapses
                     # the details pane. The controller owns the toggle state and
                     # gap-tightening (ManagePluginsController). Collapsed by default.
                     HGroup(
@@ -123,16 +144,16 @@ manage_plugins_view = View(
                             tooltip=_INSTALLED_HELP,
                         ),
                         VGroup(
+                            spring,
                             UItem(
                                 "handler.toggle_details",
-                                style="custom",
-                                springy=True,
                                 editor=ButtonEditor(
                                     label_value="handler.details_btn_label"
                                 ),
-                                style_sheet=NARROW_BUTTON_STYLE,
-                                tooltip="Show/Hide Details",
-                            )
+                                style_sheet=icon_button_css(20),
+                                tooltip="Show details",
+                            ),
+                            spring,
                         ),
                     ),
                     Group(

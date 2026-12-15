@@ -52,13 +52,13 @@ from microdrop_utils.traitsui_qt_helpers import EnumSelectColumn, ObjectColumn
 from .add_channel_dialog import add_channel_view, make_add_channel_view
 from .consts import INLINE_STATUS_STYLE_SHEET
 from .dialog_styles import (
+    banner_style_sheet,
     icon_button_css,
     icon_label_css,
     muted_label_css,
     outlined_button_css,
     primary_button_css,
     quiet_button_css,
-    section_title_css,
     status_label_css,
     subsection_title_css,
 )
@@ -128,71 +128,35 @@ _packages_table = TableEditor(
 
 
 def _channel_header_group():
-    """Compact two-line channel identity header."""
-    return VGroup(
-        HGroup(
-            UItem("title", style="readonly", style_sheet=section_title_css()),
-            UItem(
-                "status_line",
-                style="readonly",
-                visible_when="status_is_muted",
-                style_sheet=status_label_css(None),
-            ),
-            UItem(
-                "status_line",
-                style="readonly",
-                visible_when="status_is_success",
-                style_sheet=status_label_css("success"),
-            ),
-            UItem(
-                "status_line",
-                style="readonly",
-                visible_when="status_is_warning",
-                style_sheet=status_label_css("warning"),
-            ),
-            UItem(
-                "status_line",
-                style="readonly",
-                visible_when="status_is_error",
-                style_sheet=status_label_css("error"),
-            ),
-            UItem(
-                "status_line",
-                style="readonly",
-                visible_when="status_is_info",
-                style_sheet=status_label_css("info"),
-            ),
-            spring,
-            UItem(
-                "refresh_channel",
-                editor=ButtonEditor(label=ICON_REFRESH),
-                style_sheet=icon_button_css(18),
-                enabled_when="not signing_in and not browser_sign_in_pending",
-                tooltip="Refresh the plugin list from this channel",
-            ),
-            UItem(
-                "open_menu",
-                editor=ButtonEditor(label=ICON_MORE_VERT),
-                style_sheet=icon_button_css(18),
-                tooltip="Channel actions (copy URL, sign out, remove)",
-            ),
+    """Single aligned URL and tools row."""
+    return HGroup(
+        UItem("channel_url", style="readonly", style_sheet=muted_label_css()),
+        spring,
+        UItem(
+            "copy_url",
+            editor=ButtonEditor(label=ICON_COPY),
+            style_sheet=icon_button_css(20),
+            tooltip="Copy channel URL",
         ),
-        HGroup(
-            UItem("channel_url", style="readonly", style_sheet=muted_label_css()),
-            spring,
-            UItem(
-                "copy_url",
-                editor=ButtonEditor(label=ICON_COPY),
-                style_sheet=icon_button_css(15),
-                tooltip="Copy channel URL",
-            ),
+        UItem(
+            "refresh_channel",
+            editor=ButtonEditor(label=ICON_REFRESH),
+            style_sheet=icon_button_css(20),
+            enabled_when="not signing_in and not browser_sign_in_pending",
+            tooltip="Refresh plugins",
+        ),
+        UItem(
+            "open_menu",
+            editor=ButtonEditor(label=ICON_MORE_VERT),
+            style_sheet=icon_button_css(20),
+            tooltip="Channel actions",
         ),
     )
 
 
 def _contextual_banners_group():
-    """Inline panels for sign-in, browser pending, not found, offline, and
-    unrecoverable fetch errors."""
+    """Conditional status surface for sign-in, browser pending, not found,
+    offline, and unrecoverable fetch errors."""
     auth_panel = VGroup(
         Label("Sign in to access this channel", style_sheet=subsection_title_css()),
         UItem(
@@ -243,18 +207,16 @@ def _contextual_banners_group():
             visible_when="auth_scope_note",
             style_sheet=muted_label_css(),
         ),
-        show_border=True,
         visible_when="show_auth_panel",
     )
 
     browser_pending_panel = HGroup(
         Label(
-            "Finish signing in in your browser…",
+            "Waiting for browser sign-in…",
             style_sheet=status_label_css("info"),
         ),
         spring,
         UItem("cancel_browser_sign_in", style_sheet=quiet_button_css()),
-        show_border=True,
         visible_when="show_browser_pending_banner",
     )
 
@@ -270,19 +232,27 @@ def _contextual_banners_group():
             ),
             spring,
         ),
-        show_border=True,
         visible_when="show_not_found_banner",
     )
 
     offline_banner = HGroup(
         Label(
-            "Showing cached packages (offline)",
+            "Offline · showing cached plugins",
             style_sheet=status_label_css("warning"),
         ),
         spring,
         UItem("retry_fetch", style_sheet=outlined_button_css()),
-        show_border=True,
         visible_when="show_offline_banner",
+    )
+
+    status_surface = VGroup(
+        auth_panel,
+        browser_pending_panel,
+        not_found_panel,
+        offline_banner,
+        id="status_banner",
+        style_sheet=banner_style_sheet(),
+        visible_when="show_status_surface",
     )
 
     fetch_error_panel = VGroup(
@@ -307,10 +277,7 @@ def _contextual_banners_group():
     )
 
     return VGroup(
-        auth_panel,
-        browser_pending_panel,
-        not_found_panel,
-        offline_banner,
+        status_surface,
         fetch_error_panel,
     )
 
@@ -368,18 +335,8 @@ def _package_browser_group():
             visible_when="show_no_selection",
         ),
         VGroup(
-            HGroup(
-                UItem(
-                    "install_current",
-                    editor=ButtonEditor(label_value="install_button_label"),
-                    style_sheet=primary_button_css(),
-                    visible_when="can_install_selection",
-                    enabled_when="can_install_selection and not busy",
-                ),
-                spring,
-            ),
             UItem(
-                "details_summary_html",
+                "details_html",
                 style="custom",
                 editor=HTMLEditor(open_externally=True),
             ),
@@ -392,12 +349,6 @@ def _package_browser_group():
                 ),
                 Label("Package metadata", style_sheet=muted_label_css()),
                 spring,
-            ),
-            UItem(
-                "details_metadata_html",
-                style="custom",
-                editor=HTMLEditor(open_externally=True),
-                visible_when="metadata_expanded",
             ),
             visible_when="has_selection",
         ),

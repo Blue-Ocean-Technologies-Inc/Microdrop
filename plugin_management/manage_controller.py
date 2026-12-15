@@ -44,6 +44,7 @@ from microdrop_application.dialogs.pyface_wrapper import error as error_dialog
 from microdrop_style.icons.icons import ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT
 
 # Microdrop utils imports.
+from microdrop_utils.icon_toolbar import style_icon_toolbar
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
@@ -134,7 +135,12 @@ class ManagePluginsController(SafeCancelTableController):
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
         self.model.details_css = html_theme_css()
+        style_icon_toolbar(info.ui.control)
         self._tighten_splitters(info.ui.control)
+
+        if info.ui.control is not None and info.ui.control.layout() is not None:
+            info.ui.control.layout().setContentsMargins(12, 10, 12, 12)
+            info.ui.control.layout().setSpacing(6)
 
         if self.auto_load_installed:
             self._load_installed_rows()

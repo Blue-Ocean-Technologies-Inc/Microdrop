@@ -16,11 +16,11 @@ when empty) + "Update N plugins" / Later buttons."""
 # Enthought library imports.
 from traitsui.api import (
     Action,
-    Group,
     HGroup,
     HTMLEditor,
     InstanceEditor,
     Item,
+    Label,
     ListEditor,
     UItem,
     VGroup,
@@ -31,6 +31,7 @@ from traitsui.api import (
 # Local imports.
 from .consts import INLINE_STATUS_STYLE_SHEET
 from .dialog_styles import (
+    banner_style_sheet,
     icon_label_css,
     outlined_button_css,
     status_label_css,
@@ -92,15 +93,14 @@ def make_update_view(update_count=0):
                 ),
                 visible_when="has_updates",
             ),
-            Group(
+            VGroup(
+                Label("New plugins available", style_sheet=subsection_title_css()),
                 Item(
                     "new_plugins_html",
                     show_label=False,
                     style="custom",
                     editor=HTMLEditor(),
                 ),
-                label="New plugins available",
-                show_border=True,
                 visible_when="has_new",
             ),
             VGroup(
@@ -113,7 +113,8 @@ def make_update_view(update_count=0):
                         editor=InstanceEditor(view=_failed_channel_row_view()),
                     ),
                 ),
-                show_border=True,
+                id="status_banner",
+                style_sheet=banner_style_sheet("warning"),
                 visible_when="has_failed_channels",
             ),
             UItem(

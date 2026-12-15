@@ -36,6 +36,7 @@ from plugin_management.browse_details import (
     DEFAULT_DETAILS_CSS as _DETAILS_CSS,
 )
 from plugin_management.browse_details import (
+    format_combined_details_html,
     format_details_html,
     format_metadata_html,
     format_summary_html,
@@ -122,6 +123,9 @@ class BrowsePluginsModel(HasTraits):
     #: Legacy full HTML details (kept for existing tests and callers).
     details_text = Str()
 
+    #: Single-scroll combined HTML details (summary + optional metadata).
+    details_html = Str()
+
     #: Human-readable details shown at the top of the details pane.
     details_summary_html = Str()
 
@@ -181,6 +185,7 @@ class BrowsePluginsModel(HasTraits):
     show_offline_banner = Bool(False)
     show_not_found_banner = Bool(False)
     show_browser_pending_banner = Bool(False)
+    show_status_surface = Bool(False)
     show_browser_body = Bool(True)
     show_table = Bool(False)
     show_empty_state = Bool(False)
@@ -292,6 +297,12 @@ class BrowsePluginsModel(HasTraits):
         self.show_offline_banner = state == CHANNEL_ACCESS_OFFLINE
         self.show_not_found_banner = state == CHANNEL_ACCESS_NOT_FOUND
         self.show_browser_pending_banner = state == CHANNEL_ACCESS_BROWSER_PENDING
+        self.show_status_surface = (
+            self.show_auth_panel
+            or self.show_browser_pending_banner
+            or self.show_not_found_banner
+            or self.show_offline_banner
+        )
         self.show_browser_body = not (
             self.show_auth_panel
             or self.show_not_found_banner
@@ -526,7 +537,7 @@ class BrowsePluginsModel(HasTraits):
         self.needs_sign_in = False
         self.access_message = ""
 
-    @observe("selected,selected:version,details_css")
+    @observe("selected,selected:version,details_css,metadata_expanded")
     def _update_details(self, event):
         """Fill the details pane for the selected row (blank when none)."""
         pkg = self.selected
@@ -535,6 +546,7 @@ class BrowsePluginsModel(HasTraits):
 
         if pkg is None:
             self.details_text = ""
+            self.details_html = ""
             self.details_summary_html = ""
             self.details_metadata_html = ""
             self.can_install_selection = False
@@ -552,6 +564,14 @@ class BrowsePluginsModel(HasTraits):
         )
         self.details_metadata_html = format_metadata_html(
             pkg.raw, stylesheet=self.details_css
+        )
+        self.details_html = format_combined_details_html(
+            pkg.raw,
+            channel_label=self.title,
+            status_text=pkg.status_text,
+            version=pkg.version,
+            include_metadata=self.metadata_expanded,
+            stylesheet=self.details_css,
         )
         self.can_install_selection = not pkg.installed
         self.install_button_label = (

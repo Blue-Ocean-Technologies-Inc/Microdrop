@@ -26,6 +26,7 @@ import weakref
 
 # Enthought library imports.
 from pyface.api import GUI
+from pyface.qt import QtWidgets
 from pyface.tasks.api import Task
 from traits.api import Any, Bool, Dict, Instance, observe
 
@@ -100,6 +101,9 @@ class BrowseChannelsController(SafeCancelTableController):
     #: Root dialog widget, parent for the overflow menu.
     _control = Any()
 
+    #: Footer Install QPushButton, updated with the selected package version.
+    _install_button = Any()
+
     #: Active CancelHandle per tab id for inline browser sign-in.
     _browser_cancels = Dict()
 
@@ -151,11 +155,47 @@ class BrowseChannelsController(SafeCancelTableController):
         self._control = getattr(info.ui, "control", None)
         self._apply_details_theme()
         self._setup_channel_tabs(info)
+        self._find_install_button()
+        self._apply_layout_spacing()
 
         if self.model.selected_tab is not None and not self.model.selected_tab.loaded:
             self._load(self.model.selected_tab, message="Loading plugins…")
 
         return True
+
+    def _find_install_button(self):
+        """Locate the footer Install QPushButton so its label tracks the
+        selected package version."""
+        if self._control is None:
+            return
+
+        for box in self._control.findChildren(QtWidgets.QDialogButtonBox):
+            for btn in box.buttons():
+                if btn.text().startswith("Install"):
+                    self._install_button = btn
+                    self._sync_install_button_label()
+
+                    return
+
+    def _sync_install_button_label(self):
+        if self._install_button is not None:
+            self._install_button.setText(self.model.install_action_label)
+
+    @observe("model:install_action_label")
+    def _on_install_action_label_changed(self, event):
+        if not self._closed:
+            self._sync_install_button_label()
+
+    def _apply_layout_spacing(self):
+        """Set consistent outer margins (12 px) and vertical row gaps (6 px)."""
+        if self._control is None:
+            return
+
+        root_layout = self._control.layout()
+
+        if root_layout is not None:
+            root_layout.setContentsMargins(12, 10, 12, 12)
+            root_layout.setSpacing(6)
 
     def _apply_details_theme(self):
         """Inject the live-palette HTML stylesheet into every channel tab."""

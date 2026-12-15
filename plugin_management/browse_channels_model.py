@@ -191,6 +191,9 @@ class BrowseChannelsModel(HasTraits):
     #: True when the footer Install button may act on the selected row.
     can_install_selected = Bool(False)
 
+    #: Version-aware label for the footer Install button (e.g. "Install 2.1.0").
+    install_action_label = Str("Install")
+
     def _jobs_default(self):
         return PluginJobsModel()
 
@@ -208,18 +211,16 @@ class BrowseChannelsModel(HasTraits):
         self.can_install_selected = (
             not self.busy and pkg is not None and not pkg.installed
         )
+        self.install_action_label = (
+            f"Install {pkg.version}"
+            if self.can_install_selected and pkg.version
+            else "Install"
+        )
 
     @observe("tabs,tabs:items")
     def _on_tabs_changed(self, event):
         self._update_tab_labels()
         self._update_can_install()
-
-    def _update_can_install(self):
-        tab = self.selected_tab
-        pkg = tab.selected if tab is not None else None
-        self.can_install_selected = (
-            not self.busy and pkg is not None and not pkg.installed
-        )
 
     def _update_tab_labels(self):
         """Set ``tab_label`` on every tab, disambiguating identical names with
@@ -260,7 +261,10 @@ class BrowseChannelsModel(HasTraits):
         )
         self._update_can_install()
 
-    @observe("selected_tab:selected,selected_tab:selected:installed,busy")
+    @observe(
+        "selected_tab:selected,selected_tab:selected:installed,"
+        "selected_tab:selected:version,busy"
+    )
     def _on_install_eligibility_changed(self, event):
         for tab in self.tabs:
             tab.busy = self.busy
