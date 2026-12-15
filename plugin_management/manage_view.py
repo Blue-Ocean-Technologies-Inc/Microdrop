@@ -53,7 +53,7 @@ close_action = Action(name="Close", action="do_close")
 def _make_installed_refresh_toolbar(parent, editor):
     """Tab-scoped icon toolbar carrying the Refresh action, styled by
     ``style_icon_toolbar`` in ``ManagePluginsController.init``."""
-    toolbar = QtWidgets.QToolBar(parent)
+    toolbar = QtWidgets.QToolBar()
     toolbar.setMovable(False)
     toolbar.setFloatable(False)
     toolbar.setToolButtonStyle(QtCore.Qt.ToolButtonStyle.ToolButtonTextOnly)

@@ -241,29 +241,21 @@ def test_finish_install_drops_installed_plugin_from_every_loaded_tab(
     assert not unloaded.loaded
 
 
-def test_add_channel_reopens_with_typed_text_except_on_credentials(
-    channels_file, monkeypatch
-):
+def test_add_channel_opens_once_without_reopen_loop(channels_file, monkeypatch):
     model = _model(channels_file)
     controller = browse_controller.BrowseChannelsController(model=model)
     seen_initial = []
     errors = []
-    responses = iter(
-        [
-            ("http://prefix.dev/lab", True),
-            ("https://user:S3cret@prefix.dev/lab", True),
-            ("prefix.dev/lab", True),
-        ]
-    )
 
-    def fake_edit(self, view=None, kind=None):
+    def fake_edit_invalid(self, view=None, kind=None):
         seen_initial.append(self.url)
-        typed, ok = next(responses)
-        self.url = typed
+        self.url = "http://prefix.dev/lab"
 
-        return SimpleNamespace(result=ok)
+        return SimpleNamespace(result=True)
 
-    monkeypatch.setattr(browse_controller.ChannelUrlEntry, "edit_traits", fake_edit)
+    monkeypatch.setattr(
+        browse_controller.ChannelUrlEntry, "edit_traits", fake_edit_invalid
+    )
     monkeypatch.setattr(
         browse_controller,
         "error_dialog",
@@ -272,8 +264,20 @@ def test_add_channel_reopens_with_typed_text_except_on_credentials(
 
     controller.add_channel(info=None)
 
-    assert seen_initial == ["", "http://prefix.dev/lab", ""]
-    assert len(errors) == 2
+    assert seen_initial == [""]
+    assert len(errors) == 1
+    assert [tab.channel_url for tab in model.tabs] == [PLUGIN_CHANNEL_URL]
+
+    def fake_edit_valid(self, view=None, kind=None):
+        self.url = "prefix.dev/lab"
+
+        return SimpleNamespace(result=True)
+
+    monkeypatch.setattr(
+        browse_controller.ChannelUrlEntry, "edit_traits", fake_edit_valid
+    )
+    controller.add_channel(info=None)
+
     assert [tab.channel_url for tab in model.tabs] == [PLUGIN_CHANNEL_URL, LAB]
 
 

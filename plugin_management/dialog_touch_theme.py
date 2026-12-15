@@ -240,7 +240,11 @@ class DialogTouchThemeFilter(QtCore.QObject):
     def detach(self):
         """Remove the event filter and release references when the dialog closes."""
         if self._control is not None:
-            self._control.removeEventFilter(self)
+            try:
+                self._control.removeEventFilter(self)
+            except RuntimeError:
+                # The dialog widget was already destroyed by ui.dispose().
+                pass
 
         self._control = None
         self._on_refresh = None
