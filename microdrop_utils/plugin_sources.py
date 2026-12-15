@@ -39,6 +39,9 @@ MANIFEST_RESOURCE = "microdrop_plugin.toml"
 #: Hostname whose website URLs rewrite to conda channel URLs.
 PREFIX_DEV_HOST = "prefix.dev"
 
+#: Built-in public conda channel seeded as public when no observation exists.
+DEFAULT_PUBLIC_CHANNEL_URL = "https://prefix.dev/microdrop-plugins"
+
 #: Distributions belonging to the MicroDrop application itself (always exempt).
 APP_DIST_NAMES = frozenset({"microdrop-py", "microdrop_py"})
 

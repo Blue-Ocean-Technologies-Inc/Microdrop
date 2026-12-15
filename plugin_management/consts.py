@@ -26,6 +26,7 @@ from microdrop_utils.plugin_load_status import (
     LOAD_LOADING,
     LOAD_PENDING,
 )
+from microdrop_utils.plugin_sources import DEFAULT_PUBLIC_CHANNEL_URL
 from microdrop_utils.system_config import is_rpi
 
 # This module's package.
@@ -53,7 +54,7 @@ ENTRY_POINT_GROUP = "microdrop.plugins"
 MANIFEST_RESOURCE = "microdrop_plugin.toml"
 
 # The hosted conda channel Browse Plugins installs from.
-PLUGIN_CHANNEL_URL = "https://prefix.dev/microdrop-plugins"
+PLUGIN_CHANNEL_URL = DEFAULT_PUBLIC_CHANNEL_URL
 
 #: The form of a (namespaced) prefix.dev channel's conda URL, shown where a
 #: channel URL is asked for.

@@ -32,6 +32,7 @@ from traits.etsconfig.api import ETSConfig
 from .deferred_plugins import DeferredPlugin
 from .json_state_file import read_json_state, write_json_state
 from .plugin_sources import (
+    DEFAULT_PUBLIC_CHANNEL_URL,
     ProvenanceError,
     channel_host,
     channel_name,
@@ -293,14 +294,21 @@ class ActivationGate(HasTraits):
         record = self._channels.get(normalized)
 
         if not record:
+            if normalized == normalize_channel_url(DEFAULT_PUBLIC_CHANNEL_URL):
+                return {
+                    "authorized": True,
+                    "channel_url": normalized,
+                    "visibility": "public",
+                    "eligibility": "allowed",
+                    "reason": "",
+                }
+
             return {
                 "authorized": False,
                 "channel_url": normalized,
                 "visibility": "unknown",
-                "eligibility": "locked",
-                "reason": f"Sign in to {channel_name(normalized)} on {host}."
-                if host
-                else "Channel access has not been verified.",
+                "eligibility": "pending",
+                "reason": "Checking access…",
             }
 
         visibility = str(record.get("visibility", "unknown")).lower()
@@ -317,6 +325,15 @@ class ActivationGate(HasTraits):
             }
 
         if visibility != "private":
+            if eligibility == "pending":
+                return {
+                    "authorized": False,
+                    "channel_url": normalized,
+                    "visibility": visibility,
+                    "eligibility": "pending",
+                    "reason": reason or "Checking access…",
+                }
+
             return {
                 "authorized": False,
                 "channel_url": normalized,

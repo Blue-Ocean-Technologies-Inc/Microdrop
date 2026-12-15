@@ -19,6 +19,7 @@ from traits.api import Callable, Dict, HasTraits, Instance, Int, Str
 
 # Microdrop utils imports.
 from microdrop_utils.plugin_sources import (
+    DEFAULT_PUBLIC_CHANNEL_URL,
     channel_host,
     channel_name,
     normalize_channel_url,
@@ -109,13 +110,28 @@ class ChannelAccessService(HasTraits):
     def reload_from_disk(self):
         """Reload persisted observations and generations from ``store``."""
         with self._lock:
-            if not self.environment_id:
-                return
+            if self.environment_id:
+                revision, generations, channels = self.store.load(self.environment_id)
+                self.revision = revision
+                self.host_generations = generations
+                self.channels = channels
 
-            revision, generations, channels = self.store.load(self.environment_id)
-            self.revision = revision
-            self.host_generations = generations
-            self.channels = channels
+            self._seed_default_public_channel()
+
+    def _seed_default_public_channel(self):
+        """Seed the built-in public channel when no record exists for it."""
+        default_url = normalize_channel_url(DEFAULT_PUBLIC_CHANNEL_URL)
+
+        if default_url not in self.channels:
+            self.channels[default_url] = ChannelStatus(
+                channel_url=default_url,
+                visibility=ChannelVisibility.PUBLIC,
+                eligibility=ChannelEligibility.ALLOWED,
+                reason="",
+                generation=0,
+                last_validated_utc=None,
+                valid_until_utc=None,
+            )
 
     def host_generation(self, host):
         """Return the current credential generation for ``host``."""
@@ -369,7 +385,7 @@ class ChannelAccessService(HasTraits):
             valid_until_utc=None,
         )
 
-    def build_status_message(self):
+    def build_status_message(self, *, initial_probe_complete=True):
         """Return a sanitized ``AccessStatusMessage``, expiring stale grants."""
         now = self.clock()
 
@@ -404,6 +420,7 @@ class ChannelAccessService(HasTraits):
                 origin=self.origin,
                 revision=self.revision,
                 checked_at=_format_utc(now),
+                initial_probe_complete=bool(initial_probe_complete),
                 channels=snapshot,
             )
 

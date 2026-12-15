@@ -27,7 +27,10 @@ from plugin_management.access_controller import (
     PluginAccessFrontendController,
     parse_protocol_running_flag,
 )
-from plugin_management.access_model import PluginAccessModel
+from plugin_management.access_model import (
+    PluginAccessModel,
+    lock_tooltip_for_channel,
+)
 from plugin_management.browse_auth_mixin import BrowseAuthMixin
 
 # Microdrop utils imports.
@@ -198,3 +201,45 @@ def test_late_browser_sign_in_announces_even_after_dialog_closed():
     browse._finish_browser_sign_in(tab, cancel, ([{"name": "pkg"}], False), None)
 
     assert announced == [("prefix.dev", False)]
+
+
+def test_startup_locked_card_waits_for_initial_probe_complete():
+    model = PluginAccessModel(environment_id="env-local")
+    notices = []
+    runner = _FakeRunner(
+        [
+            {"loaded": [], "unloaded": [], "deferred_unload": [], "locked": ["priv_g"]},
+            {"loaded": [], "unloaded": [], "deferred_unload": [], "locked": ["priv_g"]},
+        ]
+    )
+    controller = PluginAccessFrontendController(
+        model=model,
+        job_runner=runner,
+        dispatch=lambda fn, *a: fn(*a),
+        on_access_notice=lambda kind, payload: notices.append((kind, payload)),
+    )
+
+    pending_msg = AccessStatusMessage(
+        environment_id="env-local",
+        origin="listener.1",
+        revision=0,
+        checked_at="2026-12-15T12:00:00Z",
+        initial_probe_complete=False,
+        channels={},
+    )
+    controller.handle_message(
+        TimestampedMessage(content=pending_msg.model_dump_json(), timestamp=None),
+        PLUGIN_ACCESS_STATUS,
+    )
+    assert notices == []
+
+    done_msg = _status_msg("env-local", 1, ChannelEligibility.LOCKED)
+    controller.handle_message(
+        TimestampedMessage(content=done_msg.model_dump_json(), timestamp=None),
+        PLUGIN_ACCESS_STATUS,
+    )
+    assert [kind for kind, _ in notices] == ["startup_locked"]
+    assert (
+        lock_tooltip_for_channel(PRIVATE_CHANNEL, "Checking access…")
+        == "Checking access…"
+    )

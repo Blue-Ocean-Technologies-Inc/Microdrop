@@ -180,3 +180,22 @@ def test_unknown_channel_fails_closed(tmp_path):
 
     assert status.visibility is ChannelVisibility.UNKNOWN
     assert status.eligibility is ChannelEligibility.LOCKED
+
+
+def test_first_run_seeds_builtin_public_channel_and_reclassifies_on_401(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe(anon=AnonymousProbeOutcome.TRANSIENT_ERROR)
+    service = _make_service(tmp_path, clock, probe)
+
+    # Seeded public on first run and stays allowed offline.
+    assert service.channels[PUBLIC_CHANNEL].visibility is ChannelVisibility.PUBLIC
+    offline = service.probe_channel(PUBLIC_CHANNEL)
+    assert offline.visibility is ChannelVisibility.PUBLIC
+    assert offline.eligibility is ChannelEligibility.ALLOWED
+
+    # A later 401/403 reclassifies it as private.
+    probe._anon = AnonymousProbeOutcome.PRIVATE
+    probe._auth = AuthCheckOutcome.MISSING_CREDENTIAL
+    reclassified = service.probe_channel(PUBLIC_CHANNEL)
+    assert reclassified.visibility is ChannelVisibility.PRIVATE
+    assert reclassified.eligibility is ChannelEligibility.LOCKED

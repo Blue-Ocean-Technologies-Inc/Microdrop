@@ -32,6 +32,9 @@ from microdrop_utils.plugin_sources import (
 
 def lock_tooltip_for_channel(channel_url, reason=""):
     """Standard lock tooltip naming the channel and host when known."""
+    if reason == "Checking access…":
+        return reason
+
     normalized = normalize_channel_url(channel_url) if channel_url else ""
     name = channel_name(normalized) if normalized else ""
     host = channel_host(normalized) if normalized else ""
@@ -62,6 +65,9 @@ class PluginAccessModel(HasTraits):
 
     #: Monotonic per-host generation counter for local credential announcements.
     host_generations = Dict(Str, Int)
+
+    #: True once the backend has finished its first startup probe round.
+    initial_probe_complete = Bool(False)
 
     #: Fired after any snapshot updates this model.
     status_changed = Event()
@@ -102,6 +108,7 @@ class PluginAccessModel(HasTraits):
                 )
 
         self.revision = message.revision
+        self.initial_probe_complete = bool(message.initial_probe_complete)
         self.channels = updated
         self.status_changed = True
 

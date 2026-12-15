@@ -182,6 +182,17 @@ class PluginAccessController(HasTraits):
         self._stop_event = threading.Event()
         self._timer_thread = None
         self._probe_actor = None
+        self._initial_probe_lock = threading.Lock()
+        self._initial_probe_pending = set()
+        self._initial_probe_complete = True
+
+    def _publish_current_status(self):
+        with self._initial_probe_lock:
+            complete = self._initial_probe_complete
+
+        self.publish_status(
+            self.service.build_status_message(initial_probe_complete=complete)
+        )
 
     def start(self, *, run_initial_probe=True):
         """Register the local probe actor, start periodic re-checks, and
@@ -192,10 +203,24 @@ class PluginAccessController(HasTraits):
         self.running = True
         self._stop_event.clear()
         self._register_probe_actor()
-        self.publish_status(self.service.build_status_message())
 
         if run_initial_probe:
-            self.schedule_recheck()
+            targets = self.discover_channels()
+
+            with self._initial_probe_lock:
+                self._initial_probe_pending = set(targets)
+                self._initial_probe_complete = not targets
+
+            self._publish_current_status()
+
+            for url in targets:
+                self._enqueue_probe(url, force=False)
+        else:
+            with self._initial_probe_lock:
+                self._initial_probe_pending.clear()
+                self._initial_probe_complete = True
+
+            self._publish_current_status()
 
         self._timer_thread = threading.Thread(
             target=self._recheck_loop,
@@ -246,14 +271,24 @@ class PluginAccessController(HasTraits):
 
     def execute_probe(self, channel_url, *, expected_generation=None, force=False):
         """Run one probe on ``self.service`` and publish updated status."""
+        normalized = normalize_channel_url(channel_url)
         updated = self.service.probe_channel(
-            channel_url,
+            normalized,
             expected_generation=expected_generation,
             force=force,
         )
+        completed_initial = False
 
-        if updated is not None:
-            self.publish_status(self.service.build_status_message())
+        with self._initial_probe_lock:
+            if normalized in self._initial_probe_pending:
+                self._initial_probe_pending.discard(normalized)
+
+                if not self._initial_probe_pending:
+                    self._initial_probe_complete = True
+                    completed_initial = True
+
+        if updated is not None or completed_initial:
+            self._publish_current_status()
 
         return updated
 
@@ -335,7 +370,7 @@ class PluginAccessController(HasTraits):
         if req.environment_id != self.environment_id:
             return
 
-        self.publish_status(self.service.build_status_message())
+        self._publish_current_status()
 
     def _on_credentials_changed_triggered(self, timestamped_message):
         try:

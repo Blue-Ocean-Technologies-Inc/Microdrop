@@ -158,8 +158,12 @@ class PluginAccessFrontendController(HasTraits):
         self.model.deferred_unload_groups = deferred
 
         if not self._startup_reconciled:
-            self._startup_reconciled = True
             self._previous_locked = locked
+
+            if not self.model.initial_probe_complete:
+                return
+
+            self._startup_reconciled = True
 
             if locked and self.on_access_notice is not None:
                 self.on_access_notice(

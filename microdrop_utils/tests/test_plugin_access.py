@@ -95,6 +95,42 @@ def test_unreadable_conda_meta_fails_closed(tmp_path):
     assert gate.is_distribution_authorized("priv-plugin") is False
 
 
+def test_first_run_seeds_builtin_public_channel_and_unclassified_is_pending(tmp_path):
+    clock = _FakeClock()
+    gate = _make_gate(tmp_path, clock)
+
+    # Built-in public channel is allowed on first run with no plugin_access.json.
+    pub = gate.distribution_status("pub-plugin")
+    assert pub["authorized"] is True
+    assert pub["visibility"] == "public"
+    assert pub["eligibility"] == "allowed"
+
+    # Unclassified non-default channel reports pending "Checking access…".
+    priv = gate.distribution_status("priv-plugin")
+    assert priv["authorized"] is False
+    assert priv["eligibility"] == "pending"
+    assert priv["reason"] == "Checking access…"
+
+    # A later 401/403 snapshot reclassifies the built-in channel as private/locked.
+    reclassified = {
+        "environment_id": "env-local",
+        "origin": "listener.local",
+        "revision": 1,
+        "checked_at": "2026-12-15T12:00:00Z",
+        "channels": {
+            PUBLIC_CHANNEL: {
+                "channel_url": PUBLIC_CHANNEL,
+                "visibility": "private",
+                "eligibility": "locked",
+                "reason": "Sign in to microdrop-plugins on prefix.dev.",
+                "generation": 0,
+            }
+        },
+    }
+    assert gate.apply_snapshot(reclassified) is True
+    assert gate.is_distribution_authorized("pub-plugin") is False
+
+
 def test_foreign_snapshot_and_older_revision_rejected(tmp_path):
     clock = _FakeClock()
     gate = _make_gate(tmp_path, clock)
