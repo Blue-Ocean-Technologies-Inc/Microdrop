@@ -357,6 +357,57 @@ class ManagePluginsModel(HasTraits):
 
         return rows
 
+    def refresh_lock_states(self):
+        """Update only lock state and tooltips on existing rows without
+        rebuilding rows or discarding unapplied checkbox edits."""
+        gate = getattr(self.manager, "access_gate", None)
+
+        for row in self.rows:
+            group = self.manager.groups.get(row.name)
+
+            if group is None:
+                continue
+
+            authorized = (
+                self.manager.is_group_authorized(group.name)
+                if hasattr(self.manager, "is_group_authorized")
+                else True
+            )
+            channel_url = ""
+            tooltip = ""
+
+            if not authorized:
+                reason = (
+                    self.manager.group_lock_reason(group.name)
+                    if hasattr(self.manager, "group_lock_reason")
+                    else ""
+                )
+
+                if gate is not None and group.dist_name:
+                    channel_url = gate.distribution_status(group.dist_name).get(
+                        "channel_url", ""
+                    )
+
+                tooltip = lock_tooltip_for_channel(channel_url, reason)
+
+            row.locked = not authorized
+            row.channel_url = channel_url
+            row.lock_tooltip = tooltip
+
+        if gate is not None:
+            for row in self.installed_rows:
+                decision = gate.distribution_status(row.dist_name)
+                locked = not decision["authorized"]
+                row.locked = locked
+                row.lock_tooltip = (
+                    lock_tooltip_for_channel(
+                        row.channel_url or decision.get("channel_url", ""),
+                        decision.get("reason", ""),
+                    )
+                    if locked
+                    else ""
+                )
+
     def desired(self):
         """{group_name: enabled} from the current checkbox states."""
         return {row.name: row.enabled for row in self.rows}

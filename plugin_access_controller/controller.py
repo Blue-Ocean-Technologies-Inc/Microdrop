@@ -282,6 +282,7 @@ class PluginAccessController(HasTraits):
             return None
 
         normalized = normalize_channel_url(channel_url)
+        rev_before = self.service.revision
         updated = self.service.probe_channel(
             normalized,
             expected_generation=expected_generation,
@@ -297,7 +298,9 @@ class PluginAccessController(HasTraits):
                     self._initial_probe_complete = True
                     completed_initial = True
 
-        if updated is not None or completed_initial:
+        if (updated is not None and self.service.revision != rev_before) or (
+            completed_initial
+        ):
             self._publish_current_status()
 
         return updated

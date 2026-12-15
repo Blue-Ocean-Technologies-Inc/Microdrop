@@ -271,9 +271,17 @@ class ChannelAccessService(HasTraits):
             if self.host_generations.get(host, 0) != gen:
                 return None
 
+            current = self.channels.get(normalized)
+            status_changed = (
+                current is None
+                or current.visibility is not new_status.visibility
+                or current.eligibility is not new_status.eligibility
+            )
             self.channels[normalized] = new_status
-            self.revision += 1
-            self._persist_locked()
+
+            if status_changed:
+                self.revision += 1
+                self._persist_locked()
 
             return new_status
 

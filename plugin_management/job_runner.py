@@ -503,6 +503,7 @@ class PluginJobRunner(HasTraits):
             "Updating plugin access…",
             lambda: None,
             on_success=_reconcile,
+            kind="access",
         )
 
         if not accepted:

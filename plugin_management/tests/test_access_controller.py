@@ -344,12 +344,20 @@ def test_deferral_is_decided_when_queued_reconcile_executes():
     assert executed_defer == [True, False]
     assert model.deferred_unload_groups == []
 
-    # Order 2: lock arrives while protocol runs, protocol stops before job runs.
+    # Order 2: unlock, then lock arrives while protocol runs, protocol stops before job.
+    unlocked = _status_msg("env-local", 2, ChannelEligibility.ALLOWED)
+    controller.handle_message(
+        TimestampedMessage(content=unlocked.model_dump_json(), timestamp=None),
+        PLUGIN_ACCESS_STATUS,
+    )
+    runner.run_next(
+        {"loaded": ["priv_g"], "unloaded": [], "deferred_unload": [], "locked": []}
+    )
     controller.handle_message(
         TimestampedMessage(content="True", timestamp=None),
         PROTOCOL_RUNNING,
     )
-    locked2 = _status_msg("env-local", 2, ChannelEligibility.LOCKED)
+    locked2 = _status_msg("env-local", 3, ChannelEligibility.LOCKED)
     controller.handle_message(
         TimestampedMessage(content=locked2.model_dump_json(), timestamp=None),
         PLUGIN_ACCESS_STATUS,
@@ -367,4 +375,29 @@ def test_deferral_is_decided_when_queued_reconcile_executes():
         }
     )
 
-    assert executed_defer == [True, False, False]
+    assert executed_defer == [True, False, False, False]
+
+
+def test_unchanged_status_snapshot_queues_no_reconcile_job():
+    model = PluginAccessModel(environment_id="env-local")
+    runner = _FakeRunner([])
+    controller = PluginAccessFrontendController(
+        model=model,
+        job_runner=runner,
+        dispatch=lambda fn, *a: fn(*a),
+    )
+
+    first = _status_msg("env-local", 1, ChannelEligibility.ALLOWED)
+    controller.handle_message(
+        TimestampedMessage(content=first.model_dump_json(), timestamp=None),
+        PLUGIN_ACCESS_STATUS,
+    )
+    assert len(runner.calls) == 1
+
+    # Same visibility & eligibility on a higher revision -> no job queued.
+    same = _status_msg("env-local", 2, ChannelEligibility.ALLOWED)
+    controller.handle_message(
+        TimestampedMessage(content=same.model_dump_json(), timestamp=None),
+        PLUGIN_ACCESS_STATUS,
+    )
+    assert len(runner.calls) == 1

@@ -124,10 +124,26 @@ class PluginAccessFrontendController(HasTraits):
         self.dispatch(self._set_protocol_running_on_gui, running)
 
     def _apply_status_on_gui(self, msg):
+        prev_states = {
+            url: (status.visibility, status.eligibility)
+            for url, status in self.model.channels.items()
+        }
+
         if self.access_gate is not None:
             self.access_gate.apply_snapshot(msg)
 
         if not self.model.apply_snapshot(msg):
+            return
+
+        new_states = {
+            url: (status.visibility, status.eligibility)
+            for url, status in self.model.channels.items()
+        }
+        needs_startup = (
+            not self._startup_reconciled and self.model.initial_probe_complete
+        )
+
+        if new_states == prev_states and not needs_startup:
             return
 
         if self.job_runner is None:

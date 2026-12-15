@@ -277,3 +277,39 @@ def test_clock_rollback_invalidates_offline_grace(tmp_path):
     assert (
         service.probe_channel(PRIVATE_CHANNEL).eligibility is ChannelEligibility.LOCKED
     )
+
+
+def test_unchanged_probe_does_not_bump_revision_or_rewrite_file(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe(
+        anon=AnonymousProbeOutcome.PRIVATE,
+        auth=AuthCheckOutcome.AUTHORIZED,
+    )
+    writes = []
+    store = AccessStore(path=tmp_path / "plugin_access.json")
+    orig_save = store.save
+
+    def tracking_save(*args, **kwargs):
+        writes.append(args[1])
+
+        return orig_save(*args, **kwargs)
+
+    store.save = tracking_save
+    service = ChannelAccessService(
+        environment_id="env-test",
+        origin="listener.1",
+        store=store,
+        probe=probe,
+        clock=clock,
+        grace_seconds_provider=lambda: 7 * 86400,
+    )
+
+    service.probe_channel(PRIVATE_CHANNEL)
+    assert service.revision == 1
+    assert writes == [1]
+
+    # Second probe with same visibility & eligibility: no bump, no file rewrite.
+    clock.advance(minutes=15)
+    service.probe_channel(PRIVATE_CHANNEL)
+    assert service.revision == 1
+    assert writes == [1]

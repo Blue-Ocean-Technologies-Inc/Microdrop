@@ -179,6 +179,11 @@ class ManagePluginsController(SafeCancelTableController):
         if self._closed:
             return
 
+        if getattr(event.new, "kind", "environment") == "access":
+            self.model.refresh_lock_states()
+
+            return
+
         self.model.refresh()
         self._load_installed_rows()
 

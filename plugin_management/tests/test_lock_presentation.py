@@ -22,6 +22,8 @@ from plugin_management.job_cards import (
     post_plugins_unlocked_card,
     post_startup_locked_card,
 )
+from plugin_management.jobs_model import JobCompleted, PluginJobsModel
+from plugin_management.manage_controller import ManagePluginsController
 from plugin_management.manage_model import (
     GroupRow,
     InstalledPackageRow,
@@ -160,3 +162,64 @@ def test_access_notification_cards_wording():
     assert posted[2]["title"] == "3 plugins unlocked · 2 enabled."
     assert posted[3]["title"] == "2 plugins locked · Sign in to use."
     assert posted[4]["title"] == posted[1]["title"]
+
+
+def test_access_job_completion_preserves_unapplied_checkbox_edits():
+    prefs = _MemoryPrefs({"microdrop.plugin_groups.priv_key": "True"})
+    store = EnabledPreferenceStore(preferences_provider=lambda: prefs)
+
+    class _ToggleableGate:
+        def __init__(self):
+            self.locked = False
+
+        def distribution_status(self, dist_name):
+            if dist_name == "priv-dist" and self.locked:
+                return {
+                    "authorized": False,
+                    "channel_url": "https://prefix.dev/org/lab",
+                    "visibility": "private",
+                    "eligibility": "locked",
+                    "reason": "Sign in to lab on prefix.dev.",
+                }
+
+            return {
+                "authorized": True,
+                "channel_url": "",
+                "visibility": "public",
+                "eligibility": "allowed",
+                "reason": "",
+            }
+
+    gate = _ToggleableGate()
+    group = PluginGroup(
+        name="priv_g",
+        label="Private Lab",
+        enabled_key="priv_key",
+        default_enabled=True,
+        dist_name="priv-dist",
+        loaded=True,
+    )
+    manager = PluginGroupManager(
+        groups={"priv_g": group},
+        access_gate=gate,
+        preference_store=store,
+        dependents_provider=lambda _d, _a: [],
+    )
+    jobs = PluginJobsModel(dispatch=lambda fn, *a: fn(*a))
+    model = ManagePluginsModel(manager=manager, jobs=jobs)
+    controller = ManagePluginsController(model=model, auto_load_installed=False)
+
+    # User unchecks the row without clicking Apply yet.
+    original_row = model.rows[0]
+    original_row.enabled = False
+
+    # Access-only job completes after channel locks: updates lock state in-place,
+    # preserving the row identity and the user's unapplied edit.
+    gate.locked = True
+    jobs.completed = JobCompleted(
+        label="Updating plugin access…", succeeded=True, kind="access"
+    )
+
+    assert controller.model.rows[0] is original_row
+    assert original_row.enabled is False
+    assert original_row.locked is True
