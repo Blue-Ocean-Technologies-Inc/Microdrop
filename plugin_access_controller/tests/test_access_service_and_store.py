@@ -1,0 +1,182 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Unit tests for ChannelAccessService and AccessStore with fake clocks."""
+
+# Standard library imports.
+from datetime import datetime, timedelta, timezone
+
+# Microdrop package imports.
+from plugin_access_controller.consts import ChannelEligibility, ChannelVisibility
+from plugin_access_controller.services.access_store import AccessStore
+from plugin_access_controller.services.channel_access_service import (
+    ChannelAccessService,
+)
+from plugin_access_controller.services.channel_probe import (
+    AnonymousProbeOutcome,
+    AuthCheckOutcome,
+    ChannelProbeService,
+)
+
+PRIVATE_CHANNEL = "https://prefix.dev/org/lab"
+PUBLIC_CHANNEL = "https://prefix.dev/microdrop-plugins"
+
+
+class _FakeClock:
+    def __init__(self, start=None):
+        self.now = start or datetime(2026, 12, 15, 12, 0, 0, tzinfo=timezone.utc)
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, **kwargs):
+        self.now = self.now + timedelta(**kwargs)
+
+
+class _FakeProbe(ChannelProbeService):
+    def __init__(
+        self, anon=AnonymousProbeOutcome.PRIVATE, auth=AuthCheckOutcome.AUTHORIZED
+    ):
+        super().__init__()
+        self._anon = anon
+        self._auth = auth
+
+    def probe_anonymous(self, _channel_url):
+        return self._anon
+
+    def probe_authenticated(self, _channel_url):
+        return self._auth
+
+
+def _make_service(tmp_path, clock, probe, grace_days=7):
+    store = AccessStore(path=tmp_path / "plugin_access.json")
+
+    return ChannelAccessService(
+        environment_id="env-test",
+        origin="listener.1",
+        store=store,
+        probe=probe,
+        clock=clock,
+        grace_seconds_provider=lambda: grace_days * 86400,
+    )
+
+
+def test_classification_transitions_and_persistence(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe(anon=AnonymousProbeOutcome.PUBLIC)
+    service = _make_service(tmp_path, clock, probe)
+
+    status = service.probe_channel(PUBLIC_CHANNEL)
+
+    assert status.visibility is ChannelVisibility.PUBLIC
+    assert status.eligibility is ChannelEligibility.ALLOWED
+
+    # Transient failure retains public classification.
+    probe._anon = AnonymousProbeOutcome.TRANSIENT_ERROR
+    offline_status = service.probe_channel(PUBLIC_CHANNEL)
+
+    assert offline_status.visibility is ChannelVisibility.PUBLIC
+    assert offline_status.eligibility is ChannelEligibility.ALLOWED
+
+    # Reload from disk into a fresh service preserves state.
+    reloaded = _make_service(tmp_path, clock, probe)
+
+    assert reloaded.revision == service.revision
+    assert reloaded.channels[PUBLIC_CHANNEL].visibility is ChannelVisibility.PUBLIC
+
+
+def test_private_channel_seven_day_grace_and_expiry(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe(
+        anon=AnonymousProbeOutcome.PRIVATE,
+        auth=AuthCheckOutcome.AUTHORIZED,
+    )
+    service = _make_service(tmp_path, clock, probe, grace_days=7)
+
+    allowed = service.probe_channel(PRIVATE_CHANNEL)
+
+    assert allowed.eligibility is ChannelEligibility.ALLOWED
+
+    # 6 days offline: still within 7-day grace, grace deadline not extended.
+    clock.advance(days=6)
+    probe._anon = AnonymousProbeOutcome.TRANSIENT_ERROR
+    grace = service.probe_channel(PRIVATE_CHANNEL)
+
+    assert grace.eligibility is ChannelEligibility.GRACE
+    assert grace.valid_until_utc == allowed.valid_until_utc
+
+    # 2 more days (8 total): grace expired -> locked.
+    clock.advance(days=2)
+    expired = service.probe_channel(PRIVATE_CHANNEL)
+
+    assert expired.eligibility is ChannelEligibility.LOCKED
+
+
+def test_sign_out_and_denial_end_grace_immediately(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe(
+        anon=AnonymousProbeOutcome.PRIVATE,
+        auth=AuthCheckOutcome.AUTHORIZED,
+    )
+    service = _make_service(tmp_path, clock, probe, grace_days=7)
+    service.probe_channel(PRIVATE_CHANNEL)
+
+    # Explicit sign-out locks immediately and clears grace.
+    msg = service.record_credentials_changed(
+        "prefix.dev", generation=1, signed_out=True
+    )
+
+    assert msg.channels[PRIVATE_CHANNEL].eligibility is ChannelEligibility.LOCKED
+    assert msg.channels[PRIVATE_CHANNEL].valid_until_utc is None
+
+    # Going offline after sign-out does not restore grace.
+    probe._anon = AnonymousProbeOutcome.TRANSIENT_ERROR
+    still_locked = service.probe_channel(PRIVATE_CHANNEL)
+
+    assert still_locked.eligibility is ChannelEligibility.LOCKED
+
+    # Re-authorize, then receive 401/403 denial -> locks immediately.
+    probe._anon = AnonymousProbeOutcome.PRIVATE
+    probe._auth = AuthCheckOutcome.AUTHORIZED
+    assert (
+        service.probe_channel(PRIVATE_CHANNEL).eligibility is ChannelEligibility.ALLOWED
+    )
+
+    probe._auth = AuthCheckOutcome.DENIED
+    denied = service.probe_channel(PRIVATE_CHANNEL)
+
+    assert denied.eligibility is ChannelEligibility.LOCKED
+    assert denied.valid_until_utc is None
+
+
+def test_stale_generation_probe_is_discarded(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe(
+        anon=AnonymousProbeOutcome.PRIVATE,
+        auth=AuthCheckOutcome.AUTHORIZED,
+    )
+    service = _make_service(tmp_path, clock, probe)
+    service.probe_channel(PRIVATE_CHANNEL)
+    service.record_credentials_changed("prefix.dev", generation=3, signed_out=True)
+
+    # Probe requested for an older generation is ignored.
+    assert service.probe_channel(PRIVATE_CHANNEL, expected_generation=1) is None
+    assert service.channels[PRIVATE_CHANNEL].eligibility is ChannelEligibility.LOCKED
+
+
+def test_unknown_channel_fails_closed(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe(anon=AnonymousProbeOutcome.TRANSIENT_ERROR)
+    service = _make_service(tmp_path, clock, probe)
+
+    status = service.probe_channel(PRIVATE_CHANNEL)
+
+    assert status.visibility is ChannelVisibility.UNKNOWN
+    assert status.eligibility is ChannelEligibility.LOCKED
