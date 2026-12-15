@@ -95,7 +95,7 @@ def test_sign_out_clears_sibling_auth_even_when_refetch_denied(monkeypatch):
         tabs=[host_a_1, host_a_2, host_b],
         selected_tab=host_a_1,
     )
-    controller = browse_controller.BrowsePluginsController(model=channels_model)
+    controller = browse_controller.BrowseChannelsController(model=channels_model)
 
     removed = []
     monkeypatch.setattr(channel_auth, "sign_out_of_channel", removed.append)
