@@ -55,6 +55,10 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
+#: Sentinel returned by ``hot_load_installed`` when groups were saved enabled
+#: but cannot load yet because their channel awaits access verification.
+PENDING_VERIFICATION_REASON = "Pending channel access verification."
+
 
 def _top_modules(plugin_specs):
     """The top-level module of each ``"module.path:ClassName"`` spec — exactly
@@ -456,6 +460,20 @@ def _hot_load_installed(application, manager, dist_name, diff):
         return _refuse(
             dist_name, f"plugin groups failed to load: {', '.join(failures)}"
         )
+
+    pending_access = [
+        name
+        for name in wanted
+        if not manager.is_loaded(name) and not is_authorized(name)
+    ]
+
+    if pending_access:
+        logger.info(
+            f"hot-loaded '{dist_name}': groups {pending_access} "
+            "pending channel access verification"
+        )
+
+        return PENDING_VERIFICATION_REASON
 
     dep_names = [g.name for m, _ in deps for g in m.groups]
 

@@ -13,17 +13,20 @@ access gating, preference preservation, dependency blocking, and deferral."""
 
 # Standard library imports.
 import threading
+import types
 
 # Enthought library imports.
 from envisage.api import Application, Plugin
 
 # Microdrop package imports.
 from plugin_management.deferred_loader import DeferredPluginLoader
+from plugin_management.env_snapshot import EnvDiff
 from plugin_management.group_access import (
     EnabledPreferenceStore,
     blocked_distributions,
 )
 from plugin_management.group_manager import PluginGroup, PluginGroupManager
+from plugin_management.hot_load import PENDING_VERIFICATION_REASON
 from plugin_management.job_runner import PluginJobRunner
 from plugin_management.jobs_model import PluginJobsModel
 
@@ -285,3 +288,48 @@ def test_unchecking_locked_group_saves_false_and_stays_unloaded_on_unlock():
 
     assert "priv_g" not in summary["loaded"]
     assert manager.is_loaded("priv_g") is False
+
+
+def test_install_from_new_channel_probes_reports_pending_and_loads_on_status():
+    prefs = _MemoryPrefs()
+    gate = _FakeGate(allowed=set())
+    manager = _make_manager(gate, prefs)
+    app = Application(plugins=[])
+    posted = []
+    probes = []
+    relaunches = []
+    done = threading.Event()
+
+    jobs = PluginJobsModel(dispatch=lambda fn, *a: fn(*a))
+    jobs.on_trait_change(lambda: done.set(), "completed")
+    runner = PluginJobRunner(
+        jobs=jobs,
+        application=app,
+        manager=manager,
+        post_notification=posted.append,
+        request_access_refresh=lambda *, channels=None, force=False: probes.append(
+            (channels, force)
+        ),
+    )
+
+    new_channel = "https://prefix.dev/org/newly-added"
+    runner._hot_load = lambda _name, _diff: PENDING_VERIFICATION_REASON
+
+    runner.submit_install(
+        "priv-dist",
+        "1.0.0",
+        new_channel,
+        work=lambda: types.SimpleNamespace(diff=EnvDiff({}, {}, {})),
+        on_relaunch_needed=lambda msg, reason: relaunches.append((msg, reason)),
+    )
+    assert done.wait(timeout=5.0)
+
+    assert probes == [([new_channel], True)]
+    assert relaunches == []
+    assert any("pending verification" in card["title"].lower() for card in posted)
+
+    # Once the backend verifies the new channel, reconcile loads the plugin.
+    gate.allowed.add("priv-dist")
+    summary = manager.reconcile_access(app)
+    assert "priv_g" in summary["loaded"]
+    assert manager.is_loaded("priv_g") is True

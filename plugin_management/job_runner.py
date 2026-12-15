@@ -31,6 +31,7 @@ from . import channels, package_installer
 from .env_snapshot import EnvDiff
 from .errors import InstallError
 from .hot_load import (
+    PENDING_VERIFICATION_REASON,
     hot_load_installed,
     unload_for_change,
     unload_removed_dependencies,
@@ -96,6 +97,9 @@ class PluginJobRunner(HasTraits):
 
     #: Optional publisher override for tests; None uses notification_publisher.
     post_notification = Callable()
+
+    #: Optional callback ``(channels=..., force=...) -> None`` to probe a new channel.
+    request_access_refresh = Callable()
 
     def _jobs_default(self):
         return PluginJobsModel()
@@ -194,6 +198,24 @@ class PluginJobRunner(HasTraits):
 
         self.jobs.dispatch(on_relaunch_needed, msg, reason or "")
 
+    def _request_channel_probe(self, channel_url):
+        """Ask the access backend to immediately probe ``channel_url``."""
+        refresh = self.request_access_refresh
+
+        if refresh is None and self.application is not None:
+            get_plugin = getattr(self.application, "get_plugin", None)
+            plugin = (
+                get_plugin("plugin_management.plugin") if callable(get_plugin) else None
+            )
+            controller = getattr(plugin, "access_controller", None)
+            refresh = getattr(controller, "request_refresh", None)
+
+        if refresh is None:
+            return
+
+        targets = [channel_url] if channel_url else None
+        refresh(channels=targets, force=True)
+
     def submit_install(
         self, name, version, channel_url, *, work, on_relaunch_needed=None
     ):
@@ -203,6 +225,16 @@ class PluginJobRunner(HasTraits):
 
         def on_success(result):
             reason = self._hot_load(name, result.diff)
+
+            if reason == PENDING_VERIFICATION_REASON:
+                self._request_channel_probe(channel_url)
+                card.post_success(
+                    f"{target} installed — pending verification",
+                    "Checking channel access… The plugin will load once verified.",
+                )
+
+                return
+
             ok = reason is None
             card.post_success(
                 f"{target} installed", install_success_detail(ok, reason or "")
