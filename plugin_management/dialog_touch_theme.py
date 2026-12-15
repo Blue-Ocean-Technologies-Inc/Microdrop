@@ -18,6 +18,9 @@ keep the returned filter alive until ``Handler.closed``. The filter watches
 ``PaletteChange``, which setting a local stylesheet triggers itself.
 """
 
+# Standard library imports.
+import re
+
 # Enthought library imports.
 from pyface.qt import QtCore, QtWidgets
 
@@ -66,6 +69,21 @@ TOUCH_TOOL_GAP_PX = 8
 DIALOG_OUTER_MARGINS = (12, 10, 12, 12)
 DIALOG_ROW_GAP_PX = 6
 
+_SEVERITY_RE = re.compile(r"/\*\s*severity:(\w+)\s*\*/")
+
+
+def _extract_severity(qss):
+    """Return the severity name embedded in ``qss``, or ``None``."""
+    match = _SEVERITY_RE.search(qss or "")
+
+    return match.group(1) if match else None
+
+
+def _set_stylesheet_if_changed(widget, qss):
+    """Apply ``qss`` only when it differs from the widget's current stylesheet."""
+    if qss and widget.styleSheet() != qss:
+        widget.setStyleSheet(qss)
+
 
 def _is_glyph_button(button):
     """True when ``button`` renders a Material Symbols icon glyph."""
@@ -83,12 +101,19 @@ def _is_glyph_button(button):
 
 
 def _record_style_role(widget):
-    """Tag ``widget`` once with its semantic style role so palette switches
-    can rebuild its local QSS without freezing import-time colours."""
-    if widget.property("_plugin_style_role"):
-        return widget.property("_plugin_style_role")
-
+    """Tag ``widget`` once with its semantic style role (and severity, when
+    present) so palette switches can rebuild its local QSS without freezing
+    import-time colours."""
     qss = widget.styleSheet() or ""
+
+    if widget.property("_plugin_style_role"):
+        if not widget.property("_plugin_severity"):
+            severity = _extract_severity(qss)
+
+            if severity:
+                widget.setProperty("_plugin_severity", severity)
+
+        return widget.property("_plugin_style_role")
 
     if not qss:
         return ""
@@ -118,8 +143,17 @@ def _record_style_role(widget):
     elif widget.objectName() == "status_banner" or "#status_banner" in qss:
         role = "banner"
 
+        if widget.objectName() != "status_banner":
+            widget.setObjectName("status_banner")
+
+        widget.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
+
     if role:
         widget.setProperty("_plugin_style_role", role)
+        severity = _extract_severity(qss)
+
+        if severity:
+            widget.setProperty("_plugin_severity", severity)
 
     return role
 
@@ -127,6 +161,7 @@ def _record_style_role(widget):
 def _rebuild_widget_css(widget, role, touch):
     """Return updated QSS for ``widget`` from the live palette and touch mode."""
     palette = panel_theme.theme_palette()
+    severity = widget.property("_plugin_severity") or None
 
     if role == "icon":
         px = TOUCH_GLYPH_FONT_PX if touch else DESKTOP_GLYPH_FONT_PX
@@ -159,13 +194,13 @@ def _rebuild_widget_css(widget, role, touch):
         return muted_label_css()
 
     if role == "status":
-        return status_label_css(None)
+        return status_label_css(severity)
 
     if role == "icon_label":
-        return icon_label_css(None, pixel_size=18)
+        return icon_label_css(severity, pixel_size=18)
 
     if role == "banner":
-        return banner_style_sheet()
+        return banner_style_sheet(severity)
 
     return ""
 
@@ -232,6 +267,7 @@ class DialogTouchThemeFilter(QtCore.QObject):
         self._control = control
         self._on_refresh = on_refresh
         self._applying = False
+        self._refresh_queued = False
         self._table_defaults = {}
         self._table_key_filter = _TableKeyFilter(self)
 
@@ -258,7 +294,8 @@ class DialogTouchThemeFilter(QtCore.QObject):
             QtCore.QEvent.Type.StyleChange,
             QtCore.QEvent.Type.ApplicationPaletteChange,
         ):
-            if not self._applying:
+            if not self._applying and not self._refresh_queued:
+                self._refresh_queued = True
                 QtCore.QTimer.singleShot(0, self.refresh)
 
         return False
@@ -266,6 +303,7 @@ class DialogTouchThemeFilter(QtCore.QObject):
     def refresh(self):
         """Apply accessibility, touch sizing, live palette QSS, and custom
         callbacks for the current application state."""
+        self._refresh_queued = False
         control = self._control
 
         if control is None or self._applying:
@@ -318,7 +356,9 @@ class DialogTouchThemeFilter(QtCore.QObject):
                     btn.setFixedSize(size, size)
 
                     if role:
-                        btn.setStyleSheet(_rebuild_widget_css(btn, role, touch))
+                        _set_stylesheet_if_changed(
+                            btn, _rebuild_widget_css(btn, role, touch)
+                        )
 
                     parent_layout = (
                         btn.parentWidget().layout()
@@ -335,7 +375,9 @@ class DialogTouchThemeFilter(QtCore.QObject):
                     btn.setMinimumHeight(TOUCH_TARGET_PX if touch else 0)
 
                     if role:
-                        btn.setStyleSheet(_rebuild_widget_css(btn, role, touch))
+                        _set_stylesheet_if_changed(
+                            btn, _rebuild_widget_css(btn, role, touch)
+                        )
 
         for edit in control.findChildren(QtWidgets.QLineEdit):
             edit.setProperty(TOUCH_GROWS_PROPERTY, True)
@@ -403,10 +445,7 @@ class DialogTouchThemeFilter(QtCore.QObject):
                 table.resizeRowsToContents()
 
             if table.isSortingEnabled() or hh.isSortIndicatorShown():
-                header_css = table_header_css(touch=touch)
-
-                if hh.styleSheet() != header_css:
-                    hh.setStyleSheet(header_css)
+                _set_stylesheet_if_changed(hh, table_header_css(touch=touch))
 
             table.viewport().update()
 
@@ -418,8 +457,17 @@ class DialogTouchThemeFilter(QtCore.QObject):
 
             role = _record_style_role(widget)
 
-            if role in ("section_title", "subsection_title", "muted", "banner"):
-                widget.setStyleSheet(_rebuild_widget_css(widget, role, touch))
+            if role in (
+                "section_title",
+                "subsection_title",
+                "muted",
+                "status",
+                "icon_label",
+                "banner",
+            ):
+                _set_stylesheet_if_changed(
+                    widget, _rebuild_widget_css(widget, role, touch)
+                )
 
 
 def attach_dialog_touch_theme(control, on_refresh=None):

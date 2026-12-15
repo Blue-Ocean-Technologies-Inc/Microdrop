@@ -40,8 +40,12 @@ from microdrop_style.icons.icons import ICON_REFRESH
 from microdrop_utils.traitsui_qt_helpers import CustomCheckboxColumn, ObjectColumn
 
 # Local imports.
-from .consts import INLINE_STATUS_STYLE_SHEET
-from .dialog_styles import icon_button_css, primary_button_css, styled_label
+from .dialog_styles import (
+    icon_button_css,
+    primary_button_css,
+    status_label_css,
+    styled_label,
+)
 from .installed_table import installed_table_editor
 
 # Buttons -> Handler methods of the same `action` name.
@@ -129,7 +133,7 @@ manage_plugins_view = View(
                     "loading_installed_message",
                     style="readonly",
                     visible_when="loading_installed",
-                    style_sheet=INLINE_STATUS_STYLE_SHEET,
+                    style_sheet=status_label_css("info"),
                 ),
                 HSplit(
                     # Left: the table + a chevron button that collapses
@@ -172,7 +176,7 @@ manage_plugins_view = View(
             "status_text",
             style="readonly",
             visible_when="busy",
-            style_sheet=INLINE_STATUS_STYLE_SHEET,
+            style_sheet=status_label_css("info"),
         ),
     ),
     title="Manage Plugins",

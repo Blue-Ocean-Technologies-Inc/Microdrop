@@ -206,10 +206,6 @@ PLACEHOLDER_LOADING_COLORS = {False: GREY["dark"], True: GREY["lighter"]}
 #: Text style of a deferred pane's placeholder, before the colour.
 PLACEHOLDER_TEXT_STYLE = "font-size: 13pt; padding: 12px;"
 
-#: Inline status line shown at the bottom of plugin dialogs while a job or
-#: list load is running.
-INLINE_STATUS_STYLE_SHEET = f"color: {INFO_COLOR}; padding: 2px 4px;"
-
 #: Button labels for the uninstall dialog when dependency plugins would also be
 #: removed; the first option is the default (least destructive).
 UNINSTALL_KEEP_DEPS_CHOICE = "Uninstall Only This"

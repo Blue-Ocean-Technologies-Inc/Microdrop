@@ -28,7 +28,6 @@ from traitsui.api import (
 )
 
 # Local imports.
-from .consts import INLINE_STATUS_STYLE_SHEET
 from .dialog_styles import (
     banner_style_sheet,
     icon_label_css,
@@ -121,7 +120,7 @@ def make_update_view(update_count=0):
                 "status_text",
                 style="readonly",
                 visible_when="busy",
-                style_sheet=INLINE_STATUS_STYLE_SHEET,
+                style_sheet=status_label_css("info"),
             ),
         ),
         buttons=[later_action, update_all_action],

@@ -93,6 +93,11 @@ def icon_button_css(pixel_size=20):
     )
 
 
+def _severity_prefix(severity):
+    """Embed a CSS comment marker so live theme refresh preserves severity."""
+    return f"/* severity:{severity} */ " if severity else ""
+
+
 def icon_label_css(severity=None, pixel_size=18):
     """Non-interactive Material-glyph label in a semantic severity or muted colour."""
     palette = current_palette()
@@ -104,6 +109,7 @@ def icon_label_css(severity=None, pixel_size=18):
         color = panel_theme.readable_accent(raw, palette)
 
     return (
+        f"{_severity_prefix(severity)}"
         f"QLabel {{ font-family: '{ICON_FONT_FAMILY}';"
         f" font-size: {pixel_size}px; color: {css(color)}; }}"
     )
@@ -155,6 +161,7 @@ def status_label_css(severity=None):
         color = panel_theme.readable_accent(raw, palette)
 
     return (
+        f"{_severity_prefix(severity)}"
         f"QLabel {{ font-family: '{TEXT_FONT_FAMILY}';"
         f" font-size: {BODY_TEXT.points}pt;"
         f" color: {css(color)}; }}"
@@ -230,6 +237,7 @@ def banner_style_sheet(severity=None, selector="QWidget#status_banner"):
         border = css(panel_theme.card_border(palette))
 
     return (
+        f"{_severity_prefix(severity)}"
         f"{selector} {{"
         f" background-color: {fill}; border: 1px solid {border};"
         " border-radius: 6px; }"

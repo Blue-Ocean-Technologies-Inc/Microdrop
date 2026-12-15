@@ -51,7 +51,6 @@ from microdrop_utils.traitsui_qt_helpers import EnumSelectColumn, ObjectColumn
 
 # Local imports.
 from .add_channel_dialog import add_channel_view, make_add_channel_view
-from .consts import INLINE_STATUS_STYLE_SHEET
 from .dialog_styles import (
     banner_style_sheet,
     icon_button_css,
@@ -413,7 +412,7 @@ def make_browse_view():
                 "status_text",
                 style="readonly",
                 visible_when="busy",
-                style_sheet=INLINE_STATUS_STYLE_SHEET,
+                style_sheet=status_label_css("info"),
             ),
         ),
         buttons=[install_action, close_action],
