@@ -129,6 +129,12 @@ def main(plugins, contexts, application, persist, splash_screen=None):
     # Dev only: MICRODROP_NOTIFICATIONS_DEMO=1 adds the notifications Demo menu.
     plugins = with_notifications_demo(plugins)
 
+    # Synchronous activation gate before any external plugin spec is resolved.
+    from microdrop_utils.plugin_access import ActivationGate
+
+    access_gate = ActivationGate()
+    plugins = access_gate.filter_startup_plugins(plugins)
+
     plugins, deferred_plugins = _split_deferred_plugins(plugins, application)
 
     print(f"Instantiating application {application} with plugins {plugins}")
@@ -151,6 +157,11 @@ def main(plugins, contexts, application, persist, splash_screen=None):
 
         # Instantiate application
         app = application(**application_traits)
+
+        if hasattr(app, "plugin_manager") and hasattr(
+            app.plugin_manager, "access_gate"
+        ):
+            app.plugin_manager.access_gate = access_gate
 
         # Register signal handlers
         stop_app_func = partial(stop_app, app)

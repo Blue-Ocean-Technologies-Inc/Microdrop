@@ -1,0 +1,184 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Pure unit tests for ActivationGate, cold start, foreign snapshots, and
+IsolatingPluginManager final guard."""
+
+# Standard library imports.
+from datetime import datetime, timedelta, timezone
+
+# Enthought library imports.
+from envisage.api import Application, Plugin
+
+# Microdrop utils imports.
+from microdrop_utils.deferred_plugins import DeferredPlugin
+from microdrop_utils.isolating_plugin_manager import IsolatingPluginManager
+from microdrop_utils.json_state_file import write_json_state
+from microdrop_utils.plugin_access import ActivationGate
+
+PRIVATE_CHANNEL = "https://prefix.dev/org/lab"
+PUBLIC_CHANNEL = "https://prefix.dev/microdrop-plugins"
+
+
+class _FakeClock:
+    def __init__(self, start=None):
+        self.now = start or datetime(2026, 12, 15, 12, 0, 0, tzinfo=timezone.utc)
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, **kwargs):
+        self.now = self.now + timedelta(**kwargs)
+
+
+def _make_gate(tmp_path, clock, *, channels_map=None, ownership=None):
+    return ActivationGate(
+        environment_id="env-local",
+        state_path=tmp_path / "plugin_access.json",
+        clock=clock,
+        package_channels_provider=lambda: (
+            channels_map
+            if channels_map is not None
+            else {"priv-plugin": PRIVATE_CHANNEL, "pub-plugin": PUBLIC_CHANNEL}
+        ),
+        ownership_provider=lambda: (
+            ownership
+            if ownership is not None
+            else (
+                {"priv_pkg.plugin:PrivatePlugin": "priv-plugin"},
+                {"priv_pkg": "priv-plugin"},
+                {"priv-plugin"},
+            )
+        ),
+    )
+
+
+def test_cold_start_locks_external_and_allows_builtin(tmp_path):
+    clock = _FakeClock()
+    gate = _make_gate(tmp_path, clock)
+
+    assert gate.is_distribution_authorized("") is True
+    assert gate.is_distribution_authorized("microdrop-py") is True
+    assert gate.is_distribution_authorized("priv-plugin") is False
+    assert gate.is_distribution_authorized("unknown-plugin") is False
+
+
+def test_foreign_snapshot_and_older_revision_rejected(tmp_path):
+    clock = _FakeClock()
+    gate = _make_gate(tmp_path, clock)
+    valid_until = (clock() + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    foreign = {
+        "environment_id": "env-other",
+        "origin": "listener.other",
+        "revision": 10,
+        "checked_at": "2026-12-15T12:00:00Z",
+        "channels": {
+            PRIVATE_CHANNEL: {
+                "channel_url": PRIVATE_CHANNEL,
+                "visibility": "private",
+                "eligibility": "allowed",
+                "generation": 1,
+                "valid_until_utc": valid_until,
+            }
+        },
+    }
+
+    assert gate.apply_snapshot(foreign) is False
+    assert gate.is_distribution_authorized("priv-plugin") is False
+
+    local = dict(foreign, environment_id="env-local", revision=2)
+
+    assert gate.apply_snapshot(local) is True
+    assert gate.is_distribution_authorized("priv-plugin") is True
+
+    # Older revision is ignored.
+    stale = dict(local, revision=1, channels={})
+
+    assert gate.apply_snapshot(stale) is False
+    assert gate.is_distribution_authorized("priv-plugin") is True
+
+
+def test_grace_expiry_enforced_synchronously(tmp_path):
+    clock = _FakeClock()
+    state_file = tmp_path / "plugin_access.json"
+    valid_until = (clock() + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    write_json_state(
+        state_file,
+        {
+            "environments": {
+                "env-local": {
+                    "revision": 1,
+                    "host_generations": {"prefix.dev": 1},
+                    "channels": {
+                        PRIVATE_CHANNEL: {
+                            "channel_url": PRIVATE_CHANNEL,
+                            "visibility": "private",
+                            "eligibility": "allowed",
+                            "generation": 1,
+                            "valid_until_utc": valid_until,
+                        }
+                    },
+                }
+            }
+        },
+    )
+
+    gate = _make_gate(tmp_path, clock)
+
+    assert gate.is_distribution_authorized("priv-plugin") is True
+
+    clock.advance(days=8)
+
+    assert gate.is_distribution_authorized("priv-plugin") is False
+
+
+def test_filter_startup_plugins_blocks_locked_deferred_without_importing(tmp_path):
+    clock = _FakeClock()
+    gate = _make_gate(tmp_path, clock)
+    locked_deferred = DeferredPlugin(spec="priv_pkg.plugin:PrivatePlugin")
+    builtin_deferred = DeferredPlugin(spec="builtin_pkg.plugin:BuiltinPlugin")
+
+    filtered = gate.filter_startup_plugins([locked_deferred, builtin_deferred])
+
+    assert filtered == [builtin_deferred]
+
+
+def test_isolating_plugin_manager_withdraws_denied_plugin_without_failure(tmp_path):
+    clock = _FakeClock()
+
+    class _LockedPlugin(Plugin):
+        id = "locked.plugin"
+        name = "Locked Plugin"
+        started = False
+
+        def start(self):
+            self.started = True
+
+    gate = _make_gate(
+        tmp_path,
+        clock,
+        ownership=(
+            {f"{_LockedPlugin.__module__}:{_LockedPlugin.__name__}": "priv-plugin"},
+            {},
+            {"priv-plugin"},
+        ),
+    )
+
+    plugin = _LockedPlugin()
+    manager = IsolatingPluginManager(access_gate=gate)
+    app = Application(plugins=[plugin], plugin_manager=manager)
+
+    started = manager.start_isolated(plugin)
+
+    assert started is False
+    assert plugin.started is False
+    assert app.get_plugin("locked.plugin") is None
+    assert manager.load_status.get_record("locked.plugin") is None

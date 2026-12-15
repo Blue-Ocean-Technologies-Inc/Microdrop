@@ -21,7 +21,7 @@ seam, its ``plugin_manager`` trait default.
 
 # Enthought library imports.
 from envisage.api import SERVICE_OFFERS, PluginManager
-from traits.api import Instance, List, Str
+from traits.api import Any, Instance, List, Str
 
 # Local imports.
 from .plugin_load_status import PluginLoadStatus
@@ -117,6 +117,10 @@ class IsolatingPluginManager(PluginManager):
     #: that fails is rolled back and skipped.
     essential_plugin_ids = List(Str)
 
+    #: Optional synchronous ``ActivationGate`` enforcing private-channel access
+    #: as a final guard before starting any non-essential plugin.
+    access_gate = Any(None)
+
     def start(self):
         """Start every plugin in order, isolating non-essential failures.
 
@@ -151,6 +155,20 @@ class IsolatingPluginManager(PluginManager):
             True if the plugin started, False if it failed and was withdrawn.
         """
         essential = self._is_essential(plugin)
+
+        if (
+            not essential
+            and self.access_gate is not None
+            and not self.access_gate.is_plugin_authorized(plugin)
+        ):
+            logger.info(
+                f"Activation gate denied start of {plugin.id}; withdrawing cleanly"
+            )
+            self.load_status.discard(plugin.id)
+            withdraw_plugin(self.application, plugin)
+
+            return False
+
         services_before = registered_service_ids(self.application)
 
         try:
