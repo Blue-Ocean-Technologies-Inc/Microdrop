@@ -82,6 +82,18 @@ def test_fallback_blocks_external_specs_when_ownership_is_unreadable(tmp_path):
     assert gate.distribution_status("priv-plugin")["authorized"] is False
 
 
+def test_unreadable_ownership_allows_only_allow_listed_packages(tmp_path):
+    def unreadable(*_args):
+        raise OSError("conda-meta unreadable")
+
+    gate = _gate(tmp_path, ownership_provider=unreadable)
+
+    # Named like folders of the source tree, but not application plugins.
+    assert not gate.is_spec_authorized("docs.plugin:DocsPlugin")
+    assert not gate.is_spec_authorized("tools.plugin:ToolsPlugin")
+    assert gate.is_spec_authorized("plugin_management.plugin:PluginManagementPlugin")
+
+
 def test_fallback_survives_failing_channel_and_dependency_providers(tmp_path):
     def boom(*_args):
         raise RuntimeError("broken")

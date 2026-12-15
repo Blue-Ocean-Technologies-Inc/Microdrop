@@ -17,16 +17,21 @@ import types
 from traits.api import Callable, Str
 
 # Microdrop package imports.
+from examples import plugin_consts
 from examples.plugin_consts import (
     PluginAccessControllerPlugin,
     PluginManagementPlugin,
     with_plugin_access_controller,
 )
+from plugin_management.consts import BUILTIN_PLUGIN_GROUPS
 
 # Microdrop utils imports.
 from microdrop_utils import plugin_access_fallback
 from microdrop_utils.deferred_plugins import DeferredPlugin
-from microdrop_utils.plugin_access_fallback import FallbackActivationGate
+from microdrop_utils.plugin_access_fallback import (
+    BUILTIN_PLUGIN_PACKAGES,
+    FallbackActivationGate,
+)
 
 
 def test_with_plugin_access_controller_composition_and_dedup():
@@ -35,6 +40,28 @@ def test_with_plugin_access_controller_composition_and_dedup():
     assert result == [PluginAccessControllerPlugin, PluginManagementPlugin]
     assert with_plugin_access_controller(result) == result
     assert with_plugin_access_controller([]) == []
+
+
+def _top_package(entry):
+    """Top-level package of a plugin class or a ``DeferredPlugin`` spec."""
+    if isinstance(entry, DeferredPlugin):
+        return entry.spec.partition(":")[0].split(".")[0]
+
+    return entry.__module__.split(".")[0]
+
+
+def test_every_startup_plugin_is_allow_listed_as_built_in():
+    plugin_lists = [
+        value
+        for name, value in vars(plugin_consts).items()
+        if name.endswith("_PLUGINS") and isinstance(value, list)
+    ]
+    specs = [spec for group in BUILTIN_PLUGIN_GROUPS for spec in group["plugin_specs"]]
+    packages = {_top_package(entry) for entries in plugin_lists for entry in entries}
+    packages |= {spec.partition(":")[0].split(".")[0] for spec in specs}
+
+    assert plugin_lists
+    assert packages - set(BUILTIN_PLUGIN_PACKAGES) == set()
 
 
 def _unreadable_ownership():

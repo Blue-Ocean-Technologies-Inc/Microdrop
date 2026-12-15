@@ -10,9 +10,6 @@
 
 """Startup activation gate that cannot stop the application from launching."""
 
-# Standard library imports.
-from pathlib import Path
-
 # Local imports.
 from .plugin_access import ActivationGate
 from .plugin_access_decisions import _decision
@@ -24,25 +21,59 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-#: Root of the application source tree, whose top-level packages are built in.
-APP_SOURCE_ROOT = Path(__file__).resolve().parents[1]
-
-#: Framework packages contributing plugins to the application's own startup.
-FRAMEWORK_PLUGIN_PACKAGES = frozenset({"envisage"})
+#: Top-level packages of the application's own plugins and its framework: the
+#: plugin lists of ``examples/plugin_consts.py``, its lazily loaded portable
+#: controller, and the built-in plugin groups. Explicit, so neither the folder
+#: layout nor an installed package's name can make an external plugin built in;
+#: ``examples/tests/test_plugin_access_composition.py`` keeps it current.
+BUILTIN_PLUGIN_PACKAGES = (
+    "app_updates",
+    "device_viewer",
+    "dropbot_controller",
+    "dropbot_preferences_ui",
+    "dropbot_protocol_controls",
+    "dropbot_status_and_controls",
+    "dropbot_tools_menu",
+    "electrode_controller",
+    "envisage",
+    "image_viewer",
+    "layout_presets",
+    "logger",
+    "logger_ui",
+    "message_router",
+    "microdrop_application",
+    "microdrop_status_bar",
+    "mock_dropbot_controller",
+    "mock_dropbot_status",
+    "news",
+    "notifications",
+    "opendrop_controller",
+    "opendrop_status_and_controls",
+    "pluggable_protocol_tree",
+    "plugin_access_controller",
+    "plugin_management",
+    "portable_dropbot_controller",
+    "portable_dropbot_protocol_controls",
+    "portable_dropbot_self_tests",
+    "portable_dropbot_status_and_controls",
+    "protocol_quick_action_tools",
+    "remote_camera_stream",
+    "remote_capture_fetch",
+    "remote_join_status",
+    "rpi_battery_status",
+    "ssh_controls",
+    "ssh_controls_ui",
+    "user_help_plugin",
+    "video_protocol_controls",
+    "volume_threshold_protocol_controls",
+    "zone_protocol_controls",
+)
 
 
 def is_builtin_module(module_name):
     """True when ``module_name`` belongs to the application or its framework,
-    judged from the source tree alone (nothing is imported)."""
-    top = (module_name or "").split(".")[0]
-
-    if not top:
-        return False
-
-    if top in FRAMEWORK_PLUGIN_PACKAGES:
-        return True
-
-    return (APP_SOURCE_ROOT / top).is_dir() or (APP_SOURCE_ROOT / f"{top}.py").is_file()
+    judged from ``BUILTIN_PLUGIN_PACKAGES`` alone (nothing is imported)."""
+    return (module_name or "").split(".")[0] in BUILTIN_PLUGIN_PACKAGES
 
 
 class FallbackActivationGate(ActivationGate):
