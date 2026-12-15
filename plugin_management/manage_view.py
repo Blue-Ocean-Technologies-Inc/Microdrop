@@ -128,7 +128,7 @@ class GroupCheckboxColumn(CustomCheckboxColumn):
             return pending_tooltip_for_channel(getattr(object, "channel_url", ""))
 
         if getattr(object, "locked", False):
-            return locked_choice_tooltip(name, getattr(object, "enabled", False))
+            return locked_choice_tooltip(name, getattr(object, "saved_enabled", False))
 
         return (
             f"Disable {name}" if getattr(object, "enabled", False) else f"Enable {name}"

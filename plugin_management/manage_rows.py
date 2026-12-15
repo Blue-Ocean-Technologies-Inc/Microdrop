@@ -91,7 +91,13 @@ class GroupRow(HasTraits):
 
     name = Str()
     label = Str()
+
+    #: Checkbox state, including an edit not yet applied.
     enabled = Bool(False)
+
+    #: The group's persisted choice, which a locked row reports.
+    saved_enabled = Bool(False)
+
     locked = Bool(False)
 
     #: Why the row is locked; only sign-in kinds offer the Sign in action.

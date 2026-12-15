@@ -195,26 +195,42 @@ class ManagePluginsModel(HasTraits):
         }
 
     def _build_rows(self):
-        return [
-            GroupRow(
-                name=group.name,
-                label=group.label or group.name,
-                enabled=self.manager.persisted_enabled(group.name),
-                **self._group_lock_state(group),
+        rows = []
+
+        for group in self.manager.groups.values():
+            saved = self.manager.persisted_enabled(group.name)
+            rows.append(
+                GroupRow(
+                    name=group.name,
+                    label=group.label or group.name,
+                    enabled=saved,
+                    saved_enabled=saved,
+                    **self._group_lock_state(group),
+                )
             )
-            for group in self.manager.groups.values()
-        ]
+
+        return rows
 
     def refresh_lock_states(self):
         """Update only lock state and tooltips on existing rows without
-        rebuilding rows or discarding unapplied checkbox edits."""
+        rebuilding them. Unapplied checkbox edits survive, except on a group
+        that just locked: its saved choice is frozen, so the edit is dropped
+        rather than applied after unlock."""
         gate = getattr(self.manager, "access_gate", None)
 
         for row in self.rows:
             group = self.manager.groups.get(row.name)
 
-            if group is not None:
-                row.trait_set(**self._group_lock_state(group))
+            if group is None:
+                continue
+
+            lock_state = self._group_lock_state(group)
+            saved = self.manager.persisted_enabled(group.name)
+
+            if lock_state["locked"] and not row.locked:
+                row.enabled = saved
+
+            row.trait_set(saved_enabled=saved, **lock_state)
 
         if gate is not None:
             for row in self.installed_rows:

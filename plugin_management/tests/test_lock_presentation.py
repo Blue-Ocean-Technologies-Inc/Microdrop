@@ -111,6 +111,7 @@ def test_locked_group_checkbox_disabled_and_lock_glyph_opens_sign_in():
         name="priv_g",
         label="Private Lab",
         enabled=True,
+        saved_enabled=True,
         locked=True,
         channel_url="https://prefix.dev/org/lab",
         lock_tooltip="Sign in to lab on prefix.dev to use this plugin.",
@@ -129,7 +130,7 @@ def test_locked_group_checkbox_disabled_and_lock_glyph_opens_sign_in():
         "Sign in to use it or change this setting."
     )
 
-    row.enabled = False
+    row.saved_enabled = False
     assert checkbox_col.get_value(row) == ICON_BLOCK
     assert checkbox_col.get_tooltip(row) == (
         "Private Lab is locked. Saved setting is disabled. "
@@ -237,7 +238,7 @@ def test_access_notification_cards_wording():
     assert posted[4]["title"] == posted[1]["title"]
 
 
-def test_access_job_completion_preserves_unapplied_checkbox_edits():
+def test_access_job_completion_drops_the_edit_of_a_group_that_locked():
     prefs = _MemoryPrefs({"microdrop.plugin_groups.priv_key": "True"})
     store = EnabledPreferenceStore(preferences_provider=lambda: prefs)
 
@@ -287,15 +288,42 @@ def test_access_job_completion_preserves_unapplied_checkbox_edits():
     original_row.enabled = False
 
     # Access-only job completes after channel locks: updates lock state in-place,
-    # preserving the row identity and the user's unapplied edit.
+    # preserving the row identity, and reports and keeps the saved choice.
     gate.locked = True
     jobs.completed = JobCompleted(
         label="Updating plugin access…", succeeded=True, kind="access"
     )
 
     assert controller.model.rows[0] is original_row
-    assert original_row.enabled is False
     assert original_row.locked is True
+    assert original_row.enabled is True
+    assert GroupCheckboxColumn(name="enabled").get_tooltip(original_row) == (
+        "Private Lab is locked. Saved setting is enabled. "
+        "Sign in to use it or change this setting."
+    )
+
+    # After unlock, Apply leaves the saved choice as it was.
+    gate.locked = False
+    jobs.completed = JobCompleted(
+        label="Updating plugin access…", succeeded=True, kind="access"
+    )
+
+    assert model.desired() == {"priv_g": True}
+
+
+def test_locked_checkbox_tooltip_reports_the_saved_choice():
+    row = GroupRow(
+        name="priv_g",
+        label="Private Lab",
+        enabled=False,
+        saved_enabled=True,
+        locked=True,
+    )
+
+    assert GroupCheckboxColumn(name="enabled").get_tooltip(row) == (
+        "Private Lab is locked. Saved setting is enabled. "
+        "Sign in to use it or change this setting."
+    )
 
 
 def test_lock_glyph_signs_in_only_for_sign_in_locks():
