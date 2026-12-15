@@ -51,6 +51,7 @@ from .channel_status_builders import (
     format_utc,
     grace_status,
     locked_status,
+    not_found_status,
     unverified_sign_in,
 )
 
@@ -357,11 +358,10 @@ class ChannelAccessService(HasTraits):
             if self._within_grace(previous, gen, now):
                 return grace_status(normalized, previous)
 
-            reason = (
-                "Channel not found (HTTP 404)."
-                if anon is AnonymousProbeOutcome.NOT_FOUND
-                else f"Sign in to {channel_name(normalized)} on {host}."
-            )
+            if anon is AnonymousProbeOutcome.NOT_FOUND:
+                return not_found_status(normalized, gen)
+
+            reason = f"Sign in to {channel_name(normalized)} on {host}."
 
             return locked_status(normalized, ChannelVisibility.PRIVATE, gen, reason)
 
@@ -396,12 +396,7 @@ class ChannelAccessService(HasTraits):
             )
 
         if auth is AuthCheckOutcome.NOT_FOUND:
-            return locked_status(
-                normalized,
-                ChannelVisibility.PRIVATE,
-                gen,
-                "Channel not found (HTTP 404).",
-            )
+            return not_found_status(normalized, gen)
 
         # Only a transient failure of the authenticated check allows grace.
         denied = auth in (AuthCheckOutcome.DENIED, AuthCheckOutcome.MISSING_CREDENTIAL)

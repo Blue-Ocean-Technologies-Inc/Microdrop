@@ -494,3 +494,43 @@ def test_requirements_are_read_once_per_provenance_refresh(tmp_path):
     gate.distribution_status("editable-plugin")
 
     assert reads == ["editable-plugin", "editable-plugin"]
+
+
+def test_locked_decisions_carry_the_kind_of_their_lock(tmp_path):
+    gate = _make_gate(
+        tmp_path,
+        _FakeClock(),
+        channels_map={"priv-plugin": PRIVATE_CHANNEL, "lost-plugin": ""},
+    )
+
+    assert gate.distribution_status("priv-plugin")["lock_kind"] == "pending"
+    assert gate.distribution_status("lost-plugin")["lock_kind"] == "unknown_source"
+
+    def snapshot(revision, **status):
+        return {
+            "environment_id": "env-local",
+            "origin": "listener.local",
+            "revision": revision,
+            "checked_at": "2026-12-15T12:00:00Z",
+            "channels": {PRIVATE_CHANNEL: {"channel_url": PRIVATE_CHANNEL, **status}},
+        }
+
+    gate.apply_snapshot(
+        snapshot(
+            1,
+            visibility="private",
+            eligibility="locked",
+            reason="Channel not found (HTTP 404).",
+            lock_kind="not_found",
+        )
+    )
+
+    assert gate.distribution_status("priv-plugin")["lock_kind"] == "not_found"
+
+    gate.apply_snapshot(snapshot(2, visibility="private", eligibility="locked"))
+
+    assert gate.distribution_status("priv-plugin")["lock_kind"] == "sign_in"
+
+    gate.apply_snapshot(snapshot(3, visibility="unknown", eligibility="locked"))
+
+    assert gate.distribution_status("priv-plugin")["lock_kind"] == "unverified"

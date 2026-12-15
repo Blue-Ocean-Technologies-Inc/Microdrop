@@ -11,6 +11,9 @@
 """Unit tests for lock presentation in manage_model, installed_table,
 manage_view, and job_cards."""
 
+# Standard library imports.
+import types
+
 # Microdrop package imports.
 from plugin_management.group_access import EnabledPreferenceStore
 from plugin_management.group_manager import PluginGroup, PluginGroupManager
@@ -292,3 +295,52 @@ def test_access_job_completion_preserves_unapplied_checkbox_edits():
     assert controller.model.rows[0] is original_row
     assert original_row.enabled is False
     assert original_row.locked is True
+
+
+def test_lock_glyph_signs_in_only_for_sign_in_locks():
+    reasons = {
+        "dependency": "Requires locked plugin 'priv-dist'.",
+        "not_found": "Channel not found (HTTP 404).",
+        "unverified": "Channel visibility could not be verified.",
+        "unknown_source": "Source channel could not be determined.",
+    }
+
+    for kind, reason in reasons.items():
+        decision = {
+            "authorized": False,
+            "channel_url": "https://prefix.dev/org/lab",
+            "visibility": "private",
+            "eligibility": "locked",
+            "reason": reason,
+            "lock_kind": kind,
+        }
+        gate = types.SimpleNamespace(distribution_status=lambda _d, d=decision: d)
+        store = EnabledPreferenceStore(preferences_provider=lambda: _MemoryPrefs())
+        manager = PluginGroupManager(
+            groups={"priv_g": PluginGroup(name="priv_g", dist_name="priv-dist")},
+            access_gate=gate,
+            preference_store=store,
+            dependents_provider=lambda _d, _a: [],
+        )
+        model = ManagePluginsModel(manager=manager)
+        model.installed_rows = [
+            InstalledPackageRow(
+                name="priv-dist",
+                dist_name="priv-dist",
+                channel_url="https://prefix.dev/org/lab",
+            )
+        ]
+        model.refresh_lock_states()
+        group_row = model.rows[0]
+        installed_row = model.installed_rows[0]
+        sign_in_fired = []
+        group_row.on_trait_change(lambda: sign_in_fired.append(True), "sign_in")
+        installed_row.on_trait_change(lambda: sign_in_fired.append(True), "sign_in")
+
+        assert GroupLockColumn(name="sign_in").get_tooltip(group_row) == reason
+        assert UpgradeColumn(name="upgrade").get_tooltip(installed_row) == reason
+
+        GroupLockColumn(name="sign_in").on_click(group_row)
+        UpgradeColumn(name="upgrade").on_click(installed_row)
+
+        assert sign_in_fired == []

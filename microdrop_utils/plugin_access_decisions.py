@@ -22,9 +22,33 @@ from .plugin_sources import (
     normalize_channel_url,
 )
 
+#: Why a decision is locked. Only ``LOCK_SIGN_IN`` is cured by signing in;
+#: ``LOCK_PENDING`` and ``LOCK_UNVERIFIED`` by checking the channel again.
+LOCK_SIGN_IN = "sign_in"
+LOCK_PENDING = "pending"
+LOCK_UNVERIFIED = "unverified"
+LOCK_NOT_FOUND = "not_found"
+LOCK_DEPENDENCY = "dependency"
+LOCK_UNKNOWN_SOURCE = "unknown_source"
+
+#: Every lock kind, the sign-in kind first as the default of row traits.
+LOCK_KINDS = (
+    LOCK_SIGN_IN,
+    LOCK_PENDING,
+    LOCK_UNVERIFIED,
+    LOCK_NOT_FOUND,
+    LOCK_DEPENDENCY,
+    LOCK_UNKNOWN_SOURCE,
+)
+
 
 def _decision(
-    authorized, channel_url="", visibility="public", eligibility="allowed", reason=""
+    authorized,
+    channel_url="",
+    visibility="public",
+    eligibility="allowed",
+    reason="",
+    kind=LOCK_SIGN_IN,
 ):
     return {
         "authorized": authorized,
@@ -32,7 +56,29 @@ def _decision(
         "visibility": visibility,
         "eligibility": eligibility,
         "reason": reason,
+        "lock_kind": "" if authorized else kind,
     }
+
+
+def decision_lock_kind(decision):
+    """Return the lock kind of a locked ``decision``."""
+    if decision.get("lock_kind"):
+        return decision["lock_kind"]
+
+    if decision.get("eligibility") == "pending":
+        return LOCK_PENDING
+
+    return LOCK_SIGN_IN
+
+
+def unknown_source_decision(reason="Source channel could not be determined."):
+    """Return the locked decision of a plugin whose source is unknown."""
+    return _decision(False, "", "unknown", "locked", reason, LOCK_UNKNOWN_SOURCE)
+
+
+def dependency_decision(channel_url, visibility, reason):
+    """Return the locked decision of a plugin held back by a dependency."""
+    return _decision(False, channel_url, visibility, "locked", reason, LOCK_DEPENDENCY)
 
 
 class ChannelDecisionMixin:
@@ -54,7 +100,12 @@ class ChannelDecisionMixin:
                 return _decision(True, normalized, "public", "allowed", "")
 
             return _decision(
-                False, normalized, "unknown", "pending", "Checking access…"
+                False,
+                normalized,
+                "unknown",
+                "pending",
+                "Checking access…",
+                LOCK_PENDING,
             )
 
         visibility = str(record.get("visibility", "unknown")).lower()
@@ -72,6 +123,7 @@ class ChannelDecisionMixin:
                     visibility,
                     "pending",
                     reason or "Checking access…",
+                    LOCK_PENDING,
                 )
 
             return _decision(
@@ -80,6 +132,7 @@ class ChannelDecisionMixin:
                 visibility,
                 "locked",
                 reason or "Channel visibility could not be verified.",
+                LOCK_UNVERIFIED,
             )
 
         if host and host in self._signed_out_hosts:
@@ -94,6 +147,7 @@ class ChannelDecisionMixin:
                 "private",
                 "locked",
                 reason or f"Sign in to {channel_name(normalized)} on {host}.",
+                record.get("lock_kind") or LOCK_SIGN_IN,
             )
 
         expected_gen = self._host_generations.get(host, 0)

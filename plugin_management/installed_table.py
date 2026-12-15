@@ -33,6 +33,7 @@ from microdrop_style.icons.icons import (
 )
 
 # Microdrop utils imports.
+from microdrop_utils.plugin_access_decisions import LOCK_PENDING, LOCK_SIGN_IN
 from microdrop_utils.traitsui_qt_helpers import (
     EnumSelectColumn,
     GlyphActionColumn,
@@ -61,16 +62,28 @@ _BUSY_TOOLTIP = "Wait for the current plugin change to finish."
 
 
 def sign_in_action_tooltip(object):
-    """Tooltip and accessible name of a locked row's Sign in lock glyph; a
-    row still waiting for its channel's access check says so instead."""
+    """Tooltip and accessible name of a locked row's lock glyph: the Sign in
+    action when signing in unlocks the row, otherwise the row's lock reason."""
     channel_url = getattr(object, "channel_url", "")
+    kind = getattr(object, "lock_kind", LOCK_SIGN_IN)
 
-    if getattr(object, "lock_pending", False):
+    if kind == LOCK_PENDING:
         return pending_tooltip_for_channel(channel_url)
+
+    if kind != LOCK_SIGN_IN:
+        return getattr(object, "lock_tooltip", "") or lock_tooltip_for_channel(
+            channel_url, kind=kind
+        )
 
     name = getattr(object, "label", "") or getattr(object, "name", "plugin")
 
     return unlock_tooltip_for_channel(channel_url, name)
+
+
+def click_lock(object):
+    """Run a locked row's lock-glyph action: Sign in, for sign-in locks only."""
+    if getattr(object, "lock_kind", LOCK_SIGN_IN) == LOCK_SIGN_IN:
+        object.sign_in = True
 
 
 class LockedRowTextColumn(ObjectColumn):
@@ -265,7 +278,7 @@ class UpgradeColumn(_PluginGlyphColumn):
             return
 
         if getattr(object, "locked", False):
-            object.sign_in = True
+            click_lock(object)
 
             return
 

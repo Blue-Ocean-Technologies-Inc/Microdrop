@@ -37,6 +37,7 @@ from traitsui.api import (
 from microdrop_style.icons.icons import ICON_BLOCK, ICON_LOCK, ICON_REFRESH
 
 # Microdrop utils imports.
+from microdrop_utils.plugin_access_decisions import LOCK_PENDING
 from microdrop_utils.traitsui_qt_helpers import (
     CustomCheckboxColumn,
     GlyphActionColumn,
@@ -55,6 +56,7 @@ from .dialog_styles import (
 )
 from .installed_table import (
     LockedRowTextColumn,
+    click_lock,
     installed_table_editor,
     sign_in_action_tooltip,
 )
@@ -122,7 +124,7 @@ class GroupCheckboxColumn(CustomCheckboxColumn):
     def get_tooltip(self, object):
         name = getattr(object, "label", "") or getattr(object, "name", "group")
 
-        if getattr(object, "lock_pending", False):
+        if getattr(object, "lock_kind", "") == LOCK_PENDING:
             return pending_tooltip_for_channel(getattr(object, "channel_url", ""))
 
         if getattr(object, "locked", False):
@@ -141,7 +143,8 @@ class GroupCheckboxColumn(CustomCheckboxColumn):
 
 class GroupLockColumn(GlyphActionColumn):
     """Lock glyph beside locked plugin groups, in the actionable colour: it is
-    the row's Sign in action, kept apart from the crossed-out checkbox."""
+    the row's lock action (Sign in for sign-in locks), kept apart from the
+    crossed-out checkbox."""
 
     def traits_init(self):
         super().traits_init()
@@ -158,7 +161,7 @@ class GroupLockColumn(GlyphActionColumn):
 
     def on_click(self, object):
         if getattr(object, "locked", False):
-            object.sign_in = True
+            click_lock(object)
 
 
 groups_table = TableEditor(

@@ -12,7 +12,7 @@
 
 # Local imports.
 from .plugin_access import ActivationGate
-from .plugin_access_decisions import _decision
+from .plugin_access_decisions import unknown_source_decision
 from .plugin_access_identity import get_environment_id
 from .plugin_sources import is_app_distribution
 
@@ -136,9 +136,7 @@ class FallbackActivationGate(ActivationGate):
     def distribution_status(self, dist_name):
         """Lock every external distribution while ownership is unreadable."""
         if self._ownership_unread and not is_app_distribution(dist_name):
-            return _decision(
-                False, "", "unknown", "locked", "Plugin ownership could not be read."
-            )
+            return unknown_source_decision("Plugin ownership could not be read.")
 
         return super().distribution_status(dist_name)
 

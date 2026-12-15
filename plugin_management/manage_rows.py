@@ -15,7 +15,10 @@ details pane."""
 import html
 
 # Enthought library imports.
-from traits.api import Bool, Event, HasTraits, List, Str, observe
+from traits.api import Bool, Enum, Event, HasTraits, List, Str, observe
+
+# Microdrop utils imports.
+from microdrop_utils.plugin_access_decisions import LOCK_KINDS
 
 # Local imports.
 from . import channels, package_installer
@@ -91,8 +94,8 @@ class GroupRow(HasTraits):
     enabled = Bool(False)
     locked = Bool(False)
 
-    #: True while the lock only waits for the channel's access check.
-    lock_pending = Bool(False)
+    #: Why the row is locked; only sign-in kinds offer the Sign in action.
+    lock_kind = Enum(LOCK_KINDS)
 
     lock_tooltip = Str()
     channel_url = Str()
@@ -131,8 +134,8 @@ class InstalledPackageRow(HasTraits):
     #: True when the package's private source channel is currently locked.
     locked = Bool(False)
 
-    #: True while the lock only waits for the channel's access check.
-    lock_pending = Bool(False)
+    #: Why the row is locked; only sign-in kinds offer the Sign in action.
+    lock_kind = Enum(LOCK_KINDS)
 
     #: Tooltip explaining why the package is locked and which channel to sign in to.
     lock_tooltip = Str()
@@ -189,7 +192,9 @@ def format_installed_details_html(row, stylesheet=""):
     status_text = _INSTALLED_STATE_LABELS.get(row.check_state, "")
 
     if row.locked:
-        status_text = row.lock_tooltip or lock_tooltip_for_channel(row.channel_url)
+        status_text = row.lock_tooltip or lock_tooltip_for_channel(
+            row.channel_url, kind=row.lock_kind
+        )
     elif row.upgrade_available():
         status_text = f"Update available ({row.available_versions[0]})"
 

@@ -243,8 +243,8 @@ def test_startup_locked_card_waits_for_initial_probe_complete():
     )
     assert [kind for kind, _ in notices] == ["startup_locked"]
     assert (
-        lock_tooltip_for_channel(PRIVATE_CHANNEL, "Checking access…")
-        == "Checking access…"
+        lock_tooltip_for_channel(PRIVATE_CHANNEL, "Checking access…", "pending")
+        == "Checking access to lab…"
     )
 
 

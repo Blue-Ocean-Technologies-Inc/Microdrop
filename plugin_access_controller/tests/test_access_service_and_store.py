@@ -420,3 +420,14 @@ def test_restart_requires_an_authorised_probe_after_sign_in(tmp_path):
 
     assert confirmed.eligibility is ChannelEligibility.ALLOWED
     assert confirmed.revalidation_pending is False
+
+
+def test_missing_private_channel_is_marked_not_found(tmp_path):
+    probe = _FakeProbe(auth=AuthCheckOutcome.NOT_FOUND)
+    service = _make_service(tmp_path, _FakeClock(), probe)
+
+    assert service.probe_channel(PRIVATE_CHANNEL).lock_kind == "not_found"
+
+    probe._auth = AuthCheckOutcome.DENIED
+
+    assert service.probe_channel(PRIVATE_CHANNEL).lock_kind == ""

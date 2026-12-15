@@ -18,6 +18,13 @@ controller (a Handler) owns those.
 # Enthought library imports.
 from traits.api import Any, Bool, HasTraits, Instance, List, Str, observe
 
+# Microdrop utils imports.
+from microdrop_utils.plugin_access_decisions import (
+    LOCK_DEPENDENCY,
+    LOCK_SIGN_IN,
+    decision_lock_kind,
+)
+
 # Local imports.
 from . import channels, package_installer, plugin_dependencies
 from .access_model import lock_tooltip_for_channel
@@ -145,7 +152,7 @@ class ManagePluginsModel(HasTraits):
 
     def _group_lock_state(self, group):
         """Return the lock traits of ``group``'s row: ``locked``,
-        ``lock_pending``, ``lock_tooltip`` and ``channel_url``."""
+        ``lock_kind``, ``lock_tooltip`` and ``channel_url``."""
         authorized = (
             self.manager.is_group_authorized(group.name)
             if hasattr(self.manager, "is_group_authorized")
@@ -155,7 +162,7 @@ class ManagePluginsModel(HasTraits):
         if authorized:
             return {
                 "locked": False,
-                "lock_pending": False,
+                "lock_kind": LOCK_SIGN_IN,
                 "lock_tooltip": "",
                 "channel_url": "",
             }
@@ -173,10 +180,17 @@ class ManagePluginsModel(HasTraits):
         )
         channel_url = decision.get("channel_url", "")
 
+        # An authorised group is locked only by a locked plugin it requires.
+        kind = (
+            LOCK_DEPENDENCY
+            if decision.get("authorized")
+            else decision_lock_kind(decision)
+        )
+
         return {
             "locked": True,
-            "lock_pending": decision.get("eligibility") == "pending",
-            "lock_tooltip": lock_tooltip_for_channel(channel_url, reason),
+            "lock_kind": kind,
+            "lock_tooltip": lock_tooltip_for_channel(channel_url, reason, kind),
             "channel_url": channel_url,
         }
 
@@ -204,18 +218,26 @@ class ManagePluginsModel(HasTraits):
 
         if gate is not None:
             for row in self.installed_rows:
-                decision = gate.distribution_status(row.dist_name)
-                locked = not decision["authorized"]
-                row.locked = locked
-                row.lock_pending = locked and decision.get("eligibility") == "pending"
-                row.lock_tooltip = (
-                    lock_tooltip_for_channel(
-                        row.channel_url or decision.get("channel_url", ""),
-                        decision.get("reason", ""),
-                    )
-                    if locked
-                    else ""
+                row.trait_set(
+                    **self._installed_lock_state(gate, row.dist_name, row.channel_url)
                 )
+
+    @staticmethod
+    def _installed_lock_state(gate, dist_name, channel_url):
+        """Return the lock traits of ``dist_name``'s installed-package row."""
+        decision = gate.distribution_status(dist_name) if gate is not None else {}
+
+        if not decision or decision["authorized"]:
+            return {"locked": False, "lock_kind": LOCK_SIGN_IN, "lock_tooltip": ""}
+
+        kind = decision_lock_kind(decision)
+        tooltip = lock_tooltip_for_channel(
+            channel_url or decision.get("channel_url", ""),
+            decision.get("reason", ""),
+            kind,
+        )
+
+        return {"locked": True, "lock_kind": kind, "lock_tooltip": tooltip}
 
     def desired(self):
         """{group_name: enabled} from the current checkbox states; locked rows
@@ -285,18 +307,6 @@ class ManagePluginsModel(HasTraits):
                 check_state = INSTALLED_STATE_CURRENT
 
             gate = getattr(self.manager, "access_gate", None)
-            locked = False
-            lock_tooltip = ""
-
-            if gate is not None:
-                decision = gate.distribution_status(dist_name)
-                locked = not decision["authorized"]
-
-                if locked:
-                    lock_tooltip = lock_tooltip_for_channel(
-                        channel_url or decision.get("channel_url", ""),
-                        decision.get("reason", ""),
-                    )
 
             row_specs.append(
                 {
@@ -311,8 +321,7 @@ class ManagePluginsModel(HasTraits):
                     "source_label": source_display_name(channel_url),
                     "check_state": check_state,
                     "doc_url": package_installer.documentation_url(dist_name),
-                    "locked": locked,
-                    "lock_tooltip": lock_tooltip,
+                    **self._installed_lock_state(gate, dist_name, channel_url),
                 }
             )
 

@@ -23,6 +23,7 @@ from plugin_access_controller.consts import (
 
 # Microdrop utils imports.
 from microdrop_utils.plugin_access import get_environment_id
+from microdrop_utils.plugin_access_decisions import LOCK_PENDING, LOCK_SIGN_IN
 from microdrop_utils.plugin_sources import (
     channel_host,
     channel_name,
@@ -30,10 +31,14 @@ from microdrop_utils.plugin_sources import (
 )
 
 
-def lock_tooltip_for_channel(channel_url, reason=""):
-    """Standard lock tooltip naming the channel and host when known."""
-    if reason == "Checking access…":
-        return reason
+def lock_tooltip_for_channel(channel_url, reason="", kind=LOCK_SIGN_IN):
+    """Lock tooltip of a row: the sign-in wording naming the channel and host
+    when signing in unlocks it, otherwise ``reason`` itself."""
+    if kind == LOCK_PENDING:
+        return pending_tooltip_for_channel(channel_url)
+
+    if kind != LOCK_SIGN_IN:
+        return reason or "This plugin is locked."
 
     normalized = normalize_channel_url(channel_url) if channel_url else ""
     name = channel_name(normalized) if normalized else ""

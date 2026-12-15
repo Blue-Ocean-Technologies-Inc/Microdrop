@@ -28,7 +28,12 @@ from traits.etsconfig.api import ETSConfig
 # Local imports.
 from .deferred_plugins import DeferredPlugin
 from .json_state_file import read_json_state
-from .plugin_access_decisions import ChannelDecisionMixin, _decision
+from .plugin_access_decisions import (
+    ChannelDecisionMixin,
+    _decision,
+    dependency_decision,
+    unknown_source_decision,
+)
 from .plugin_access_identity import (
     canonical_environment_prefix,
     get_environment_id,
@@ -300,13 +305,7 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
             return _decision(True)
 
         if self._package_channels is None:
-            return _decision(
-                False,
-                "",
-                "unknown",
-                "locked",
-                "Source channel could not be determined.",
-            )
+            return unknown_source_decision()
 
         if not is_conda_distribution(dist_name, self._package_channels):
             return _decision(True)
@@ -314,13 +313,7 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
         channel_url = resolve_distribution_channel(dist_name, self._package_channels)
 
         if not channel_url:
-            return _decision(
-                False,
-                "",
-                "unknown",
-                "locked",
-                "Source channel could not be determined.",
-            )
+            return unknown_source_decision()
 
         return self.channel_decision(channel_url)
 
@@ -376,22 +369,18 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
             self._package_dependencies is None
             or normalize_package_name(dist_name) not in self._package_dependencies
         ):
-            return _decision(
-                False,
+            return dependency_decision(
                 own["channel_url"],
                 own["visibility"],
-                "locked",
                 "Plugin dependency information could not be read.",
             )
 
         locked_dep = self._find_locked_dependency(dist_name)
 
         if locked_dep:
-            return _decision(
-                False,
+            return dependency_decision(
                 own["channel_url"],
                 own["visibility"],
-                "locked",
                 f"Requires locked plugin '{locked_dep}'.",
             )
 
@@ -429,7 +418,7 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
         else:
             return own
 
-        return _decision(False, "", "public", "locked", reason)
+        return dependency_decision("", "public", reason)
 
     def is_distribution_authorized(self, dist_name):
         """True when ``dist_name`` is built-in or its channel is authorized."""

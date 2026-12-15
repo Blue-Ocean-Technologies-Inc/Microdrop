@@ -148,6 +148,9 @@ class ChannelStatus(BaseModel):
     valid_until_utc: str | None = None
     #: The grant predates a sign-in not yet confirmed by an authorised probe.
     revalidation_pending: bool = False
+    #: Why a locked channel is locked when signing in cannot cure it, one of
+    #: ``microdrop_utils.plugin_access_decisions.LOCK_KINDS``; "" for sign-in.
+    lock_kind: str = ""
 
 
 class RefreshAccessRequest(BaseModel):

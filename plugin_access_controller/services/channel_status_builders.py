@@ -14,6 +14,7 @@
 from datetime import timezone
 
 # Microdrop utils imports.
+from microdrop_utils.plugin_access_decisions import LOCK_NOT_FOUND
 from microdrop_utils.plugin_sources import channel_name
 
 # Local imports.
@@ -35,6 +36,18 @@ def locked_status(channel_url, visibility, generation, reason):
         eligibility=ChannelEligibility.LOCKED,
         reason=reason,
         generation=generation,
+    )
+
+
+def not_found_status(channel_url, generation):
+    """Return the locked status of a private channel its host reports missing."""
+    return ChannelStatus(
+        channel_url=channel_url,
+        visibility=ChannelVisibility.PRIVATE,
+        eligibility=ChannelEligibility.LOCKED,
+        reason="Channel not found (HTTP 404).",
+        generation=generation,
+        lock_kind=LOCK_NOT_FOUND,
     )
 
 
