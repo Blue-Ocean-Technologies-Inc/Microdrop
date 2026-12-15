@@ -188,6 +188,7 @@ class AccessStatusMessage(BaseModel):
     revision: int = Field(ge=0)
     checked_at: str = Field(min_length=1)
     initial_probe_complete: bool = True
+    signed_out_hosts: list[str] = Field(default_factory=list)
     channels: dict[str, ChannelStatus] = Field(default_factory=dict)
 
 

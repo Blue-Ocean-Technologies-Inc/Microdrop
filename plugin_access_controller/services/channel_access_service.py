@@ -106,16 +106,23 @@ class ChannelAccessService(HasTraits):
         super().__init__(**traits)
         self._lock = threading.RLock()
         self._in_flight = set()
+        self._signed_out_hosts = set()
         self.reload_from_disk()
 
     def reload_from_disk(self):
         """Reload persisted observations and generations from ``store``."""
         with self._lock:
             if self.environment_id:
-                revision, generations, channels = self.store.load(self.environment_id)
+                (
+                    revision,
+                    generations,
+                    channels,
+                    signed_out_hosts,
+                ) = self.store.load(self.environment_id)
                 self.revision = revision
                 self.host_generations = generations
                 self.channels = channels
+                self._signed_out_hosts = set(signed_out_hosts)
 
             self._seed_default_public_channel()
 
@@ -179,6 +186,11 @@ class ChannelAccessService(HasTraits):
             current_gen = self.host_generations.get(clean_host, 0)
             next_gen = max(current_gen + 1, int(generation))
             self.host_generations[clean_host] = next_gen
+
+            if signed_out:
+                self._signed_out_hosts.add(clean_host)
+            else:
+                self._signed_out_hosts.discard(clean_host)
 
             for url, status in list(self.channels.items()):
                 if channel_host(url) != clean_host:
@@ -335,6 +347,20 @@ class ChannelAccessService(HasTraits):
 
     def _evaluate_private(self, normalized, host, gen, previous, now):
         """Evaluate authenticated access for a channel classified as private."""
+        with self._lock:
+            is_signed_out = host in self._signed_out_hosts
+
+        if is_signed_out:
+            return ChannelStatus(
+                channel_url=normalized,
+                visibility=ChannelVisibility.PRIVATE,
+                eligibility=ChannelEligibility.LOCKED,
+                reason=f"Signed out of {host}.",
+                generation=gen,
+                last_validated_utc=None,
+                valid_until_utc=None,
+            )
+
         auth = self.probe.probe_authenticated(normalized)
         now_iso = _format_utc(now)
 
@@ -432,6 +458,7 @@ class ChannelAccessService(HasTraits):
                 revision=self.revision,
                 checked_at=_format_utc(now),
                 initial_probe_complete=bool(initial_probe_complete),
+                signed_out_hosts=sorted(self._signed_out_hosts),
                 channels=snapshot,
             )
 
@@ -444,4 +471,5 @@ class ChannelAccessService(HasTraits):
             self.revision,
             self.host_generations,
             self.channels,
+            signed_out_hosts=self._signed_out_hosts,
         )

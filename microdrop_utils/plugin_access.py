@@ -139,6 +139,7 @@ class ActivationGate(HasTraits):
         super().__init__(**traits)
         self._channels = {}
         self._host_generations = {}
+        self._signed_out_hosts = set()
         self._package_channels = None
         self._package_dependencies = None
         self._spec_to_dist = {}
@@ -195,8 +196,17 @@ class ActivationGate(HasTraits):
                     normalized = normalize_channel_url(status.get("channel_url") or url)
                     channels[normalized] = dict(status)
 
+        raw_signed_out = entry.get("signed_out_hosts")
+        signed_out_hosts = set()
+
+        if isinstance(raw_signed_out, list):
+            for host in raw_signed_out:
+                if isinstance(host, str) and host.strip():
+                    signed_out_hosts.add(host.strip().lower())
+
         self.revision = revision
         self._host_generations = gens
+        self._signed_out_hosts = signed_out_hosts
         self._channels = channels
 
     def refresh_provenance(self):
@@ -270,6 +280,13 @@ class ActivationGate(HasTraits):
                 except (TypeError, ValueError):
                     pass
 
+        raw_signed_out = data.get("signed_out_hosts")
+
+        if isinstance(raw_signed_out, list):
+            self._signed_out_hosts = {
+                str(host).strip().lower() for host in raw_signed_out if host
+            }
+
         self.revision = revision
         self._channels = updated
         self._host_generations = gens
@@ -317,6 +334,11 @@ class ActivationGate(HasTraits):
                 visibility,
                 "locked",
                 reason or "Channel visibility could not be verified.",
+            )
+
+        if host and host in self._signed_out_hosts:
+            return _decision(
+                False, normalized, "private", "locked", f"Signed out of {host}."
             )
 
         if eligibility not in ("allowed", "grace"):

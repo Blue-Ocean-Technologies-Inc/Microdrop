@@ -57,17 +57,18 @@ class AccessStore(HasTraits):
         return plugin_access_state_file()
 
     def load(self, environment_id):
-        """Return ``(revision, host_generations, channels)`` for ``environment_id``."""
+        """Return ``(revision, host_generations, channels, signed_out_hosts)``
+        for ``environment_id``."""
         raw = read_json_state(self.state_path()) or {}
         environments = raw.get("environments")
 
         if not isinstance(environments, dict):
-            return 0, {}, {}
+            return 0, {}, {}, set()
 
         entry = environments.get(environment_id)
 
         if not isinstance(entry, dict):
-            return 0, {}, {}
+            return 0, {}, {}, set()
 
         try:
             revision = max(0, int(entry.get("revision", 0)))
@@ -103,9 +104,24 @@ class AccessStore(HasTraits):
 
                 channels[status.channel_url] = status
 
-        return revision, host_generations, channels
+        raw_signed_out = entry.get("signed_out_hosts")
+        signed_out_hosts = set()
 
-    def save(self, environment_id, revision, host_generations, channels):
+        if isinstance(raw_signed_out, list):
+            for host in raw_signed_out:
+                if isinstance(host, str) and host.strip():
+                    signed_out_hosts.add(host.strip().lower())
+
+        return revision, host_generations, channels, signed_out_hosts
+
+    def save(
+        self,
+        environment_id,
+        revision,
+        host_generations,
+        channels,
+        signed_out_hosts=(),
+    ):
         """Atomically persist the state for ``environment_id``."""
         path = self.state_path()
         raw = read_json_state(path) or {}
@@ -119,6 +135,9 @@ class AccessStore(HasTraits):
             "host_generations": {
                 str(host).lower(): int(gen) for host, gen in host_generations.items()
             },
+            "signed_out_hosts": sorted(
+                {str(host).strip().lower() for host in signed_out_hosts if host}
+            ),
             "channels": {
                 url: status.model_dump(mode="json") for url, status in channels.items()
             },

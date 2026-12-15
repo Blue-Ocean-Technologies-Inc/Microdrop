@@ -142,7 +142,8 @@ def test_sign_out_and_denial_end_grace_immediately(tmp_path):
 
     assert still_locked.eligibility is ChannelEligibility.LOCKED
 
-    # Re-authorize, then receive 401/403 denial -> locks immediately.
+    # Re-authorize after explicit sign-in, then receive 401/403 denial -> locks.
+    service.record_credentials_changed("prefix.dev", generation=2, signed_out=False)
     probe._anon = AnonymousProbeOutcome.PRIVATE
     probe._auth = AuthCheckOutcome.AUTHORIZED
     assert (
@@ -219,3 +220,34 @@ def test_anonymous_404_on_private_channel_preserves_grace_grant(tmp_path):
     assert not_found.visibility is ChannelVisibility.PRIVATE
     assert not_found.eligibility is ChannelEligibility.GRACE
     assert not_found.valid_until_utc == allowed.valid_until_utc
+
+
+def test_sign_out_survives_failed_logout_and_restart(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe(
+        anon=AnonymousProbeOutcome.PRIVATE,
+        auth=AuthCheckOutcome.AUTHORIZED,
+    )
+    service = _make_service(tmp_path, clock, probe, grace_days=7)
+    assert (
+        service.probe_channel(PRIVATE_CHANNEL).eligibility is ChannelEligibility.ALLOWED
+    )
+
+    service.record_credentials_changed("prefix.dev", generation=1, signed_out=True)
+
+    # Even if pixi auth logout failed and the credential still works, stay locked.
+    rechecked = service.probe_channel(PRIVATE_CHANNEL)
+    assert rechecked.eligibility is ChannelEligibility.LOCKED
+
+    # Marker survives restart from disk.
+    reloaded = _make_service(tmp_path, clock, probe, grace_days=7)
+    assert (
+        reloaded.probe_channel(PRIVATE_CHANNEL).eligibility is ChannelEligibility.LOCKED
+    )
+
+    # Only an explicit sign-in clears the marker.
+    reloaded.record_credentials_changed("prefix.dev", generation=2, signed_out=False)
+    assert (
+        reloaded.probe_channel(PRIVATE_CHANNEL).eligibility
+        is ChannelEligibility.ALLOWED
+    )

@@ -178,6 +178,36 @@ def test_startup_gate_blocks_dependents_of_locked_plugin_and_fails_closed(tmp_pa
     assert broken_deps_gate.is_distribution_authorized("pub-plugin") is False
 
 
+def test_gate_honours_persisted_signed_out_host_marker(tmp_path):
+    clock = _FakeClock()
+    state_file = tmp_path / "plugin_access.json"
+    valid_until = (clock() + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    write_json_state(
+        state_file,
+        {
+            "environments": {
+                "env-local": {
+                    "revision": 2,
+                    "host_generations": {"prefix.dev": 1},
+                    "signed_out_hosts": ["prefix.dev"],
+                    "channels": {
+                        PRIVATE_CHANNEL: {
+                            "channel_url": PRIVATE_CHANNEL,
+                            "visibility": "private",
+                            "eligibility": "allowed",
+                            "generation": 1,
+                            "valid_until_utc": valid_until,
+                        }
+                    },
+                }
+            }
+        },
+    )
+
+    gate = _make_gate(tmp_path, clock)
+    assert gate.is_distribution_authorized("priv-plugin") is False
+
+
 def test_foreign_snapshot_and_older_revision_rejected(tmp_path):
     clock = _FakeClock()
     gate = _make_gate(tmp_path, clock)
