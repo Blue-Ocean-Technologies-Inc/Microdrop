@@ -59,15 +59,26 @@ DEFAULT_CHANNEL_TAB_LABEL = "MicroDrop"
 #: Tooltip on the built-in MicroDrop channel tab.
 BUILTIN_CHANNEL_TOOLTIP = "Built-in channel"
 
-#: Per-tab channel access states driving the tab badge and channel header.
+#: Per-tab channel identity states driving the stable tab badge glyph.
 CHANNEL_ACCESS_PUBLIC = "public"
+CHANNEL_ACCESS_UNKNOWN = "unknown"
 CHANNEL_ACCESS_SIGNED_IN = "signed_in"
 CHANNEL_ACCESS_SIGN_IN_REQUIRED = "sign_in_required"
 CHANNEL_ACCESS_CREDENTIALS_REJECTED = "credentials_rejected"
-CHANNEL_ACCESS_NOT_FOUND = "not_found"
-CHANNEL_ACCESS_OFFLINE = "offline"
-CHANNEL_ACCESS_FETCHING = "fetching"
-CHANNEL_ACCESS_BROWSER_PENDING = "browser_pending"
+
+#: Per-tab transient availability states (separate from channel identity).
+CHANNEL_AVAILABILITY_OK = "ok"
+CHANNEL_AVAILABILITY_FETCHING = "fetching"
+CHANNEL_AVAILABILITY_BROWSER_PENDING = "browser_pending"
+CHANNEL_AVAILABILITY_OFFLINE = "offline"
+CHANNEL_AVAILABILITY_NOT_FOUND = "not_found"
+CHANNEL_AVAILABILITY_ERROR = "error"
+
+# Legacy aliases retained for callers importing the older names.
+CHANNEL_ACCESS_NOT_FOUND = CHANNEL_AVAILABILITY_NOT_FOUND
+CHANNEL_ACCESS_OFFLINE = CHANNEL_AVAILABILITY_OFFLINE
+CHANNEL_ACCESS_FETCHING = CHANNEL_AVAILABILITY_FETCHING
+CHANNEL_ACCESS_BROWSER_PENDING = CHANNEL_AVAILABILITY_BROWSER_PENDING
 
 #: Per-row check states in the Installed Packages table.
 INSTALLED_STATE_CURRENT = "current"

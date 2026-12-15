@@ -31,11 +31,11 @@ MAX_SIGN_OUT_PLUGINS_LISTED = 5
 
 
 def consent_html(pkg):
-    """Install-consent confirmation HTML for ``pkg``."""
+    """Install-consent confirmation HTML for ``pkg`` (using the selected version)."""
     name = escape_html_multiline(pkg.name)
+    record = pkg.selected_record() if hasattr(pkg, "selected_record") else pkg.raw
     deps = (
-        ", ".join(escape_html_multiline(d) for d in pkg.raw.get("depends", []))
-        or "none"
+        ", ".join(escape_html_multiline(d) for d in record.get("depends", [])) or "none"
     )
 
     return (

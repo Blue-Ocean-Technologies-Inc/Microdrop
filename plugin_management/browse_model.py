@@ -54,6 +54,7 @@ from plugin_management.browse_rows import (
     AvailablePackage,
     build_package_rows,
     derive_access_state,
+    derive_availability_state,
     format_package_count,
 )
 from plugin_management.channels import (
@@ -62,14 +63,15 @@ from plugin_management.channels import (
     normalize_channel_url,
 )
 from plugin_management.consts import (
-    CHANNEL_ACCESS_BROWSER_PENDING,
     CHANNEL_ACCESS_CREDENTIALS_REJECTED,
-    CHANNEL_ACCESS_NOT_FOUND,
-    CHANNEL_ACCESS_OFFLINE,
     CHANNEL_ACCESS_PUBLIC,
     CHANNEL_ACCESS_SIGN_IN_REQUIRED,
     CHANNEL_ACCOUNT_REJECTED_MESSAGE,
     CHANNEL_ADDRESS_HINT,
+    CHANNEL_AVAILABILITY_BROWSER_PENDING,
+    CHANNEL_AVAILABILITY_NOT_FOUND,
+    CHANNEL_AVAILABILITY_OFFLINE,
+    CHANNEL_AVAILABILITY_OK,
     CHANNEL_BROWSER_SIGN_IN_MESSAGE,
     CHANNEL_SIGN_IN_MESSAGE,
     CHANNEL_TOKEN_REJECTED_MESSAGE,
@@ -163,14 +165,21 @@ class BrowsePluginsModel(HasTraits):
     #: True while waiting for the user to finish browser sign-in.
     browser_sign_in_pending = Bool(False)
 
+    #: True ONLY when a sign-in in this app succeeded for this channel's host.
+    authenticated = Bool(False)
+
     #: True when the most recent sign-in attempt was rejected by the channel.
     credentials_rejected = Bool(False)
 
     #: True when the channel answered HTTP 404 (not found).
     not_found = Bool(False)
 
-    #: Derived access state driving the tab badge icon and channel header.
+    #: Stable channel identity state driving the tab badge glyph.
     access_state = Str(CHANNEL_ACCESS_PUBLIC)
+
+    #: Transient availability state (never replaces the identity glyph).
+    availability_state = Str(CHANNEL_AVAILABILITY_OK)
+    availability_line = Str()
 
     #: Single-line status text shown beside the channel name in the header.
     status_line = Str("Public channel")
@@ -273,16 +282,19 @@ class BrowsePluginsModel(HasTraits):
 
     @observe(
         "channel_url,loading,loading_message,stale,needs_sign_in,not_found,"
-        "credentials_rejected,browser_sign_in_pending,loaded,show_token_field,"
-        "has_fetch_error"
+        "credentials_rejected,browser_sign_in_pending,loaded,authenticated,"
+        "show_token_field,has_fetch_error"
     )
     def _on_access_inputs_changed(self, event):
         self._refresh_access_state()
 
     def _refresh_access_state(self):
-        """Derive ``access_state`` and header/banner display traits."""
+        """Derive stable ``access_state`` and transient ``availability_state``."""
         state, line, tone = derive_access_state(self)
+        avail_state, avail_line, _avail_tone = derive_availability_state(self)
         self.access_state = state
+        self.availability_state = avail_state
+        self.availability_line = avail_line
         self.status_line = line
         self.status_is_muted = tone == "muted"
         self.status_is_success = tone == "success"
@@ -297,9 +309,11 @@ class BrowsePluginsModel(HasTraits):
         self.show_token_input = self.show_auth_panel and (
             self.show_token_field or not self.browser_sign_in_available
         )
-        self.show_offline_banner = state == CHANNEL_ACCESS_OFFLINE
-        self.show_not_found_banner = state == CHANNEL_ACCESS_NOT_FOUND
-        self.show_browser_pending_banner = state == CHANNEL_ACCESS_BROWSER_PENDING
+        self.show_offline_banner = avail_state == CHANNEL_AVAILABILITY_OFFLINE
+        self.show_not_found_banner = avail_state == CHANNEL_AVAILABILITY_NOT_FOUND
+        self.show_browser_pending_banner = (
+            avail_state == CHANNEL_AVAILABILITY_BROWSER_PENDING
+        )
         self.show_status_surface = (
             self.show_auth_panel
             or self.show_browser_pending_banner
@@ -484,6 +498,7 @@ class BrowsePluginsModel(HasTraits):
         self.has_fetch_error = False
         self.fetch_error_message = ""
         self.not_found = False
+        self.authenticated = False
         self.browser_sign_in_pending = False
         self.credentials_rejected = bool(after_sign_in or after_browser_sign_in)
         self.needs_sign_in = True
@@ -513,6 +528,7 @@ class BrowsePluginsModel(HasTraits):
         self.has_fetch_error = False
         self.fetch_error_message = ""
         self.not_found = True
+        self.authenticated = False
         self.credentials_rejected = False
         self.browser_sign_in_pending = False
         self.needs_sign_in = False
@@ -562,19 +578,20 @@ class BrowsePluginsModel(HasTraits):
 
             return
 
-        self.details_text = format_details_html(pkg.raw, stylesheet=self.details_css)
+        record = pkg.selected_record()
+        self.details_text = format_details_html(record, stylesheet=self.details_css)
         self.details_summary_html = format_summary_html(
-            pkg.raw,
+            record,
             channel_label=self.title,
             status_text=pkg.status_text,
             version=pkg.version,
             stylesheet=self.details_css,
         )
         self.details_metadata_html = format_metadata_html(
-            pkg.raw, stylesheet=self.details_css
+            record, stylesheet=self.details_css
         )
         self.details_html = format_combined_details_html(
-            pkg.raw,
+            record,
             channel_label=self.title,
             status_text=pkg.status_text,
             version=pkg.version,

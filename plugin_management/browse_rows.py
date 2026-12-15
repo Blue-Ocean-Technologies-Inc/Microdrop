@@ -19,14 +19,17 @@ from traits.api import Bool, Dict, HasTraits, List, Str
 from .browse_details import version_key
 from .channels import normalize_channel_url
 from .consts import (
-    CHANNEL_ACCESS_BROWSER_PENDING,
     CHANNEL_ACCESS_CREDENTIALS_REJECTED,
-    CHANNEL_ACCESS_FETCHING,
-    CHANNEL_ACCESS_NOT_FOUND,
-    CHANNEL_ACCESS_OFFLINE,
     CHANNEL_ACCESS_PUBLIC,
     CHANNEL_ACCESS_SIGN_IN_REQUIRED,
     CHANNEL_ACCESS_SIGNED_IN,
+    CHANNEL_ACCESS_UNKNOWN,
+    CHANNEL_AVAILABILITY_BROWSER_PENDING,
+    CHANNEL_AVAILABILITY_ERROR,
+    CHANNEL_AVAILABILITY_FETCHING,
+    CHANNEL_AVAILABILITY_NOT_FOUND,
+    CHANNEL_AVAILABILITY_OFFLINE,
+    CHANNEL_AVAILABILITY_OK,
     PLUGIN_CHANNEL_URL,
 )
 from .plugin_dependencies import normalize_package_name
@@ -40,6 +43,10 @@ class AvailablePackage(HasTraits):
     version = Str()
     available_versions = List(Str)
     raw = Dict()
+
+    #: Raw package metadata keyed by version string so details and consent
+    #: follow the selected version rather than always using the latest build.
+    records_by_version = Dict(Str, Dict)
 
     #: True when this package is already installed in the environment.
     installed = Bool(False)
@@ -55,6 +62,13 @@ class AvailablePackage(HasTraits):
 
     #: Short human-readable marker shown in the table and details pane.
     status_text = Str()
+
+    def selected_record(self):
+        """Return the raw metadata dict for the currently selected ``version``."""
+        if self.version and self.version in self.records_by_version:
+            return self.records_by_version[self.version]
+
+        return self.raw
 
 
 def build_package_rows(data, channel_url, installed_dists, installed_channels):
@@ -95,6 +109,14 @@ def build_package_rows(data, channel_url, installed_dists, installed_channels):
         )
         latest = pkgs[0]
         latest_ver = str(latest.get("version", ""))
+        records_by_version = {}
+
+        for pkg in pkgs:
+            ver = str(pkg.get("version", ""))
+
+            if ver not in records_by_version:
+                records_by_version[ver] = pkg
+
         norm = normalize_package_name(name)
         is_installed = norm in installed_by_norm
         installed_ver = installed_by_norm.get(norm, "")
@@ -118,8 +140,9 @@ def build_package_rows(data, channel_url, installed_dists, installed_channels):
             AvailablePackage(
                 name=name,
                 version=latest_ver,
-                available_versions=[str(p.get("version", "")) for p in pkgs],
+                available_versions=list(records_by_version.keys()),
                 raw=latest,
+                records_by_version=records_by_version,
                 installed=is_installed,
                 installed_version=installed_ver,
                 update_available=has_update,
@@ -132,38 +155,68 @@ def build_package_rows(data, channel_url, installed_dists, installed_channels):
 
 
 def derive_access_state(tab):
-    """Return ``(access_state, status_line, tone)`` for ``tab``."""
-    if tab.browser_sign_in_pending:
-        state = CHANNEL_ACCESS_BROWSER_PENDING
-    elif tab.loading:
-        state = CHANNEL_ACCESS_FETCHING
-    elif tab.not_found:
-        state = CHANNEL_ACCESS_NOT_FOUND
+    """Return stable identity ``(access_state, status_line, tone)`` for ``tab``.
+
+    ``CHANNEL_ACCESS_SIGNED_IN`` is returned ONLY when a sign-in in this app
+    succeeded for the channel's host (``tab.authenticated``), never inferred
+    from a successful fetch. Transient availability (loading, offline, not
+    found, fetch error) is derived separately by
+    :func:`derive_availability_state`.
+    """
+    if tab.is_public:
+        state = CHANNEL_ACCESS_PUBLIC
     elif tab.credentials_rejected:
         state = CHANNEL_ACCESS_CREDENTIALS_REJECTED
     elif tab.needs_sign_in:
         state = CHANNEL_ACCESS_SIGN_IN_REQUIRED
-    elif tab.stale:
-        state = CHANNEL_ACCESS_OFFLINE
-    elif tab.is_public:
-        state = CHANNEL_ACCESS_PUBLIC
-    elif tab.loaded:
+    elif getattr(tab, "authenticated", False):
         state = CHANNEL_ACCESS_SIGNED_IN
     else:
-        state = CHANNEL_ACCESS_PUBLIC
+        state = CHANNEL_ACCESS_UNKNOWN
 
     status_map = {
         CHANNEL_ACCESS_PUBLIC: ("Public channel", "muted"),
+        CHANNEL_ACCESS_UNKNOWN: ("Added channel · access unknown", "muted"),
         CHANNEL_ACCESS_SIGNED_IN: ("Signed in", "success"),
-        CHANNEL_ACCESS_SIGN_IN_REQUIRED: ("Sign-in required", "warning"),
-        CHANNEL_ACCESS_CREDENTIALS_REJECTED: ("Credentials rejected", "error"),
-        CHANNEL_ACCESS_NOT_FOUND: ("Channel not found", "error"),
-        CHANNEL_ACCESS_OFFLINE: ("Showing cached packages", "warning"),
-        CHANNEL_ACCESS_FETCHING: (tab.loading_message or "Refreshing…", "info"),
-        CHANNEL_ACCESS_BROWSER_PENDING: (
-            "Finish signing in in your browser",
+        CHANNEL_ACCESS_SIGN_IN_REQUIRED: ("Sign in required", "warning"),
+        CHANNEL_ACCESS_CREDENTIALS_REJECTED: ("Sign-in rejected", "error"),
+    }
+    line, tone = status_map[state]
+
+    return state, line, tone
+
+
+def derive_availability_state(tab):
+    """Return transient ``(availability_state, status_line, tone)`` for ``tab``."""
+    if tab.browser_sign_in_pending:
+        state = CHANNEL_AVAILABILITY_BROWSER_PENDING
+    elif tab.loading:
+        state = CHANNEL_AVAILABILITY_FETCHING
+    elif tab.not_found:
+        state = CHANNEL_AVAILABILITY_NOT_FOUND
+    elif tab.has_fetch_error:
+        state = CHANNEL_AVAILABILITY_ERROR
+    elif tab.stale:
+        state = CHANNEL_AVAILABILITY_OFFLINE
+    else:
+        state = CHANNEL_AVAILABILITY_OK
+
+    status_map = {
+        CHANNEL_AVAILABILITY_OK: ("", "muted"),
+        CHANNEL_AVAILABILITY_FETCHING: (
+            tab.loading_message or "Refreshing plugins",
             "info",
         ),
+        CHANNEL_AVAILABILITY_BROWSER_PENDING: (
+            "Waiting for browser sign-in",
+            "info",
+        ),
+        CHANNEL_AVAILABILITY_OFFLINE: (
+            "Offline · showing cached plugins",
+            "warning",
+        ),
+        CHANNEL_AVAILABILITY_NOT_FOUND: ("Channel not found", "error"),
+        CHANNEL_AVAILABILITY_ERROR: ("Could not load channel", "error"),
     }
     line, tone = status_map[state]
 

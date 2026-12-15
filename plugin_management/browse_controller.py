@@ -227,7 +227,10 @@ class BrowseChannelsController(SafeCancelTableController):
 
         sync_channel_tabs(self._tab_widget, self.model.tabs)
 
-    @observe("model:tabs,model:tabs:items,model:tabs:items:access_state")
+    @observe(
+        "model:tabs,model:tabs:items,model:tabs:items:access_state,"
+        "model:tabs:items:availability_state"
+    )
     def _on_tab_strip_state_changed(self, event):
         if self._closed or self._tab_widget is None:
             return
@@ -302,6 +305,19 @@ class BrowseChannelsController(SafeCancelTableController):
     def _after_fetch(self, tab, result):
         data, stale = result
         tab.set_packages(data, stale)  # GUI thread
+
+    def _after_sign_in(self, tab, result):
+        """Mark the tab as explicitly signed in before applying fetched rows."""
+        tab.authenticated = True
+        self._after_fetch(tab, result)
+
+    def _after_sign_out(self, tab, result):
+        """Clear confirmed sign-in on all tabs sharing ``tab.host``."""
+        for sibling in self.model.tabs:
+            if sibling.host == tab.host:
+                sibling.authenticated = False
+
+        self._after_fetch(tab, result)
 
     def _fetch_failed(self, tab, e):
         if isinstance(e, ChannelAccessError):
@@ -390,7 +406,7 @@ class BrowseChannelsController(SafeCancelTableController):
             tab,
             lambda: tab.do_sign_in(token),
             message=f"Signing in to {tab.title}…",
-            on_success=lambda result: self._after_fetch(tab, result),
+            on_success=lambda result: self._after_sign_in(tab, result),
             on_error=lambda e: self._sign_in_failed(tab, e),
             droppable=False,
         )
@@ -510,7 +526,7 @@ class BrowseChannelsController(SafeCancelTableController):
             return
 
         if result is not None:
-            self._after_fetch(tab, result)
+            self._after_sign_in(tab, result)
 
     def _after_late_browser_sign_in(self, tab, result):
         """GUI thread: quietly reconcile a browser sign-in that beat Cancel."""
@@ -542,7 +558,7 @@ class BrowseChannelsController(SafeCancelTableController):
             tab,
             tab.do_sign_out,
             message=f"Signing out of {tab.host}…",
-            on_success=lambda result: self._after_fetch(tab, result),
+            on_success=lambda result: self._after_sign_out(tab, result),
             on_error=lambda e: self._fetch_failed(tab, e),
         )
 

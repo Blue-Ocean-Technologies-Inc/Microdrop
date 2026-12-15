@@ -26,50 +26,40 @@ from microdrop_style.colors import PRIMARY_COLOR
 from microdrop_style.icons.icons import (
     ICON_ADD,
     ICON_CHECK_CIRCLE,
-    ICON_ERROR,
+    ICON_LINK,
     ICON_LINK_OFF,
     ICON_LOCK,
     ICON_PLAYLIST_REMOVE,
     ICON_PUBLIC,
-    ICON_SYNC,
-    ICON_SYNC_PROBLEM,
 )
 from microdrop_style.palette_helpers import css, glyph_pixmap
 
 # Local imports.
 from .consts import (
-    BUILTIN_CHANNEL_TOOLTIP,
-    CHANNEL_ACCESS_BROWSER_PENDING,
     CHANNEL_ACCESS_CREDENTIALS_REJECTED,
-    CHANNEL_ACCESS_FETCHING,
-    CHANNEL_ACCESS_NOT_FOUND,
-    CHANNEL_ACCESS_OFFLINE,
     CHANNEL_ACCESS_PUBLIC,
     CHANNEL_ACCESS_SIGN_IN_REQUIRED,
     CHANNEL_ACCESS_SIGNED_IN,
+    CHANNEL_ACCESS_UNKNOWN,
 )
 
-#: Tab badge (glyph, severity key or None for muted) per channel access state.
+#: Stable tab identity badge (glyph, severity key or None for muted).
+#: Availability (loading, offline, not found) never replaces this badge.
 _TAB_BADGES = {
     CHANNEL_ACCESS_PUBLIC: (ICON_PUBLIC, None),
+    CHANNEL_ACCESS_UNKNOWN: (ICON_LINK, None),
     CHANNEL_ACCESS_SIGNED_IN: (ICON_CHECK_CIRCLE, "success"),
     CHANNEL_ACCESS_SIGN_IN_REQUIRED: (ICON_LOCK, "warning"),
     CHANNEL_ACCESS_CREDENTIALS_REJECTED: (ICON_LOCK, "error"),
-    CHANNEL_ACCESS_BROWSER_PENDING: (ICON_SYNC, "info"),
-    CHANNEL_ACCESS_NOT_FOUND: (ICON_ERROR, "error"),
-    CHANNEL_ACCESS_OFFLINE: (ICON_SYNC_PROBLEM, "warning"),
-    CHANNEL_ACCESS_FETCHING: (ICON_SYNC, "info"),
 }
 
-#: Human-readable tooltip suffix per non-public access state.
-_STATE_TOOLTIPS = {
+#: Tooltip description per stable identity state.
+_IDENTITY_TOOLTIPS = {
+    CHANNEL_ACCESS_PUBLIC: "Public channel",
+    CHANNEL_ACCESS_UNKNOWN: "Added channel · access unknown",
     CHANNEL_ACCESS_SIGNED_IN: "Signed in",
-    CHANNEL_ACCESS_SIGN_IN_REQUIRED: "Sign-in required",
-    CHANNEL_ACCESS_CREDENTIALS_REJECTED: "Credentials rejected",
-    CHANNEL_ACCESS_BROWSER_PENDING: "Finish signing in in your browser",
-    CHANNEL_ACCESS_NOT_FOUND: "Channel not found",
-    CHANNEL_ACCESS_OFFLINE: "Offline — showing cached packages",
-    CHANNEL_ACCESS_FETCHING: "Refreshing…",
+    CHANNEL_ACCESS_SIGN_IN_REQUIRED: "Sign in required",
+    CHANNEL_ACCESS_CREDENTIALS_REJECTED: "Sign-in rejected",
 }
 
 
@@ -159,16 +149,18 @@ def _tab_badge_icon(access_state, palette):
 
 
 def _tab_tooltip(tab):
-    """Tooltip text for ``tab`` on the tab strip."""
-    if tab.is_public:
-        return BUILTIN_CHANNEL_TOOLTIP
+    """Tooltip text for ``tab`` combining identity and any transient status."""
+    identity = _IDENTITY_TOOLTIPS.get(tab.access_state, "")
+    availability = getattr(tab, "availability_line", "")
+    parts = [tab.channel_url]
 
-    status = _STATE_TOOLTIPS.get(tab.access_state, "")
+    if identity:
+        parts.append(identity)
 
-    if status:
-        return f"{tab.channel_url}\n{status}"
+    if availability:
+        parts.append(availability)
 
-    return tab.channel_url
+    return "\n".join(parts)
 
 
 def sync_channel_tabs(tab_widget, tabs):

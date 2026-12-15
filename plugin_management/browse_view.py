@@ -39,9 +39,12 @@ from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY
 from microdrop_style.icons.icons import (
     ICON_CHECK,
     ICON_CLOSE,
+    ICON_ERROR,
     ICON_MORE_VERT,
     ICON_REFRESH,
     ICON_SEARCH,
+    ICON_SYNC,
+    ICON_SYNC_PROBLEM,
     ICON_UPGRADE,
 )
 
@@ -212,6 +215,7 @@ def _contextual_banners_group():
     )
 
     browser_pending_panel = HGroup(
+        Label(ICON_SYNC, style_sheet=icon_label_css("info", pixel_size=18)),
         Label(
             "Waiting for browser sign-in…",
             style_sheet=status_label_css("info"),
@@ -222,7 +226,11 @@ def _contextual_banners_group():
     )
 
     not_found_panel = VGroup(
-        Label("Channel not found", style_sheet=status_label_css("error")),
+        HGroup(
+            Label(ICON_ERROR, style_sheet=icon_label_css("error", pixel_size=18)),
+            Label("Channel not found", style_sheet=status_label_css("error")),
+            spring,
+        ),
         UItem("access_message", style="readonly", visible_when="access_message"),
         UItem("not_found_guidance", style="readonly", style_sheet=muted_label_css()),
         HGroup(
@@ -237,6 +245,7 @@ def _contextual_banners_group():
     )
 
     offline_banner = HGroup(
+        Label(ICON_SYNC_PROBLEM, style_sheet=icon_label_css("warning", pixel_size=18)),
         Label(
             "Offline · showing cached plugins",
             style_sheet=status_label_css("warning"),
