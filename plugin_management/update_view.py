@@ -55,12 +55,12 @@ def _failed_channel_row_view():
                 style="readonly",
                 style_sheet=status_label_css("warning"),
             ),
-            spring,
             UItem(
                 "sign_in",
                 style_sheet=outlined_button_css(),
                 visible_when="access_refused",
             ),
+            spring,
         )
     )
 

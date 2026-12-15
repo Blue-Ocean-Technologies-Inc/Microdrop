@@ -64,6 +64,9 @@ TOUCH_GLYPH_FONT_PX = TOUCH_GLYPH_PX
 DESKTOP_TOOL_GAP_PX = 4
 TOUCH_TOOL_GAP_PX = 8
 
+#: Horizontal gap (px) between a status-banner message and its inline action.
+BANNER_ACTION_GAP_PX = 6
+
 #: Outer dialog margins and vertical row gaps (px).
 DIALOG_OUTER_MARGINS = (12, 10, 12, 12)
 DIALOG_ROW_GAP_PX = 6
@@ -82,6 +85,23 @@ def _set_stylesheet_if_changed(widget, qss):
     """Apply ``qss`` only when it differs from the widget's current stylesheet."""
     if qss and widget.styleSheet() != qss:
         widget.setStyleSheet(qss)
+
+
+def _inside_status_banner(widget):
+    """True when ``widget`` lives inside a ``#status_banner`` container."""
+    parent = widget.parentWidget() if widget is not None else None
+
+    while parent is not None:
+        if (
+            parent.objectName() == "status_banner"
+            or parent.property("_plugin_style_role") == "banner"
+            or "#status_banner" in (parent.styleSheet() or "")
+        ):
+            return True
+
+        parent = parent.parentWidget()
+
+    return False
 
 
 def _is_glyph_button(button):
@@ -315,9 +335,12 @@ class DialogTouchThemeFilter(QtCore.QObject):
                     )
 
                     if isinstance(parent_layout, QtWidgets.QHBoxLayout):
-                        parent_layout.setSpacing(
-                            TOUCH_TOOL_GAP_PX if touch else DESKTOP_TOOL_GAP_PX
+                        spacing = (
+                            BANNER_ACTION_GAP_PX
+                            if _inside_status_banner(btn)
+                            else (TOUCH_TOOL_GAP_PX if touch else DESKTOP_TOOL_GAP_PX)
                         )
+                        parent_layout.setSpacing(spacing)
                 else:
                     btn.setProperty(TOUCH_GROWS_PROPERTY, True)
                     btn.setMinimumHeight(TOUCH_TARGET_PX if touch else 0)
@@ -326,6 +349,17 @@ class DialogTouchThemeFilter(QtCore.QObject):
                         _set_stylesheet_if_changed(
                             btn, _rebuild_widget_css(btn, role, touch)
                         )
+
+                    parent_layout = (
+                        btn.parentWidget().layout()
+                        if btn.parentWidget() is not None
+                        else None
+                    )
+
+                    if _inside_status_banner(btn) and isinstance(
+                        parent_layout, QtWidgets.QHBoxLayout
+                    ):
+                        parent_layout.setSpacing(BANNER_ACTION_GAP_PX)
 
         for edit in control.findChildren(QtWidgets.QLineEdit):
             edit.setProperty(TOUCH_GROWS_PROPERTY, True)
@@ -388,6 +422,27 @@ class DialogTouchThemeFilter(QtCore.QObject):
                 if role == "icon_label" and isinstance(widget, QtWidgets.QLabel):
                     if widget.font().pixelSize() != glyph_px:
                         widget.setFont(glyph_font(glyph_px))
+
+                if isinstance(widget, QtWidgets.QLabel) and _inside_status_banner(
+                    widget
+                ):
+                    parent_layout = (
+                        widget.parentWidget().layout()
+                        if widget.parentWidget() is not None
+                        else None
+                    )
+
+                    if isinstance(parent_layout, QtWidgets.QHBoxLayout):
+                        policy = widget.sizePolicy()
+
+                        if (
+                            policy.horizontalPolicy()
+                            != QtWidgets.QSizePolicy.Policy.Preferred
+                        ):
+                            widget.setSizePolicy(
+                                QtWidgets.QSizePolicy.Policy.Preferred,
+                                policy.verticalPolicy(),
+                            )
 
 
 def attach_dialog_touch_theme(control, on_refresh=None):

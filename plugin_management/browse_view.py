@@ -223,8 +223,8 @@ def _contextual_banners_group():
     browser_pending_panel = HGroup(
         styled_label(ICON_SYNC, "icon_label", severity="info"),
         styled_label("Waiting for browser sign-in…", "status", severity="info"),
-        spring,
         UItem("cancel_browser_sign_in", style_sheet=quiet_button_css()),
+        spring,
         visible_when="show_browser_pending_banner",
     )
 
@@ -254,13 +254,13 @@ def _contextual_banners_group():
             "status",
             severity="warning",
         ),
-        spring,
         UItem(
             "retry_fetch",
             editor=ButtonEditor(label=ICON_REFRESH),
             style_sheet=icon_button_css(),
             tooltip="Retry connection",
         ),
+        spring,
         visible_when="show_offline_banner",
     )
 
