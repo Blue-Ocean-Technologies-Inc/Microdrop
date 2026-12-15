@@ -18,6 +18,7 @@ import types
 import pytest
 
 # Microdrop utils imports.
+from microdrop_utils import plugin_ownership as po
 from microdrop_utils import plugin_sources as ps
 
 MANIFEST = """schema_version = 1
@@ -92,7 +93,7 @@ def test_discover_plugin_spec_ownership_is_import_free():
     )
     ep = types.SimpleNamespace(name="priv", module="priv_pkg", dist=dist)
 
-    spec_to_dist, module_to_dist, plugin_dists = ps.discover_plugin_spec_ownership(
+    spec_to_dist, module_to_dist, plugin_dists = po.discover_plugin_spec_ownership(
         entry_points=[ep]
     )
 
@@ -145,7 +146,7 @@ def test_malformed_manifest_shapes_are_skipped(manifest, caplog):
     )
     ep = types.SimpleNamespace(name="bad", module="bad_pkg", dist=dist)
 
-    spec_to_dist, module_to_dist, plugin_dists = ps.discover_plugin_spec_ownership(
+    spec_to_dist, module_to_dist, plugin_dists = po.discover_plugin_spec_ownership(
         entry_points=[ep]
     )
 

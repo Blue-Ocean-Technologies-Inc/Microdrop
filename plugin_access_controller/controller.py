@@ -38,13 +38,13 @@ from microdrop_utils.dramatiq_controller_base import (
 )
 from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 from microdrop_utils.plugin_access import get_environment_id
+from microdrop_utils.plugin_ownership import plugin_distribution_names
 from microdrop_utils.plugin_sources import (
     ProvenanceError,
     channel_host,
     channel_url_carries_credentials,
     installed_package_channels,
     normalize_channel_url,
-    plugin_distribution_names,
 )
 
 # Local imports.

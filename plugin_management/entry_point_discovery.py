@@ -25,7 +25,7 @@ import importlib.metadata as importlib_metadata
 import tomllib
 
 # Microdrop utils imports.
-from microdrop_utils.plugin_sources import read_entry_point_manifest_text
+from microdrop_utils.plugin_ownership import read_entry_point_manifest_text
 
 # Local imports.
 from .consts import ENTRY_POINT_GROUP, MANIFEST_RESOURCE

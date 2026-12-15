@@ -19,7 +19,6 @@ Provides:
 """
 
 # Standard library imports.
-from datetime import timedelta
 from pathlib import Path
 
 # Enthought library imports.
@@ -29,20 +28,17 @@ from traits.etsconfig.api import ETSConfig
 # Local imports.
 from .deferred_plugins import DeferredPlugin
 from .json_state_file import read_json_state
+from .plugin_access_decisions import ChannelDecisionMixin, _decision
 from .plugin_access_identity import (
-    CLOCK_ROLLBACK_SKEW_SECONDS,
     canonical_environment_prefix,
     get_environment_id,
     installation_identity_file,
-    parse_utc,
     utc_now,
 )
+from .plugin_ownership import discover_plugin_spec_ownership
 from .plugin_sources import (
-    DEFAULT_PUBLIC_CHANNEL_URL,
     ProvenanceError,
     channel_host,
-    channel_name,
-    discover_plugin_spec_ownership,
     installed_package_channels,
     installed_package_dependencies,
     is_app_distribution,
@@ -66,18 +62,6 @@ __all__ = [
     "get_environment_id",
     "installation_identity_file",
 ]
-
-
-def _decision(
-    authorized, channel_url="", visibility="public", eligibility="allowed", reason=""
-):
-    return {
-        "authorized": authorized,
-        "channel_url": channel_url,
-        "visibility": visibility,
-        "eligibility": eligibility,
-        "reason": reason,
-    }
 
 
 def _default_package_channels(package_names=None):
@@ -105,7 +89,7 @@ def _default_package_dependencies(package_names=None):
         return None
 
 
-class ActivationGate(HasTraits):
+class ActivationGate(ChannelDecisionMixin, HasTraits):
     """Synchronous gate deciding whether external plugin distributions may load.
 
     Reads persisted observations from ``plugin_access.json`` on construction
@@ -297,101 +281,6 @@ class ActivationGate(HasTraits):
         self._host_generations = gens
 
         return True
-
-    def channel_decision(self, channel_url):
-        """Evaluate ``channel_url`` against local observations and the clock.
-
-        Returns a dict with ``authorized``, ``channel_url``, ``visibility``,
-        ``eligibility``, and ``reason``.
-        """
-        normalized = normalize_channel_url(channel_url)
-        host = channel_host(normalized)
-        record = self._channels.get(normalized)
-
-        if not record:
-            if normalized == normalize_channel_url(DEFAULT_PUBLIC_CHANNEL_URL):
-                return _decision(True, normalized, "public", "allowed", "")
-
-            return _decision(
-                False, normalized, "unknown", "pending", "Checking access…"
-            )
-
-        visibility = str(record.get("visibility", "unknown")).lower()
-        eligibility = str(record.get("eligibility", "locked")).lower()
-        reason = str(record.get("reason") or "")
-
-        if visibility == "public":
-            return _decision(True, normalized, "public", "allowed", "")
-
-        if visibility != "private":
-            if eligibility == "pending":
-                return _decision(
-                    False,
-                    normalized,
-                    visibility,
-                    "pending",
-                    reason or "Checking access…",
-                )
-
-            return _decision(
-                False,
-                normalized,
-                visibility,
-                "locked",
-                reason or "Channel visibility could not be verified.",
-            )
-
-        if host and host in self._signed_out_hosts:
-            return _decision(
-                False, normalized, "private", "locked", f"Signed out of {host}."
-            )
-
-        if eligibility not in ("allowed", "grace"):
-            return _decision(
-                False,
-                normalized,
-                "private",
-                "locked",
-                reason or f"Sign in to {channel_name(normalized)} on {host}.",
-            )
-
-        expected_gen = self._host_generations.get(host, 0)
-
-        try:
-            record_gen = int(record.get("generation", 0))
-
-        except (TypeError, ValueError):
-            record_gen = -1
-
-        if record_gen < expected_gen:
-            return _decision(
-                False, normalized, "private", "locked", f"Signed out of {host}."
-            )
-
-        validated = parse_utc(record.get("last_validated_utc"))
-        deadline = parse_utc(record.get("valid_until_utc"))
-        now = self.clock()
-        skew = timedelta(seconds=CLOCK_ROLLBACK_SKEW_SECONDS)
-
-        if validated is not None and now < validated - skew:
-            return _decision(
-                False,
-                normalized,
-                "private",
-                "locked",
-                f"System clock rolled back for {channel_name(normalized)}.",
-            )
-
-        if deadline is None or now > deadline:
-            return _decision(
-                False,
-                normalized,
-                "private",
-                "locked",
-                f"Offline grace expired for {channel_name(normalized)}.",
-            )
-
-        return _decision(True, normalized, "private", eligibility, reason)
 
     def _own_distribution_status(self, dist_name):
         """Return the access decision dict for ``dist_name``'s own channel."""
