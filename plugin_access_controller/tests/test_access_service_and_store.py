@@ -199,3 +199,23 @@ def test_first_run_seeds_builtin_public_channel_and_reclassifies_on_401(tmp_path
     reclassified = service.probe_channel(PUBLIC_CHANNEL)
     assert reclassified.visibility is ChannelVisibility.PRIVATE
     assert reclassified.eligibility is ChannelEligibility.LOCKED
+
+
+def test_anonymous_404_on_private_channel_preserves_grace_grant(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe(
+        anon=AnonymousProbeOutcome.PRIVATE,
+        auth=AuthCheckOutcome.AUTHORIZED,
+    )
+    service = _make_service(tmp_path, clock, probe, grace_days=7)
+
+    allowed = service.probe_channel(PRIVATE_CHANNEL)
+    assert allowed.eligibility is ChannelEligibility.ALLOWED
+
+    clock.advance(days=2)
+    probe._anon = AnonymousProbeOutcome.NOT_FOUND
+    not_found = service.probe_channel(PRIVATE_CHANNEL)
+
+    assert not_found.visibility is ChannelVisibility.PRIVATE
+    assert not_found.eligibility is ChannelEligibility.GRACE
+    assert not_found.valid_until_utc == allowed.valid_until_utc

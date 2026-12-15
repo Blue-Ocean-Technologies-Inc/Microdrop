@@ -290,9 +290,7 @@ class ChannelAccessService(HasTraits):
             )
 
         if prev_visibility is ChannelVisibility.PRIVATE:
-            if anon is AnonymousProbeOutcome.TRANSIENT_ERROR and self._within_grace(
-                previous, gen, now
-            ):
+            if self._within_grace(previous, gen, now):
                 return ChannelStatus(
                     channel_url=normalized,
                     visibility=ChannelVisibility.PRIVATE,
