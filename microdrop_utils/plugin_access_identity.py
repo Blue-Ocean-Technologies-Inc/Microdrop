@@ -25,6 +25,9 @@ from .json_state_file import read_json_state, write_json_state
 #: Filename under ETSConfig.application_home storing environment ids.
 _INSTALLATION_ID_FILENAME = "plugin_access_installations.json"
 
+#: Maximum backward clock skew tolerated before invalidating an offline grant.
+CLOCK_ROLLBACK_SKEW_SECONDS = 5 * 60
+
 
 def utc_now():
     """Return the current timezone-aware UTC datetime."""

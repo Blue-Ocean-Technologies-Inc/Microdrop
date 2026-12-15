@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from traits.api import Callable, Dict, HasTraits, Instance, Int, Str
 
 # Microdrop utils imports.
+from microdrop_utils.plugin_access_identity import CLOCK_ROLLBACK_SKEW_SECONDS
 from microdrop_utils.plugin_sources import (
     DEFAULT_PUBLIC_CHANNEL_URL,
     channel_host,
@@ -166,6 +167,11 @@ class ChannelAccessService(HasTraits):
             if stored_deadline is not None
             else hard_deadline
         )
+
+        skew = timedelta(seconds=CLOCK_ROLLBACK_SKEW_SECONDS)
+
+        if now < validated - skew:
+            return False
 
         return now <= effective_deadline
 

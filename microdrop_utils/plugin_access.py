@@ -19,6 +19,7 @@ Provides:
 """
 
 # Standard library imports.
+from datetime import timedelta
 from pathlib import Path
 
 # Enthought library imports.
@@ -29,6 +30,7 @@ from traits.etsconfig.api import ETSConfig
 from .deferred_plugins import DeferredPlugin
 from .json_state_file import read_json_state
 from .plugin_access_identity import (
+    CLOCK_ROLLBACK_SKEW_SECONDS,
     canonical_environment_prefix,
     get_environment_id,
     installation_identity_file,
@@ -363,8 +365,19 @@ class ActivationGate(HasTraits):
                 False, normalized, "private", "locked", f"Signed out of {host}."
             )
 
+        validated = parse_utc(record.get("last_validated_utc"))
         deadline = parse_utc(record.get("valid_until_utc"))
         now = self.clock()
+        skew = timedelta(seconds=CLOCK_ROLLBACK_SKEW_SECONDS)
+
+        if validated is not None and now < validated - skew:
+            return _decision(
+                False,
+                normalized,
+                "private",
+                "locked",
+                f"System clock rolled back for {channel_name(normalized)}.",
+            )
 
         if deadline is None or now > deadline:
             return _decision(

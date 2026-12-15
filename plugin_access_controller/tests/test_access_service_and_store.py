@@ -251,3 +251,29 @@ def test_sign_out_survives_failed_logout_and_restart(tmp_path):
         reloaded.probe_channel(PRIVATE_CHANNEL).eligibility
         is ChannelEligibility.ALLOWED
     )
+
+
+def test_clock_rollback_invalidates_offline_grace(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe(
+        anon=AnonymousProbeOutcome.PRIVATE,
+        auth=AuthCheckOutcome.AUTHORIZED,
+    )
+    service = _make_service(tmp_path, clock, probe, grace_days=7)
+    assert (
+        service.probe_channel(PRIVATE_CHANNEL).eligibility is ChannelEligibility.ALLOWED
+    )
+
+    probe._anon = AnonymousProbeOutcome.TRANSIENT_ERROR
+
+    # 4 minutes backward skew stays within grace.
+    clock.advance(minutes=-4)
+    assert (
+        service.probe_channel(PRIVATE_CHANNEL).eligibility is ChannelEligibility.GRACE
+    )
+
+    # 6 minutes backward total exceeds the 5-minute skew allowance -> locked.
+    clock.advance(minutes=-2)
+    assert (
+        service.probe_channel(PRIVATE_CHANNEL).eligibility is ChannelEligibility.LOCKED
+    )
