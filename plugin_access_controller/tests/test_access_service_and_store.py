@@ -320,29 +320,26 @@ def test_renewed_grant_survives_restart(tmp_path):
     assert restarted.channels[PRIVATE_CHANNEL].valid_until_utc == later.valid_until_utc
 
 
-def test_unconfirmed_sign_in_keeps_only_the_original_deadline(tmp_path):
+def test_offline_grace_after_sign_in_still_needs_confirmation(tmp_path):
     clock = _FakeClock()
     probe = _FakeProbe()
     service = _make_service(tmp_path, clock, probe)
     allowed = service.probe_channel(PRIVATE_CHANNEL)
 
     clock.advance(days=3)
-    msg = service.record_credentials_changed(
-        "prefix.dev", generation=1, signed_out=False
-    )
+    service.record_credentials_changed("prefix.dev", generation=1, signed_out=False)
 
-    assert msg.channels[PRIVATE_CHANNEL].eligibility is ChannelEligibility.ALLOWED
-
+    # Offline before the authorised probe: grace keeps the first deadline and
+    # the unconfirmed sign-in, so a restart grants nothing.
     probe._anon = AnonymousProbeOutcome.TRANSIENT_ERROR
     grace = service.probe_channel(PRIVATE_CHANNEL, force=True)
+    restarted = _make_service(tmp_path, clock, probe)
 
     assert grace.eligibility is ChannelEligibility.GRACE
     assert grace.valid_until_utc == allowed.valid_until_utc
-
-    clock.advance(days=5)
-
-    assert (
-        service.probe_channel(PRIVATE_CHANNEL).eligibility is ChannelEligibility.LOCKED
+    assert grace.revalidation_pending is True
+    assert restarted.channels[PRIVATE_CHANNEL].eligibility is (
+        ChannelEligibility.LOCKED
     )
 
 
