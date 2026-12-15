@@ -443,8 +443,9 @@ def _hot_load_installed(application, manager, dist_name, diff):
 
     # apply() rather than enable(): it is the public reconcile entry point AND
     # it persists the enabled flag, so a hot-installed plugin comes back on
-    # the next launch exactly like a toggled one.
-    manager.apply(application, desired)
+    # the next launch exactly like a toggled one. Groups still locked while
+    # their channel is verified are recorded too, so they load on its status.
+    manager.apply(application, desired, record_locked=True)
 
     wanted = [name for name, enabled in desired.items() if enabled]
     is_authorized = getattr(manager, "is_group_authorized", lambda _n: True)

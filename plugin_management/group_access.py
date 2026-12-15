@@ -264,12 +264,14 @@ class GroupAccessMixin:
             "locked": locked,
         }
 
-    def apply(self, application, desired):
+    def apply(self, application, desired, *, record_locked=False):
         """Reconcile group load state to ``desired`` ({group_name: bool}),
         persisting the user's requested state.
 
-        A locked group's saved choice is frozen until access returns, so its
-        entry is neither loaded, unloaded nor saved.
+        A locked group is neither loaded nor unloaded. Its saved choice is
+        frozen against the user until access returns, unless
+        ``record_locked``: an install records its new groups' default so
+        they load once their channel is verified.
 
         Returns
         -------
@@ -284,7 +286,13 @@ class GroupAccessMixin:
         ]
 
         for group_name in skipped:
-            logger.info(f"apply: group '{group_name}' is locked; choice left unchanged")
+            if record_locked:
+                group = self.groups[group_name]
+                self.preference_store.set(group, bool(desired[group_name]))
+            else:
+                logger.info(
+                    f"apply: group '{group_name}' is locked; choice left unchanged"
+                )
 
         for group_name in names:
             if group_name in skipped or not desired.get(group_name):

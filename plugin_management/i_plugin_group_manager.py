@@ -42,9 +42,10 @@ class IPluginGroupManager(Interface):
     def disable(self, application, group_name) -> None:
         """Stop and remove the group's plugins (reverse order). Idempotent."""
 
-    def apply(self, application, desired) -> list:
+    def apply(self, application, desired, *, record_locked=False) -> list:
         """Reconcile load state to ``desired`` ({group_name: bool}); return the
-        locked groups skipped, whose saved choice stays unchanged."""
+        locked groups skipped, whose saved choice stays unchanged unless
+        ``record_locked`` (an install recording its default)."""
 
     def set_user_enabled(self, application, group_name, enabled) -> bool:
         """Persist the user's enabled choice for ``group_name`` and load or
