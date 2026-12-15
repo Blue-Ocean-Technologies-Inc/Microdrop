@@ -18,8 +18,16 @@ from dataclasses import dataclass
 from email.parser import HeaderParser
 from pathlib import Path
 
-# Microdrop package imports.
-from plugin_management import channels
+# Microdrop utils imports.
+from microdrop_utils.plugin_sources import (
+    ProvenanceError,
+)
+from microdrop_utils.plugin_sources import (
+    read_conda_meta as _shared_read_conda_meta,
+)
+from microdrop_utils.plugin_sources import (
+    record_channel_url as _shared_record_channel_url,
+)
 
 # Local imports.
 from .errors import InstallError
@@ -115,69 +123,21 @@ def _site_packages_dir(cwd=None):
 
 
 def _record_channel_url(record):
-    """Normalised channel URL from a conda-meta record, or '' when absent.
-
-    Strips any trailing subdir segment (e.g. ``/noarch``, ``/win-64``) and
-    trailing slashes before normalising with ``channels.normalize_channel_url``
-    so the result compares equal to saved channel URLs."""
-    raw = record.get("channel")
-
-    if not raw or not isinstance(raw, str):
-        return ""
-
-    url = raw.strip().rstrip("/")
-    subdir = (record.get("subdir") or "").strip("/")
-
-    if subdir and url.endswith(f"/{subdir}"):
-        url = url[: -(len(subdir) + 1)]
-    else:
-        last_segment = url.rsplit("/", 1)[-1]
-
-        if last_segment in _CONDA_SUBDIRS:
-            url = url[: -(len(last_segment) + 1)]
-
-    return channels.normalize_channel_url(url)
+    """Normalised channel URL from a conda-meta record, or '' when absent."""
+    return _shared_record_channel_url(record)
 
 
 def _read_conda_meta(cwd=None, *, strict=False):
     """Read every package JSON record in the environment's ``conda-meta``.
 
     Raises InstallError when the directory is missing or unreadable. When
-    ``strict`` is True (snapshots used for hot-load and channel-cleanup
-    decisions), any unreadable or malformed record also raises InstallError;
-    otherwise it is skipped with a warning."""
-    meta_dir = _conda_meta_dir(cwd)
-
-    if not meta_dir.is_dir():
-        raise InstallError(f"conda-meta directory not found: {meta_dir}")
-
+    ``strict`` is True, any unreadable or malformed record also raises
+    InstallError; otherwise it is skipped with a warning."""
     try:
-        entries = sorted(meta_dir.glob("*.json"))
-    except OSError as e:
-        raise InstallError(f"could not list {meta_dir}: {e}") from e
+        return _shared_read_conda_meta(_env_prefix(cwd), strict=strict)
 
-    records = []
-
-    for path in entries:
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            logger.warning(f"could not read conda-meta record {path}: {e}")
-
-            if strict:
-                raise InstallError(
-                    f"could not read conda-meta record {path}: {e}"
-                ) from e
-
-            continue
-
-        if isinstance(data, dict) and data.get("name"):
-            records.append(data)
-        elif strict:
-            logger.warning(f"malformed conda-meta record {path}")
-            raise InstallError(f"malformed conda-meta record {path}")
-
-    return records
+    except ProvenanceError as error:
+        raise InstallError(str(error)) from error
 
 
 def _is_editable_dist(dist_info):

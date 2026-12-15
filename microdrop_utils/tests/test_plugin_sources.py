@@ -1,0 +1,108 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Pure unit tests for import-free plugin provenance and spec ownership."""
+
+# Standard library imports.
+import json
+import types
+
+# Third-party imports.
+import pytest
+
+# Microdrop utils imports.
+from microdrop_utils import plugin_sources as ps
+
+MANIFEST = """schema_version = 1
+name = "private_demo"
+packages = ["priv_pkg"]
+[[groups]]
+name = "priv_group"
+plugins = ["priv_pkg.plugin:PrivatePlugin"]
+enabled_key = "plugin_group_enabled.priv_group"
+"""
+
+
+class _FakeFile:
+    def __init__(self, parts, text=""):
+        self.parts = tuple(parts)
+        self.name = self.parts[-1]
+        self._text = text
+
+    def read_text(self, encoding=None):
+        return self._text
+
+
+def _write_meta(meta_dir, filename, payload):
+    meta_dir.mkdir(parents=True, exist_ok=True)
+    (meta_dir / filename).write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_installed_package_channels_normalizes_and_detects_ambiguity(tmp_path):
+    meta_dir = tmp_path / "conda-meta"
+    _write_meta(
+        meta_dir,
+        "a.json",
+        {
+            "name": "priv-plugin",
+            "channel": "https://prefix.dev/org/lab/noarch/",
+            "subdir": "noarch",
+        },
+    )
+
+    channels = ps.installed_package_channels(tmp_path, strict=True)
+
+    assert channels == {"priv-plugin": "https://prefix.dev/org/lab"}
+    assert (
+        ps.resolve_distribution_channel("priv_plugin", channels)
+        == "https://prefix.dev/org/lab"
+    )
+    assert ps.resolve_distribution_channel("unknown-plugin", channels) is None
+
+    # Conflicting channel records for the same normalized name fail in strict mode.
+    _write_meta(
+        meta_dir,
+        "b.json",
+        {
+            "name": "priv_plugin",
+            "channel": "https://prefix.dev/other/chan/noarch",
+            "subdir": "noarch",
+        },
+    )
+
+    with pytest.raises(ps.ProvenanceError):
+        ps.installed_package_channels(tmp_path, strict=True)
+
+
+def test_discover_plugin_spec_ownership_is_import_free():
+    dist = types.SimpleNamespace(
+        name="priv-plugin",
+        files=[
+            _FakeFile(("priv_pkg", "__init__.py")),
+            _FakeFile(("priv_pkg", "microdrop_plugin.toml"), MANIFEST),
+        ],
+        read_text=lambda _n: None,
+    )
+    ep = types.SimpleNamespace(name="priv", module="priv_pkg", dist=dist)
+
+    spec_to_dist, module_to_dist, plugin_dists = ps.discover_plugin_spec_ownership(
+        entry_points=[ep]
+    )
+
+    assert spec_to_dist == {"priv_pkg.plugin:PrivatePlugin": "priv-plugin"}
+    assert module_to_dist["priv_pkg"] == "priv-plugin"
+    assert plugin_dists == {"priv-plugin"}
+
+
+def test_app_distribution_exempt():
+    assert ps.is_app_distribution("") is True
+    assert ps.is_app_distribution("microdrop-py") is True
+    assert ps.is_app_distribution("microdrop_py") is True
+    assert ps.is_app_distribution("heater-microdrop-plugin") is False

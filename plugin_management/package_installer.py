@@ -34,6 +34,14 @@ from plugin_management.consts import (
     PLUGIN_CHANNEL_URL,
 )
 
+# Microdrop utils imports.
+from microdrop_utils.plugin_sources import (
+    ProvenanceError,
+)
+from microdrop_utils.plugin_sources import (
+    installed_package_channels as _shared_installed_package_channels,
+)
+
 # Local imports.
 from . import env_snapshot
 from .errors import ChannelAccessError, ChannelNotFoundError, InstallError
@@ -800,17 +808,15 @@ def declared_dependencies(workspace=WORKSPACE_DIR):
 
 def installed_package_channels(cwd=None, *, strict=False):
     """{name: channel URL} of every conda package in the environment, read
-    from ``conda-meta/*.json``. When ``strict`` is True, any unreadable or
-    malformed record raises InstallError."""
-    result = {}
+    from ``conda-meta/*.json``. When ``strict`` is True, any unreadable,
+    malformed, or ambiguous record raises InstallError."""
+    try:
+        return _shared_installed_package_channels(
+            env_snapshot._env_prefix(cwd), strict=strict
+        )
 
-    for record in env_snapshot._read_conda_meta(cwd, strict=strict):
-        channel_url = env_snapshot._record_channel_url(record)
-
-        if channel_url:
-            result[record["name"]] = channel_url
-
-    return result
+    except ProvenanceError as error:
+        raise InstallError(str(error)) from error
 
 
 def _package_sources(cwd=None):

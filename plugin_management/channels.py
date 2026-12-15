@@ -18,7 +18,7 @@ subprocess. An access token is never part of anything here.
 # Standard library imports.
 import hashlib
 import re
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 # Enthought library imports.
 from apptools.preferences.api import Preferences, PreferencesHelper
@@ -28,6 +28,15 @@ from traits.api import List, Str
 from microdrop_utils.environment_update import (
     HTTP_ACCESS_STATUS_RE,
     HTTP_ACCESS_URL_RE,
+)
+from microdrop_utils.plugin_sources import (
+    channel_host as _shared_channel_host,
+)
+from microdrop_utils.plugin_sources import (
+    channel_name as _shared_channel_name,
+)
+from microdrop_utils.plugin_sources import (
+    normalize_channel_url as _shared_normalize_channel_url,
 )
 
 # Local imports.
@@ -99,18 +108,7 @@ def normalize_channel_url(url):
     trailing slashes, with ``https://`` assumed when a host/path has no scheme
     and its scheme and host lowercased (the path keeps its case). A prefix.dev
     website page of a channel becomes the channel's conda URL."""
-    parts = urlsplit(_with_default_scheme(url.strip()))
-    host = parts.netloc.lower()
-    path = parts.path.rstrip("/")
-    website_page = (
-        _PREFIX_DEV_WEBSITE_PATH.match(path) if host == PREFIX_DEV_HOST else None
-    )
-
-    if website_page:
-        owner, channel = website_page.groups()
-        path = f"/{owner}/{channel}"
-
-    return urlunsplit((parts.scheme.lower(), host, path, "", ""))
+    return _shared_normalize_channel_url(url)
 
 
 def _carries_credentials(url):
@@ -278,14 +276,12 @@ def parse_channel_paste(text):
 
 def channel_name(url):
     """The last non-empty path segment of ``url`` — the channel's name."""
-    segments = [segment for segment in urlsplit(url).path.split("/") if segment]
-
-    return segments[-1] if segments else ""
+    return _shared_channel_name(url)
 
 
 def channel_host(url):
     """The host ``pixi auth`` stores the channel's credential under."""
-    return urlsplit(url).hostname or ""
+    return _shared_channel_host(url)
 
 
 def channel_access_status(message):
