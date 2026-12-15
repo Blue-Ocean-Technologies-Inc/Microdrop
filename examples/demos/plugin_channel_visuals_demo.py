@@ -71,7 +71,9 @@ from plugin_management.update_model import UpdateDialogModel, UpdateReport
 from plugin_management.update_view import make_update_view
 
 # Microdrop style imports.
+from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY
 from microdrop_style.helpers import apply_color_scheme, style_app
+from microdrop_style.icons import icons as icon_consts
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -662,10 +664,60 @@ def _launcher_view():
     )
 
 
-def _run_auto_quit_tour(app, launcher, launcher_ui, seconds):
+_KNOWN_ICON_LIGATURES = {
+    value
+    for name, value in vars(icon_consts).items()
+    if name.startswith("ICON_") and isinstance(value, str) and value
+}
+
+
+def _self_check_dialog(dialog_name, ui, totals):
+    """Verify icon labels use the icon font and glyph buttons have tooltips
+    and accessible names."""
+    control = getattr(ui, "control", None)
+
+    if control is None:
+        return
+
+    totals["dialogs"] += 1
+
+    for label in control.findChildren(QtWidgets.QLabel):
+        text = label.text().strip()
+
+        if text not in _KNOWN_ICON_LIGATURES:
+            continue
+
+        label.ensurePolished()
+        totals["icon_labels"] += 1
+
+        if label.font().family() != ICON_FONT_FAMILY:
+            totals["failures"].append(
+                f"{dialog_name}: QLabel({text!r}) font={label.font().family()!r}"
+            )
+
+    for btn in control.findChildren(QtWidgets.QAbstractButton):
+        text = btn.text().strip()
+
+        if text not in _KNOWN_ICON_LIGATURES and not btn.property(
+            "_plugin_glyph_button"
+        ):
+            continue
+
+        totals["glyph_buttons"] += 1
+        tip = btn.toolTip().strip()
+        a11y = btn.accessibleName().strip()
+
+        if not tip or not a11y:
+            totals["failures"].append(
+                f"{dialog_name}: glyph button({text!r}) tip={tip!r} a11y={a11y!r}"
+            )
+
+
+def _run_auto_quit_tour(app, launcher, launcher_ui, seconds, self_check=False):
     """Open every dialog in turn, flip touch mode and theme live while dialogs
     are open, cycle Browse tabs, and exit within ``seconds``."""
     opened = []
+    totals = {"dialogs": 0, "icon_labels": 0, "glyph_buttons": 0, "failures": []}
     step_ms = max(250, int((seconds * 1000) / 9))
 
     def close_opened():
@@ -684,6 +736,9 @@ def _run_auto_quit_tour(app, launcher, launcher_ui, seconds):
         for tab in model.tabs:
             model.selected_tab = tab
 
+        if self_check:
+            _self_check_dialog("Browse", ui, totals)
+
     def step_touch_on():
         print("[demo] enabling touch mode live")
         launcher.touch_mode = True
@@ -695,17 +750,29 @@ def _run_auto_quit_tour(app, launcher, launcher_ui, seconds):
     def step_add():
         close_opened()
         print("[demo] opening Add Channel")
-        opened.append(launcher.launch_add_channel(kind="live"))
+        ui = launcher.launch_add_channel(kind="live")
+        opened.append(ui)
+
+        if self_check:
+            _self_check_dialog("Add Channel", ui, totals)
 
     def step_manage():
         close_opened()
         print("[demo] opening Manage Plugins (Installed Packages)")
-        opened.append(launcher.launch_manage(kind="live"))
+        ui = launcher.launch_manage(kind="live")
+        opened.append(ui)
+
+        if self_check:
+            _self_check_dialog("Manage", ui, totals)
 
     def step_updates():
         close_opened()
         print("[demo] opening Plugin Updates")
-        opened.append(launcher.launch_updates(kind="live"))
+        ui = launcher.launch_updates(kind="live")
+        opened.append(ui)
+
+        if self_check:
+            _self_check_dialog("Updates", ui, totals)
 
     def step_busy():
         print("[demo] starting fake busy job and restoring desktop light theme")
@@ -723,8 +790,20 @@ def _run_auto_quit_tour(app, launcher, launcher_ui, seconds):
         if launcher_ui is not None:
             launcher_ui.dispose()
 
+        if self_check:
+            summary = (
+                f"[self-check] dialogs={totals['dialogs']} "
+                f"icon_labels={totals['icon_labels']} "
+                f"glyph_buttons={totals['glyph_buttons']} "
+                f"failures={len(totals['failures'])}"
+            )
+            print(summary)
+
+            for failure in totals["failures"]:
+                print(f"[self-check] FAIL: {failure}")
+
         print("[demo] auto-quit complete")
-        app.quit()
+        app.exit(1 if self_check and totals["failures"] else 0)
 
     for idx, fn in enumerate(
         (
@@ -751,6 +830,11 @@ def main(argv=None):
         metavar="SECONDS",
         help="Open every dialog in turn and exit after SECONDS.",
     )
+    parser.add_argument(
+        "--self-check",
+        action="store_true",
+        help="Assert icon-label fonts and glyph-button tooltips/a11y during tour.",
+    )
     args = parser.parse_args(argv)
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
@@ -761,7 +845,9 @@ def main(argv=None):
     _launcher_filter = attach_dialog_touch_theme(getattr(launcher_ui, "control", None))
 
     if args.auto_quit is not None:
-        _run_auto_quit_tour(app, launcher, launcher_ui, args.auto_quit)
+        _run_auto_quit_tour(
+            app, launcher, launcher_ui, args.auto_quit, self_check=args.self_check
+        )
 
     exit_code = app.exec()
 

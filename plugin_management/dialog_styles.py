@@ -15,6 +15,9 @@ application palette so light and dark themes stay readable with no hard-coded
 colours or font names.
 """
 
+# Standard library imports.
+import itertools
+
 # Enthought library imports.
 from pyface.qt import QtCore, QtGui, QtWidgets
 from traitsui.api import CustomEditor, UItem
@@ -27,6 +30,7 @@ from microdrop_style.touch_style import touch_glyph_path
 from microdrop_style.typography import BODY_TEXT, META, SECTION_TITLE, SUBSECTION_TITLE
 
 _ROLE = QtGui.QPalette.ColorRole
+_STYLED_LABEL_IDS = itertools.count(1)
 
 #: Unified Material glyph size (px) across all plugin dialogs.
 DESKTOP_GLYPH_PX = 20
@@ -228,6 +232,7 @@ def styled_label(
     with ``style_sheet`` applied (unlike ``traitsui.api.Label``, which skips
     ``item.style_sheet`` in TraitsUI Qt)."""
     qss = label_css_for_role(role, severity=severity, pixel_size=pixel_size)
+    item_kwargs.setdefault("id", f"styled_label_{next(_STYLED_LABEL_IDS)}")
 
     return UItem(
         "trait_added",
