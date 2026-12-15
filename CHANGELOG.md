@@ -1,3 +1,97 @@
+## [v1.62.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.62.0) (2026-12-14)
+
+### Feat
+
+- **plugin-management**: load plugin lists without wait dialogs ([`3b119fb`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/3b119fbfb9768449542ee89fbbfe625271f1484e))
+- **plugin-management**: run plugin changes in the background ([`c561797`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/c561797a769d8b38d90941e878b90d92fa068cfc))
+- **plugin-management**: add a job queue with notification cards ([`5f0833e`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/5f0833efb1f6272df4c8b1f62d144b793a85512d))
+- **plugin-management**: sign out of a channel's host ([`50d9df8`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/50d9df843e58f6fa3b881468fb98205ce03e9c5b))
+- **plugin-management**: sign in to prefix.dev with the browser ([`70dbfe7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/70dbfe7962eb5b64b197e52062649ec8cbff311d))
+- **plugin-management**: offer versions from every added channel ([`f6b60e5`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/f6b60e5fd56f91b38841fed06555ea6fdc0f849e))
+- **plugin-management**: browse plugins per channel in tabs ([`e750d78`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/e750d780cc44bffee0119aa8802d387745009fee))
+- **plugin-management**: model channel tabs with sign-in ([`9bdfe7d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/9bdfe7d3f2134e873cc31b07a4d9302d0e3229ea))
+- **plugin-management**: keep installed plugins on their own channel ([`f881fbe`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/f881fbe823c681cf2062b27d9491da3bc55f851d))
+- **plugin-management**: list any channel with its own cache and sign in ([`f902b39`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/f902b397d7dbca436e66d75ad2f2c56b50433f22))
+- **plugin-management**: add channel URL rules and saved channel list ([`292cafe`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/292cafee1092d3db7f5d0a0947b6c67fdfab7f50))
+
+### Fix
+
+- **plugin-management**: survive a failed dispatch in the job worker ([`2cf91a8`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/2cf91a8437afed36f4921eedc756ef64e5f1264f))
+- **plugin-management**: prompt for relaunch after the job is done ([`964f08f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/964f08fcdbbe310909953b10a6f61a04813ef88d))
+- **plugin-management**: update channel records from fresh prefs ([`4f13135`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/4f13135ac948dd5e30a126108959d3c46a5b0bcc))
+- **plugin-management**: keep the job queue alive on a vetoed exit ([`dcff735`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/dcff735cc2b0e901ac497f70a00feb3c5c12fa0e))
+- **plugin-management**: redact pixi output before it is logged ([`9e9c52e`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/9e9c52eaca377e7f0d88c61c7c3cd9e81e20570e))
+- **plugin-management**: only report failed channels in use ([`fb91a2c`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/fb91a2c650ee8bd1e869b0281eb2b303db85e07c))
+- **plugin-management**: make env snapshots strict and stable ([`4021430`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/40214301de492c96d01a5e5d4c28667185317ae2))
+- **plugin-management**: keep channel records and tabs consistent ([`f0ef461`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/f0ef461b1b932b36c9865ea37bef99771800baa2))
+- **utils**: never update the environment during a plugin job ([`6d26f02`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6d26f02e6a38326310613011ac5f3b362b3a2fec))
+- **plugin-management**: always apply a token sign-in result ([`8e795a5`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/8e795a5f1136656b63c3ce0ddbf9219670e8f524))
+- **plugin-management**: keep relaunch notes on a partial update ([`e02d1cb`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/e02d1cb0c4bdff245c5c2998c5fd43e4caf40fb9))
+- **plugin-management**: mirror job state without trait errors ([`80c9288`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/80c928835958c0dd757810025b6ff651d6b4ed63))
+- **plugin-management**: shut the job queue down cleanly on exit ([`e9f097d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/e9f097da67b96e46b10c2707226734f89699c484))
+- **plugin-management**: finish one plugin job before the next starts ([`ca2187b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/ca2187b7728528d5bc27e34b1ee67b394b754c4a))
+- **plugin-management**: report channels the update check missed ([`bf31ade`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/bf31ade0a5ebb7a271260c6a0d99dbf213bdb86b))
+- **plugin-management**: keep a sign-in that beat the cancel ([`6395be8`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6395be8c152e05a911db11076f0b1bd0b5f210da))
+- **plugin-management**: retry a channel removal that failed ([`b61609b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b61609b1990ef54ac48f30668045f86707ecc416))
+- **plugin-management**: accept more ways to type a channel URL ([`8883714`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/8883714265faae540304211f7edfd1cb5a7de6e6))
+- **plugin-management**: drop an installed plugin from all tabs ([`92786e7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/92786e70481c5ce96030d4cdeabcdb7f9d704718))
+- **plugin-management**: make channel cache names unique ([`798bcf8`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/798bcf8f94bc9d1dd10f9845250f3e77cbcd1e14))
+- **plugin-management**: show a tab for every channel in use ([`deb00de`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/deb00dece0afde55255d3c8ecf96e39b6a51c8ba))
+- **plugin-management**: give a lost channel sign-in a way back ([`bc608f2`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/bc608f2b0a0fd68bfa9a0ce1ce2ea319a8616778))
+- **plugin-management**: check the manifest before adding a channel ([`df37d7f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/df37d7fe252e052727d278793b715440418e494e))
+- **plugin-management**: verify a token before saving it ([`d9166fb`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/d9166fb504d63caeca4cf1f78277b159c1e887e7))
+- **plugin-management**: include PyPI packages in env snapshots ([`92be34d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/92be34da0014b521d19e81e3af4db447da94f2b2))
+- **plugin-management**: reconcile channels with dependency-plugin changes ([`81c95f6`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/81c95f6ea821e98da9165c91c182a317605ce373))
+- **plugin-management**: decide a removed channel's cache from the manifest ([`d5f536c`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/d5f536c32c124fddd879b83362783e90afe636df))
+- **plugin-management**: accept a pasted prefix.dev channel page URL ([`43e93e6`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/43e93e67b87e38e2a94391e80bda9c4653acd52d))
+- **plugin-management**: report a 404 channel listing as not found, not a sign-in ([`f6970bc`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/f6970bc9c4e864e04cfad233584c7d96ef17bf4a))
+- **plugin-management**: delete orphaned channel cache when last plugin is uninstalled ([`c8da95c`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/c8da95c52b0c17dee4b7e580a008bed8230a743c))
+- **plugin-management**: avoid pixi list on GUI thread when removing channel tab ([`04bc41b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/04bc41bc4d5a8474e2b1054067865e73320ffac6))
+- **plugin-management**: fall back to public channel data when row channel is unknown ([`de5a71c`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/de5a71c3fce10b4fd92bb3c630f4d702dd5a71bb))
+- **plugin-management**: normalize package names and pass conda name to pixi ([`38c8b81`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/38c8b816c8e900cc8fc1368fb19282c00bee7f8c))
+- **plugin-management**: refuse /t/<token>/ paths in channel URLs ([`7c3eb87`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/7c3eb87781aa521aab483b91e757d2a0c932f742))
+- **plugin-management**: report one plugin warning line with sign-in hint ([`00f829e`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/00f829e54f381305a324177d7733db727b84746c))
+- **plugin-management**: move pixi list off the GUI thread in manage_model ([`0e35b4a`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/0e35b4a9f82e61ec854a40c2a5781e0a9e170a57))
+- **plugin-management**: keep channel cache while an installed plugin uses it ([`a987a96`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a987a96a37a11907f2bbd8472188483542167c03))
+- **plugin-management**: map only 401/403 to ChannelAccessError in _run ([`a5abf6b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a5abf6b708f4a0291bc59489191ca7b8c29a32ad))
+- **plugin-management**: pass row channel on upgrade and version change ([`26781c0`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/26781c09bebba952530b5e2e8579b294c7cac823))
+- **plugin-management**: make browser sign-in cancellable and non-stay-on-top ([`73f1cc7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/73f1cc714f24fcda993c17760cae739b9b0df2ad))
+- **plugin-management**: shorten browser sign-in timeout to 120 seconds ([`dd0a5cf`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/dd0a5cf890135726a872db32db756206e2309665))
+- **plugin-management**: offer versions only from each plugin's own channel ([`50b028f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/50b028f3448a5c58538d8070378e96650a86a4fb))
+- **plugin-management**: include installed plugin channels in known_channel_urls ([`f74b4f4`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/f74b4f4ff880a9a31eb71d9771f71310b3f01ae7))
+- **plugin-management**: keep environment update going if an added-channel re-add fails ([`4ec0d95`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/4ec0d954091cfb42e9b1fd3fe616ed2b330b06ea))
+- **plugin-management**: surface channel access errors from all pixi commands ([`3092dd4`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/3092dd4c31bfab6f2413a2cad74e3e5fcc045c48))
+- **plugin-management**: pin added channels in pixi add ([`b732d25`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b732d254a4b7f8da2ab1b47473b0bbd99501c603))
+- **plugin-management**: check added channels for updates at launch ([`58a54ca`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/58a54caa9d980573cc657477ec0a30804a779401))
+- **plugin-management**: keep a channel a dependency still comes from ([`0b0eb0f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/0b0eb0fea9bd842e705cab62168852c9f8ab66e7))
+- **plugin-management**: re-add a channel after a rolled-back install ([`5bea5a5`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/5bea5a5e12415d7baeb18cde9e854626f2acbddf))
+- **plugin-management**: refuse channel URLs that carry credentials ([`419ff6b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/419ff6b96d76842768c126c0902f76b7a766202f))
+- **plugin-management**: keep the saved token after a rejected sign-in ([`9f68901`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/9f68901e9c91a9f0379e69ee8890e398dab9b137))
+
+### Refactor
+
+- **plugin-management**: keep plugin modules under 500 lines ([`87d627e`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/87d627e9523b0e1bc1c93b45295c5428041c193f))
+- **plugin-management**: move env snapshots to their own module ([`7df5a48`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/7df5a48a2a75526b2f812a858d47a1a4c680b3b5))
+- **plugin-management**: move install errors to a leaf module ([`abcd73a`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/abcd73a12a5d4264a3a99187afb2832cca515ab4))
+- **plugin-management**: tidy channel helpers ([`c2bdfa3`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/c2bdfa3e50274e3950ab8f50a235374ad5b40bd5))
+- **plugin-management**: use uniform (argv, cwd, plugin_name) tuples in UpdatePlan.steps ([`96aac8c`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/96aac8ce05e8852ece9d390a339baf6131b60a3f))
+- **plugin-management**: share name normalizer and clean up conventions ([`fc00acd`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/fc00acdb59d36babaefdfc857a735d6e9afbefee))
+- **plugin-management**: drop /t/ URL token check and added-channel new-plugin notices ([`1ea088a`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/1ea088abdb50bb4ed7234499e6f9d2694683126e))
+
+### Perf
+
+- **plugin-management**: read installed packages from conda-meta ([`4523b77`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/4523b77549b24c4040ae8281e5e2e79f58d3246c))
+
+### Docs
+
+- describe the release-PR flow in AGENTS.md ([`b0b9dc9`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b0b9dc981d22f4ec77a5aaaebcce39dc152faf9a))
+
+### Test
+
+- **plugin-management**: update stale unit tests ([`22db1f9`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/22db1f9b8bcb5bbebcceab5844dfefa432bf6995))
+- **plugin-management**: repair tests after the job refactor ([`cc9fc07`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/cc9fc075ddd8221f90ef07c3d6a894384359713c))
+- **plugin-management**: pin the channel priority assumption ([`d031d19`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/d031d19fea0bf58fc062e59383e02a717f7ff51e))
+
 ## [v1.61.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.61.0) (2026-12-14)
 
 ### Feat
