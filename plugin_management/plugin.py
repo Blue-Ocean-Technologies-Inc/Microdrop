@@ -91,6 +91,9 @@ class PluginManagementPlugin(Plugin):
     #: Cached singleton group manager (lazily built by the service factory).
     _manager = Any()
 
+    #: Shared synchronous ActivationGate (reused from plugin_manager when set).
+    _access_gate = Any()
+
     #: View-layer controller that reactively mounts/unmounts dock panes +
     #: rebuilds the menu bar when TASK_EXTENSIONS change at runtime.
     _live_task_exts = Any()
@@ -269,6 +272,25 @@ class PluginManagementPlugin(Plugin):
             ),
         ]
 
+    def _get_access_gate(self):
+        if self._access_gate is not None:
+            return self._access_gate
+
+        pm = getattr(self.application, "plugin_manager", None)
+        gate = getattr(pm, "access_gate", None)
+
+        if gate is None:
+            from microdrop_utils.plugin_access import ActivationGate
+
+            gate = ActivationGate()
+
+            if pm is not None and hasattr(pm, "access_gate"):
+                pm.access_gate = gate
+
+        self._access_gate = gate
+
+        return gate
+
     def _create_plugin_group_manager(self, *args, **kwargs):
         """Factory for the group manager, cached on the plugin so every lookup
         shares one manager (and thus the loaded-group state)."""
@@ -276,7 +298,8 @@ class PluginManagementPlugin(Plugin):
             from .group_manager import PluginGroupManager
 
             self._manager = PluginGroupManager(
-                load_status=self.application.plugin_load_status
+                load_status=self.application.plugin_load_status,
+                access_gate=self._get_access_gate(),
             )
         return self._manager
 
@@ -345,6 +368,7 @@ class PluginManagementPlugin(Plugin):
             application=self.application,
             deferred_plugins=getattr(self.application, "deferred_plugins", []),
             load_status=self.application.plugin_load_status,
+            access_gate=self._get_access_gate(),
         )
 
     @observe("_deferred_loader:finished")

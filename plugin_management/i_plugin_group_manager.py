@@ -45,6 +45,16 @@ class IPluginGroupManager(Interface):
     def apply(self, application, desired) -> None:
         """Reconcile load state to ``desired`` ({group_name: bool})."""
 
+    def set_user_enabled(self, application, group_name, enabled) -> None:
+        """Persist the user's enabled choice for ``group_name`` and reconcile."""
+
+    def reconcile_access(self, application, *, defer_unload=False) -> dict:
+        """Reconcile runtime load state to saved preferences and access policy
+        without ever mutating saved preferences."""
+
+    def is_group_authorized(self, group_name) -> bool:
+        """True when ``group_name`` is built-in or authorized by access policy."""
+
     def adopt_running(self, application) -> None:
         """Mark groups whose plugins were startup-registered as loaded,
         adopting the live instances so disable() can manage them."""

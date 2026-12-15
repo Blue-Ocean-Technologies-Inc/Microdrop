@@ -37,7 +37,17 @@ import traceback
 
 # Enthought library imports.
 from apptools.preferences.api import get_default_preferences
-from traits.api import Bool, Dict, HasTraits, Instance, List, Str, provides
+from traits.api import (
+    Any,
+    Bool,
+    Callable,
+    Dict,
+    HasTraits,
+    Instance,
+    List,
+    Str,
+    provides,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
@@ -51,11 +61,14 @@ from microdrop_utils.plugin_load_status import (
     PluginLoadStatus,
     summarize_exception,
 )
+from microdrop_utils.plugin_sources import is_app_distribution, normalize_package_name
 
 # Local imports.
 from . import entry_point_discovery
 from .consts import BUILTIN_PLUGIN_GROUPS, GROUP_ENABLED_PREFERENCES_PATH
+from .group_access import EnabledPreferenceStore, blocked_distributions
 from .i_plugin_group_manager import IPluginGroupManager
+from .plugin_dependencies import dependent_plugins
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -144,6 +157,20 @@ class PluginGroupManager(HasTraits):
     #: ``plugin_load_status``, injected by PluginManagementPlugin.
     load_status = Instance(PluginLoadStatus, ())
 
+    #: Optional synchronous ``ActivationGate`` enforcing private-channel access.
+    access_gate = Any(None)
+
+    #: Injectable persistence seam for user enabled flags.
+    preference_store = Instance(EnabledPreferenceStore)
+
+    def _preference_store_default(self):
+        return EnabledPreferenceStore(
+            preferences_provider=lambda: get_default_preferences()
+        )
+
+    #: Injectable dependent-plugin lookup for blocking dependents of locked dists.
+    dependents_provider = Callable(dependent_plugins)
+
     def _groups_default(self):
         """Built-in groups plus every group declared by an installed package's
         microdrop.plugins entry-point manifest. Manifest discovery reads TOML
@@ -224,20 +251,54 @@ class PluginGroupManager(HasTraits):
             n for n, g in self.groups.items() if g.manifest_name == manifest_name
         ]:
             group = self.groups.pop(name)
-            if group.enabled_key:
-                try:
-                    get_default_preferences().remove(self._flag_path(group))
-                except Exception as e:
-                    logger.debug(f"could not clear flag {group.enabled_key}: {e}")
+            self.preference_store.clear(group)
+
+    def _blocked_dist_map(self):
+        dists = [
+            group.dist_name
+            for group in self.groups.values()
+            if group.dist_name and not is_app_distribution(group.dist_name)
+        ]
+
+        return blocked_distributions(
+            dists,
+            self.access_gate,
+            dependents_fn=self.dependents_provider,
+        )
+
+    def is_group_authorized(self, group_name):
+        """True when ``group_name`` is built-in or authorized by ``access_gate``
+        and none of its plugin dependencies are locked."""
+        group = self.groups.get(group_name)
+
+        if group is None or is_app_distribution(group.dist_name):
+            return True
+
+        if self.access_gate is None:
+            return True
+
+        return normalize_package_name(group.dist_name) not in self._blocked_dist_map()
+
+    def group_lock_reason(self, group_name):
+        """Human-readable lock reason for ``group_name``, or '' if authorized."""
+        group = self.groups.get(group_name)
+
+        if group is None or is_app_distribution(group.dist_name):
+            return ""
+
+        if self.access_gate is None:
+            return ""
+
+        return self._blocked_dist_map().get(normalize_package_name(group.dist_name), "")
 
     # --- launch integration -------------------------------------------
 
     def adopt_running(self, application):
         """Attach already-registered plugin instances (startup composition) to
-        their groups so a toggle-off manages them. Marks a group loaded when at
-        least one of its plugins is present in this process."""
+        their groups so a toggle-off manages them. Skips locked groups before
+        resolving any plugin class."""
         for group in self.groups.values():
-            if group.loaded:
+            if group.loaded or not self.is_group_authorized(group.name):
                 continue
             instances, active = [], []
             for spec in group.plugin_specs:
@@ -261,13 +322,9 @@ class PluginGroupManager(HasTraits):
                 )
 
     def restore_persisted(self, application):
-        """Reconcile every group to its persisted enabled flag, falling back
-        to the group's ``default_enabled`` when the user never toggled it.
-        Runs after adoption, so a persisted 'off' unloads the
-        startup-composed group."""
-        desired = {name: self.persisted_enabled(name) for name in self.groups}
-
-        self.apply(application, desired)
+        """Reconcile every group to its persisted enabled flag and access
+        policy without mutating saved preferences."""
+        self.reconcile_access(application)
 
     # --- public API ----------------------------------------------------
 
@@ -283,30 +340,94 @@ class PluginGroupManager(HasTraits):
         if group is None:
             return False
 
-        if not group.enabled_key:
-            return group.default_enabled
+        return self.preference_store.get(group)
 
-        try:
-            preferences = get_default_preferences()
-        except Exception as e:
-            logger.warning(f"restore: preferences unavailable: {e}")
+    def set_user_enabled(self, application, group_name, enabled):
+        """Persist the user's enabled choice for ``group_name`` and reconcile
+        runtime load state if authorized."""
+        group = self.groups.get(group_name)
 
-            return group.default_enabled
+        if group is None:
+            logger.warning(f"set_user_enabled: unknown plugin group '{group_name}'")
 
-        raw = preferences.get(self._flag_path(group), str(group.default_enabled))
+            return
 
-        # Preferences stores strings — bool("False") is True, parse.
-        return str(raw).strip().lower() != "false"
+        self.preference_store.set(group, bool(enabled))
+        self.reconcile_access(application)
+
+    def reconcile_access(self, application, *, defer_unload=False):
+        """Reconcile loaded groups to ``persisted_enabled and authorized``
+        without ever changing saved user preferences."""
+        names = list(self.groups.keys())
+        blocked = self._blocked_dist_map()
+        loaded = []
+        unloaded = []
+        deferred_unload = []
+        locked = []
+
+        for group_name in names:
+            group = self.groups[group_name]
+            authorized = (
+                is_app_distribution(group.dist_name)
+                or normalize_package_name(group.dist_name) not in blocked
+            )
+
+            if not authorized:
+                locked.append(group_name)
+
+            if self.persisted_enabled(group_name) and authorized:
+                if not self.is_loaded(group_name):
+                    self.enable(application, group_name, persist=False)
+
+                    if self.is_loaded(group_name):
+                        loaded.append(group_name)
+
+        for group_name in reversed(names):
+            group = self.groups[group_name]
+            authorized = (
+                is_app_distribution(group.dist_name)
+                or normalize_package_name(group.dist_name) not in blocked
+            )
+            should_run = self.persisted_enabled(group_name) and authorized
+
+            if self.is_loaded(group_name) and not should_run:
+                if defer_unload and not authorized:
+                    deferred_unload.append(group_name)
+
+                    continue
+
+                self.disable(application, group_name, persist=False)
+
+                if not self.is_loaded(group_name):
+                    unloaded.append(group_name)
+
+        return {
+            "loaded": loaded,
+            "unloaded": unloaded,
+            "deferred_unload": deferred_unload,
+            "locked": locked,
+        }
 
     def apply(self, application, desired):
-        """Reconcile group load state to ``desired`` ({group_name: bool}).
-        Enables newly-on groups in registration order; disables newly-off
-        groups in reverse. Only groups whose desired state differs are
-        touched."""
+        """Reconcile group load state to ``desired`` ({group_name: bool}),
+        persisting the user's requested state and gating locked groups."""
         names = list(self.groups.keys())
+
         for group_name in names:
-            if desired.get(group_name) and not self.is_loaded(group_name):
-                self.enable(application, group_name)
+            if desired.get(group_name):
+                group = self.groups.get(group_name)
+
+                if group is not None and not self.is_group_authorized(group_name):
+                    self.preference_store.set(group, True)
+                    logger.info(
+                        f"apply: group '{group_name}' is locked; saved preference only"
+                    )
+
+                    continue
+
+                if not self.is_loaded(group_name):
+                    self.enable(application, group_name)
+
         for group_name in reversed(names):
             if (
                 group_name in desired
@@ -315,7 +436,7 @@ class PluginGroupManager(HasTraits):
             ):
                 self.disable(application, group_name)
 
-    def enable(self, application, group_name):
+    def enable(self, application, group_name, *, persist=True):
         """Resolve the group's plugin specs, add + start them, capture the
         services they register, and run the optional post-enable publish.
         Idempotent — a no-op if the group is already loaded.
@@ -333,6 +454,14 @@ class PluginGroupManager(HasTraits):
             return
         if group.loaded:
             logger.info(f"enable: group '{group_name}' already loaded")
+            return
+
+        if not self.is_group_authorized(group_name):
+            logger.info(
+                f"enable: group '{group_name}' blocked by access policy "
+                f"({self.group_lock_reason(group_name)})"
+            )
+
             return
 
         # Prefer the specs that were active in this process before (adoption /
@@ -424,7 +553,10 @@ class PluginGroupManager(HasTraits):
                 )
 
         group.loaded = True
-        self._persist_flag(group, True)
+
+        if persist:
+            self.preference_store.set(group, True)
+
         logger.info(f"enable: group '{group_name}' loaded")
 
     def _roll_back_enable(self, application, added, failed_id, services_before):
@@ -444,7 +576,7 @@ class PluginGroupManager(HasTraits):
             application, registered_service_ids(application) - services_before
         )
 
-    def disable(self, application, group_name):
+    def disable(self, application, group_name, *, persist=True):
         """Reverse of enable: stop + remove every plugin (reverse order) and
         unregister the captured services. Idempotent — a no-op if the group
         isn't loaded. The contributed dock panes are unmounted and the menu
@@ -481,27 +613,12 @@ class PluginGroupManager(HasTraits):
         group.service_ids = []
 
         group.loaded = False
-        self._persist_flag(group, False)
-        logger.info(f"disable: group '{group_name}' unloaded")
 
-    # --- helpers -------------------------------------------------------
+        if persist:
+            self.preference_store.set(group, False)
+
+        logger.info(f"disable: group '{group_name}' unloaded")
 
     @staticmethod
     def _flag_path(group):
         return f"{GROUP_ENABLED_PREFERENCES_PATH}.{group.enabled_key}"
-
-    @staticmethod
-    def _persist_flag(group, value):
-        """Write the enabled flag to the application preferences file,
-        flushed immediately so the choice survives even a crash. This must
-        NOT go to app_globals: the app-managed Redis runs with persistence
-        disabled (redis.conf: save "") and is terminated at shutdown, which
-        silently discarded every toggle."""
-        if not group.enabled_key:
-            return
-        try:
-            preferences = get_default_preferences()
-            preferences.set(PluginGroupManager._flag_path(group), value)
-            preferences.flush()
-        except Exception as e:
-            logger.warning(f"could not persist {group.enabled_key}: {e}")

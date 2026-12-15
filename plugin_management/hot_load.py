@@ -427,13 +427,23 @@ def _hot_load_installed(application, manager, dist_name, diff):
     except RuntimeError as e:
         return _refuse(dist_name, str(e))
 
+    # Refresh provenance after pixi installed the package so the activation
+    # gate evaluates the actual installed source channel.
+    access_gate = getattr(manager, "access_gate", None)
+
+    if access_gate is not None:
+        access_gate.refresh_provenance()
+
     # apply() rather than enable(): it is the public reconcile entry point AND
     # it persists the enabled flag, so a hot-installed plugin comes back on
     # the next launch exactly like a toggled one.
     manager.apply(application, desired)
 
     wanted = [name for name, enabled in desired.items() if enabled]
-    not_loaded = [name for name in wanted if not manager.is_loaded(name)]
+    is_authorized = getattr(manager, "is_group_authorized", lambda _n: True)
+    not_loaded = [
+        name for name in wanted if not manager.is_loaded(name) and is_authorized(name)
+    ]
 
     if not_loaded:
         failures = [

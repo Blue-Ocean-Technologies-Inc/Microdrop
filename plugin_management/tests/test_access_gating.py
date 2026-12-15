@@ -1,0 +1,249 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Unit tests for group_manager, deferred_loader, hot_load, and job_runner
+access gating, preference preservation, dependency blocking, and deferral."""
+
+# Standard library imports.
+import threading
+
+# Enthought library imports.
+from envisage.api import Application, Plugin
+
+# Microdrop package imports.
+from plugin_management.deferred_loader import DeferredPluginLoader
+from plugin_management.group_access import EnabledPreferenceStore
+from plugin_management.group_manager import PluginGroup, PluginGroupManager
+from plugin_management.job_runner import PluginJobRunner
+from plugin_management.jobs_model import PluginJobsModel
+
+# Microdrop utils imports.
+from microdrop_utils.deferred_plugins import DeferredPlugin
+from microdrop_utils.plugin_load_status import PluginLoadStatus
+
+
+class _MemoryPrefs:
+    def __init__(self):
+        self.data = {}
+        self.set_calls = []
+
+    def get(self, key, default=None):
+        return self.data.get(key, default)
+
+    def set(self, key, value):
+        self.data[key] = str(value)
+        self.set_calls.append((key, value))
+
+    def remove(self, key):
+        self.data.pop(key, None)
+
+    def flush(self):
+        pass
+
+
+class _DummyPlugin(Plugin):
+    id = "dummy.access.plugin"
+    name = "Dummy Access Plugin"
+
+
+class _FakeGate:
+    def __init__(self, allowed=None, allowed_specs=None):
+        self.allowed = set(allowed or ())
+        self.allowed_specs = set(allowed_specs or ())
+        self.refreshed = 0
+
+    def distribution_status(self, dist_name):
+        if dist_name in self.allowed:
+            return {
+                "authorized": True,
+                "channel_url": "https://prefix.dev/org/lab",
+                "visibility": "private",
+                "eligibility": "allowed",
+                "reason": "",
+            }
+
+        return {
+            "authorized": False,
+            "channel_url": "https://prefix.dev/org/lab",
+            "visibility": "private",
+            "eligibility": "locked",
+            "reason": "Sign in to lab on prefix.dev to use this plugin.",
+        }
+
+    def is_distribution_authorized(self, dist_name):
+        return dist_name in self.allowed
+
+    def is_spec_authorized(self, spec):
+        return spec in self.allowed_specs
+
+    def refresh_provenance(self):
+        self.refreshed += 1
+
+
+def _dummy_spec():
+    return f"{_DummyPlugin.__module__}:{_DummyPlugin.__name__}"
+
+
+def _make_manager(gate, prefs, *, dependents_fn=None):
+    store = EnabledPreferenceStore(preferences_provider=lambda: prefs)
+    groups = {
+        "builtin_g": PluginGroup(
+            name="builtin_g",
+            label="Built-in",
+            plugin_specs=[_dummy_spec()],
+            enabled_key="plugin_group_enabled.builtin_g",
+            default_enabled=True,
+            dist_name="",
+        ),
+        "priv_g": PluginGroup(
+            name="priv_g",
+            label="Private Plugin",
+            plugin_specs=[_dummy_spec()],
+            enabled_key="plugin_group_enabled.priv_g",
+            default_enabled=True,
+            dist_name="priv-dist",
+            manifest_name="priv",
+        ),
+        "dep_g": PluginGroup(
+            name="dep_g",
+            label="Dependent Plugin",
+            plugin_specs=[_dummy_spec()],
+            enabled_key="plugin_group_enabled.dep_g",
+            default_enabled=True,
+            dist_name="dep-dist",
+            manifest_name="dep",
+        ),
+    }
+
+    return PluginGroupManager(
+        groups=groups,
+        access_gate=gate,
+        preference_store=store,
+        dependents_provider=dependents_fn or (lambda _dist, _all: []),
+    )
+
+
+def test_preference_preserved_through_lock_and_unlock():
+    prefs = _MemoryPrefs()
+    gate = _FakeGate(allowed={"priv-dist"})
+    manager = _make_manager(gate, prefs)
+    app = Application(plugins=[])
+
+    # User enables private group -> preference written and group loads.
+    manager.set_user_enabled(app, "priv_g", True)
+
+    assert manager.persisted_enabled("priv_g") is True
+    assert manager.is_loaded("priv_g") is True
+    writes_before = len(prefs.set_calls)
+
+    # Lock private distribution -> reconcile unloads WITHOUT touching preferences.
+    gate.allowed.clear()
+    summary = manager.reconcile_access(app)
+
+    assert "priv_g" in summary["unloaded"]
+    assert manager.is_loaded("priv_g") is False
+    assert manager.persisted_enabled("priv_g") is True
+    assert len(prefs.set_calls) == writes_before
+
+    # Unlock -> reconcile restores automatically, still without writing prefs.
+    gate.allowed.add("priv-dist")
+    summary = manager.reconcile_access(app)
+
+    assert "priv_g" in summary["loaded"]
+    assert manager.is_loaded("priv_g") is True
+    assert len(prefs.set_calls) == writes_before
+
+
+def test_builtin_exempt_and_dependents_blocked():
+    prefs = _MemoryPrefs()
+    # dep-dist is authorized itself, but depends on locked priv-dist.
+    gate = _FakeGate(allowed={"dep-dist"})
+
+    def fake_dependents(dist, _all):
+        return ["dep-dist"] if dist == "priv-dist" else []
+
+    manager = _make_manager(gate, prefs, dependents_fn=fake_dependents)
+
+    assert manager.is_group_authorized("builtin_g") is True
+    assert manager.is_group_authorized("priv_g") is False
+    assert manager.is_group_authorized("dep_g") is False
+    assert "priv-dist" in manager.group_lock_reason("dep_g")
+
+
+def test_adopt_running_skips_locked_group_before_import(monkeypatch):
+    prefs = _MemoryPrefs()
+    gate = _FakeGate(allowed=set())
+    manager = _make_manager(gate, prefs)
+    app = Application(plugins=[])
+
+    def fail_resolve(spec):
+        raise AssertionError(f"must not resolve locked spec {spec}")
+
+    import plugin_management.group_manager as gm
+
+    monkeypatch.setattr(gm, "_resolve_plugin_class", fail_resolve)
+    # Remove builtin_g so only locked groups remain.
+    manager.groups.pop("builtin_g")
+
+    manager.adopt_running(app)
+
+    assert manager.is_loaded("priv_g") is False
+
+
+def test_protocol_deferral_keeps_locked_group_running_until_idle():
+    prefs = _MemoryPrefs()
+    gate = _FakeGate(allowed={"priv-dist"})
+    manager = _make_manager(gate, prefs)
+    app = Application(plugins=[])
+
+    manager.set_user_enabled(app, "priv_g", True)
+    assert manager.is_loaded("priv_g") is True
+
+    # Lock arrives while protocol is running -> defer unload.
+    gate.allowed.clear()
+    jobs = PluginJobsModel(dispatch=lambda fn, *a: fn(*a))
+    runner = PluginJobRunner(jobs=jobs, application=app, manager=manager)
+    done = threading.Event()
+    results = []
+
+    def record(summary):
+        results.append(summary)
+        done.set()
+
+    runner.submit_access_reconcile(defer_unload=True, on_complete=record)
+    assert done.wait(timeout=5.0)
+
+    assert len(results) == 1
+    assert "priv_g" in results[0]["deferred_unload"]
+    assert manager.is_loaded("priv_g") is True
+
+    # Protocol ends -> unload now.
+    done.clear()
+    runner.submit_access_reconcile(defer_unload=False, on_complete=record)
+    assert done.wait(timeout=5.0)
+
+    assert "priv_g" in results[1]["unloaded"]
+    assert manager.is_loaded("priv_g") is False
+
+
+def test_deferred_loader_skips_locked_spec_without_importing():
+    gate = _FakeGate(allowed_specs=set())
+    status = PluginLoadStatus()
+    deferred = DeferredPlugin(spec="nonexistent_locked_pkg.plugin:LockedPlugin")
+    loader = DeferredPluginLoader(
+        application=Application(plugins=[]),
+        deferred_plugins=[deferred],
+        load_status=status,
+        access_gate=gate,
+    )
+
+    assert loader._prepare(deferred) is None
+    assert loader._load(deferred) is None
+    assert status.get_record(deferred.spec) is None

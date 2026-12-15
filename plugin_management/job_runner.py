@@ -474,3 +474,35 @@ class PluginJobRunner(HasTraits):
             logger.warning("Channel cleanup job not queued.")
 
         return accepted
+
+    def submit_access_reconcile(self, *, defer_unload=False, on_complete=None):
+        """Serialize GUI-thread plugin access reconciliation through ``jobs``
+        so lock/unlock transitions never overlap with install/uninstall jobs."""
+
+        def _reconcile(_result):
+            manager = self._resolve_manager()
+            summary = {
+                "loaded": [],
+                "unloaded": [],
+                "deferred_unload": [],
+                "locked": [],
+            }
+
+            if manager is not None and self.application is not None:
+                summary = manager.reconcile_access(
+                    self.application, defer_unload=defer_unload
+                )
+
+            if on_complete is not None:
+                on_complete(summary)
+
+        accepted = self.jobs.submit(
+            "Updating plugin access…",
+            lambda: None,
+            on_success=_reconcile,
+        )
+
+        if not accepted:
+            logger.warning("Access reconcile job not queued.")
+
+        return accepted
