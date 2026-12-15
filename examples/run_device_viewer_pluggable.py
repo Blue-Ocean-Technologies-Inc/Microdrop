@@ -107,7 +107,11 @@ def main(plugins, contexts, application, persist, splash_screen=None):
     ``splash_screen`` is a splash the launcher already opened; the
     application takes it over instead of opening its own.
     """
-    from examples.plugin_consts import with_notifications_demo, with_updates_panel
+    from examples.plugin_consts import (
+        with_notifications_demo,
+        with_plugin_access_controller,
+        with_updates_panel,
+    )
 
     from microdrop_style.helpers import style_app
 
@@ -117,7 +121,9 @@ def main(plugins, contexts, application, persist, splash_screen=None):
 
     style_app(app_instance)
 
-    # Launchers pass saved plugin lists, which may predate the Updates panel.
+    # Launchers pass saved plugin lists, which may predate the Updates panel
+    # or the local private-channel access checker.
+    plugins = with_plugin_access_controller(plugins)
     plugins = with_updates_panel(plugins)
 
     # Dev only: MICRODROP_NOTIFICATIONS_DEMO=1 adds the notifications Demo menu.

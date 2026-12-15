@@ -52,6 +52,9 @@ def read_offline_grace_seconds(preferences=None):
 
             return DEFAULT_OFFLINE_GRACE_DAYS * _SECONDS_PER_DAY
 
+    if prefs is None:
+        return DEFAULT_OFFLINE_GRACE_DAYS * _SECONDS_PER_DAY
+
     raw = prefs.get(OFFLINE_GRACE_DAYS_PREF_KEY, str(DEFAULT_OFFLINE_GRACE_DAYS))
 
     try:
