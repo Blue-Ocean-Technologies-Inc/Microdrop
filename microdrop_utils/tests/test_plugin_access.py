@@ -131,6 +131,53 @@ def test_first_run_seeds_builtin_public_channel_and_unclassified_is_pending(tmp_
     assert gate.is_distribution_authorized("pub-plugin") is False
 
 
+def test_startup_gate_blocks_dependents_of_locked_plugin_and_fails_closed(tmp_path):
+    clock = _FakeClock()
+    gate = ActivationGate(
+        environment_id="env-local",
+        state_path=tmp_path / "plugin_access.json",
+        clock=clock,
+        package_channels_provider=lambda: {
+            "priv-plugin": PRIVATE_CHANNEL,
+            "pub-plugin": PUBLIC_CHANNEL,
+        },
+        package_dependencies_provider=lambda _names=None: {
+            "pub-plugin": {"priv-plugin"},
+            "priv-plugin": set(),
+        },
+        ownership_provider=lambda: (
+            {
+                "priv_pkg.plugin:PrivatePlugin": "priv-plugin",
+                "pub_pkg.plugin:PublicPlugin": "pub-plugin",
+            },
+            {"priv_pkg": "priv-plugin", "pub_pkg": "pub-plugin"},
+            {"priv-plugin", "pub-plugin"},
+        ),
+    )
+
+    pub_deferred = DeferredPlugin(spec="pub_pkg.plugin:PublicPlugin")
+    builtin_deferred = DeferredPlugin(spec="builtin_pkg.plugin:BuiltinPlugin")
+
+    assert gate.is_distribution_authorized("pub-plugin") is False
+    assert "priv-plugin" in gate.distribution_status("pub-plugin")["reason"]
+    assert gate.is_spec_authorized("pub_pkg.plugin:PublicPlugin") is False
+    assert gate.filter_startup_plugins([pub_deferred, builtin_deferred]) == [
+        builtin_deferred
+    ]
+
+    # When dependency metadata cannot be read, external conda plugins fail closed.
+    broken_deps_gate = ActivationGate(
+        environment_id="env-local",
+        state_path=tmp_path / "plugin_access.json",
+        clock=clock,
+        package_channels_provider=lambda: {"pub-plugin": PUBLIC_CHANNEL},
+        package_dependencies_provider=lambda _names=None: None,
+        ownership_provider=lambda: ({}, {}, {"pub-plugin"}),
+    )
+
+    assert broken_deps_gate.is_distribution_authorized("pub-plugin") is False
+
+
 def test_foreign_snapshot_and_older_revision_rejected(tmp_path):
     clock = _FakeClock()
     gate = _make_gate(tmp_path, clock)

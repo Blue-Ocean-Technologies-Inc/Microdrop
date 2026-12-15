@@ -123,7 +123,15 @@ def blocked_distributions(installed_dists, access_gate, *, dependents_fn=None):
         raw_dependents = dep_lookup(dist, external)
 
         if raw_dependents is None:
-            continue
+            for candidate in external:
+                cand_norm = normalize_package_name(candidate)
+
+                if cand_norm not in blocked:
+                    blocked[cand_norm] = (
+                        "Plugin dependency information could not be read."
+                    )
+
+            break
 
         for dependent in raw_dependents:
             dep_norm = normalize_package_name(dependent)

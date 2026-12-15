@@ -19,7 +19,10 @@ from envisage.api import Application, Plugin
 
 # Microdrop package imports.
 from plugin_management.deferred_loader import DeferredPluginLoader
-from plugin_management.group_access import EnabledPreferenceStore
+from plugin_management.group_access import (
+    EnabledPreferenceStore,
+    blocked_distributions,
+)
 from plugin_management.group_manager import PluginGroup, PluginGroupManager
 from plugin_management.job_runner import PluginJobRunner
 from plugin_management.jobs_model import PluginJobsModel
@@ -247,3 +250,17 @@ def test_deferred_loader_skips_locked_spec_without_importing():
     assert loader._prepare(deferred) is None
     assert loader._load(deferred) is None
     assert status.get_record(deferred.spec) is None
+
+
+def test_blocked_distributions_fails_closed_when_dependencies_unreadable():
+    gate = _FakeGate(allowed={"pub-dist"})
+
+    blocked = blocked_distributions(
+        ["priv-dist", "pub-dist"],
+        gate,
+        dependents_fn=lambda _dist, _all: None,
+    )
+
+    assert "priv-dist" in blocked
+    assert "pub-dist" in blocked
+    assert "dependency" in blocked["pub-dist"].lower()

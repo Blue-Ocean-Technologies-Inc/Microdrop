@@ -171,11 +171,11 @@ def conda_meta_dir(env_prefix=None):
     return prefix / "conda-meta"
 
 
-def read_conda_meta(env_prefix=None, *, strict=False):
-    """Read every JSON record in ``conda-meta``.
+def read_conda_meta(env_prefix=None, *, strict=False, package_names=None):
+    """Read JSON records in ``conda-meta`` (all, or filtered by ``package_names``).
 
     Raises ``ProvenanceError`` when the directory is missing/unreadable or,
-    with ``strict=True``, when any record is unreadable or malformed.
+    with ``strict=True``, when any matching record is unreadable or malformed.
     """
     meta_dir = conda_meta_dir(env_prefix)
 
@@ -188,9 +188,20 @@ def read_conda_meta(env_prefix=None, *, strict=False):
     except OSError as error:
         raise ProvenanceError(f"could not list {meta_dir}: {error}") from error
 
+    wanted = (
+        {normalize_package_name(name) for name in package_names if name}
+        if package_names is not None
+        else None
+    )
     records = []
 
     for path in entries:
+        if wanted is not None:
+            parts = path.stem.rsplit("-", 2)
+
+            if len(parts) != 3 or normalize_package_name(parts[0]) not in wanted:
+                continue
+
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
 
@@ -205,7 +216,8 @@ def read_conda_meta(env_prefix=None, *, strict=False):
             continue
 
         if isinstance(data, dict) and data.get("name"):
-            records.append(data)
+            if wanted is None or normalize_package_name(data["name"]) in wanted:
+                records.append(data)
         elif strict:
             logger.warning(f"malformed conda-meta record {path}")
 
@@ -265,6 +277,34 @@ def is_conda_distribution(dist_name, package_channels):
     return any(
         normalize_package_name(pkg_name) == target for pkg_name in package_channels
     )
+
+
+def installed_package_dependencies(
+    env_prefix=None, *, package_names=None, strict=False
+):
+    """Return ``{normalized_pkg_name: set(normalized_dep_names)}`` from
+    ``conda-meta`` records."""
+    deps_map = {}
+
+    for record in read_conda_meta(
+        env_prefix, strict=strict, package_names=package_names
+    ):
+        norm = normalize_package_name(record["name"])
+        raw_depends = record.get("depends") or ()
+
+        if not isinstance(raw_depends, list):
+            if strict:
+                raise ProvenanceError(f"malformed depends for '{record['name']}'")
+
+            continue
+
+        deps_map[norm] = {
+            normalize_package_name(spec.split()[0])
+            for spec in raw_depends
+            if isinstance(spec, str) and spec.split()
+        }
+
+    return deps_map
 
 
 def resolve_distribution_channel(dist_name, package_channels):

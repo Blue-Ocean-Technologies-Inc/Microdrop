@@ -19,9 +19,6 @@ Provides:
 """
 
 # Standard library imports.
-import sys
-import uuid
-from datetime import datetime, timezone
 from pathlib import Path
 
 # Enthought library imports.
@@ -30,7 +27,14 @@ from traits.etsconfig.api import ETSConfig
 
 # Local imports.
 from .deferred_plugins import DeferredPlugin
-from .json_state_file import read_json_state, write_json_state
+from .json_state_file import read_json_state
+from .plugin_access_identity import (
+    canonical_environment_prefix,
+    get_environment_id,
+    installation_identity_file,
+    parse_utc,
+    utc_now,
+)
 from .plugin_sources import (
     DEFAULT_PUBLIC_CHANNEL_URL,
     ProvenanceError,
@@ -38,9 +42,11 @@ from .plugin_sources import (
     channel_name,
     discover_plugin_spec_ownership,
     installed_package_channels,
+    installed_package_dependencies,
     is_app_distribution,
     is_conda_distribution,
     normalize_channel_url,
+    normalize_package_name,
     resolve_distribution_channel,
 )
 
@@ -49,74 +55,27 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-#: Filename under ETSConfig.application_home storing environment ids.
-_INSTALLATION_ID_FILENAME = "plugin_access_installations.json"
-
 #: Filename under ETSConfig.application_home storing backend channel observations.
 _ACCESS_STATE_FILENAME = "plugin_access.json"
 
-
-def _utc_now():
-    return datetime.now(timezone.utc)
-
-
-def _parse_utc(value):
-    if not value or not isinstance(value, str):
-        return None
-
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-    except ValueError:
-        return None
-
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
-
-    return parsed.astimezone(timezone.utc)
+__all__ = [
+    "ActivationGate",
+    "canonical_environment_prefix",
+    "get_environment_id",
+    "installation_identity_file",
+]
 
 
-def canonical_environment_prefix(env_prefix=None):
-    """Return the canonical string path of the active pixi environment."""
-    raw = env_prefix if env_prefix is not None else sys.prefix
-
-    return str(Path(raw).resolve())
-
-
-def installation_identity_file(state_dir=None):
-    """Return the path of the JSON file holding installation identifiers."""
-    base = (
-        Path(state_dir) if state_dir is not None else Path(ETSConfig.application_home)
-    )
-
-    return base / _INSTALLATION_ID_FILENAME
-
-
-def get_environment_id(env_prefix=None, *, state_dir=None):
-    """Return the persistent random installation id for this OS account and
-    canonical pixi environment.
-
-    Same-account processes sharing the same pixi environment receive the same
-    identifier; distinct environments or accounts receive distinct random ids.
-    """
-    prefix_key = canonical_environment_prefix(env_prefix)
-    path = installation_identity_file(state_dir=state_dir)
-    data = read_json_state(path) or {}
-    installations = data.get("installations")
-
-    if not isinstance(installations, dict):
-        installations = {}
-
-    existing = installations.get(prefix_key)
-
-    if isinstance(existing, str) and existing.strip():
-        return existing.strip()
-
-    new_id = uuid.uuid4().hex
-    installations[prefix_key] = new_id
-    write_json_state(path, {"installations": installations})
-
-    return new_id
+def _decision(
+    authorized, channel_url="", visibility="public", eligibility="allowed", reason=""
+):
+    return {
+        "authorized": authorized,
+        "channel_url": channel_url,
+        "visibility": visibility,
+        "eligibility": eligibility,
+        "reason": reason,
+    }
 
 
 def _default_package_channels():
@@ -125,6 +84,19 @@ def _default_package_channels():
 
     except ProvenanceError as error:
         logger.warning(f"strict package provenance unavailable: {error}")
+
+        return None
+
+
+def _default_package_dependencies(package_names=None):
+    try:
+        return installed_package_dependencies(
+            package_names=package_names,
+            strict=True,
+        )
+
+    except ProvenanceError as error:
+        logger.warning(f"strict package dependencies unavailable: {error}")
 
         return None
 
@@ -146,10 +118,13 @@ class ActivationGate(HasTraits):
     state_path = Any(None)
 
     #: Injectable UTC clock for expiry checks.
-    clock = Callable(_utc_now)
+    clock = Callable(utc_now)
 
     #: Injectable provider returning ``{pkg_name: channel_url}`` or None on error.
     package_channels_provider = Callable(_default_package_channels)
+
+    #: Injectable provider returning ``{norm_pkg: set(norm_deps)}`` or None on error.
+    package_dependencies_provider = Callable(_default_package_dependencies)
 
     #: Injectable provider returning ``(spec_to_dist, module_to_dist, plugin_dists)``.
     ownership_provider = Callable(discover_plugin_spec_ownership)
@@ -165,6 +140,7 @@ class ActivationGate(HasTraits):
         self._channels = {}
         self._host_generations = {}
         self._package_channels = None
+        self._package_dependencies = None
         self._spec_to_dist = {}
         self._module_to_dist = {}
         self._plugin_dists = set()
@@ -225,12 +201,29 @@ class ActivationGate(HasTraits):
 
     def refresh_provenance(self):
         """Reload installed package provenance and import-free spec ownership."""
-        self._package_channels = self.package_channels_provider()
         (
             self._spec_to_dist,
             self._module_to_dist,
             self._plugin_dists,
         ) = self.ownership_provider()
+        self._package_channels = self.package_channels_provider()
+
+        try:
+            raw_deps = self.package_dependencies_provider(self._plugin_dists)
+
+        except TypeError:
+            raw_deps = self.package_dependencies_provider()
+
+        if raw_deps is None:
+            self._package_dependencies = None
+        else:
+            self._package_dependencies = {
+                normalize_package_name(pkg): {
+                    normalize_package_name(dep) for dep in deps if dep
+                }
+                for pkg, deps in raw_deps.items()
+                if pkg
+            }
 
     def apply_snapshot(self, snapshot):
         """Apply a live ``AccessStatusMessage`` (or dict) if it belongs to this
@@ -295,61 +288,45 @@ class ActivationGate(HasTraits):
 
         if not record:
             if normalized == normalize_channel_url(DEFAULT_PUBLIC_CHANNEL_URL):
-                return {
-                    "authorized": True,
-                    "channel_url": normalized,
-                    "visibility": "public",
-                    "eligibility": "allowed",
-                    "reason": "",
-                }
+                return _decision(True, normalized, "public", "allowed", "")
 
-            return {
-                "authorized": False,
-                "channel_url": normalized,
-                "visibility": "unknown",
-                "eligibility": "pending",
-                "reason": "Checking access…",
-            }
+            return _decision(
+                False, normalized, "unknown", "pending", "Checking access…"
+            )
 
         visibility = str(record.get("visibility", "unknown")).lower()
         eligibility = str(record.get("eligibility", "locked")).lower()
         reason = str(record.get("reason") or "")
 
         if visibility == "public":
-            return {
-                "authorized": True,
-                "channel_url": normalized,
-                "visibility": "public",
-                "eligibility": "allowed",
-                "reason": "",
-            }
+            return _decision(True, normalized, "public", "allowed", "")
 
         if visibility != "private":
             if eligibility == "pending":
-                return {
-                    "authorized": False,
-                    "channel_url": normalized,
-                    "visibility": visibility,
-                    "eligibility": "pending",
-                    "reason": reason or "Checking access…",
-                }
+                return _decision(
+                    False,
+                    normalized,
+                    visibility,
+                    "pending",
+                    reason or "Checking access…",
+                )
 
-            return {
-                "authorized": False,
-                "channel_url": normalized,
-                "visibility": visibility,
-                "eligibility": "locked",
-                "reason": reason or "Channel visibility could not be verified.",
-            }
+            return _decision(
+                False,
+                normalized,
+                visibility,
+                "locked",
+                reason or "Channel visibility could not be verified.",
+            )
 
         if eligibility not in ("allowed", "grace"):
-            return {
-                "authorized": False,
-                "channel_url": normalized,
-                "visibility": "private",
-                "eligibility": "locked",
-                "reason": reason or f"Sign in to {channel_name(normalized)} on {host}.",
-            }
+            return _decision(
+                False,
+                normalized,
+                "private",
+                "locked",
+                reason or f"Sign in to {channel_name(normalized)} on {host}.",
+            )
 
         expected_gen = self._host_generations.get(host, 0)
 
@@ -360,75 +337,120 @@ class ActivationGate(HasTraits):
             record_gen = -1
 
         if record_gen < expected_gen:
-            return {
-                "authorized": False,
-                "channel_url": normalized,
-                "visibility": "private",
-                "eligibility": "locked",
-                "reason": f"Signed out of {host}.",
-            }
+            return _decision(
+                False, normalized, "private", "locked", f"Signed out of {host}."
+            )
 
-        deadline = _parse_utc(record.get("valid_until_utc"))
+        deadline = parse_utc(record.get("valid_until_utc"))
         now = self.clock()
 
         if deadline is None or now > deadline:
-            return {
-                "authorized": False,
-                "channel_url": normalized,
-                "visibility": "private",
-                "eligibility": "locked",
-                "reason": f"Offline grace expired for {channel_name(normalized)}.",
-            }
+            return _decision(
+                False,
+                normalized,
+                "private",
+                "locked",
+                f"Offline grace expired for {channel_name(normalized)}.",
+            )
 
-        return {
-            "authorized": True,
-            "channel_url": normalized,
-            "visibility": "private",
-            "eligibility": eligibility,
-            "reason": reason,
-        }
+        return _decision(True, normalized, "private", eligibility, reason)
 
-    def distribution_status(self, dist_name):
-        """Return the access decision dict for ``dist_name``."""
+    def _own_distribution_status(self, dist_name):
+        """Return the access decision dict for ``dist_name``'s own channel."""
         if is_app_distribution(dist_name):
-            return {
-                "authorized": True,
-                "channel_url": "",
-                "visibility": "public",
-                "eligibility": "allowed",
-                "reason": "",
-            }
+            return _decision(True)
 
         if self._package_channels is None:
-            return {
-                "authorized": False,
-                "channel_url": "",
-                "visibility": "unknown",
-                "eligibility": "locked",
-                "reason": "Source channel could not be determined.",
-            }
+            return _decision(
+                False,
+                "",
+                "unknown",
+                "locked",
+                "Source channel could not be determined.",
+            )
 
         if not is_conda_distribution(dist_name, self._package_channels):
-            return {
-                "authorized": True,
-                "channel_url": "",
-                "visibility": "public",
-                "eligibility": "allowed",
-                "reason": "",
-            }
+            return _decision(True)
 
         channel_url = resolve_distribution_channel(dist_name, self._package_channels)
 
         if not channel_url:
-            return {
-                "authorized": False,
-                "channel_url": "",
-                "visibility": "unknown",
-                "eligibility": "locked",
-                "reason": "Source channel could not be determined.",
-            }
+            return _decision(
+                False,
+                "",
+                "unknown",
+                "locked",
+                "Source channel could not be determined.",
+            )
 
         return self.channel_decision(channel_url)
+
+    def _find_locked_dependency(self, dist_name):
+        """Return the name of a locked transitive dependency of ``dist_name``,
+        or '' when all dependencies are authorized."""
+        target = normalize_package_name(dist_name)
+
+        if not target or not self._package_dependencies:
+            return ""
+
+        known_by_norm = {
+            normalize_package_name(name): name
+            for name in (self._package_channels or ())
+            if name
+        }
+        visited = {target}
+        stack = list(self._package_dependencies.get(target, ()))
+
+        while stack:
+            dep_norm = stack.pop()
+
+            if dep_norm in visited:
+                continue
+
+            visited.add(dep_norm)
+            dep_name = known_by_norm.get(dep_norm)
+
+            if dep_name is not None:
+                dep_status = self._own_distribution_status(dep_name)
+
+                if not dep_status["authorized"]:
+                    return dep_name
+
+            stack.extend(self._package_dependencies.get(dep_norm, ()))
+
+        return ""
+
+    def distribution_status(self, dist_name):
+        """Return the dependency-aware access decision dict for ``dist_name``."""
+        own = self._own_distribution_status(dist_name)
+
+        if not own["authorized"] or is_app_distribution(dist_name):
+            return own
+
+        if not is_conda_distribution(dist_name, self._package_channels):
+            return own
+
+        if self._package_dependencies is None:
+            return _decision(
+                False,
+                own["channel_url"],
+                own["visibility"],
+                "locked",
+                "Plugin dependency information could not be read.",
+            )
+
+        locked_dep = self._find_locked_dependency(dist_name)
+
+        if locked_dep:
+            return _decision(
+                False,
+                own["channel_url"],
+                own["visibility"],
+                "locked",
+                f"Requires locked plugin '{locked_dep}'.",
+            )
+
+        return own
 
     def is_distribution_authorized(self, dist_name):
         """True when ``dist_name`` is built-in or its channel is authorized."""
