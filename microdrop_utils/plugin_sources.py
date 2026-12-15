@@ -17,6 +17,7 @@ the startup activation gate.
 """
 
 # Standard library imports.
+import importlib.metadata as importlib_metadata
 import json
 import re
 import sys
@@ -64,6 +65,9 @@ _PREFIX_DEV_WEBSITE_PATH = re.compile(r"^/(?:channels/)?@([^/]+)/([^/]+)(?:/.*)?
 
 #: PEP 503 package-name separator run.
 _PEP503_RUN = re.compile(r"[-_.]+")
+
+#: The distribution name leading a PEP 508 requirement string.
+_REQUIREMENT_NAME = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 
 
 #: Marks the stub standing in for an unreadable ``conda-meta`` record.
@@ -328,6 +332,33 @@ def installed_package_dependencies(
         }
 
     return deps_map
+
+
+def distribution_requirement_names(dist_name):
+    """Normalized names a Python distribution requires, read from its
+    metadata without importing it; extras are left out. Returns an empty set
+    for an unknown distribution and None when its metadata is unreadable."""
+    try:
+        requires = importlib_metadata.distribution(dist_name).requires or []
+
+    except importlib_metadata.PackageNotFoundError:
+        return set()
+
+    except (OSError, ValueError) as error:
+        logger.warning(f"could not read requirements of '{dist_name}': {error}")
+
+        return None
+
+    names = set()
+
+    for requirement in requires:
+        spec, _, marker = requirement.partition(";")
+        match = _REQUIREMENT_NAME.match(spec)
+
+        if match and "extra" not in marker:
+            names.add(normalize_package_name(match.group(1)))
+
+    return names
 
 
 def resolve_distribution_channel(dist_name, package_channels):

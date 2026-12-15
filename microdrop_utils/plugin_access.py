@@ -39,6 +39,7 @@ from .plugin_ownership import discover_plugin_spec_ownership
 from .plugin_sources import (
     ProvenanceError,
     channel_host,
+    distribution_requirement_names,
     installed_package_channels,
     installed_package_dependencies,
     is_app_distribution,
@@ -117,6 +118,9 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
     #: Injectable provider returning ``(spec_to_dist, module_to_dist, plugin_dists)``.
     ownership_provider = Callable(discover_plugin_spec_ownership)
 
+    #: Injectable provider of the names a non-conda distribution requires.
+    python_requirements_provider = Callable(distribution_requirement_names)
+
     #: Highest revision applied from disk or live snapshots.
     revision = Int(0)
 
@@ -133,6 +137,7 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
         self._spec_to_dist = {}
         self._module_to_dist = {}
         self._plugin_dists = set()
+        self._resolving = set()
         self.reload_from_disk()
         self.refresh_provenance()
 
@@ -364,7 +369,7 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
             return own
 
         if not is_conda_distribution(dist_name, self._package_channels):
-            return own
+            return self._python_dependency_status(dist_name, own)
 
         if (
             self._package_dependencies is None
@@ -390,6 +395,36 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
             )
 
         return own
+
+    def _python_dependency_status(self, dist_name, own):
+        """Lock a non-conda distribution (an editable clone) whose declared
+        requirements include a locked plugin."""
+        if dist_name in self._resolving:
+            return own
+
+        required = self.python_requirements_provider(dist_name)
+        plugins = {normalize_package_name(name): name for name in self._plugin_dists}
+        self._resolving.add(dist_name)
+
+        try:
+            locked = [
+                plugins[norm]
+                for norm in sorted(required or ())
+                if norm in plugins
+                and not self.is_distribution_authorized(plugins[norm])
+            ]
+
+        finally:
+            self._resolving.discard(dist_name)
+
+        if required is None:
+            reason = "Plugin dependency information could not be read."
+        elif locked:
+            reason = f"Requires locked plugin '{locked[0]}'."
+        else:
+            return own
+
+        return _decision(False, "", "public", "locked", reason)
 
     def is_distribution_authorized(self, dist_name):
         """True when ``dist_name`` is built-in or its channel is authorized."""

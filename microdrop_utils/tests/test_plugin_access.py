@@ -441,3 +441,27 @@ def test_unconfirmed_sign_in_locks_at_startup_but_not_live(tmp_path):
 
     assert gate.apply_snapshot(snapshot) is True
     assert gate.is_distribution_authorized("priv-plugin") is True
+
+
+def test_editable_clone_requiring_a_locked_plugin_is_locked(tmp_path):
+    requirements = {"editable-plugin": {"priv-plugin", "numpy"}, "solo-plugin": set()}
+    gate = ActivationGate(
+        environment_id="env-local",
+        state_path=tmp_path / "plugin_access.json",
+        clock=_FakeClock(),
+        package_channels_provider=lambda _names=None: {"priv-plugin": PRIVATE_CHANNEL},
+        package_dependencies_provider=lambda _names=None: {"priv-plugin": set()},
+        ownership_provider=lambda: (
+            {},
+            {"editable_pkg": "editable-plugin"},
+            {"priv-plugin", "editable-plugin", "solo-plugin"},
+        ),
+        python_requirements_provider=lambda name: requirements.get(name, set()),
+    )
+
+    editable = gate.distribution_status("editable-plugin")
+
+    assert editable["authorized"] is False
+    assert editable["reason"] == "Requires locked plugin 'priv-plugin'."
+    assert gate.is_spec_authorized("editable_pkg.plugin:EditablePlugin") is False
+    assert gate.is_distribution_authorized("solo-plugin") is True

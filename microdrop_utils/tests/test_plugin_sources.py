@@ -221,3 +221,21 @@ def test_bad_record_becomes_a_stub_when_package_names_are_given(tmp_path):
 
     with pytest.raises(ps.ProvenanceError):
         ps.installed_package_channels(tmp_path, strict=True)
+
+
+def test_distribution_requirement_names_skip_extras(monkeypatch):
+    requires = [
+        "Priv_Plugin>=1.0",
+        "numpy ; python_version > '3'",
+        'pytest ; extra == "test"',
+    ]
+    monkeypatch.setattr(
+        ps.importlib_metadata,
+        "distribution",
+        lambda _name: types.SimpleNamespace(requires=requires),
+    )
+
+    assert ps.distribution_requirement_names("editable-plugin") == {
+        "priv-plugin",
+        "numpy",
+    }
