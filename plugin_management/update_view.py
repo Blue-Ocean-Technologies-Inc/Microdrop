@@ -8,24 +8,61 @@
 #
 # Thanks for using Microdrop open source!
 
-"""TraitsUI layout for the launch update-check dialog: an updates section,
-a new-plugins section, and a channels-not-checked section (each hides when
-empty) + Update All / Later buttons. Pure presentation — the controller
-handles the buttons; the model supplies the HTML row text."""
+"""TraitsUI layout for the launch update-check dialog: an updates section
+("name  2.0 → 2.1  channel" rows), a new-plugins section, and a channels-not-
+checked section with a Sign in recovery button per failed channel (each hides
+when empty) + "Update N plugins" / Later buttons."""
 
 # Enthought library imports.
-from traitsui.api import Action, Group, HTMLEditor, Item, UItem, VGroup, View
+from traitsui.api import (
+    Action,
+    Group,
+    HGroup,
+    HTMLEditor,
+    InstanceEditor,
+    Item,
+    ListEditor,
+    UItem,
+    VGroup,
+    View,
+    spring,
+)
 
 # Local imports.
 from .consts import INLINE_STATUS_STYLE_SHEET
+from .dialog_styles import (
+    outlined_button_css,
+    status_label_css,
+    subsection_title_css,
+)
+from .update_model import format_update_button_label
 
 later_action = Action(name="Later", action="do_close")
 
 
+def _failed_channel_row_view():
+    """Single failed-channel line with an inline Sign in button when needed."""
+    return View(
+        HGroup(
+            UItem(
+                "message",
+                style="readonly",
+                style_sheet=status_label_css("warning"),
+            ),
+            spring,
+            UItem(
+                "sign_in",
+                style_sheet=outlined_button_css(),
+                visible_when="access_refused",
+            ),
+        )
+    )
+
+
 def make_update_view(update_count=0):
     """Build the Plugin Updates dialog View with the update count on the
-    Update All button."""
-    label = f"Update All ({update_count})" if update_count else "Update All"
+    primary Update button."""
+    label = format_update_button_label(update_count)
     update_all_action = Action(
         name=label,
         action="update_all",
@@ -35,15 +72,18 @@ def make_update_view(update_count=0):
 
     return View(
         VGroup(
-            Group(
+            VGroup(
+                UItem(
+                    "updates_heading",
+                    style="readonly",
+                    style_sheet=subsection_title_css(),
+                ),
                 Item(
                     "updates_html",
                     show_label=False,
                     style="custom",
                     editor=HTMLEditor(),
                 ),
-                label="Updates available",
-                show_border=True,
                 visible_when="has_updates",
             ),
             Group(
@@ -57,14 +97,16 @@ def make_update_view(update_count=0):
                 show_border=True,
                 visible_when="has_new",
             ),
-            Group(
-                Item(
-                    "failed_channels_html",
-                    show_label=False,
+            VGroup(
+                UItem(
+                    "failed_channel_rows",
                     style="custom",
-                    editor=HTMLEditor(),
+                    editor=ListEditor(
+                        style="custom",
+                        mutable=False,
+                        editor=InstanceEditor(view=_failed_channel_row_view()),
+                    ),
                 ),
-                label="Channels not checked",
                 show_border=True,
                 visible_when="has_failed_channels",
             ),
@@ -75,11 +117,12 @@ def make_update_view(update_count=0):
                 style_sheet=INLINE_STATUS_STYLE_SHEET,
             ),
         ),
-        buttons=[update_all_action, later_action],
+        buttons=[later_action, update_all_action],
         title="Plugin Updates",
         kind="livemodal",
-        width=460,
-        height=340,
+        width=520,
+        height=360,
+        resizable=True,
     )
 
 

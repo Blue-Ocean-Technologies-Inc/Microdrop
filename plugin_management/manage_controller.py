@@ -50,6 +50,7 @@ from .browse_channels_model import BrowseChannelsModel
 from .browse_controller import BrowseChannelsController
 from .browse_view import browse_view
 from .consts import UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE
+from .dialog_styles import html_theme_css
 from .hot_load import capture_dist_top_modules
 from .job_runner import PluginJobRunner
 from .plugin_dependencies import normalize_package_name
@@ -76,6 +77,9 @@ class ManagePluginsController(SafeCancelTableController):
 
     #: Plugin-owned runner for background environment jobs (standalone default).
     job_runner = Instance(PluginJobRunner)
+
+    #: When True (default), ``init`` populates installed rows from conda-meta.
+    auto_load_installed = Bool(True)
 
     #: True once the dialog has closed; guards against late updates/relaunch prompts.
     _closed = Bool(False)
@@ -122,9 +126,12 @@ class ManagePluginsController(SafeCancelTableController):
     # --- lifecycle: wire per-row installed-package Events -----------------
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
+        self.model.details_css = html_theme_css()
         style_icon_toolbar(info.ui.control)
         self._tighten_splitters(info.ui.control)
-        self._load_installed_rows()
+
+        if self.auto_load_installed:
+            self._load_installed_rows()
 
         return True
 
@@ -215,9 +222,14 @@ class ManagePluginsController(SafeCancelTableController):
             error_dialog(parent=None, title="Apply failed", message=str(e))
 
     # --- Install: open the Browse Plugins dialog (a tab per channel) ---
-    def install_plugin(self, info):
+    def _open_browse_for_channel(self, channel_url=""):
+        browse_model = BrowseChannelsModel(jobs=self.model.jobs)
+
+        if channel_url:
+            browse_model.select_channel(channel_url)
+
         browse = BrowseChannelsController(
-            model=BrowseChannelsModel(jobs=self.model.jobs),
+            model=browse_model,
             task=self.task,
             job_runner=self._runner(),
         )
@@ -226,7 +238,12 @@ class ManagePluginsController(SafeCancelTableController):
         # live; refresh so the Installed Packages table reflects it without
         # requiring the user to close and reopen this dialog.
         self.model.refresh()
-        self._load_installed_rows()
+
+        if self.auto_load_installed:
+            self._load_installed_rows()
+
+    def install_plugin(self, info):
+        self._open_browse_for_channel()
 
     # --- Refresh Versions: re-fetch the channel, update the dropdowns ---
     def refresh_versions(self, info):
@@ -238,7 +255,7 @@ class ManagePluginsController(SafeCancelTableController):
 
         def worker():
             try:
-                data = model.do_search_channel()
+                data = model.do_search_channel_with_status()
                 error = None
             except Exception as exc:
                 data = None
@@ -262,12 +279,20 @@ class ManagePluginsController(SafeCancelTableController):
 
             return
 
-        self.model.apply_channel_data(data)
+        by_channel, channel_states = data
+        self.model.apply_channel_data(by_channel, channel_states=channel_states)
 
     def do_close(self, info):
         info.ui.dispose()
 
     # --- per-row installed-package actions -------------------------------
+    @observe("model:installed_rows:items:sign_in")
+    def _on_row_sign_in(self, event):
+        row = event.object
+        QTimer.singleShot(
+            0, lambda url=row.channel_url: self._open_browse_for_channel(url)
+        )
+
     @observe("model:installed_rows:items:open_docs")
     def _on_open_docs(self, event):
         row = event.object

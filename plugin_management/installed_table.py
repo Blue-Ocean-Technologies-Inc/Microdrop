@@ -22,8 +22,13 @@ docs- and upgrade-specific enabled/disabled treatments are defined locally.
 from traitsui.api import TableEditor
 
 # Microdrop style imports.
-from microdrop_style.colors import GREY, INFO_COLOR, SUCCESS_COLOR
-from microdrop_style.icons.icons import ICON_DELETE, ICON_DESCRIPTION
+from microdrop_style.colors import GREY, INFO_COLOR, SUCCESS_COLOR, WARNING_COLOR
+from microdrop_style.icons.icons import (
+    ICON_DELETE,
+    ICON_DESCRIPTION,
+    ICON_LOCK,
+    ICON_WARNING,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.traitsui_qt_helpers import (
@@ -32,11 +37,72 @@ from microdrop_utils.traitsui_qt_helpers import (
     ObjectColumn,
 )
 
+# Local imports.
+from .consts import (
+    INSTALLED_STATE_OFFLINE,
+    INSTALLED_STATE_SIGN_IN_REQUIRED,
+    INSTALLED_STATE_UNKNOWN_SOURCE,
+)
+
 #: Material Symbols Outlined resolves the "upgrade" ligature (no ICON_UPGRADE
 #: constant exists yet — same as ICON_DELETE = "delete").
 ICON_UPGRADE = "upgrade"
 
 _BUSY_TOOLTIP = "Wait for the current plugin change to finish."
+
+
+class SourceColumn(ObjectColumn):
+    """Provenance column showing the short channel name and full URL tooltip."""
+
+    def get_value(self, object):
+        state = getattr(object, "check_state", "")
+        label = getattr(object, "source_label", "") or "Unknown source"
+
+        if state == INSTALLED_STATE_SIGN_IN_REQUIRED:
+            return f"🔒 {label}"
+
+        if state == INSTALLED_STATE_OFFLINE:
+            return f"⚠ {label}"
+
+        if state == INSTALLED_STATE_UNKNOWN_SOURCE:
+            return "Unknown source"
+
+        return label
+
+    def get_text_color(self, object):
+        state = getattr(object, "check_state", "")
+
+        if state in (
+            INSTALLED_STATE_SIGN_IN_REQUIRED,
+            INSTALLED_STATE_OFFLINE,
+            INSTALLED_STATE_UNKNOWN_SOURCE,
+        ):
+            return WARNING_COLOR
+
+        return super().get_text_color(object)
+
+    def get_tooltip(self, object):
+        url = getattr(object, "channel_url", "")
+        state = getattr(object, "check_state", "")
+
+        if state == INSTALLED_STATE_SIGN_IN_REQUIRED:
+            return (
+                f"{url}\nSign in required to check for updates."
+                if url
+                else ("Sign in required to check for updates.")
+            )
+
+        if state == INSTALLED_STATE_OFFLINE:
+            return (
+                f"{url}\nOffline — could not check for updates."
+                if url
+                else ("Offline — could not check for updates.")
+            )
+
+        if state == INSTALLED_STATE_UNKNOWN_SOURCE:
+            return "Could not determine which channel this plugin came from."
+
+        return url
 
 
 class DocColumn(GlyphActionColumn):
@@ -62,10 +128,19 @@ class DocColumn(GlyphActionColumn):
 
 
 class VersionSelectColumn(EnumSelectColumn):
-    """Version dropdown gated while a background plugin job is active."""
+    """Version dropdown gated while a background plugin job is active or the
+    source channel cannot be queried."""
 
     def is_editable(self, object):
-        return not getattr(object, "busy", False)
+        if getattr(object, "busy", False):
+            return False
+
+        state = getattr(object, "check_state", "")
+
+        return state not in (
+            INSTALLED_STATE_SIGN_IN_REQUIRED,
+            INSTALLED_STATE_UNKNOWN_SOURCE,
+        )
 
     def get_text_color(self, object):
         if getattr(object, "busy", False):
@@ -77,36 +152,89 @@ class VersionSelectColumn(EnumSelectColumn):
         if getattr(object, "busy", False):
             return _BUSY_TOOLTIP
 
+        state = getattr(object, "check_state", "")
+
+        if state == INSTALLED_STATE_SIGN_IN_REQUIRED:
+            return "Sign in to view available versions."
+
+        if state == INSTALLED_STATE_UNKNOWN_SOURCE:
+            return "Source channel unknown."
+
         return ""
 
 
 class UpgradeColumn(GlyphActionColumn):
-    """Upgrade glyph: success-green + click-to-fire when the channel offers a
-    newer version; darker grey and inert when already up to date or while a
-    plugin job is active."""
+    """Per-row status/action glyph: upgrade when newer exists, lock (click to
+    sign in) when credentials are required, warning when offline or unknown,
+    and muted check/upgrade when current. Never claims an unchecked row is up
+    to date."""
+
+    def get_value(self, object):
+        state = getattr(object, "check_state", "")
+
+        if state == INSTALLED_STATE_SIGN_IN_REQUIRED:
+            return ICON_LOCK
+
+        if state in (INSTALLED_STATE_OFFLINE, INSTALLED_STATE_UNKNOWN_SOURCE):
+            return ICON_WARNING
+
+        return self.glyph
 
     def get_text_color(self, object):
-        if getattr(object, "busy", False) or not object.upgrade_available():
+        if getattr(object, "busy", False):
             return GREY["dark"]
 
-        return SUCCESS_COLOR
+        state = getattr(object, "check_state", "")
+
+        if state in (INSTALLED_STATE_SIGN_IN_REQUIRED, INSTALLED_STATE_OFFLINE):
+            return WARNING_COLOR
+
+        if state == INSTALLED_STATE_UNKNOWN_SOURCE:
+            return GREY["dark"]
+
+        if object.upgrade_available():
+            return SUCCESS_COLOR
+
+        return GREY["dark"]
 
     def get_tooltip(self, object):
         if getattr(object, "busy", False):
             return _BUSY_TOOLTIP
 
+        state = getattr(object, "check_state", "")
+
+        if state == INSTALLED_STATE_SIGN_IN_REQUIRED:
+            return "Sign in required — click to sign in to this channel"
+
+        if state == INSTALLED_STATE_OFFLINE:
+            return "Offline — could not check for updates"
+
+        if state == INSTALLED_STATE_UNKNOWN_SOURCE:
+            return "Source channel unknown — could not check for updates"
+
         if object.upgrade_available():
             return f"Upgrade to {object.available_versions[0]}"
 
-        return "Already up to date"
+        return "Up to date"
 
     def on_click(self, object):
-        if not getattr(object, "busy", False) and object.upgrade_available():
+        if getattr(object, "busy", False):
+            return
+
+        state = getattr(object, "check_state", "")
+
+        if state == INSTALLED_STATE_SIGN_IN_REQUIRED:
+            object.sign_in = True
+
+            return
+
+        if object.upgrade_available():
             object.upgrade = True
 
 
 class UninstallColumn(GlyphActionColumn):
-    """Uninstall glyph gated while a background plugin job is active."""
+    """Uninstall glyph gated only while a background plugin job is active —
+    always available even when authentication fails or the channel is offline."""
 
     def get_text_color(self, object):
         if getattr(object, "busy", False):
@@ -127,18 +255,19 @@ class UninstallColumn(GlyphActionColumn):
 
 installed_table_editor = TableEditor(
     columns=[
-        ObjectColumn(name="name", label="", editable=False),
-        DocColumn(name="doc_url", label="", glyph=ICON_DESCRIPTION),
+        ObjectColumn(name="name", label="Package", editable=False),
+        SourceColumn(name="source_label", label="Source", editable=False),
         VersionSelectColumn(
-            name="version", label="", values_name="available_versions", width=90
+            name="version", label="Version", values_name="available_versions", width=90
         ),
-        UpgradeColumn(name="dist_name", label="", glyph=ICON_UPGRADE),
-        UninstallColumn(name="manifest_name", label="", glyph=ICON_DELETE),
+        DocColumn(name="doc_url", label="Docs", glyph=ICON_DESCRIPTION),
+        UpgradeColumn(name="dist_name", label="Status", glyph=ICON_UPGRADE),
+        UninstallColumn(name="manifest_name", label="Remove", glyph=ICON_DELETE),
     ],
     editable=True,
     sortable=False,
     auto_size=True,
-    show_column_labels=False,  # glyphs + package name are self-explanatory
+    show_column_labels=True,
     selected="installed_selected",  # drives the details pane
     selection_mode="row",
 )

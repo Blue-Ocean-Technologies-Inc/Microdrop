@@ -24,8 +24,16 @@ from traits.api import Any, Bool, Event, HasTraits, Instance, List, Str, observe
 # Local imports.
 from . import channels, package_installer, plugin_dependencies
 from .browse_model import _DETAILS_CSS, _version_key
-from .consts import PLUGIN_CHANNEL_URL
-from .errors import InstallError
+from .consts import (
+    DEFAULT_CHANNEL_TAB_LABEL,
+    INSTALLED_STATE_CURRENT,
+    INSTALLED_STATE_OFFLINE,
+    INSTALLED_STATE_SIGN_IN_REQUIRED,
+    INSTALLED_STATE_UNKNOWN_SOURCE,
+    INSTALLED_STATE_UPGRADE_AVAILABLE,
+    PLUGIN_CHANNEL_URL,
+)
+from .errors import ChannelAccessError, InstallError
 from .group_manager import PluginGroupManager
 from .jobs_model import PluginJobsModel
 
@@ -55,6 +63,37 @@ def _available_versions(dist_name, channel, current=""):
     return sorted((v for v in versions if v), key=_version_key, reverse=True)
 
 
+def source_display_name(channel_url):
+    """Short human-readable source name for ``channel_url``."""
+    if not channel_url:
+        return "Unknown source"
+
+    normalized = channels.normalize_channel_url(channel_url)
+
+    if normalized == channels.normalize_channel_url(PLUGIN_CHANNEL_URL):
+        return DEFAULT_CHANNEL_TAB_LABEL
+
+    return channels.channel_name(normalized) or normalized
+
+
+#: Human-readable status text per installed-package check state.
+_INSTALLED_STATE_LABELS = {
+    INSTALLED_STATE_CURRENT: "Up to date",
+    INSTALLED_STATE_UPGRADE_AVAILABLE: "Update available",
+    INSTALLED_STATE_SIGN_IN_REQUIRED: "Sign-in required to check for updates",
+    INSTALLED_STATE_OFFLINE: "Offline — could not check for updates",
+    INSTALLED_STATE_UNKNOWN_SOURCE: "Source channel unknown — not checked",
+}
+
+_UNCHECKED_STATES = frozenset(
+    {
+        INSTALLED_STATE_SIGN_IN_REQUIRED,
+        INSTALLED_STATE_OFFLINE,
+        INSTALLED_STATE_UNKNOWN_SOURCE,
+    }
+)
+
+
 class GroupRow(HasTraits):
     """One toggleable plugin group as shown in the dialog."""
 
@@ -82,23 +121,43 @@ class InstalledPackageRow(HasTraits):
     channel_url = Str(PLUGIN_CHANNEL_URL)  # channel the package came from
     doc_url = Str()  # repo/docs URL, "" until the plugin re-releases
 
+    #: Short channel name shown in the Source column.
+    source_label = Str()
+
+    #: Per-row update-check state (current, upgrade_available, sign_in_required,
+    #: offline, unknown_source).
+    check_state = Str(INSTALLED_STATE_CURRENT)
+
     #: True while a plugin job is active; gates per-row mutations.
     busy = Bool(False)
 
     open_docs = Event()
     upgrade = Event()
     uninstall = Event()
+    sign_in = Event()
+
+    def traits_init(self):
+        if not self.source_label:
+            self.source_label = source_display_name(self.channel_url)
+
+    @observe("channel_url")
+    def _sync_source_label(self, event):
+        self.source_label = source_display_name(event.new)
 
     def upgrade_available(self):
         """True when the channel offers a newer version than the installed
         one. ``available_versions`` is newest-first and always contains the
-        current version, so a differing head is exactly 'newer exists'."""
+        current version, so a differing head is exactly 'newer exists'. Never
+        reports an upgrade when the channel could not be checked."""
+        if self.check_state in _UNCHECKED_STATES:
+            return False
+
         return (
             bool(self.available_versions) and self.available_versions[0] != self.version
         )
 
 
-def format_installed_details_html(row):
+def format_installed_details_html(row, stylesheet=""):
     """Styled HTML details for an installed package (shown in the details pane).
     The documentation URL is a real ``<a href>`` the HTMLEditor opens in the
     system browser; every value is HTML-escaped. Reuses the browse panel's CSS
@@ -114,9 +173,23 @@ def format_installed_details_html(row):
     )
     versions = ", ".join(esc(v) for v in row.available_versions) or esc(row.version)
     groups = ", ".join(esc(g) for g in row.group_names) or "—"
+    source_text = esc(row.source_label or source_display_name(row.channel_url))
+
+    if row.channel_url:
+        source_text = (
+            f"{source_text} <span class='meta'>({esc(row.channel_url)})</span>"
+        )
+
+    status_text = _INSTALLED_STATE_LABELS.get(row.check_state, "")
+
+    if row.upgrade_available():
+        status_text = f"Update available ({row.available_versions[0]})"
+
     detail_rows = [
         ("Package", esc(row.dist_name)),
+        ("Source", source_text),
         ("Installed version", esc(row.version)),
+        ("Status", esc(status_text)),
         ("Available versions", versions),
         ("Documentation", doc),
         ("Plugin groups", groups),
@@ -124,9 +197,11 @@ def format_installed_details_html(row):
     row_html = "".join(
         f"<tr><th>{label}</th><td>{value}</td></tr>" for label, value in detail_rows
     )
+    css_text = stylesheet or _DETAILS_CSS
+
     return (
         f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
-        f"<style>{_DETAILS_CSS}</style></head><body>"
+        f"<style>{css_text}</style></head><body>"
         f"<h2>{esc(row.label or row.dist_name)}</h2><table>{row_html}</table>"
         f"</body></html>"
     )
@@ -144,6 +219,9 @@ class ManagePluginsModel(HasTraits):
     #: Row selected in the Installed Packages table + its details-pane HTML.
     installed_selected = Instance(InstalledPackageRow)
     installed_details_text = Str()
+
+    #: Live-palette stylesheet injected by the controller for HTML details.
+    details_css = Str()
 
     #: The Envisage application the Apply reconciles against.
     application = Any()
@@ -190,12 +268,14 @@ class ManagePluginsModel(HasTraits):
         for row in self.installed_rows:
             row.busy = self.busy
 
-    @observe("installed_selected")
+    @observe("installed_selected,details_css")
     def _update_installed_details(self, event):
         """Fill the details pane for the selected installed package (blank when
         nothing is selected)."""
         self.installed_details_text = (
-            format_installed_details_html(self.installed_selected)
+            format_installed_details_html(
+                self.installed_selected, stylesheet=self.details_css
+            )
             if self.installed_selected
             else ""
         )
@@ -289,6 +369,15 @@ class ManagePluginsModel(HasTraits):
                     cache_url
                 )
 
+            avail = _available_versions(dist_name, cache_by_channel[cache_url], current)
+
+            if not channel_url:
+                check_state = INSTALLED_STATE_UNKNOWN_SOURCE
+            elif bool(avail) and avail[0] != current:
+                check_state = INSTALLED_STATE_UPGRADE_AVAILABLE
+            else:
+                check_state = INSTALLED_STATE_CURRENT
+
             row_specs.append(
                 {
                     "name": dist_name,
@@ -297,26 +386,41 @@ class ManagePluginsModel(HasTraits):
                     "manifest_name": manifest_name,
                     "group_names": list(group_names),
                     "version": current,
-                    "available_versions": _available_versions(
-                        dist_name, cache_by_channel[cache_url], current
-                    ),
+                    "available_versions": avail,
                     "channel_url": channel_url,
+                    "source_label": source_display_name(channel_url),
+                    "check_state": check_state,
                     "doc_url": package_installer.documentation_url(dist_name),
                 }
             )
 
         return row_specs
 
-    def apply_channel_data(self, by_channel):
-        """GUI-thread: refresh each row's available versions from freshly
-        fetched per-channel data (the result of ``do_search_channel``)."""
+    def apply_channel_data(self, by_channel, channel_states=None):
+        """GUI-thread: refresh each row's available versions and check state
+        from freshly fetched per-channel data."""
         public = channels.normalize_channel_url(PLUGIN_CHANNEL_URL)
+        states = channel_states or {}
 
         for row in self.installed_rows:
             packages = by_channel.get(row.channel_url or public, ())
             row.available_versions = _available_versions(
                 row.dist_name, packages, row.version
             )
+
+            if not row.channel_url:
+                row.check_state = INSTALLED_STATE_UNKNOWN_SOURCE
+            elif row.channel_url in states:
+                row.check_state = states[row.channel_url]
+            elif (
+                bool(row.available_versions)
+                and row.available_versions[0] != row.version
+            ):
+                row.check_state = INSTALLED_STATE_UPGRADE_AVAILABLE
+            else:
+                row.check_state = INSTALLED_STATE_CURRENT
+
+        self._update_installed_details(None)
 
     # --- worker-thread safe ops (no trait mutation) ---
     def do_install_version(self, dist_name, version, channel_url=None):
@@ -329,13 +433,13 @@ class ManagePluginsModel(HasTraits):
         """Upgrade a package to the latest channel version (upgrade button)."""
         return package_installer.upgrade_package(dist_name, channel_url)
 
-    def do_search_channel(self):
-        """Re-fetch every channel's package list (Refresh Versions). Returns
-        ``{channel_url: packages}``; the controller applies it on the GUI
-        thread. The public channel's failure raises as before; an added
-        channel that cannot be listed contributes its cached list instead."""
+    def do_search_channel_with_status(self):
+        """Re-fetch every channel's package list, returning
+        ``(by_channel, channel_states)`` where ``channel_states`` maps failed
+        added channels to ``sign_in_required`` or ``offline``."""
         public, *added = package_installer.known_channel_urls()
         by_channel = {public: list(package_installer.search_channel(public))}
+        channel_states = {}
 
         for channel_url in added:
             try:
@@ -343,11 +447,31 @@ class ManagePluginsModel(HasTraits):
                     package_installer.search_channel(channel_url)
                 )
 
-            except InstallError as e:
+            except ChannelAccessError as e:
+                logger.warning(
+                    f"could not refresh {channel_url} (sign-in required), "
+                    f"using cache: {e}"
+                )
+                by_channel[channel_url] = package_installer.read_cached_index(
+                    channel_url
+                )
+                channel_states[channel_url] = INSTALLED_STATE_SIGN_IN_REQUIRED
+
+            except (InstallError, OSError) as e:
                 logger.warning(f"could not refresh {channel_url}, using its cache: {e}")
                 by_channel[channel_url] = package_installer.read_cached_index(
                     channel_url
                 )
+                channel_states[channel_url] = INSTALLED_STATE_OFFLINE
+
+        return by_channel, channel_states
+
+    def do_search_channel(self):
+        """Re-fetch every channel's package list (Refresh Versions). Returns
+        ``{channel_url: packages}``; the controller applies it on the GUI
+        thread. The public channel's failure raises as before; an added
+        channel that cannot be listed contributes its cached list instead."""
+        by_channel, _states = self.do_search_channel_with_status()
 
         return by_channel
 

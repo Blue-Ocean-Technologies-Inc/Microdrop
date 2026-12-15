@@ -69,6 +69,13 @@ CHANNEL_ACCESS_OFFLINE = "offline"
 CHANNEL_ACCESS_FETCHING = "fetching"
 CHANNEL_ACCESS_BROWSER_PENDING = "browser_pending"
 
+#: Per-row check states in the Installed Packages table.
+INSTALLED_STATE_CURRENT = "current"
+INSTALLED_STATE_UPGRADE_AVAILABLE = "upgrade_available"
+INSTALLED_STATE_SIGN_IN_REQUIRED = "sign_in_required"
+INSTALLED_STATE_OFFLINE = "offline"
+INSTALLED_STATE_UNKNOWN_SOURCE = "unknown_source"
+
 #: Preferences node of the user's added channels, in their own file
 #: (paths.plugin_channels_file), never the application's preferences.ini.
 PLUGIN_CHANNELS_PREFERENCES_PATH = f"microdrop.{PKG}"
