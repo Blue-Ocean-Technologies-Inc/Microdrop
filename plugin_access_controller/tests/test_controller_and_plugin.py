@@ -10,6 +10,10 @@
 
 """Unit tests for PluginAccessController routing, filtering, and composition."""
 
+# Standard library imports.
+import json
+import logging
+
 # Microdrop package imports.
 from plugin_access_controller.consts import (
     PLUGIN_ACCESS_CREDENTIALS_CHANGED,
@@ -20,7 +24,10 @@ from plugin_access_controller.consts import (
     CredentialsChangedMessage,
     RefreshAccessRequest,
 )
-from plugin_access_controller.controller import PluginAccessController
+from plugin_access_controller.controller import (
+    PluginAccessController,
+    discover_local_channels,
+)
 from plugin_access_controller.plugin import PluginAccessControllerPlugin
 from plugin_access_controller.services.access_store import AccessStore
 from plugin_access_controller.services.channel_access_service import (
@@ -199,3 +206,60 @@ def test_sign_in_keeps_running_grants_without_interim_locked_publish(tmp_path):
         is ChannelEligibility.ALLOWED
     )
     assert [url for url, _gen, _force in scheduled] == [PUBLIC_CHANNEL, PRIVATE_CHANNEL]
+
+
+def test_credential_bearing_urls_never_probed_stored_published_or_logged(
+    tmp_path, caplog
+):
+    secret_a = "user_secret_alpha_999"
+    secret_b = "tok_secret_beta_888"
+    userinfo_url = f"https://alice:{secret_a}@prefix.dev/org/lab"
+    token_path_url = f"https://conda.anaconda.org/t/{secret_b}/org/lab"
+
+    meta_dir = tmp_path / "conda-meta"
+    meta_dir.mkdir()
+    (meta_dir / "a.json").write_text(
+        json.dumps({"name": "pkg-a", "channel": f"{userinfo_url}/noarch"}),
+        encoding="utf-8",
+    )
+    (meta_dir / "b.json").write_text(
+        json.dumps({"name": "pkg-b", "channel": f"{token_path_url}/noarch"}),
+        encoding="utf-8",
+    )
+
+    store_path = tmp_path / "plugin_access.json"
+    published = []
+    scheduled = []
+    service = ChannelAccessService(
+        environment_id="env-local",
+        origin="listener.local",
+        store=AccessStore(path=store_path),
+        probe=_FakeProbe(),
+    )
+    controller = PluginAccessController(
+        environment_id="env-local",
+        origin="listener.local",
+        service=service,
+        discover_channels=lambda: [PUBLIC_CHANNEL, userinfo_url, token_path_url],
+        publish_status=published.append,
+        schedule_probe=lambda url, gen, force: scheduled.append((url, gen, force)),
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        discovered = discover_local_channels(
+            tmp_path, channels_file=tmp_path / "missing.ini"
+        )
+        controller.schedule_recheck()
+        assert controller.execute_probe(userinfo_url) is None
+        assert controller.execute_probe(token_path_url) is None
+
+    assert all(secret_a not in u and secret_b not in u for u in discovered)
+    assert [u for u, _g, _f in scheduled] == [PUBLIC_CHANNEL]
+
+    published_blob = "\n".join(msg.model_dump_json() for msg in published)
+    stored_blob = store_path.read_text(encoding="utf-8") if store_path.is_file() else ""
+
+    for secret in (secret_a, secret_b):
+        assert secret not in published_blob
+        assert secret not in stored_blob
+        assert secret not in caplog.text

@@ -95,6 +95,16 @@ def _with_default_scheme(url):
     return f"https://{url}"
 
 
+def channel_url_carries_credentials(url):
+    """True when ``url`` has user info or an anaconda-style
+    ``/t/<token>/<channel...>`` path — places a secret hides."""
+    parts = urlsplit(_with_default_scheme((url or "").strip()))
+    segments = [segment for segment in parts.path.split("/") if segment]
+    token_path = len(segments) >= 3 and segments[0] == "t"
+
+    return "@" in parts.netloc or token_path
+
+
 def normalize_channel_url(url):
     """Return ``url`` without surrounding whitespace, query, fragment, or
     trailing slashes, with ``https://`` assumed when omitted and scheme/host
@@ -126,10 +136,18 @@ def channel_host(url):
 
 
 def record_channel_url(record):
-    """Normalized channel URL from a conda-meta record, or '' when absent."""
+    """Normalized channel URL from a conda-meta record, or '' when absent or
+    carrying embedded credentials."""
     raw = record.get("channel")
 
     if not raw or not isinstance(raw, str):
+        return ""
+
+    if channel_url_carries_credentials(raw):
+        logger.warning(
+            "ignoring conda-meta channel URL containing embedded credentials"
+        )
+
         return ""
 
     url = raw.strip().rstrip("/")

@@ -41,6 +41,7 @@ from microdrop_utils.plugin_access import get_environment_id
 from microdrop_utils.plugin_sources import (
     ProvenanceError,
     channel_host,
+    channel_url_carries_credentials,
     installed_package_channels,
     normalize_channel_url,
 )
@@ -111,7 +112,11 @@ def discover_local_channels(env_prefix=None, *, channels_file=None):
     except ProvenanceError as error:
         logger.debug(f"could not read installed package channels: {error}")
 
-    normalized = [normalize_channel_url(url) for url in urls if url]
+    normalized = [
+        normalize_channel_url(url)
+        for url in urls
+        if url and not channel_url_carries_credentials(url)
+    ]
 
     return list(dict.fromkeys(normalized))
 
@@ -271,6 +276,11 @@ class PluginAccessController(HasTraits):
 
     def execute_probe(self, channel_url, *, expected_generation=None, force=False):
         """Run one probe on ``self.service`` and publish updated status."""
+        if channel_url_carries_credentials(channel_url):
+            logger.warning("ignoring probe for channel URL with embedded credentials")
+
+            return None
+
         normalized = normalize_channel_url(channel_url)
         updated = self.service.probe_channel(
             normalized,
@@ -294,6 +304,11 @@ class PluginAccessController(HasTraits):
 
     def _enqueue_probe(self, channel_url, *, force=False):
         """Enqueue a probe for ``channel_url`` tagged with current generation."""
+        if channel_url_carries_credentials(channel_url):
+            logger.warning("ignoring enqueue for channel URL with embedded credentials")
+
+            return
+
         normalized = normalize_channel_url(channel_url)
         gen = self.service.host_generation(channel_host(normalized))
 
@@ -309,14 +324,20 @@ class PluginAccessController(HasTraits):
 
     def schedule_recheck(self, channels=None, *, force=False):
         """Schedule probes for locally discovered channels (optionally filtered)."""
-        allowed = self.discover_channels()
+        allowed = [
+            url
+            for url in self.discover_channels()
+            if url and not channel_url_carries_credentials(url)
+        ]
         allowed_set = set(allowed)
 
         if channels:
             targets = [
                 normalize_channel_url(url)
                 for url in channels
-                if normalize_channel_url(url) in allowed_set
+                if url
+                and not channel_url_carries_credentials(url)
+                and normalize_channel_url(url) in allowed_set
             ]
         else:
             targets = allowed

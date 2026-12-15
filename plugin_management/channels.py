@@ -36,6 +36,9 @@ from microdrop_utils.plugin_sources import (
     channel_name as _shared_channel_name,
 )
 from microdrop_utils.plugin_sources import (
+    channel_url_carries_credentials as _shared_carries_credentials,
+)
+from microdrop_utils.plugin_sources import (
     normalize_channel_url as _shared_normalize_channel_url,
 )
 
@@ -114,11 +117,7 @@ def normalize_channel_url(url):
 def _carries_credentials(url):
     """True when ``url`` has user info or an anaconda-style
     ``/t/<token>/<channel...>`` path — places a secret hides."""
-    parts = urlsplit(_with_default_scheme(url.strip()))
-    segments = [segment for segment in parts.path.split("/") if segment]
-    token_path = len(segments) >= 3 and segments[0] == "t"
-
-    return "@" in parts.netloc or token_path
+    return _shared_carries_credentials(url)
 
 
 def validate_channel_url(url, existing):

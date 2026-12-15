@@ -22,6 +22,7 @@ from microdrop_utils.plugin_sources import (
     DEFAULT_PUBLIC_CHANNEL_URL,
     channel_host,
     channel_name,
+    channel_url_carries_credentials,
     normalize_channel_url,
 )
 
@@ -218,6 +219,11 @@ class ChannelAccessService(HasTraits):
         another probe for the same ``(channel, generation)`` is in flight or
         because the host's credential generation advanced before completion.
         """
+        if channel_url_carries_credentials(channel_url):
+            logger.warning("refusing to probe channel URL with embedded credentials")
+
+            return None
+
         normalized = normalize_channel_url(channel_url)
         host = channel_host(normalized)
 
