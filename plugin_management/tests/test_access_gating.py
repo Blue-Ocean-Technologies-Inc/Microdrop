@@ -29,6 +29,7 @@ from plugin_management.group_manager import PluginGroup, PluginGroupManager
 from plugin_management.hot_load import PENDING_VERIFICATION_REASON
 from plugin_management.job_runner import PluginJobRunner
 from plugin_management.jobs_model import PluginJobsModel
+from plugin_management.manage_model import ManagePluginsModel
 
 # Microdrop utils imports.
 from microdrop_utils.deferred_plugins import DeferredPlugin
@@ -269,25 +270,48 @@ def test_blocked_distributions_fails_closed_when_dependencies_unreadable():
     assert "dependency" in blocked["pub-dist"].lower()
 
 
-def test_unchecking_locked_group_saves_false_and_stays_unloaded_on_unlock():
+def test_locked_group_choice_is_frozen_in_both_directions():
     prefs = _MemoryPrefs()
     prefs.data["microdrop.plugin_groups.plugin_group_enabled.priv_g"] = "True"
     gate = _FakeGate(allowed=set())
     manager = _make_manager(gate, prefs)
     app = Application(plugins=[])
 
-    # Uncheck the locked, unloaded group via apply().
-    manager.apply(app, {"priv_g": False})
+    # Neither apply() nor set_user_enabled() writes a locked group's choice.
+    assert manager.apply(app, {"priv_g": False}) == ["priv_g"]
+    assert manager.set_user_enabled(app, "priv_g", False) is False
+    assert manager.persisted_enabled("priv_g") is True
 
-    assert manager.is_loaded("priv_g") is False
+    prefs.data["microdrop.plugin_groups.plugin_group_enabled.priv_g"] = "False"
+
+    assert manager.apply(app, {"priv_g": True}) == ["priv_g"]
+    assert manager.set_user_enabled(app, "priv_g", True) is False
     assert manager.persisted_enabled("priv_g") is False
+    assert prefs.set_calls == []
+    assert manager.is_loaded("priv_g") is False
 
-    # Later sign-in + reconcile must respect the saved False preference.
+    # Signing back in restores the saved choice; reconcile never writes it.
+    prefs.data["microdrop.plugin_groups.plugin_group_enabled.priv_g"] = "True"
     gate.allowed.add("priv-dist")
     summary = manager.reconcile_access(app)
 
-    assert "priv_g" not in summary["loaded"]
-    assert manager.is_loaded("priv_g") is False
+    assert "priv_g" in summary["loaded"]
+    assert manager.is_loaded("priv_g") is True
+    assert prefs.set_calls == []
+
+
+def test_manage_model_leaves_locked_rows_out_of_desired():
+    prefs = _MemoryPrefs()
+    prefs.data["microdrop.plugin_groups.plugin_group_enabled.priv_g"] = "True"
+    gate = _FakeGate(allowed=set())
+    model = ManagePluginsModel(manager=_make_manager(gate, prefs))
+    priv_row = next(row for row in model.rows if row.name == "priv_g")
+
+    priv_row.enabled = False
+
+    assert priv_row.locked is True
+    assert "priv_g" not in model.desired()
+    assert model.desired()["builtin_g"] is True
 
 
 def test_install_from_new_channel_probes_reports_pending_and_loads_on_status():

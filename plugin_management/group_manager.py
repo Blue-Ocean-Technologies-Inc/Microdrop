@@ -263,16 +263,27 @@ class PluginGroupManager(GroupAccessMixin, HasTraits):
 
     def set_user_enabled(self, application, group_name, enabled):
         """Persist the user's enabled choice for ``group_name`` and reconcile
-        runtime load state if authorized."""
+        runtime load state. A locked group's saved choice is frozen, so it is
+        skipped; return False when nothing was saved."""
         group = self.groups.get(group_name)
 
         if group is None:
             logger.warning(f"set_user_enabled: unknown plugin group '{group_name}'")
 
-            return
+            return False
+
+        if not self.is_group_authorized(group_name):
+            logger.info(
+                f"set_user_enabled: group '{group_name}' is locked; "
+                "choice left unchanged"
+            )
+
+            return False
 
         self.preference_store.set(group, bool(enabled))
         self.reconcile_access(application)
+
+        return True
 
     def enable(self, application, group_name, *, persist=True):
         """Resolve the group's plugin specs, add + start them, capture the

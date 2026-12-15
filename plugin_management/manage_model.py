@@ -235,8 +235,9 @@ class ManagePluginsModel(HasTraits):
                 )
 
     def desired(self):
-        """{group_name: enabled} from the current checkbox states."""
-        return {row.name: row.enabled for row in self.rows}
+        """{group_name: enabled} from the current checkbox states; locked rows
+        are left out, their saved choice being frozen until access returns."""
+        return {row.name: row.enabled for row in self.rows if not row.locked}
 
     def apply(self):
         """Commit enable/disable as a live hot-load (no relaunch)."""

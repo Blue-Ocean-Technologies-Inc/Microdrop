@@ -266,35 +266,38 @@ class GroupAccessMixin:
 
     def apply(self, application, desired):
         """Reconcile group load state to ``desired`` ({group_name: bool}),
-        persisting the user's requested state and gating locked groups."""
+        persisting the user's requested state.
+
+        A locked group's saved choice is frozen until access returns, so its
+        entry is neither loaded, unloaded nor saved.
+
+        Returns
+        -------
+        list of str
+            Names of the locked groups skipped.
+        """
         names = list(self.groups.keys())
+        skipped = [
+            name
+            for name in names
+            if name in desired and not self.is_group_authorized(name)
+        ]
+
+        for group_name in skipped:
+            logger.info(f"apply: group '{group_name}' is locked; choice left unchanged")
 
         for group_name in names:
-            if desired.get(group_name):
-                group = self.groups.get(group_name)
+            if group_name in skipped or not desired.get(group_name):
+                continue
 
-                if group is not None and not self.is_group_authorized(group_name):
-                    self.preference_store.set(group, True)
-                    logger.info(
-                        f"apply: group '{group_name}' is locked; saved preference only"
-                    )
-
-                    continue
-
-                if not self.is_loaded(group_name):
-                    self.enable(application, group_name)
+            if not self.is_loaded(group_name):
+                self.enable(application, group_name)
 
         for group_name in reversed(names):
-            if group_name in desired and not desired[group_name]:
-                group = self.groups.get(group_name)
+            if group_name in skipped or desired.get(group_name, True):
+                continue
 
-                if group is not None and not self.is_group_authorized(group_name):
-                    self.preference_store.set(group, False)
-                    logger.info(
-                        f"apply: group '{group_name}' is locked; saved preference only"
-                    )
+            if self.is_loaded(group_name):
+                self.disable(application, group_name)
 
-                    continue
-
-                if self.is_loaded(group_name):
-                    self.disable(application, group_name)
+        return skipped
