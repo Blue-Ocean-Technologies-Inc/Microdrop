@@ -45,7 +45,12 @@ from .consts import (
     INSTALLED_STATE_SIGN_IN_REQUIRED,
     INSTALLED_STATE_UNKNOWN_SOURCE,
 )
-from .dialog_styles import muted_cell_color, readable_severity_color
+from .dialog_styles import (
+    DESKTOP_GLYPH_PX,
+    glyph_font,
+    muted_cell_color,
+    readable_severity_color,
+)
 
 _BUSY_TOOLTIP = "Wait for the current plugin change to finish."
 
@@ -85,7 +90,15 @@ class SourceColumn(ObjectColumn):
         return url
 
 
-class DocColumn(GlyphActionColumn):
+class _PluginGlyphColumn(GlyphActionColumn):
+    """GlyphActionColumn using the unified plugin-dialog desktop glyph size."""
+
+    def traits_init(self):
+        super().traits_init()
+        self.text_font = glyph_font(DESKTOP_GLYPH_PX)
+
+
+class DocColumn(_PluginGlyphColumn):
     """Documentation glyph: greyed + explanatory tooltip when the package has no
     published URL yet (the case until each plugin's next release); opens the
     repo/docs page otherwise (fires ``open_docs``)."""
@@ -143,7 +156,7 @@ class VersionSelectColumn(EnumSelectColumn):
         return ""
 
 
-class UpgradeColumn(GlyphActionColumn):
+class UpgradeColumn(_PluginGlyphColumn):
     """Per-row status/action glyph: upgrade when newer exists, lock (click to
     sign in) when credentials are required, warning when offline or unknown,
     and muted check/upgrade when current. Never claims an unchecked row is up
@@ -218,7 +231,7 @@ class UpgradeColumn(GlyphActionColumn):
             object.upgrade = True
 
 
-class UninstallColumn(GlyphActionColumn):
+class UninstallColumn(_PluginGlyphColumn):
     """Uninstall glyph gated only while a background plugin job is active —
     always available even when authentication fails or the channel is offline."""
 

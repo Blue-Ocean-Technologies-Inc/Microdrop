@@ -28,6 +28,18 @@ from microdrop_style.typography import BODY_TEXT, META, SECTION_TITLE, SUBSECTIO
 
 _ROLE = QtGui.QPalette.ColorRole
 
+#: Unified Material glyph size (px) across all plugin dialogs.
+DESKTOP_GLYPH_PX = 20
+TOUCH_GLYPH_PX = 24
+
+
+def glyph_font(pixel_size=DESKTOP_GLYPH_PX):
+    """Return a Material Symbols ``QFont`` sized in pixels."""
+    font = QtGui.QFont(ICON_FONT_FAMILY)
+    font.setPixelSize(pixel_size)
+
+    return font
+
 
 def current_palette():
     """Return the active application palette, or a default palette when no
@@ -86,7 +98,7 @@ def link_button_css():
     return panel_theme.link_button_style(palette, panel_theme.link_color(palette))
 
 
-def icon_button_css(pixel_size=20):
+def icon_button_css(pixel_size=DESKTOP_GLYPH_PX):
     """Borderless Material-glyph push button (e.g. Refresh, Copy, Overflow)."""
     return panel_theme.icon_button_style(
         current_palette(), pixel_size=pixel_size, selector="QPushButton"
@@ -98,7 +110,7 @@ def _severity_prefix(severity):
     return f"/* severity:{severity} */ " if severity else ""
 
 
-def icon_label_css(severity=None, pixel_size=18):
+def icon_label_css(severity=None, pixel_size=DESKTOP_GLYPH_PX):
     """Non-interactive Material-glyph label in a semantic severity or muted colour."""
     palette = current_palette()
 
@@ -168,7 +180,7 @@ def status_label_css(severity=None):
     )
 
 
-def label_css_for_role(role, severity=None, pixel_size=18):
+def label_css_for_role(role, severity=None, pixel_size=DESKTOP_GLYPH_PX):
     """Return the QSS string for a styled label ``role``."""
     if role == "icon_label":
         return icon_label_css(severity, pixel_size=pixel_size)
@@ -209,7 +221,9 @@ def _make_styled_label(parent, editor, text, role, severity, pixel_size, tooltip
     return label
 
 
-def styled_label(text, role, severity=None, pixel_size=18, tooltip="", **item_kwargs):
+def styled_label(
+    text, role, severity=None, pixel_size=DESKTOP_GLYPH_PX, tooltip="", **item_kwargs
+):
     """Return a TraitsUI ``UItem`` rendering static text or a Material glyph
     with ``style_sheet`` applied (unlike ``traitsui.api.Label``, which skips
     ``item.style_sheet`` in TraitsUI Qt)."""

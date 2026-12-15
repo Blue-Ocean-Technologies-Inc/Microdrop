@@ -30,18 +30,17 @@ from microdrop_application.helpers import is_touch_mode
 # Microdrop style imports.
 from microdrop_style import panel_theme
 from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY
-from microdrop_style.touch_style import (
-    TOUCH_DENSE_ROW_PX,
-    TOUCH_GROWS_PROPERTY,
-    TOUCH_TARGET_PX,
-)
+from microdrop_style.touch_style import TOUCH_GROWS_PROPERTY, TOUCH_TARGET_PX
 
 # Microdrop utils imports.
 from microdrop_utils.icon_toolbar import style_icon_toolbar
 
 # Local imports.
 from .dialog_styles import (
+    DESKTOP_GLYPH_PX,
+    TOUCH_GLYPH_PX,
     banner_style_sheet,
+    glyph_font,
     icon_button_css,
     icon_label_css,
     muted_label_css,
@@ -51,15 +50,15 @@ from .dialog_styles import (
     section_title_css,
     status_label_css,
     subsection_title_css,
-    table_header_css,
 )
+from .dialog_table_touch import TableKeyFilter, apply_tables_touch_theme
 
 #: Desktop glyph button size (px) and glyph font size (px).
 DESKTOP_GLYPH_BUTTON_PX = 28
-DESKTOP_GLYPH_FONT_PX = 20
+DESKTOP_GLYPH_FONT_PX = DESKTOP_GLYPH_PX
 
 #: Touch glyph font size (px) inside a 44x44 target.
-TOUCH_GLYPH_FONT_PX = 24
+TOUCH_GLYPH_FONT_PX = TOUCH_GLYPH_PX
 
 #: Horizontal spacing (px) in tool rows for desktop vs touch mode.
 DESKTOP_TOOL_GAP_PX = 4
@@ -197,65 +196,14 @@ def _rebuild_widget_css(widget, role, touch):
         return status_label_css(severity)
 
     if role == "icon_label":
-        return icon_label_css(severity, pixel_size=18)
+        px = TOUCH_GLYPH_FONT_PX if touch else DESKTOP_GLYPH_FONT_PX
+
+        return icon_label_css(severity, pixel_size=px)
 
     if role == "banner":
         return banner_style_sheet(severity)
 
     return ""
-
-
-class _TableKeyFilter(QtCore.QObject):
-    """Enables Return / Enter / Space keyboard activation on GlyphActionColumn
-    cells in a TraitsUI ``QTableView``."""
-
-    def eventFilter(self, watched, event):
-        if event.type() == QtCore.QEvent.Type.KeyPress and isinstance(
-            watched, QtWidgets.QTableView
-        ):
-            if event.key() in (
-                QtCore.Qt.Key.Key_Return,
-                QtCore.Qt.Key.Key_Enter,
-                QtCore.Qt.Key.Key_Space,
-            ):
-                if self._activate_current_glyph_cell(watched):
-                    return True
-
-        return False
-
-    @staticmethod
-    def _activate_current_glyph_cell(table_view):
-        index = table_view.currentIndex()
-
-        if not index.isValid():
-            return False
-
-        model = table_view.model()
-        editor = getattr(model, "_editor", None)
-
-        if editor is None:
-            return False
-
-        columns = getattr(editor, "columns", None) or []
-        col_idx = index.column()
-
-        if col_idx < 0 or col_idx >= len(columns):
-            return False
-
-        column = columns[col_idx]
-
-        if not hasattr(column, "on_click") or not getattr(column, "glyph", ""):
-            return False
-
-        rows = getattr(editor, "value", None) or []
-        row_idx = index.row()
-
-        if row_idx < 0 or row_idx >= len(rows):
-            return False
-
-        column.on_click(rows[row_idx])
-
-        return True
 
 
 class DialogTouchThemeFilter(QtCore.QObject):
@@ -269,7 +217,7 @@ class DialogTouchThemeFilter(QtCore.QObject):
         self._applying = False
         self._refresh_queued = False
         self._table_defaults = {}
-        self._table_key_filter = _TableKeyFilter(self)
+        self._table_key_filter = TableKeyFilter(self)
 
         self._install_table_key_filters()
         self.refresh()
@@ -389,7 +337,8 @@ class DialogTouchThemeFilter(QtCore.QObject):
 
     @staticmethod
     def _apply_toolbars(control, touch):
-        style_icon_toolbar(control, point_size=18 if touch else 16)
+        px = TOUCH_GLYPH_FONT_PX if touch else DESKTOP_GLYPH_FONT_PX
+        style_icon_toolbar(control, pixel_size=px)
 
         for toolbar in control.findChildren(QtWidgets.QToolBar):
             for action in toolbar.actions():
@@ -410,47 +359,14 @@ class DialogTouchThemeFilter(QtCore.QObject):
                         widget.setMaximumSize(16777215, 16777215)
 
     def _apply_tables(self, control, touch):
-        for table in control.findChildren(QtWidgets.QTableView):
-            table.installEventFilter(self._table_key_filter)
-            vh = table.verticalHeader()
-            hh = table.horizontalHeader()
-            key = id(table)
-
-            if key not in self._table_defaults:
-                self._table_defaults[key] = (
-                    vh.minimumSectionSize(),
-                    vh.defaultSectionSize(),
-                    hh.minimumSectionSize(),
-                )
-
-            if touch:
-                editable = table.editTriggers() != (
-                    QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers
-                )
-                row_h = TOUCH_TARGET_PX if editable else TOUCH_DENSE_ROW_PX
-                vh.setMinimumSectionSize(row_h)
-                vh.setDefaultSectionSize(row_h)
-                hh.setMinimumSectionSize(TOUCH_TARGET_PX)
-
-                model = table.model()
-
-                if model is not None:
-                    for row in range(model.rowCount()):
-                        table.setRowHeight(row, row_h)
-            else:
-                orig_min, orig_default, orig_h_min = self._table_defaults[key]
-                vh.setMinimumSectionSize(orig_min)
-                vh.setDefaultSectionSize(orig_default)
-                hh.setMinimumSectionSize(orig_h_min)
-                table.resizeRowsToContents()
-
-            if table.isSortingEnabled() or hh.isSortIndicatorShown():
-                _set_stylesheet_if_changed(hh, table_header_css(touch=touch))
-
-            table.viewport().update()
+        apply_tables_touch_theme(
+            control, touch, self._table_defaults, self._table_key_filter
+        )
 
     @staticmethod
     def _apply_labels_and_banners(control, touch):
+        glyph_px = TOUCH_GLYPH_FONT_PX if touch else DESKTOP_GLYPH_FONT_PX
+
         for widget in control.findChildren(QtWidgets.QWidget):
             if isinstance(widget, (QtWidgets.QPushButton, QtWidgets.QToolButton)):
                 continue
@@ -468,6 +384,10 @@ class DialogTouchThemeFilter(QtCore.QObject):
                 _set_stylesheet_if_changed(
                     widget, _rebuild_widget_css(widget, role, touch)
                 )
+
+                if role == "icon_label" and isinstance(widget, QtWidgets.QLabel):
+                    if widget.font().pixelSize() != glyph_px:
+                        widget.setFont(glyph_font(glyph_px))
 
 
 def attach_dialog_touch_theme(control, on_refresh=None):

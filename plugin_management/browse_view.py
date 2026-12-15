@@ -52,6 +52,7 @@ from microdrop_utils.traitsui_qt_helpers import EnumSelectColumn, ObjectColumn
 # Local imports.
 from .add_channel_dialog import add_channel_view, make_add_channel_view
 from .dialog_styles import (
+    DESKTOP_GLYPH_PX,
     banner_style_sheet,
     icon_button_css,
     muted_label_css,
@@ -78,7 +79,7 @@ class PackageStatusColumn(ObjectColumn):
         self.editable = False
         self.horizontal_alignment = "center"
         font = QtGui.QFont(ICON_FONT_FAMILY)
-        font.setPixelSize(18)
+        font.setPixelSize(DESKTOP_GLYPH_PX)
         self.text_font = font
 
     def get_value(self, object):

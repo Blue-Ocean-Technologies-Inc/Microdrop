@@ -19,7 +19,7 @@ from microdrop_style.button_styles import ICON_FONT_FAMILY
 ICON_TOOLBAR_POINT_SIZE = 16
 
 
-def style_icon_toolbar(control, point_size=ICON_TOOLBAR_POINT_SIZE):
+def style_icon_toolbar(control, point_size=ICON_TOOLBAR_POINT_SIZE, pixel_size=None):
     """Apply the Material Symbols icon font to every toolbar under ``control``.
 
     Setting the font on a ``QToolBar`` alone does not reach its child
@@ -30,7 +30,12 @@ def style_icon_toolbar(control, point_size=ICON_TOOLBAR_POINT_SIZE):
     if control is None:
         return
 
-    font = QtGui.QFont(ICON_FONT_FAMILY, point_size)
+    font = QtGui.QFont(ICON_FONT_FAMILY)
+
+    if pixel_size is not None:
+        font.setPixelSize(pixel_size)
+    else:
+        font.setPointSize(point_size)
 
     for toolbar in control.findChildren(QtWidgets.QToolBar):
         toolbar.setFont(font)

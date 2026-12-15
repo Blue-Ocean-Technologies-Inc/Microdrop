@@ -235,6 +235,9 @@ class BrowseChannelsController(SafeCancelTableController):
 
         sync_channel_tabs(self._tab_widget, self.model.tabs)
 
+        if self._touch_theme_filter is not None:
+            self._touch_theme_filter.refresh()
+
     @observe(
         "model:tabs,model:tabs:items,model:tabs:items:access_state,"
         "model:tabs:items:availability_state"

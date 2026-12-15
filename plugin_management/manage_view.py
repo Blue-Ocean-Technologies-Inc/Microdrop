@@ -41,6 +41,8 @@ from microdrop_utils.traitsui_qt_helpers import CustomCheckboxColumn, ObjectColu
 
 # Local imports.
 from .dialog_styles import (
+    DESKTOP_GLYPH_PX,
+    glyph_font,
     icon_button_css,
     primary_button_css,
     status_label_css,
@@ -85,9 +87,18 @@ _INSTALLED_HELP = (
     "are offered a relaunch, with the reason."
 )
 
+
+class GroupCheckboxColumn(CustomCheckboxColumn):
+    """Group toggle checkbox using the unified plugin-dialog glyph size."""
+
+    def traits_init(self):
+        super().traits_init()
+        self.text_font = glyph_font(DESKTOP_GLYPH_PX)
+
+
 groups_table = TableEditor(
     columns=[
-        CustomCheckboxColumn(
+        GroupCheckboxColumn(
             name="enabled",
             label="Enabled",
             editable=False,

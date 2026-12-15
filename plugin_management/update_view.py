@@ -48,7 +48,7 @@ def _failed_channel_row_view():
             UItem(
                 "status_glyph",
                 style="readonly",
-                style_sheet=icon_label_css("warning", pixel_size=18),
+                style_sheet=icon_label_css("warning"),
             ),
             UItem(
                 "message",
