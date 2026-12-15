@@ -10,8 +10,11 @@
 
 """Qt-free Traits model holding sanitized channel access status for the UI."""
 
+# Standard library imports.
+from datetime import datetime
+
 # Enthought library imports.
-from traits.api import Any, Bool, Dict, Event, HasTraits, Int, List, Str
+from traits.api import Any, Bool, Dict, Event, HasTraits, Instance, Int, List, Str
 
 # Microdrop package imports.
 from plugin_access_controller.consts import (
@@ -28,6 +31,7 @@ from microdrop_utils.plugin_access_decisions import (
     LOCK_SIGN_IN,
     RETRYABLE_LOCK_KINDS,
 )
+from microdrop_utils.plugin_access_identity import is_older_snapshot, parse_utc
 from microdrop_utils.plugin_sources import (
     channel_host,
     channel_name,
@@ -102,6 +106,9 @@ class PluginAccessModel(HasTraits):
     #: Highest revision applied from backend snapshots.
     revision = Int(0)
 
+    #: When the backend built the applied snapshot; orders equal revisions.
+    checked_at = Instance(datetime)
+
     #: Normalized channel URL -> ChannelStatus.
     channels = Dict(Str, Any)
 
@@ -140,7 +147,11 @@ class PluginAccessModel(HasTraits):
         if message.environment_id != self.environment_id:
             return False
 
-        if message.revision < self.revision:
+        checked_at = parse_utc(message.checked_at)
+
+        if is_older_snapshot(
+            message.revision, checked_at, self.revision, self.checked_at
+        ):
             return False
 
         updated = {}
@@ -156,6 +167,7 @@ class PluginAccessModel(HasTraits):
                 )
 
         self.revision = message.revision
+        self.checked_at = checked_at
         self.initial_probe_complete = bool(message.initial_probe_complete)
         self.channels = updated
         self.status_changed = True

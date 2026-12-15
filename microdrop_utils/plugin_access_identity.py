@@ -51,6 +51,19 @@ def parse_utc(value):
     return parsed.astimezone(timezone.utc)
 
 
+def is_older_snapshot(revision, checked_at, seen_revision, seen_checked_at):
+    """True when a status snapshot predates the one already applied: a lower
+    revision, or the same revision checked earlier (renewals republish at the
+    same revision, and an older one may arrive after a newer one)."""
+    if revision != seen_revision:
+        return revision < seen_revision
+
+    if checked_at is None or seen_checked_at is None:
+        return False
+
+    return checked_at < seen_checked_at
+
+
 def canonical_environment_prefix(env_prefix=None):
     """Return the canonical string path of the active pixi environment."""
     raw = env_prefix if env_prefix is not None else sys.prefix

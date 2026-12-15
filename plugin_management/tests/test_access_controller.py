@@ -401,3 +401,16 @@ def test_unchanged_status_snapshot_queues_no_reconcile_job():
         PLUGIN_ACCESS_STATUS,
     )
     assert len(runner.calls) == 1
+
+
+def test_older_snapshot_of_the_same_revision_is_ignored():
+    model = PluginAccessModel(environment_id="env-local")
+    newer = _status_msg("env-local", 3, ChannelEligibility.ALLOWED)
+    newer.checked_at = "2026-12-15T13:00:00Z"
+    older = _status_msg("env-local", 3, ChannelEligibility.LOCKED)
+
+    assert model.apply_snapshot(newer) is True
+    assert model.apply_snapshot(older) is False
+    assert model.channel_status(PRIVATE_CHANNEL).eligibility is (
+        ChannelEligibility.ALLOWED
+    )

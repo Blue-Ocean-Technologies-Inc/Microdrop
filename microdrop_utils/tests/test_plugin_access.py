@@ -553,3 +553,29 @@ def test_unreadable_requirements_are_read_again(tmp_path):
 
     assert unreadable["reason"] == "Plugin dependency information could not be read."
     assert readable["reason"] == "Requires locked plugin 'priv-plugin'."
+
+
+def test_older_snapshot_of_the_same_revision_is_ignored(tmp_path):
+    gate = _make_gate(tmp_path, _FakeClock())
+
+    def snapshot(checked_at, eligibility):
+        return {
+            "environment_id": "env-local",
+            "origin": "listener.local",
+            "revision": 4,
+            "checked_at": checked_at,
+            "channels": {
+                PRIVATE_CHANNEL: {
+                    "channel_url": PRIVATE_CHANNEL,
+                    "visibility": "private",
+                    "eligibility": eligibility,
+                    "last_validated_utc": "2026-12-15T12:00:00Z",
+                    "valid_until_utc": "2026-12-22T12:00:00Z",
+                }
+            },
+        }
+
+    assert gate.apply_snapshot(snapshot("2026-12-15T12:30:00Z", "allowed")) is True
+    assert gate.apply_snapshot(snapshot("2026-12-15T12:10:00Z", "locked")) is False
+    assert gate.is_distribution_authorized("priv-plugin") is True
+    assert gate.apply_snapshot(snapshot("2026-12-15T12:30:00Z", "locked")) is True

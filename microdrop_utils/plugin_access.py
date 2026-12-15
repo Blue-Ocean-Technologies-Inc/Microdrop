@@ -38,6 +38,8 @@ from .plugin_access_identity import (
     canonical_environment_prefix,
     get_environment_id,
     installation_identity_file,
+    is_older_snapshot,
+    parse_utc,
     utc_now,
 )
 from .plugin_ownership import discover_plugin_spec_ownership
@@ -144,6 +146,7 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
         self._plugin_dists = set()
         self._resolving = set()
         self._access_requests = {}
+        self._checked_at = None
         self.reload_from_disk()
         self.refresh_provenance()
 
@@ -264,7 +267,9 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
         except (TypeError, ValueError):
             return False
 
-        if revision < self.revision:
+        checked_at = parse_utc(data.get("checked_at"))
+
+        if is_older_snapshot(revision, checked_at, self.revision, self._checked_at):
             return False
 
         raw_channels = data.get("channels") or {}
@@ -295,6 +300,7 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
             }
 
         self.revision = revision
+        self._checked_at = checked_at
         self._channels = updated
         self._host_generations = gens
 
