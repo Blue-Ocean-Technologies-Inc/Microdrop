@@ -310,8 +310,15 @@ class ChannelAccessService(HasTraits):
             if status_changed:
                 self.revision += 1
                 self._persist_locked()
-            elif self._renews_private_grant(current, new_status):
-                self._persist_renewal_locked()
+            elif self._renews_private_grant(current, new_status) or (
+                self._validation_unsaved
+            ):
+                # A confirmed sign-in is saved at once: a restart before the
+                # throttled save would otherwise lock the channel.
+                confirmed = current.revalidation_pending and not (
+                    new_status.revalidation_pending
+                )
+                self._persist_renewal_locked(immediately=confirmed)
 
             return new_status
 
@@ -324,14 +331,16 @@ class ChannelAccessService(HasTraits):
             and new_status.last_validated_utc != current.last_validated_utc
         )
 
-    def _persist_renewal_locked(self):
+    def _persist_renewal_locked(self, *, immediately=False):
         """Save a renewed grant without a revision bump, at most once per
-        ``VALIDATION_PERSIST_INTERVAL_S``; ``flush`` saves the rest."""
+        ``VALIDATION_PERSIST_INTERVAL_S`` unless ``immediately`` or the last
+        write failed; ``flush`` saves the rest."""
         self._validation_unsaved = True
+        last = self._persisted_at
         interval = timedelta(seconds=VALIDATION_PERSIST_INTERVAL_S)
+        due = last is None or self.clock() - last >= interval
 
-        if self._persisted_at is None or self.clock() - self._persisted_at >= interval:
-            self._persist_locked()
+        if (immediately or due) and self._persist_locked():
             self.renewals_saved += 1
 
     def flush(self):
@@ -343,7 +352,6 @@ class ChannelAccessService(HasTraits):
     def _evaluate_channel(self, normalized, host, gen, previous):
         """Run anonymous (and, if private, authenticated) probes for one channel."""
         now = self.clock()
-        now_iso = _format_utc(now)
         anon = self.probe.probe_anonymous(normalized)
 
         if anon is AnonymousProbeOutcome.PUBLIC:
@@ -353,7 +361,7 @@ class ChannelAccessService(HasTraits):
                 eligibility=ChannelEligibility.ALLOWED,
                 reason="",
                 generation=gen,
-                last_validated_utc=now_iso,
+                last_validated_utc=_format_utc(now),
                 valid_until_utc=None,
             )
 
@@ -366,14 +374,13 @@ class ChannelAccessService(HasTraits):
         )
 
         if prev_visibility is ChannelVisibility.PUBLIC:
-            return ChannelStatus(
-                channel_url=normalized,
-                visibility=ChannelVisibility.PUBLIC,
-                eligibility=ChannelEligibility.ALLOWED,
-                reason="",
-                generation=previous.generation,
-                last_validated_utc=previous.last_validated_utc,
-                valid_until_utc=None,
+            return previous.model_copy(
+                update={
+                    "channel_url": normalized,
+                    "eligibility": ChannelEligibility.ALLOWED,
+                    "reason": "",
+                    "valid_until_utc": None,
+                }
             )
 
         if prev_visibility is ChannelVisibility.PRIVATE:
@@ -388,12 +395,9 @@ class ChannelAccessService(HasTraits):
 
             return _locked(normalized, ChannelVisibility.PRIVATE, gen, reason)
 
-        return _locked(
-            normalized,
-            ChannelVisibility.UNKNOWN,
-            gen,
-            "Channel visibility could not be verified.",
-        )
+        reason = "Channel visibility could not be verified."
+
+        return _locked(normalized, ChannelVisibility.UNKNOWN, gen, reason)
 
     def _evaluate_private(self, normalized, host, gen, previous, now):
         """Evaluate authenticated access for a channel classified as private."""
@@ -406,7 +410,6 @@ class ChannelAccessService(HasTraits):
             )
 
         auth = self.probe.probe_authenticated(normalized)
-        now_iso = _format_utc(now)
 
         if auth is AuthCheckOutcome.AUTHORIZED:
             grace_s = max(0, int(self.grace_seconds_provider()))
@@ -418,7 +421,7 @@ class ChannelAccessService(HasTraits):
                 eligibility=ChannelEligibility.ALLOWED,
                 reason="",
                 generation=gen,
-                last_validated_utc=now_iso,
+                last_validated_utc=_format_utc(now),
                 valid_until_utc=valid_until,
             )
 
@@ -436,12 +439,9 @@ class ChannelAccessService(HasTraits):
         if not denied and self._within_grace(previous, gen, now):
             return _grace(normalized, previous)
 
-        return _locked(
-            normalized,
-            ChannelVisibility.PRIVATE,
-            gen,
-            f"Sign in to {channel_name(normalized)} on {host}.",
-        )
+        reason = f"Sign in to {channel_name(normalized)} on {host}."
+
+        return _locked(normalized, ChannelVisibility.PRIVATE, gen, reason)
 
     def build_status_message(self, *, initial_probe_complete=True):
         """Return a sanitized ``AccessStatusMessage``, expiring stale grants."""
@@ -460,14 +460,11 @@ class ChannelAccessService(HasTraits):
                         now,
                     )
                 ):
-                    snapshot[url] = ChannelStatus(
-                        channel_url=url,
-                        visibility=ChannelVisibility.PRIVATE,
-                        eligibility=ChannelEligibility.LOCKED,
-                        reason=f"Offline grace expired for {channel_name(url)}.",
-                        generation=status.generation,
-                        last_validated_utc=status.last_validated_utc,
-                        valid_until_utc=status.valid_until_utc,
+                    snapshot[url] = status.model_copy(
+                        update={
+                            "eligibility": ChannelEligibility.LOCKED,
+                            "reason": f"Offline grace expired for {channel_name(url)}.",
+                        }
                     )
                 else:
                     snapshot[url] = status
@@ -483,15 +480,19 @@ class ChannelAccessService(HasTraits):
             )
 
     def _persist_locked(self):
+        """Save the state, leaving a failed write to retry; return success."""
         if not self.environment_id:
-            return
+            return False
 
-        self._persisted_at = self.clock()
-        self._validation_unsaved = False
-        self.store.save(
+        saved = self.store.save(
             self.environment_id,
             self.revision,
             self.host_generations,
             self.channels,
             signed_out_hosts=self._signed_out_hosts,
         )
+
+        self._persisted_at = self.clock() if saved else None
+        self._validation_unsaved = not saved
+
+        return saved

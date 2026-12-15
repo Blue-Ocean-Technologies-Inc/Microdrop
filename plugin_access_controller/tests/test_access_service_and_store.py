@@ -346,6 +346,59 @@ def test_unconfirmed_sign_in_keeps_only_the_original_deadline(tmp_path):
     )
 
 
+def test_confirmed_sign_in_is_saved_at_once(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe()
+    service = _make_service(tmp_path, clock, probe)
+    service.probe_channel(PRIVATE_CHANNEL)
+    service.record_credentials_changed("prefix.dev", generation=1, signed_out=False)
+
+    # The authorised probe seconds later; power is lost before any flush.
+    clock.advance(seconds=5)
+    service.probe_channel(PRIVATE_CHANNEL, force=True)
+    restarted = _make_service(tmp_path, clock, probe)
+    status = restarted.channels[PRIVATE_CHANNEL]
+
+    assert status.eligibility is ChannelEligibility.ALLOWED
+    assert status.revalidation_pending is False
+
+
+class _FailingOnceStore(AccessStore):
+    def __init__(self, **traits):
+        super().__init__(**traits)
+        self.failures = 1
+
+    def save(self, *args, **kwargs):
+        if self.failures:
+            self.failures -= 1
+
+            return False
+
+        return super().save(*args, **kwargs)
+
+
+def test_failed_save_is_retried_at_the_next_probe(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe()
+    service = ChannelAccessService(
+        environment_id="env-test",
+        origin="listener.1",
+        store=_FailingOnceStore(path=tmp_path / "plugin_access.json"),
+        probe=probe,
+        clock=clock,
+        grace_seconds_provider=lambda: 7 * 86400,
+    )
+    service.probe_channel(PRIVATE_CHANNEL)
+
+    clock.advance(minutes=15)
+    renewed = service.probe_channel(PRIVATE_CHANNEL)
+    restarted = _make_service(tmp_path, clock, probe)
+
+    assert restarted.channels[PRIVATE_CHANNEL].valid_until_utc == (
+        renewed.valid_until_utc
+    )
+
+
 def test_restart_requires_an_authorised_probe_after_sign_in(tmp_path):
     clock = _FakeClock()
     probe = _FakeProbe()
