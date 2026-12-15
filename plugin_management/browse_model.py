@@ -84,7 +84,7 @@ from plugin_management.errors import (
 )
 
 # Microdrop style imports.
-from microdrop_style.icons.icons import ICON_EXPAND_LESS, ICON_EXPAND_MORE
+from microdrop_style.icons.icons import ICON_COPY, ICON_EXPAND_LESS, ICON_EXPAND_MORE
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -113,6 +113,8 @@ class BrowsePluginsModel(HasTraits):
 
     #: Search query filtering ``packages`` into ``filtered_packages``.
     search_query = Str()
+    has_search_query = Bool(False)
+    clear_search = Button()
 
     #: Package count label shown beside the search input.
     package_count_label = Str()
@@ -211,6 +213,7 @@ class BrowsePluginsModel(HasTraits):
     #: Header and banner action buttons.
     refresh_channel = Button()
     copy_url = Button()
+    copy_url_glyph = Str(ICON_COPY)
     retry_fetch = Button("Retry")
     cancel_browser_sign_in = Button("Cancel")
     toggle_token_panel = Button()
@@ -323,12 +326,17 @@ class BrowsePluginsModel(HasTraits):
 
         self._refresh_list_visibility()
 
+    @observe("clear_search")
+    def _on_clear_search(self, event):
+        self.search_query = ""
+
     @observe("packages,search_query")
     def _on_packages_or_search_changed(self, event):
         self._apply_search_filter()
 
     def _apply_search_filter(self):
         query = self.search_query.strip().lower()
+        self.has_search_query = bool(query)
 
         if query:
             matched = [pkg for pkg in self.packages if query in pkg.name.lower()]

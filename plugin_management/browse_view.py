@@ -38,7 +38,7 @@ from microdrop_style.colors import INFO_COLOR, SUCCESS_COLOR
 from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY
 from microdrop_style.icons.icons import (
     ICON_CHECK,
-    ICON_COPY,
+    ICON_CLOSE,
     ICON_MORE_VERT,
     ICON_REFRESH,
     ICON_SEARCH,
@@ -134,7 +134,7 @@ def _channel_header_group():
         spring,
         UItem(
             "copy_url",
-            editor=ButtonEditor(label=ICON_COPY),
+            editor=ButtonEditor(label_value="copy_url_glyph"),
             style_sheet=icon_button_css(20),
             tooltip="Copy channel URL",
         ),
@@ -149,6 +149,7 @@ def _channel_header_group():
             "open_menu",
             editor=ButtonEditor(label=ICON_MORE_VERT),
             style_sheet=icon_button_css(20),
+            visible_when="removable",
             tooltip="Channel actions",
         ),
     )
@@ -290,6 +291,13 @@ def _package_browser_group():
         UItem(
             "search_query",
             editor=TextEditor(placeholder="Search plugins…"),
+        ),
+        UItem(
+            "clear_search",
+            editor=ButtonEditor(label=ICON_CLOSE),
+            style_sheet=icon_button_css(20),
+            visible_when="has_search_query",
+            tooltip="Clear search",
         ),
         UItem(
             "package_count_label",

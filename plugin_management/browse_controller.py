@@ -26,7 +26,7 @@ import weakref
 
 # Enthought library imports.
 from pyface.api import GUI
-from pyface.qt import QtWidgets
+from pyface.qt import QtCore, QtWidgets
 from pyface.tasks.api import Task
 from traits.api import Any, Bool, Dict, Instance, observe
 
@@ -39,6 +39,9 @@ from microdrop_application.dialogs.pyface_wrapper import (
 from microdrop_application.dialogs.pyface_wrapper import (
     error as error_dialog,
 )
+
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_CHECK, ICON_COPY, ICON_MORE_VERT
 
 # Microdrop utils imports.
 from microdrop_utils.threaded_progress import CancelHandle
@@ -63,11 +66,11 @@ from .browse_qt_helpers import (
     configure_channel_tab_strip,
     copy_to_clipboard,
     find_channel_tab_widget,
+    find_tab_button_by_glyph,
     show_channel_overflow_menu,
     sync_channel_tabs,
 )
 from .browse_view import add_channel_view
-from .channels import CREDENTIALS_IN_CHANNEL_URL_MESSAGE
 from .dialog_styles import html_theme_css
 from .errors import ChannelAccessError, ChannelNotFoundError
 from .job_runner import PluginJobRunner
@@ -106,6 +109,9 @@ class BrowseChannelsController(SafeCancelTableController):
 
     #: Active CancelHandle per tab id for inline browser sign-in.
     _browser_cancels = Dict()
+
+    #: Generation counter per tab id for reverting the copied-check glyph.
+    _copy_tokens = Dict()
 
     def __requests_default(self):
         return TabRequestRunner(get_tabs=lambda: self.model.tabs)
@@ -238,12 +244,16 @@ class BrowseChannelsController(SafeCancelTableController):
         if self._closed or tab not in self.model.tabs:
             return
 
+        tab_index = self.model.tabs.index(tab)
+        anchor = find_tab_button_by_glyph(
+            self._tab_widget, tab_index, (ICON_MORE_VERT,)
+        )
         show_channel_overflow_menu(
             tab,
             parent=self._control,
-            on_copy_url=lambda t: copy_to_clipboard(t.channel_url),
             on_sign_out=self._sign_out,
             on_remove_channel=self._remove_channel,
+            anchor=anchor,
         )
 
     # --- listing ----------------------------------------------------------
@@ -315,31 +325,23 @@ class BrowseChannelsController(SafeCancelTableController):
 
     def add_channel(self, info):
         """Ask for a channel URL and add a tab for it; the new tab is shown,
-        which lists it. Supports jumping to an already-added channel when the
-        user clicks 'Open existing channel'."""
-        url = ""
+        which lists it. Live validation in the dialog prevents invalid
+        submissions and lets the user jump straight to an existing channel."""
+        entry = ChannelUrlEntry(existing_urls=self.model._added_channel_urls())
+        ui = entry.edit_traits(view=add_channel_view, kind="livemodal")
 
-        while True:
-            entry = ChannelUrlEntry(
-                url=url, existing_urls=self.model._added_channel_urls()
-            )
-            ui = entry.edit_traits(view=add_channel_view, kind="livemodal")
+        if entry.open_existing_requested and entry.normalized_url:
+            self.model.select_channel(entry.normalized_url)
 
-            if entry.open_existing_requested and entry.normalized_url:
-                self.model.select_channel(entry.normalized_url)
+            return
 
-                return
+        if not ui.result:
+            return
 
-            if not ui.result:
-                return
-
-            try:
-                self.model.add_channel(entry.url)
-
-                return
-            except ValueError as e:
-                error_dialog(parent=None, title="Cannot add channel", message=str(e))
-                url = "" if str(e) == CREDENTIALS_IN_CHANNEL_URL_MESSAGE else entry.url
+        try:
+            self.model.add_channel(entry.url)
+        except ValueError as e:
+            error_dialog(parent=None, title="Cannot add channel", message=str(e))
 
     @observe("model:tabs:items:remove_channel")
     def _on_remove_channel(self, event):
@@ -423,8 +425,38 @@ class BrowseChannelsController(SafeCancelTableController):
     def _on_copy_url(self, event):
         tab = event.object
 
-        if tab is not None:
-            copy_to_clipboard(tab.channel_url)
+        if tab is None or tab not in self.model.tabs:
+            return
+
+        copy_to_clipboard(tab.channel_url)
+        tab.copy_url_glyph = ICON_CHECK
+        self._set_copy_button_tooltip(tab, "URL copied")
+
+        token = self._copy_tokens.get(id(tab), 0) + 1
+        self._copy_tokens[id(tab)] = token
+        QtCore.QTimer.singleShot(
+            1500, lambda t=tab, tok=token: self._reset_copy_feedback(t, tok)
+        )
+
+    def _reset_copy_feedback(self, tab, token):
+        if self._closed or self._copy_tokens.get(id(tab)) != token:
+            return
+
+        tab.copy_url_glyph = ICON_COPY
+        self._set_copy_button_tooltip(tab, "Copy channel URL")
+
+    def _set_copy_button_tooltip(self, tab, text):
+        if self._tab_widget is None or tab not in self.model.tabs:
+            return
+
+        tab_index = self.model.tabs.index(tab)
+        button = find_tab_button_by_glyph(
+            self._tab_widget, tab_index, (ICON_COPY, ICON_CHECK)
+        )
+
+        if button is not None:
+            button.setToolTip(text)
+            button.setAccessibleName(text)
 
     @observe("model:tabs:items:cancel_browser_sign_in")
     def _on_cancel_browser_sign_in(self, event):

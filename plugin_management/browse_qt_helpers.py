@@ -193,49 +193,56 @@ def copy_to_clipboard(text):
         clipboard.setText(text or "")
 
 
+def find_tab_button_by_glyph(tab_widget, tab_index, glyphs):
+    """Return the first ``QPushButton`` inside ``tab_widget``'s page
+    ``tab_index`` whose text is in ``glyphs``, or None."""
+    if tab_widget is None or tab_index < 0 or tab_index >= tab_widget.count():
+        return None
+
+    page = tab_widget.widget(tab_index)
+
+    if page is None:
+        return None
+
+    for button in page.findChildren(QtWidgets.QPushButton):
+        if button.text() in glyphs:
+            return button
+
+    return None
+
+
 def show_channel_overflow_menu(
     tab,
     *,
     parent=None,
-    on_copy_url=None,
     on_sign_out=None,
     on_remove_channel=None,
     anchor=None,
 ):
-    """Pop up the overflow (⋮) menu for ``tab``."""
-    menu = QtWidgets.QMenu(parent)
+    """Pop up the overflow menu for ``tab``, anchored to its trigger button."""
+    if not tab.removable:
+        return
 
-    copy_action = menu.addAction("Copy channel URL")
-    copy_action.triggered.connect(
-        lambda _checked=False: (
-            on_copy_url(tab)
-            if on_copy_url is not None
-            else copy_to_clipboard(tab.channel_url)
-        )
+    menu = QtWidgets.QMenu(parent)
+    palette = panel_theme.theme_palette()
+    icon_color = panel_theme.muted_text(palette)
+
+    sign_out_action = menu.addAction(
+        QtGui.QIcon(glyph_pixmap(ICON_LINK_OFF, 18, icon_color)),
+        f"Sign out of {tab.host}…",
+    )
+    sign_out_action.setEnabled(not tab.signing_in)
+
+    if on_sign_out is not None:
+        sign_out_action.triggered.connect(lambda _checked=False: on_sign_out(tab))
+
+    remove_action = menu.addAction(
+        QtGui.QIcon(glyph_pixmap(ICON_PLAYLIST_REMOVE, 18, icon_color)),
+        "Remove channel…",
     )
 
-    if tab.removable:
-        palette = panel_theme.theme_palette()
-        icon_color = panel_theme.muted_text(palette)
-        menu.addSeparator()
-        sign_out_action = menu.addAction(
-            QtGui.QIcon(glyph_pixmap(ICON_LINK_OFF, 18, icon_color)),
-            f"Sign out of {tab.host}…",
-        )
-        sign_out_action.setEnabled(not tab.signing_in)
-
-        if on_sign_out is not None:
-            sign_out_action.triggered.connect(lambda _checked=False: on_sign_out(tab))
-
-        remove_action = menu.addAction(
-            QtGui.QIcon(glyph_pixmap(ICON_PLAYLIST_REMOVE, 18, icon_color)),
-            "Remove channel…",
-        )
-
-        if on_remove_channel is not None:
-            remove_action.triggered.connect(
-                lambda _checked=False: on_remove_channel(tab)
-            )
+    if on_remove_channel is not None:
+        remove_action.triggered.connect(lambda _checked=False: on_remove_channel(tab))
 
     pos = (
         anchor.mapToGlobal(QtCore.QPoint(0, anchor.height()))
