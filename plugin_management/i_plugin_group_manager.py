@@ -47,11 +47,6 @@ class IPluginGroupManager(Interface):
         locked groups skipped, whose saved choice stays unchanged unless
         ``record_locked`` (an install recording its default)."""
 
-    def set_user_enabled(self, application, group_name, enabled) -> bool:
-        """Persist the user's enabled choice for ``group_name`` and load or
-        unload that group only; return False when the group is unknown or
-        locked and nothing was saved."""
-
     def reconcile_access(self, application, *, defer_unload=False) -> dict:
         """Reconcile runtime load state to saved preferences and access policy
         without ever mutating saved preferences."""

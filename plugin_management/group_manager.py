@@ -261,36 +261,6 @@ class PluginGroupManager(GroupAccessMixin, HasTraits):
 
         return self.preference_store.get(group)
 
-    def set_user_enabled(self, application, group_name, enabled):
-        """Persist the user's enabled choice for ``group_name`` and load or
-        unload that group only: other groups follow access changes through
-        the access reconcile, which defers unloads while a protocol runs. A
-        locked group's saved choice is frozen, so it is skipped; return False
-        when nothing was saved."""
-        group = self.groups.get(group_name)
-
-        if group is None:
-            logger.warning(f"set_user_enabled: unknown plugin group '{group_name}'")
-
-            return False
-
-        if not self.is_group_authorized(group_name):
-            logger.info(
-                f"set_user_enabled: group '{group_name}' is locked; "
-                "choice left unchanged"
-            )
-
-            return False
-
-        self.preference_store.set(group, bool(enabled))
-
-        if enabled:
-            self.enable(application, group_name, persist=False)
-        else:
-            self.disable(application, group_name, persist=False)
-
-        return True
-
     def enable(self, application, group_name, *, persist=True):
         """Resolve the group's plugin specs, add + start them, capture the
         services they register, and run the optional post-enable publish.

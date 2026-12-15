@@ -144,7 +144,7 @@ def test_preference_preserved_through_lock_and_unlock():
     app = Application(plugins=[])
 
     # User enables private group -> preference written and group loads.
-    manager.set_user_enabled(app, "priv_g", True)
+    manager.apply(app, {"priv_g": True})
 
     assert manager.persisted_enabled("priv_g") is True
     assert manager.is_loaded("priv_g") is True
@@ -168,21 +168,30 @@ def test_preference_preserved_through_lock_and_unlock():
     assert len(prefs.set_calls) == writes_before
 
 
-def test_toggling_a_group_never_unloads_another_locked_group():
+def test_applying_a_toggle_never_unloads_a_group_whose_grace_expired():
     prefs = _MemoryPrefs()
     gate = _FakeGate(allowed={"priv-dist"})
-    manager = _make_manager(gate, prefs)
     app = Application(plugins=[])
+    model = ManagePluginsModel(manager=_make_manager(gate, prefs), application=app)
+    model.apply()
 
-    manager.set_user_enabled(app, "priv_g", True)
+    assert model.manager.is_loaded("priv_g") is True
 
-    # The gate's grace deadline passes: only the access reconcile, which
-    # defers while a protocol runs, may unload the private group.
+    # The gate's grace deadline passes with the dialog open: only the access
+    # reconcile, which defers while a protocol runs, may unload the group,
+    # whether or not the rows have seen the lock yet.
     gate.allowed.clear()
-    manager.set_user_enabled(app, "builtin_g", False)
 
-    assert manager.is_loaded("priv_g") is True
-    assert manager.is_loaded("builtin_g") is False
+    for refresh_rows in (False, True):
+        if refresh_rows:
+            model.refresh_lock_states()
+
+        builtin_row = next(row for row in model.rows if row.name == "builtin_g")
+        builtin_row.enabled = not builtin_row.enabled
+        model.apply()
+
+        assert model.manager.is_loaded("priv_g") is True
+        assert model.manager.is_loaded("builtin_g") is builtin_row.enabled
 
 
 def test_builtin_exempt_and_dependents_blocked():
@@ -227,7 +236,7 @@ def test_protocol_deferral_keeps_locked_group_running_until_idle():
     manager = _make_manager(gate, prefs)
     app = Application(plugins=[])
 
-    manager.set_user_enabled(app, "priv_g", True)
+    manager.apply(app, {"priv_g": True})
     assert manager.is_loaded("priv_g") is True
 
     # Lock arrives while protocol is running -> defer unload.
@@ -294,15 +303,13 @@ def test_locked_group_choice_is_frozen_in_both_directions():
     manager = _make_manager(gate, prefs)
     app = Application(plugins=[])
 
-    # Neither apply() nor set_user_enabled() writes a locked group's choice.
+    # apply() never writes a locked group's choice.
     assert manager.apply(app, {"priv_g": False}) == ["priv_g"]
-    assert manager.set_user_enabled(app, "priv_g", False) is False
     assert manager.persisted_enabled("priv_g") is True
 
     prefs.data["microdrop.plugin_groups.plugin_group_enabled.priv_g"] = "False"
 
     assert manager.apply(app, {"priv_g": True}) == ["priv_g"]
-    assert manager.set_user_enabled(app, "priv_g", True) is False
     assert manager.persisted_enabled("priv_g") is False
     assert prefs.set_calls == []
     assert manager.is_loaded("priv_g") is False
