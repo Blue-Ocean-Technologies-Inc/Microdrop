@@ -22,6 +22,7 @@ from pyface.qt import QtGui, QtWidgets
 from microdrop_style import colour_roles, panel_theme
 from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY, TEXT_FONT_FAMILY
 from microdrop_style.palette_helpers import css, with_alpha
+from microdrop_style.touch_style import touch_glyph_path
 from microdrop_style.typography import BODY_TEXT, META, SECTION_TITLE, SUBSECTION_TITLE
 
 _ROLE = QtGui.QPalette.ColorRole
@@ -174,6 +175,40 @@ def banner_style_sheet(severity=None, selector="QWidget#status_banner"):
         f"{selector} {{"
         f" background-color: {fill}; border: 1px solid {border};"
         " border-radius: 6px; }"
+    )
+
+
+def table_header_css(touch=False):
+    """Palette-aware header styling with the sort indicator at center right."""
+    palette = current_palette()
+    bg = css(panel_theme.card_fill(palette))
+    border = css(panel_theme.card_border(palette))
+    text = css(palette.color(_ROLE.Text))
+    arrow = panel_theme.muted_text(palette).name()
+    up_url = touch_glyph_path("chevron_up", arrow)
+    down_url = touch_glyph_path("chevron_down", arrow)
+    pad = "8px 26px 8px 8px" if touch else "4px 22px 4px 8px"
+    arrow_px = 14 if touch else 12
+    inset = 5 if touch else 4
+
+    return (
+        "QHeaderView::section {"
+        f" padding: {pad};"
+        " border: none;"
+        f" border-right: 1px solid {border};"
+        f" border-bottom: 1px solid {border};"
+        f" background-color: {bg};"
+        f" color: {text};"
+        " }"
+        " QHeaderView::up-arrow, QHeaderView::down-arrow {"
+        " subcontrol-origin: padding;"
+        " subcontrol-position: center right;"
+        f" right: {inset}px;"
+        f" width: {arrow_px}px;"
+        f" height: {arrow_px}px;"
+        " }"
+        f" QHeaderView::up-arrow {{ image: url({up_url}); }}"
+        f" QHeaderView::down-arrow {{ image: url({down_url}); }}"
     )
 
 

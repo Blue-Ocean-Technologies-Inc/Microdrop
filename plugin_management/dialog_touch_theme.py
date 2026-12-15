@@ -48,6 +48,7 @@ from .dialog_styles import (
     section_title_css,
     status_label_css,
     subsection_title_css,
+    table_header_css,
 )
 
 #: Desktop glyph button size (px) and glyph font size (px).
@@ -400,6 +401,12 @@ class DialogTouchThemeFilter(QtCore.QObject):
                 vh.setDefaultSectionSize(orig_default)
                 hh.setMinimumSectionSize(orig_h_min)
                 table.resizeRowsToContents()
+
+            if table.isSortingEnabled() or hh.isSortIndicatorShown():
+                header_css = table_header_css(touch=touch)
+
+                if hh.styleSheet() != header_css:
+                    hh.setStyleSheet(header_css)
 
             table.viewport().update()
 
