@@ -47,7 +47,7 @@ class BrowseAuthMixin:
     def _after_credential_removed(self, tab):
         """Clear host sign-in immediately, then re-fetch ``tab``."""
         self._clear_host_authentication(tab.host)
-        self._load(tab, message=f"Refreshing {tab.channel_name}…")
+        self._load(tab, message=f"Refreshing {tab.title}…")
 
     @observe("model:tabs:items:sign_out")
     def _on_sign_out(self, event):
