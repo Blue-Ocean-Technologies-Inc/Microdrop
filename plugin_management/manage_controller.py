@@ -27,7 +27,6 @@ import webbrowser
 # Enthought library imports.
 from pyface.api import GUI
 from pyface.qt.QtCore import QTimer
-from pyface.qt.QtWidgets import QPushButton, QSplitter, QWidget
 from pyface.tasks.api import Task
 from traits.api import Any, Bool, Button, Instance, Int, Str, observe
 
@@ -57,7 +56,12 @@ from .dialog_styles import html_theme_css
 from .dialog_touch_theme import attach_dialog_touch_theme
 from .hot_load import capture_dist_top_modules
 from .job_runner import PluginJobRunner
-from .plugin_dependencies import normalize_package_name
+from .manage_qt_helpers import (
+    dependency_labels,
+    sync_details_tooltip,
+    tighten_splitters,
+    uninstall_with_deps_message,
+)
 from .relaunch import finish_change
 
 # Logger import.
@@ -146,7 +150,7 @@ class ManagePluginsController(SafeCancelTableController):
         self._touch_theme_filter = attach_dialog_touch_theme(
             self._control, on_refresh=self._on_touch_or_palette_refresh
         )
-        self._sync_details_tooltip()
+        sync_details_tooltip(self._control, self.details_shown)
 
         if self.auto_load_installed:
             self._load_installed_rows()
@@ -225,34 +229,10 @@ class ManagePluginsController(SafeCancelTableController):
         self.details_btn_label = (
             ICON_CHEVRON_RIGHT if self.details_shown else ICON_CHEVRON_LEFT
         )
-        self._sync_details_tooltip()
-
-    def _sync_details_tooltip(self):
-        if self._control is None:
-            return
-
-        tip = "Hide details" if self.details_shown else "Show details"
-
-        for button in self._control.findChildren(QPushButton):
-            if button.toolTip() in ("Show details", "Hide details"):
-                button.setToolTip(tip)
-                button.setAccessibleName(tip)
+        sync_details_tooltip(self._control, self.details_shown)
 
     def _tighten_splitters(self, control):
-        """Shrink the Installed Packages HSplit divider and zero the pane inner
-        margins so the collapse button sits flush with an even, minimal gap on
-        both sides."""
-        if control is None:
-            return
-        for splitter in control.findChildren(QSplitter):
-            splitter.setHandleWidth(INSTALLED_SPLIT_GAP)
-            for i in range(splitter.count()):
-                pane = splitter.widget(i)
-                for widget in [pane, *pane.findChildren(QWidget)]:
-                    layout = widget.layout()
-                    if layout is not None:
-                        layout.setContentsMargins(0, 0, 0, 0)
-                        layout.setSpacing(INSTALLED_SPLIT_GAP)
+        tighten_splitters(control, INSTALLED_SPLIT_GAP)
 
     # --- Apply: live hot-load, no relaunch ---
     @observe("apply_groups")
@@ -442,20 +422,6 @@ class ManagePluginsController(SafeCancelTableController):
             on_relaunch_needed=self._relaunch_if_open(),
         )
 
-    def _dependency_labels(self, dependencies):
-        """Display labels for ``dependencies`` (``{pkg_name: version}``),
-        falling back to the package name."""
-        by_norm = {}
-
-        for _, dep_label, dep_dist, _ in self.model.installed_plugins():
-            by_norm.setdefault(normalize_package_name(dep_dist), []).append(dep_label)
-
-        return [
-            dep_label or pkg_name
-            for pkg_name in dependencies
-            for dep_label in by_norm.get(normalize_package_name(pkg_name), (pkg_name,))
-        ]
-
     @observe("model:installed_rows:items:uninstall")
     def _on_uninstall(self, event):
         if getattr(self.model, "busy", False):
@@ -482,18 +448,11 @@ class ManagePluginsController(SafeCancelTableController):
 
             keep = None
         else:
-            dep_labels = self._dependency_labels(dependencies)
-            items = "".join(f"<li>{_esc(dep)}</li>" for dep in dep_labels)
+            dep_labels = dependency_labels(self.model.installed_plugins(), dependencies)
             choice = choose(
                 parent=None,
                 title="Uninstall Plugin?",
-                message=(
-                    f"Uninstalling <b>{_esc(label)}</b> will also remove the "
-                    f"following plugin(s) installed as its dependencies:"
-                    f"<ul>{items}</ul>"
-                    f"Choose whether to uninstall only <b>{_esc(label)}</b> "
-                    f"and keep the others, or uninstall all of them."
-                ),
+                message=uninstall_with_deps_message(label, dep_labels),
                 choices=(UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE),
                 cancel=True,
             )

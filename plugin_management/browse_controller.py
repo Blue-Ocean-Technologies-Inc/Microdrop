@@ -21,12 +21,11 @@ mutated on the GUI thread only). The token is taken out of its field before
 the worker starts and is never put into a message here."""
 
 # Standard library imports.
-import threading
 import weakref
 
 # Enthought library imports.
 from pyface.api import GUI
-from pyface.qt import QtCore, QtWidgets
+from pyface.qt import QtCore
 from pyface.tasks.api import Task
 from traits.api import Any, Bool, Dict, Instance, observe
 
@@ -44,11 +43,11 @@ from microdrop_application.dialogs.pyface_wrapper import (
 from microdrop_style.icons.icons import ICON_CHECK, ICON_COPY, ICON_MORE_VERT
 
 # Microdrop utils imports.
-from microdrop_utils.threaded_progress import CancelHandle
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
 from . import package_installer
+from .browse_auth_mixin import BrowseAuthMixin
 from .browse_channels_model import ChannelUrlEntry
 from .browse_messages import (
     consent_html as _consent_html,
@@ -67,7 +66,9 @@ from .browse_qt_helpers import (
     configure_channel_tab_strip,
     copy_to_clipboard,
     find_channel_tab_widget,
+    find_install_button,
     find_tab_button_by_glyph,
+    set_tab_button_tooltip,
     show_channel_overflow_menu,
     sync_channel_tabs,
 )
@@ -85,7 +86,7 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
-class BrowseChannelsController(SafeCancelTableController):
+class BrowseChannelsController(BrowseAuthMixin, SafeCancelTableController):
     """Lists each channel tab, installs from the shown one, and adds,
     removes and signs in to channels (``model`` is a BrowseChannelsModel)."""
 
@@ -191,16 +192,8 @@ class BrowseChannelsController(SafeCancelTableController):
     def _find_install_button(self):
         """Locate the footer Install QPushButton so its label tracks the
         selected package version."""
-        if self._control is None:
-            return
-
-        for box in self._control.findChildren(QtWidgets.QDialogButtonBox):
-            for btn in box.buttons():
-                if btn.text().startswith("Install"):
-                    self._install_button = btn
-                    self._sync_install_button_label()
-
-                    return
+        self._install_button = find_install_button(self._control)
+        self._sync_install_button_label()
 
     def _sync_install_button_label(self):
         if self._install_button is not None:
@@ -317,22 +310,6 @@ class BrowseChannelsController(SafeCancelTableController):
         data, stale = result
         tab.set_packages(data, stale)  # GUI thread
 
-    def _after_sign_in(self, tab, result):
-        """Mark the tab as explicitly signed in before applying fetched rows."""
-        tab.authenticated = True
-        self._after_fetch(tab, result)
-
-    def _clear_host_authentication(self, host):
-        """Clear confirmed sign-in on every tab sharing ``host``."""
-        for sibling in self.model.tabs:
-            if sibling.host == host:
-                sibling.authenticated = False
-
-    def _after_credential_removed(self, tab):
-        """Clear host sign-in immediately, then re-fetch ``tab``."""
-        self._clear_host_authentication(tab.host)
-        self._load(tab, message=f"Refreshing {tab.channel_name}…")
-
     def _fetch_failed(self, tab, e):
         if isinstance(e, ChannelAccessError):
             tab.show_access_error()
@@ -398,52 +375,6 @@ class BrowseChannelsController(SafeCancelTableController):
 
         self._runner().submit_channel_cleanup(prefs, post_cleanup=drop_cache)
 
-    @observe("model:tabs:items:sign_in")
-    def _on_sign_in(self, event):
-        GUI.invoke_later(self._sign_in, event.object)
-
-    def _sign_in(self, tab):
-        """Sign in with the typed token on a worker, then list the channel
-        again; a refused token asks again."""
-        token = tab.take_token()
-
-        if not token:
-            information(
-                parent=None,
-                title="No token",
-                message="Paste the access token for this channel first.",
-            )
-
-            return
-
-        self._run_tab_request(
-            tab,
-            lambda: tab.do_sign_in(token),
-            message=f"Signing in to {tab.title}…",
-            on_success=lambda result: self._after_sign_in(tab, result),
-            on_error=lambda e: self._sign_in_failed(tab, e),
-            droppable=False,
-        )
-
-    def _sign_in_failed(self, tab, e, by_browser=False):
-        if isinstance(e, ChannelAccessError):
-            tab.show_access_error(
-                after_sign_in=not by_browser, after_browser_sign_in=by_browser
-            )
-
-            return
-
-        if isinstance(e, ChannelNotFoundError):
-            tab.show_not_found(str(e))
-
-            return
-
-        error_dialog(parent=None, title="Sign-in failed", message=str(e))
-
-    @observe("model:tabs:items:sign_in_with_browser")
-    def _on_sign_in_with_browser(self, event):
-        GUI.invoke_later(self._sign_in_with_browser, event.object)
-
     @observe("model:tabs:items:refresh_channel,model:tabs:items:retry_fetch")
     def _on_tab_refresh(self, event):
         tab = event.object
@@ -479,135 +410,9 @@ class BrowseChannelsController(SafeCancelTableController):
         if self._tab_widget is None or tab not in self.model.tabs:
             return
 
-        tab_index = self.model.tabs.index(tab)
-        button = find_tab_button_by_glyph(
-            self._tab_widget, tab_index, (ICON_COPY, ICON_CHECK)
+        set_tab_button_tooltip(
+            self._tab_widget, self.model.tabs.index(tab), (ICON_COPY, ICON_CHECK), text
         )
-
-        if button is not None:
-            button.setToolTip(text)
-            button.setAccessibleName(text)
-
-    @observe("model:tabs:items:paste_token")
-    def _on_paste_token(self, event):
-        tab = event.object
-
-        if tab is None or tab.signing_in:
-            return
-
-        clipboard = QtWidgets.QApplication.clipboard()
-
-        if clipboard is not None:
-            text = clipboard.text().strip()
-
-            if text:
-                tab.token = text
-
-    @observe("model:tabs:items:show_token_field,model:tabs:items:metadata_expanded")
-    def _on_disclosure_toggled(self, event):
-        tab = event.object
-
-        if self._closed or self._tab_widget is None or tab not in self.model.tabs:
-            return
-
-        GUI.invoke_later(self._sync_disclosure_tooltips, tab)
-
-    def _sync_disclosure_tooltips(self, tab):
-        if self._closed or self._tab_widget is None or tab not in self.model.tabs:
-            return
-
-        tab_index = self.model.tabs.index(tab)
-        page = self._tab_widget.widget(tab_index)
-
-        if page is None:
-            return
-
-        token_tip = "Hide access token" if tab.show_token_field else "Show access token"
-        meta_tip = (
-            "Hide package metadata"
-            if tab.metadata_expanded
-            else "Show package metadata"
-        )
-
-        for button in page.findChildren(QtWidgets.QPushButton):
-            tip = button.toolTip()
-
-            if tip in ("Show access token", "Hide access token"):
-                button.setToolTip(token_tip)
-                button.setAccessibleName(token_tip)
-            elif tip in ("Show package metadata", "Hide package metadata"):
-                button.setToolTip(meta_tip)
-                button.setAccessibleName(meta_tip)
-
-    @observe("model:tabs:items:cancel_browser_sign_in")
-    def _on_cancel_browser_sign_in(self, event):
-        tab = event.object
-        handle = self._browser_cancels.pop(id(tab), None)
-
-        if handle is not None:
-            handle.cancel()
-
-        tab.browser_sign_in_pending = False
-
-    def _sign_in_with_browser(self, tab):
-        """Sign in to the tab's host in the browser on a background thread,
-        showing an inline 'Finish signing in in your browser' banner with
-        Cancel instead of blocking the window."""
-        cancel = CancelHandle()
-        self._browser_cancels[id(tab)] = cancel
-        tab.browser_sign_in_pending = True
-
-        def worker():
-            try:
-                result = tab.do_sign_in_with_browser(cancel=cancel)
-                error = None
-            except Exception as exc:
-                result = None
-                error = exc
-
-            GUI.invoke_later(self._finish_browser_sign_in, tab, cancel, result, error)
-
-        threading.Thread(
-            target=worker, name="plugin-browser-sign-in", daemon=True
-        ).start()
-
-    def _finish_browser_sign_in(self, tab, cancel, result, error):
-        if self._browser_cancels.get(id(tab)) is cancel:
-            self._browser_cancels.pop(id(tab), None)
-
-        if self._closed or tab not in self.model.tabs:
-            return
-
-        tab.browser_sign_in_pending = False
-
-        if cancel.cancelled:
-            self._after_late_browser_sign_in(tab, result)
-
-            return
-
-        if error is not None:
-            self._sign_in_failed(tab, error, by_browser=True)
-
-            return
-
-        if result is not None:
-            self._after_sign_in(tab, result)
-
-    def _after_late_browser_sign_in(self, tab, result):
-        """GUI thread: quietly reconcile a browser sign-in that beat Cancel."""
-        if result is None:
-            return
-
-        data, stale = result
-
-        if data is not None:
-            tab.set_packages(data, stale)
-        else:
-            tab.mark_for_reload()
-
-    @observe("model:tabs:items:sign_out")
-    def _on_sign_out(self, event):
-        GUI.invoke_later(self._sign_out, event.object)
 
     def _sign_out(self, tab):
         """After confirming, remove the credential of the tab's host on a

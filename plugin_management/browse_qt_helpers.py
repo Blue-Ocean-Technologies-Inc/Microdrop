@@ -199,6 +199,50 @@ def copy_to_clipboard(text):
         clipboard.setText(text or "")
 
 
+def read_clipboard_text():
+    """Return stripped text from the system clipboard, or an empty string."""
+    clipboard = QtWidgets.QApplication.clipboard()
+
+    return clipboard.text().strip() if clipboard is not None else ""
+
+
+def find_install_button(control):
+    """Return the footer Install ``QPushButton`` under ``control``, or None."""
+    if control is None:
+        return None
+
+    for box in control.findChildren(QtWidgets.QDialogButtonBox):
+        for btn in box.buttons():
+            if btn.text().startswith("Install"):
+                return btn
+
+    return None
+
+
+def sync_tab_disclosure_tooltips(tab_widget, tab_index, show_token, metadata_expanded):
+    """Update token and metadata disclosure button tooltips and accessible names."""
+    if tab_widget is None or tab_index < 0 or tab_index >= tab_widget.count():
+        return
+
+    page = tab_widget.widget(tab_index)
+
+    if page is None:
+        return
+
+    token_tip = "Hide access token" if show_token else "Show access token"
+    meta_tip = "Hide package metadata" if metadata_expanded else "Show package metadata"
+
+    for button in page.findChildren(QtWidgets.QPushButton):
+        tip = button.toolTip()
+
+        if tip in ("Show access token", "Hide access token"):
+            button.setToolTip(token_tip)
+            button.setAccessibleName(token_tip)
+        elif tip in ("Show package metadata", "Hide package metadata"):
+            button.setToolTip(meta_tip)
+            button.setAccessibleName(meta_tip)
+
+
 def find_tab_button_by_glyph(tab_widget, tab_index, glyphs):
     """Return the first ``QPushButton`` inside ``tab_widget``'s page
     ``tab_index`` whose text is in ``glyphs``, or None."""
@@ -215,6 +259,15 @@ def find_tab_button_by_glyph(tab_widget, tab_index, glyphs):
             return button
 
     return None
+
+
+def set_tab_button_tooltip(tab_widget, tab_index, glyphs, text):
+    """Update the tooltip and accessible name of a glyph button on ``tab_index``."""
+    button = find_tab_button_by_glyph(tab_widget, tab_index, glyphs)
+
+    if button is not None:
+        button.setToolTip(text)
+        button.setAccessibleName(text)
 
 
 def show_channel_overflow_menu(
