@@ -43,7 +43,7 @@ from microdrop_utils.traitsui_qt_helpers import (
 )
 
 # Local imports.
-from .access_model import locked_choice_tooltip
+from .access_model import locked_choice_tooltip, pending_tooltip_for_channel
 from .dialog_styles import (
     DESKTOP_GLYPH_PX,
     glyph_font,
@@ -121,6 +121,9 @@ class GroupCheckboxColumn(CustomCheckboxColumn):
 
     def get_tooltip(self, object):
         name = getattr(object, "label", "") or getattr(object, "name", "group")
+
+        if getattr(object, "lock_pending", False):
+            return pending_tooltip_for_channel(getattr(object, "channel_url", ""))
 
         if getattr(object, "locked", False):
             return locked_choice_tooltip(name, getattr(object, "enabled", False))

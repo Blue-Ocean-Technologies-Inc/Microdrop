@@ -90,6 +90,10 @@ class GroupRow(HasTraits):
     label = Str()
     enabled = Bool(False)
     locked = Bool(False)
+
+    #: True while the lock only waits for the channel's access check.
+    lock_pending = Bool(False)
+
     lock_tooltip = Str()
     channel_url = Str()
     sign_in = Event()
@@ -126,6 +130,9 @@ class InstalledPackageRow(HasTraits):
 
     #: True when the package's private source channel is currently locked.
     locked = Bool(False)
+
+    #: True while the lock only waits for the channel's access check.
+    lock_pending = Bool(False)
 
     #: Tooltip explaining why the package is locked and which channel to sign in to.
     lock_tooltip = Str()

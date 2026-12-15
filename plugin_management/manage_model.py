@@ -143,45 +143,53 @@ class ManagePluginsModel(HasTraits):
             (r for r in self.installed_rows if r.dist_name == keep), None
         )
 
-    def _build_rows(self):
+    def _group_lock_state(self, group):
+        """Return the lock traits of ``group``'s row: ``locked``,
+        ``lock_pending``, ``lock_tooltip`` and ``channel_url``."""
+        authorized = (
+            self.manager.is_group_authorized(group.name)
+            if hasattr(self.manager, "is_group_authorized")
+            else True
+        )
+
+        if authorized:
+            return {
+                "locked": False,
+                "lock_pending": False,
+                "lock_tooltip": "",
+                "channel_url": "",
+            }
+
         gate = getattr(self.manager, "access_gate", None)
-        rows = []
+        reason = (
+            self.manager.group_lock_reason(group.name)
+            if hasattr(self.manager, "group_lock_reason")
+            else ""
+        )
+        decision = (
+            gate.distribution_status(group.dist_name)
+            if gate is not None and group.dist_name
+            else {}
+        )
+        channel_url = decision.get("channel_url", "")
 
-        for group in self.manager.groups.values():
-            authorized = (
-                self.manager.is_group_authorized(group.name)
-                if hasattr(self.manager, "is_group_authorized")
-                else True
+        return {
+            "locked": True,
+            "lock_pending": decision.get("eligibility") == "pending",
+            "lock_tooltip": lock_tooltip_for_channel(channel_url, reason),
+            "channel_url": channel_url,
+        }
+
+    def _build_rows(self):
+        return [
+            GroupRow(
+                name=group.name,
+                label=group.label or group.name,
+                enabled=self.manager.persisted_enabled(group.name),
+                **self._group_lock_state(group),
             )
-            channel_url = ""
-            tooltip = ""
-
-            if not authorized:
-                reason = (
-                    self.manager.group_lock_reason(group.name)
-                    if hasattr(self.manager, "group_lock_reason")
-                    else ""
-                )
-
-                if gate is not None and group.dist_name:
-                    channel_url = gate.distribution_status(group.dist_name).get(
-                        "channel_url", ""
-                    )
-
-                tooltip = lock_tooltip_for_channel(channel_url, reason)
-
-            rows.append(
-                GroupRow(
-                    name=group.name,
-                    label=group.label or group.name,
-                    enabled=self.manager.persisted_enabled(group.name),
-                    locked=not authorized,
-                    lock_tooltip=tooltip,
-                    channel_url=channel_url,
-                )
-            )
-
-        return rows
+            for group in self.manager.groups.values()
+        ]
 
     def refresh_lock_states(self):
         """Update only lock state and tooltips on existing rows without
@@ -191,40 +199,15 @@ class ManagePluginsModel(HasTraits):
         for row in self.rows:
             group = self.manager.groups.get(row.name)
 
-            if group is None:
-                continue
-
-            authorized = (
-                self.manager.is_group_authorized(group.name)
-                if hasattr(self.manager, "is_group_authorized")
-                else True
-            )
-            channel_url = ""
-            tooltip = ""
-
-            if not authorized:
-                reason = (
-                    self.manager.group_lock_reason(group.name)
-                    if hasattr(self.manager, "group_lock_reason")
-                    else ""
-                )
-
-                if gate is not None and group.dist_name:
-                    channel_url = gate.distribution_status(group.dist_name).get(
-                        "channel_url", ""
-                    )
-
-                tooltip = lock_tooltip_for_channel(channel_url, reason)
-
-            row.locked = not authorized
-            row.channel_url = channel_url
-            row.lock_tooltip = tooltip
+            if group is not None:
+                row.trait_set(**self._group_lock_state(group))
 
         if gate is not None:
             for row in self.installed_rows:
                 decision = gate.distribution_status(row.dist_name)
                 locked = not decision["authorized"]
                 row.locked = locked
+                row.lock_pending = locked and decision.get("eligibility") == "pending"
                 row.lock_tooltip = (
                     lock_tooltip_for_channel(
                         row.channel_url or decision.get("channel_url", ""),

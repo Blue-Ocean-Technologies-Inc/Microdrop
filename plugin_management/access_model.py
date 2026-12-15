@@ -45,6 +45,14 @@ def lock_tooltip_for_channel(channel_url, reason=""):
     return reason or "Sign in to use this plugin."
 
 
+def pending_tooltip_for_channel(channel_url):
+    """Tooltip of a row whose channel access is still being checked."""
+    normalized = normalize_channel_url(channel_url) if channel_url else ""
+    channel = channel_name(normalized) if normalized else ""
+
+    return f"Checking access to {channel}…" if channel else "Checking access…"
+
+
 def unlock_tooltip_for_channel(channel_url, name):
     """Sign-in action tooltip, also the accessible name, for unlocking ``name``."""
     normalized = normalize_channel_url(channel_url) if channel_url else ""

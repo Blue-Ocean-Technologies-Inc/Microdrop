@@ -170,6 +170,52 @@ def test_locked_installed_row_shows_lock_glyph_and_disables_version_select():
     assert sign_in_fired == [True]
 
 
+class _PendingGate:
+    def distribution_status(self, _dist_name):
+        return {
+            "authorized": False,
+            "channel_url": "https://prefix.dev/org/lab",
+            "visibility": "unknown",
+            "eligibility": "pending",
+            "reason": "Checking access…",
+        }
+
+
+def test_rows_waiting_for_an_access_check_say_checking_access():
+    store = EnabledPreferenceStore(preferences_provider=lambda: _MemoryPrefs())
+    group = PluginGroup(name="priv_g", label="Private Lab", dist_name="priv-dist")
+    manager = PluginGroupManager(
+        groups={"priv_g": group},
+        access_gate=_PendingGate(),
+        preference_store=store,
+        dependents_provider=lambda _d, _a: [],
+    )
+    model = ManagePluginsModel(manager=manager)
+    model.installed_rows = [
+        InstalledPackageRow(
+            name="priv-dist",
+            dist_name="priv-dist",
+            channel_url="https://prefix.dev/org/lab",
+        )
+    ]
+    model.refresh_lock_states()
+    group_row = model.rows[0]
+    installed_row = model.installed_rows[0]
+    checking = "Checking access to lab…"
+
+    assert GroupLockColumn(name="sign_in").get_tooltip(group_row) == checking
+    assert GroupCheckboxColumn(name="enabled").get_tooltip(group_row) == checking
+    assert UpgradeColumn(name="upgrade").get_tooltip(installed_row) == checking
+
+    # A channel classified private and locked asks for a sign-in again.
+    manager.access_gate = _LockedGate()
+    model.refresh_lock_states()
+
+    assert GroupLockColumn(name="sign_in").get_tooltip(group_row) == (
+        "Sign in to lab on prefix.dev to unlock Private Lab."
+    )
+
+
 def test_access_notification_cards_wording():
     posted = []
     post_plugins_locked_card(3, "prefix.dev", post_notification=posted.append)

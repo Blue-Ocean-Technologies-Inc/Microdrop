@@ -40,7 +40,11 @@ from microdrop_utils.traitsui_qt_helpers import (
 )
 
 # Local imports.
-from .access_model import lock_tooltip_for_channel, unlock_tooltip_for_channel
+from .access_model import (
+    lock_tooltip_for_channel,
+    pending_tooltip_for_channel,
+    unlock_tooltip_for_channel,
+)
 from .consts import (
     INSTALLED_STATE_OFFLINE,
     INSTALLED_STATE_SIGN_IN_REQUIRED,
@@ -57,10 +61,16 @@ _BUSY_TOOLTIP = "Wait for the current plugin change to finish."
 
 
 def sign_in_action_tooltip(object):
-    """Tooltip and accessible name of a locked row's Sign in lock glyph."""
+    """Tooltip and accessible name of a locked row's Sign in lock glyph; a
+    row still waiting for its channel's access check says so instead."""
+    channel_url = getattr(object, "channel_url", "")
+
+    if getattr(object, "lock_pending", False):
+        return pending_tooltip_for_channel(channel_url)
+
     name = getattr(object, "label", "") or getattr(object, "name", "plugin")
 
-    return unlock_tooltip_for_channel(getattr(object, "channel_url", ""), name)
+    return unlock_tooltip_for_channel(channel_url, name)
 
 
 class LockedRowTextColumn(ObjectColumn):
