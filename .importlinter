@@ -27,6 +27,7 @@ root_packages =
     opendrop_status_and_controls
     peripheral_device_controller_base
     pluggable_protocol_tree
+    plugin_access_controller
     plugin_management
     portable_dropbot_controller
     portable_dropbot_protocol_controls
@@ -78,6 +79,7 @@ modules =
     opendrop_status_and_controls
     peripheral_device_controller_base
     pluggable_protocol_tree
+    plugin_access_controller
     plugin_management
     portable_dropbot_controller
     portable_dropbot_protocol_controls
