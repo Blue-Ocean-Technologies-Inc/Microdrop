@@ -266,6 +266,7 @@ class ChannelAccessService(HasTraits):
                 current is None
                 or current.visibility is not new_status.visibility
                 or current.eligibility is not new_status.eligibility
+                or self._revives_lapsed_grant(current, new_status, gen)
             )
             self.channels[normalized] = new_status
 
@@ -283,6 +284,13 @@ class ChannelAccessService(HasTraits):
                 self._persist_renewal_locked(immediately=confirmed)
 
             return new_status
+
+    def _revives_lapsed_grant(self, current, new_status, gen):
+        """True when an authorised probe renews a grant whose grace had lapsed,
+        which published snapshots already reported as locked."""
+        return self._renews_private_grant(current, new_status) and not (
+            self._within_grace(current, gen, self.clock())
+        )
 
     @staticmethod
     def _renews_private_grant(current, new_status):

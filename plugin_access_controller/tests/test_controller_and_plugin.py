@@ -292,3 +292,28 @@ def test_saved_renewal_is_republished_at_the_same_revision(tmp_path):
     assert published[-1].channels[PRIVATE_CHANNEL].valid_until_utc == (
         renewed.valid_until_utc
     )
+
+
+def test_authorised_probe_after_lapsed_grace_is_published(tmp_path):
+    controller, published, _scheduled = _make_controller(tmp_path)
+    now = [datetime(2026, 12, 15, 12, 0, 0, tzinfo=timezone.utc)]
+    controller.service.clock = lambda: now[0]
+    controller.service.grace_seconds_provider = lambda: 7 * 86400
+
+    controller.execute_probe(PRIVATE_CHANNEL)
+
+    # Resume from a suspend longer than the grace: another channel's probe
+    # saves state and publishes the private grant as expired.
+    now[0] += timedelta(days=8)
+    controller.execute_probe("https://prefix.dev/org/other")
+    expired = published[-1].channels[PRIVATE_CHANNEL]
+
+    assert expired.eligibility is ChannelEligibility.LOCKED
+
+    count = len(published)
+    controller.execute_probe(PRIVATE_CHANNEL)
+
+    assert len(published) == count + 1
+    assert published[-1].channels[PRIVATE_CHANNEL].eligibility is (
+        ChannelEligibility.ALLOWED
+    )
