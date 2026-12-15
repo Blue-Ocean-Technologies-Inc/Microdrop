@@ -37,14 +37,14 @@ from traitsui.api import (
 from microdrop_style.icons.icons import ICON_BLOCK, ICON_LOCK, ICON_REFRESH
 
 # Microdrop utils imports.
-from microdrop_utils.plugin_access_decisions import LOCK_PENDING
+from microdrop_utils.plugin_access_decisions import LOCK_SIGN_IN
 from microdrop_utils.traitsui_qt_helpers import (
     CustomCheckboxColumn,
     GlyphActionColumn,
 )
 
 # Local imports.
-from .access_model import locked_choice_tooltip, pending_tooltip_for_channel
+from .access_model import locked_choice_tooltip
 from .dialog_styles import (
     DESKTOP_GLYPH_PX,
     glyph_font,
@@ -124,11 +124,13 @@ class GroupCheckboxColumn(CustomCheckboxColumn):
     def get_tooltip(self, object):
         name = getattr(object, "label", "") or getattr(object, "name", "group")
 
-        if getattr(object, "lock_kind", "") == LOCK_PENDING:
-            return pending_tooltip_for_channel(getattr(object, "channel_url", ""))
-
         if getattr(object, "locked", False):
-            return locked_choice_tooltip(name, getattr(object, "saved_enabled", False))
+            return locked_choice_tooltip(
+                name,
+                getattr(object, "saved_enabled", False),
+                getattr(object, "lock_kind", LOCK_SIGN_IN),
+                getattr(object, "lock_tooltip", ""),
+            )
 
         return (
             f"Disable {name}" if getattr(object, "enabled", False) else f"Enable {name}"

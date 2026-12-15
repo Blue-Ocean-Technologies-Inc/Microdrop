@@ -84,8 +84,18 @@ def unlock_tooltip_for_channel(channel_url, name):
     return f"Sign in to unlock {name}."
 
 
-def locked_choice_tooltip(name, enabled):
-    """Tooltip, also the accessible name, of a locked group's frozen choice."""
+def locked_choice_tooltip(name, enabled, kind=LOCK_SIGN_IN, reason=""):
+    """Tooltip, also the accessible name, of a locked group's frozen choice:
+    the sign-in instruction for sign-in locks, a checking note while access is
+    pending, otherwise the row's own lock ``reason``."""
+    state = "enabled" if enabled else "disabled"
+
+    if kind == LOCK_PENDING:
+        return f"{name}: checking access. Saved setting is {state}."
+
+    if kind != LOCK_SIGN_IN:
+        return f"{name} is locked. Saved setting is {state}. {reason}".rstrip()
+
     if enabled:
         return (
             f"{name} is locked. Saved setting is enabled. "

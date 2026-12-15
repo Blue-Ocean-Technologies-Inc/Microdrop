@@ -209,7 +209,9 @@ def test_rows_waiting_for_an_access_check_say_checking_access():
     retry = f"{checking} Click to retry."
 
     assert GroupLockColumn(name="sign_in").get_tooltip(group_row) == retry
-    assert GroupCheckboxColumn(name="enabled").get_tooltip(group_row) == checking
+    assert GroupCheckboxColumn(name="enabled").get_tooltip(group_row) == (
+        "Private Lab: checking access. Saved setting is disabled."
+    )
     assert UpgradeColumn(name="upgrade").get_tooltip(installed_row) == retry
 
     # A channel classified private and locked asks for a sign-in again.
@@ -375,3 +377,38 @@ def test_lock_glyph_signs_in_only_for_sign_in_locks():
         UpgradeColumn(name="upgrade").on_click(installed_row)
 
         assert sign_in_fired == []
+
+
+def test_locked_checkbox_tooltip_follows_the_lock_kind():
+    reason = "Channel not found (HTTP 404)."
+    cases = {
+        "sign_in": (
+            "Private Lab is locked. Saved setting is {state}. {tail}",
+            {
+                True: "Sign in to use it or change this setting.",
+                False: "Sign in to change this setting.",
+            },
+        ),
+        "pending": (
+            "Private Lab: checking access. Saved setting is {state}.{tail}",
+            {},
+        ),
+        "not_found": ("Private Lab is locked. Saved setting is {state}. {tail}", {}),
+    }
+
+    for kind, (template, tails) in cases.items():
+        for saved in (True, False):
+            row = GroupRow(
+                name="priv_g",
+                label="Private Lab",
+                saved_enabled=saved,
+                locked=True,
+                lock_kind=kind,
+                lock_tooltip=reason,
+            )
+            state = "enabled" if saved else "disabled"
+            tail = tails.get(saved, reason if kind == "not_found" else "")
+
+            assert GroupCheckboxColumn(name="enabled").get_tooltip(row) == (
+                template.format(state=state, tail=tail)
+            )
