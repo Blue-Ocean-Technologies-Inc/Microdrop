@@ -168,3 +168,34 @@ def test_plugin_exposes_actor_routes_and_id():
 
     assert plugin.id == "plugin_access_controller.plugin"
     assert len(plugin.actor_topic_routing) == 1
+
+
+def test_sign_in_keeps_running_grants_without_interim_locked_publish(tmp_path):
+    controller, published, scheduled = _make_controller(tmp_path)
+    controller.execute_probe(PRIVATE_CHANNEL)
+    assert (
+        controller.service.channels[PRIVATE_CHANNEL].eligibility
+        is ChannelEligibility.ALLOWED
+    )
+    published.clear()
+    scheduled.clear()
+
+    sign_in = CredentialsChangedMessage(
+        environment_id="env-local",
+        origin="listener.local",
+        host="prefix.dev",
+        generation=2,
+        signed_out=False,
+    )
+    controller.handle_message(
+        TimestampedMessage(content=sign_in.model_dump_json(), timestamp=None),
+        PLUGIN_ACCESS_CREDENTIALS_CHANGED,
+    )
+
+    assert published == []
+    assert controller.service.host_generation("prefix.dev") == 2
+    assert (
+        controller.service.channels[PRIVATE_CHANNEL].eligibility
+        is ChannelEligibility.ALLOWED
+    )
+    assert [url for url, _gen, _force in scheduled] == [PUBLIC_CHANNEL, PRIVATE_CHANNEL]

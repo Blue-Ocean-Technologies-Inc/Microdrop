@@ -162,10 +162,12 @@ class ChannelAccessService(HasTraits):
         return now <= effective_deadline
 
     def record_credentials_changed(self, host, generation, signed_out):
-        """Advance ``host``'s generation and immediately revoke private grants.
+        """Advance ``host``'s generation; revoke private grants only on sign-out.
 
-        Explicit sign-out or credential replacement ends any offline grace
-        immediately so stale grants cannot survive.
+        Explicit sign-out ends any offline grace immediately so stale grants
+        cannot survive. On sign-in (``signed_out=False``), existing records and
+        grants are kept intact until the follow-up probe completes so running
+        plugins are not unloaded mid-reverification.
         """
         clean_host = (host or "").strip().lower()
 
@@ -184,22 +186,27 @@ class ChannelAccessService(HasTraits):
                 if status.visibility is not ChannelVisibility.PRIVATE:
                     continue
 
-                reason = (
-                    f"Signed out of {clean_host}."
-                    if signed_out
-                    else f"Re-verifying access to {channel_name(url)} on {clean_host}."
-                )
-                self.channels[url] = ChannelStatus(
-                    channel_url=url,
-                    visibility=ChannelVisibility.PRIVATE,
-                    eligibility=ChannelEligibility.LOCKED,
-                    reason=reason,
-                    generation=next_gen,
-                    last_validated_utc=None,
-                    valid_until_utc=None,
-                )
+                if signed_out:
+                    self.channels[url] = ChannelStatus(
+                        channel_url=url,
+                        visibility=ChannelVisibility.PRIVATE,
+                        eligibility=ChannelEligibility.LOCKED,
+                        reason=f"Signed out of {clean_host}.",
+                        generation=next_gen,
+                        last_validated_utc=None,
+                        valid_until_utc=None,
+                    )
+                elif status.eligibility in (
+                    ChannelEligibility.ALLOWED,
+                    ChannelEligibility.GRACE,
+                ):
+                    self.channels[url] = status.model_copy(
+                        update={"generation": next_gen}
+                    )
 
-            self.revision += 1
+            if signed_out:
+                self.revision += 1
+
             self._persist_locked()
 
             return self.build_status_message()

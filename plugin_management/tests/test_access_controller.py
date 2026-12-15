@@ -243,3 +243,34 @@ def test_startup_locked_card_waits_for_initial_probe_complete():
         lock_tooltip_for_channel(PRIVATE_CHANNEL, "Checking access…")
         == "Checking access…"
     )
+
+
+def test_normal_browser_sign_in_announces_once():
+    announced = []
+    fetched = []
+
+    class _DummyBrowse(BrowseAuthMixin):
+        def __init__(self, tab):
+            self._browser_cancels = {}
+            self._closed = False
+            self.model = types.SimpleNamespace(tabs=[tab])
+            self.on_credentials_changed = lambda host, *, signed_out: announced.append(
+                (host, signed_out)
+            )
+
+        def _after_fetch(self, tab, result):
+            fetched.append((tab, result))
+
+    tab = types.SimpleNamespace(
+        host="prefix.dev",
+        authenticated=False,
+        browser_sign_in_pending=True,
+    )
+    cancel = types.SimpleNamespace(cancelled=False)
+    browse = _DummyBrowse(tab)
+
+    browse._finish_browser_sign_in(tab, cancel, ([{"name": "pkg"}], False), None)
+
+    assert announced == [("prefix.dev", False)]
+    assert tab.authenticated is True
+    assert len(fetched) == 1

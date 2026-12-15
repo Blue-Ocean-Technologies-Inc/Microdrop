@@ -391,9 +391,10 @@ class PluginAccessController(HasTraits):
             msg.generation,
             msg.signed_out,
         )
-        self.publish_status(status_msg)
 
-        if not msg.signed_out:
+        if msg.signed_out:
+            self.publish_status(status_msg)
+        else:
             clean_host = msg.host.strip().lower()
             host_channels = [
                 url

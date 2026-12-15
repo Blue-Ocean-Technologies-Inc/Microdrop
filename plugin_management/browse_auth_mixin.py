@@ -40,10 +40,13 @@ class BrowseAuthMixin:
         if callback is not None:
             callback(host, signed_out=signed_out)
 
-    def _after_sign_in(self, tab, result):
+    def _after_sign_in(self, tab, result, *, announce=True):
         """Mark the tab as explicitly signed in before applying fetched rows."""
         tab.authenticated = True
-        self._announce_credentials_changed(tab.host, signed_out=False)
+
+        if announce:
+            self._announce_credentials_changed(tab.host, signed_out=False)
+
         self._after_fetch(tab, result)
 
     def _clear_host_authentication(self, host):
@@ -194,7 +197,7 @@ class BrowseAuthMixin:
             return
 
         if result is not None:
-            self._after_sign_in(tab, result)
+            self._after_sign_in(tab, result, announce=False)
 
     def _after_late_browser_sign_in(self, tab, result):
         """GUI thread: quietly reconcile a browser sign-in that beat Cancel."""
