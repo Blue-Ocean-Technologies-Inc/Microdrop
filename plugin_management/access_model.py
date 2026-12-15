@@ -23,19 +23,29 @@ from plugin_access_controller.consts import (
 
 # Microdrop utils imports.
 from microdrop_utils.plugin_access import get_environment_id
-from microdrop_utils.plugin_access_decisions import LOCK_PENDING, LOCK_SIGN_IN
+from microdrop_utils.plugin_access_decisions import (
+    LOCK_PENDING,
+    LOCK_SIGN_IN,
+    RETRYABLE_LOCK_KINDS,
+)
 from microdrop_utils.plugin_sources import (
     channel_host,
     channel_name,
     normalize_channel_url,
 )
 
+#: Appended to the lock reason of rows whose lock glyph checks access again.
+RETRY_HINT = "Click to retry."
+
 
 def lock_tooltip_for_channel(channel_url, reason="", kind=LOCK_SIGN_IN):
     """Lock tooltip of a row: the sign-in wording naming the channel and host
     when signing in unlocks it, otherwise ``reason`` itself."""
     if kind == LOCK_PENDING:
-        return pending_tooltip_for_channel(channel_url)
+        return f"{pending_tooltip_for_channel(channel_url)} {RETRY_HINT}"
+
+    if kind in RETRYABLE_LOCK_KINDS:
+        return f"{reason or 'Could not check access.'} {RETRY_HINT}"
 
     if kind != LOCK_SIGN_IN:
         return reason or "This plugin is locked."

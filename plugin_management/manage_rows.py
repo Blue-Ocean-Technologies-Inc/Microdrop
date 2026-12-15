@@ -101,6 +101,9 @@ class GroupRow(HasTraits):
     channel_url = Str()
     sign_in = Event()
 
+    #: Fired by the lock glyph of a row whose channel access is checked again.
+    retry_access = Event()
+
 
 class InstalledPackageRow(HasTraits):
     """One installed plugin *package* in the Installed Packages table.
@@ -144,6 +147,9 @@ class InstalledPackageRow(HasTraits):
     upgrade = Event()
     uninstall = Event()
     sign_in = Event()
+
+    #: Fired by the lock glyph of a row whose channel access is checked again.
+    retry_access = Event()
 
     def traits_init(self):
         if not self.source_label:

@@ -34,6 +34,7 @@ from plugin_access_controller.consts import (
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_controller_base import basic_listener_actor_routine
 from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
+from microdrop_utils.plugin_access_decisions import ACCESS_CHECK_TIMEOUT_S
 
 # Local imports.
 from .access_model import PluginAccessModel
@@ -79,6 +80,9 @@ class PluginAccessFrontendController(HasTraits):
 
     #: Injectable GUI-thread dispatcher (defaults to ``GUI.invoke_later``).
     dispatch = Callable(GUI.invoke_later)
+
+    #: Injectable delayed dispatcher ``(milliseconds, callable)``.
+    dispatch_after = Callable(GUI.invoke_after)
 
     #: Optional callback ``(event_kind, payload) -> None`` for UI cards.
     on_access_notice = Callable(None)
@@ -220,8 +224,29 @@ class PluginAccessFrontendController(HasTraits):
                 },
             )
 
+    def _start_answer_timeout(self, channels=None):
+        """Note a status request on the gate and re-evaluate locks once it may
+        have gone unanswered, so rows stuck checking access say so."""
+        if self.access_gate is None:
+            return
+
+        self.access_gate.note_access_requested(channels)
+        self.dispatch_after(
+            (ACCESS_CHECK_TIMEOUT_S + 1) * 1000, self._on_answer_timeout
+        )
+
+    def _on_answer_timeout(self):
+        if self.job_runner is None:
+            return
+
+        self.job_runner.submit_access_reconcile(
+            defer_unload=lambda: self.model.protocol_running,
+            on_complete=self._after_reconcile,
+        )
+
     def request_snapshot(self):
         """Ask the backend to republish its latest sanitized status snapshot."""
+        self._start_answer_timeout()
         req = AccessSnapshotRequest(
             environment_id=self.model.environment_id,
             origin=self.origin,
@@ -236,6 +261,7 @@ class PluginAccessFrontendController(HasTraits):
 
     def request_refresh(self, channels=None, *, force=False):
         """Ask the backend to re-probe locally discovered channels."""
+        self._start_answer_timeout(channels)
         req = RefreshAccessRequest(
             environment_id=self.model.environment_id,
             origin=self.origin,

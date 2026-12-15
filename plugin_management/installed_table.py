@@ -33,7 +33,10 @@ from microdrop_style.icons.icons import (
 )
 
 # Microdrop utils imports.
-from microdrop_utils.plugin_access_decisions import LOCK_PENDING, LOCK_SIGN_IN
+from microdrop_utils.plugin_access_decisions import (
+    LOCK_SIGN_IN,
+    RETRYABLE_LOCK_KINDS,
+)
 from microdrop_utils.traitsui_qt_helpers import (
     EnumSelectColumn,
     GlyphActionColumn,
@@ -43,7 +46,6 @@ from microdrop_utils.traitsui_qt_helpers import (
 # Local imports.
 from .access_model import (
     lock_tooltip_for_channel,
-    pending_tooltip_for_channel,
     unlock_tooltip_for_channel,
 )
 from .consts import (
@@ -67,9 +69,6 @@ def sign_in_action_tooltip(object):
     channel_url = getattr(object, "channel_url", "")
     kind = getattr(object, "lock_kind", LOCK_SIGN_IN)
 
-    if kind == LOCK_PENDING:
-        return pending_tooltip_for_channel(channel_url)
-
     if kind != LOCK_SIGN_IN:
         return getattr(object, "lock_tooltip", "") or lock_tooltip_for_channel(
             channel_url, kind=kind
@@ -81,9 +80,14 @@ def sign_in_action_tooltip(object):
 
 
 def click_lock(object):
-    """Run a locked row's lock-glyph action: Sign in, for sign-in locks only."""
-    if getattr(object, "lock_kind", LOCK_SIGN_IN) == LOCK_SIGN_IN:
+    """Run a locked row's lock-glyph action: Sign in for sign-in locks, check
+    access again for a channel not yet or not verifiably checked."""
+    kind = getattr(object, "lock_kind", LOCK_SIGN_IN)
+
+    if kind == LOCK_SIGN_IN:
         object.sign_in = True
+    elif kind in RETRYABLE_LOCK_KINDS:
+        object.retry_access = True
 
 
 class LockedRowTextColumn(ObjectColumn):

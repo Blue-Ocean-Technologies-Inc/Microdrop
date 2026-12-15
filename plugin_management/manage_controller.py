@@ -29,7 +29,6 @@ from pyface.api import GUI
 from pyface.qt.QtCore import QTimer
 from pyface.tasks.api import Task
 from traits.api import Any, Bool, Button, Instance, Int, Str, observe
-from traits.observation.api import trait as _obs_trait
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
@@ -57,6 +56,7 @@ from .dialog_styles import html_theme_css
 from .dialog_touch_theme import attach_dialog_touch_theme
 from .hot_load import capture_dist_top_modules
 from .job_runner import PluginJobRunner
+from .manage_access_actions import ManageAccessActionsMixin
 from .manage_qt_helpers import (
     dependency_labels,
     sync_details_tooltip,
@@ -79,7 +79,7 @@ def _esc(s):
     return escape_html_multiline(str(s))
 
 
-class ManagePluginsController(SafeCancelTableController):
+class ManagePluginsController(SafeCancelTableController, ManageAccessActionsMixin):
     """Handles the Manage Plugins view's actions over the model (info.object)."""
 
     task = Instance(Task)
@@ -327,19 +327,6 @@ class ManagePluginsController(SafeCancelTableController):
         info.ui.dispose()
 
     # --- per-row installed-package & group actions -----------------------
-    @observe("model:installed_rows:items:sign_in")
-    @observe(
-        _obs_trait("model", notify=False)
-        .trait("rows", optional=True, notify=False)
-        .list_items(notify=False)
-        .trait("sign_in")
-    )
-    def _on_row_sign_in(self, event):
-        row = event.object
-        QTimer.singleShot(
-            0, lambda url=row.channel_url: self._open_browse_for_channel(url)
-        )
-
     @observe("model:installed_rows:items:open_docs")
     def _on_open_docs(self, event):
         row = event.object

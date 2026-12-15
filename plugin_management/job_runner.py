@@ -197,7 +197,7 @@ class PluginJobRunner(BulkUpdateMixin, HasTraits):
 
         self.jobs.dispatch(on_relaunch_needed, msg, reason or "")
 
-    def _request_channel_probe(self, channel_url):
+    def request_channel_probe(self, channel_url):
         """Ask the access backend to immediately probe ``channel_url``."""
         refresh = self.request_access_refresh
 
@@ -226,7 +226,7 @@ class PluginJobRunner(BulkUpdateMixin, HasTraits):
             reason = self._hot_load(name, result.diff)
 
             if reason == PENDING_VERIFICATION_REASON:
-                self._request_channel_probe(channel_url)
+                self.request_channel_probe(channel_url)
                 card.post_success(
                     f"{target} installed — pending verification",
                     "Checking channel access… The plugin will load once verified.",

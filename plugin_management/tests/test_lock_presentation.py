@@ -205,10 +205,11 @@ def test_rows_waiting_for_an_access_check_say_checking_access():
     group_row = model.rows[0]
     installed_row = model.installed_rows[0]
     checking = "Checking access to lab…"
+    retry = f"{checking} Click to retry."
 
-    assert GroupLockColumn(name="sign_in").get_tooltip(group_row) == checking
+    assert GroupLockColumn(name="sign_in").get_tooltip(group_row) == retry
     assert GroupCheckboxColumn(name="enabled").get_tooltip(group_row) == checking
-    assert UpgradeColumn(name="upgrade").get_tooltip(installed_row) == checking
+    assert UpgradeColumn(name="upgrade").get_tooltip(installed_row) == retry
 
     # A channel classified private and locked asks for a sign-in again.
     manager.access_gate = _LockedGate()
@@ -337,8 +338,10 @@ def test_lock_glyph_signs_in_only_for_sign_in_locks():
         group_row.on_trait_change(lambda: sign_in_fired.append(True), "sign_in")
         installed_row.on_trait_change(lambda: sign_in_fired.append(True), "sign_in")
 
-        assert GroupLockColumn(name="sign_in").get_tooltip(group_row) == reason
-        assert UpgradeColumn(name="upgrade").get_tooltip(installed_row) == reason
+        expected = f"{reason} Click to retry." if kind == "unverified" else reason
+
+        assert GroupLockColumn(name="sign_in").get_tooltip(group_row) == expected
+        assert UpgradeColumn(name="upgrade").get_tooltip(installed_row) == expected
 
         GroupLockColumn(name="sign_in").on_click(group_row)
         UpgradeColumn(name="upgrade").on_click(installed_row)

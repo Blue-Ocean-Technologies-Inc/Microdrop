@@ -41,6 +41,13 @@ LOCK_KINDS = (
     LOCK_UNKNOWN_SOURCE,
 )
 
+#: Lock kinds whose lock glyph checks the channel again instead of signing in.
+RETRYABLE_LOCK_KINDS = (LOCK_PENDING, LOCK_UNVERIFIED)
+
+#: Seconds an access request may go unanswered before a channel still being
+#: checked is reported as not checked.
+ACCESS_CHECK_TIMEOUT_S = 30
+
 
 def _decision(
     authorized,
@@ -83,7 +90,53 @@ def dependency_decision(channel_url, visibility, reason):
 
 class ChannelDecisionMixin:
     """Channel decision of ``ActivationGate`` (needs its ``_channels``,
-    ``_signed_out_hosts``, ``_host_generations`` and ``clock``)."""
+    ``_signed_out_hosts``, ``_host_generations``, ``_access_requests`` and
+    ``clock``)."""
+
+    def note_access_requested(self, channels=None):
+        """Start the answer timeout of a status request for ``channels``
+        (None for every channel)."""
+        now = self.clock()
+
+        for url in channels or ("",):
+            self._access_requests[normalize_channel_url(url) if url else ""] = now
+
+    def _check_overdue(self, normalized):
+        """True when the newest request covering ``normalized`` has gone
+        unanswered for ``ACCESS_CHECK_TIMEOUT_S``."""
+        requested = [
+            self._access_requests[key]
+            for key in (normalized, "")
+            if key in self._access_requests
+        ]
+
+        if not requested:
+            return False
+
+        timeout = timedelta(seconds=ACCESS_CHECK_TIMEOUT_S)
+
+        return self.clock() - max(requested) >= timeout
+
+    def _pending_decision(self, normalized, visibility, reason=""):
+        """Return the decision of a channel whose status has not arrived."""
+        if self._check_overdue(normalized):
+            return _decision(
+                False,
+                normalized,
+                visibility,
+                "locked",
+                f"Could not check access to {channel_name(normalized)}.",
+                LOCK_UNVERIFIED,
+            )
+
+        return _decision(
+            False,
+            normalized,
+            visibility,
+            "pending",
+            reason or "Checking access…",
+            LOCK_PENDING,
+        )
 
     def channel_decision(self, channel_url):
         """Evaluate ``channel_url`` against local observations and the clock.
@@ -99,14 +152,7 @@ class ChannelDecisionMixin:
             if normalized == normalize_channel_url(DEFAULT_PUBLIC_CHANNEL_URL):
                 return _decision(True, normalized, "public", "allowed", "")
 
-            return _decision(
-                False,
-                normalized,
-                "unknown",
-                "pending",
-                "Checking access…",
-                LOCK_PENDING,
-            )
+            return self._pending_decision(normalized, "unknown")
 
         visibility = str(record.get("visibility", "unknown")).lower()
         eligibility = str(record.get("eligibility", "locked")).lower()
@@ -117,14 +163,7 @@ class ChannelDecisionMixin:
 
         if visibility != "private":
             if eligibility == "pending":
-                return _decision(
-                    False,
-                    normalized,
-                    visibility,
-                    "pending",
-                    reason or "Checking access…",
-                    LOCK_PENDING,
-                )
+                return self._pending_decision(normalized, visibility, reason)
 
             return _decision(
                 False,

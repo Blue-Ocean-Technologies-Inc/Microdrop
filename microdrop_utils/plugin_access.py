@@ -143,6 +143,7 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
         self._module_to_dist = {}
         self._plugin_dists = set()
         self._resolving = set()
+        self._access_requests = {}
         self.reload_from_disk()
         self.refresh_provenance()
 
