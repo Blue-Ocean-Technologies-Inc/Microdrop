@@ -161,7 +161,7 @@ class ChannelUrlEntry(HasTraits):
         self.is_error = False
         self.is_neutral = False
         self.normalized_url = normalized
-        self.validation_message = "✓ Channel address recognised"
+        self.validation_message = "Channel address recognised"
 
 
 class BrowseChannelsModel(HasTraits):

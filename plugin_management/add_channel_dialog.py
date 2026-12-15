@@ -27,12 +27,18 @@ from traitsui.api import (
 )
 
 # Microdrop style imports.
-from microdrop_style.icons.icons import ICON_PASTE
+from microdrop_style.icons.icons import (
+    ICON_CHECK_CIRCLE,
+    ICON_ERROR,
+    ICON_PASTE,
+    ICON_WARNING,
+)
 
 # Local imports.
 from .consts import CHANNEL_URL_EXAMPLE, CHANNEL_URL_TOOLTIP
 from .dialog_styles import (
     icon_button_css,
+    icon_label_css,
     muted_label_css,
     outlined_button_css,
     status_label_css,
@@ -89,7 +95,7 @@ def make_add_channel_view():
     """Build the Add Plugin Channel dialog View (a ``ChannelUrlEntry``)."""
     cancel_action = Action(name="Cancel", action="do_cancel")
     add_action = Action(
-        name="Add Channel",
+        name="Add",
         action="do_add",
         enabled_when="object.is_valid",
     )
@@ -106,8 +112,8 @@ def make_add_channel_view():
                 UItem(
                     "paste_url",
                     editor=ButtonEditor(label=ICON_PASTE),
-                    style_sheet=icon_button_css(16),
-                    tooltip="Paste URL from clipboard",
+                    style_sheet=icon_button_css(20),
+                    tooltip="Paste channel URL",
                 ),
             ),
             UItem(
@@ -117,10 +123,17 @@ def make_add_channel_view():
                 style_sheet=muted_label_css(),
             ),
             VGroup(
-                UItem(
-                    "validation_message",
-                    style="readonly",
-                    style_sheet=status_label_css("success"),
+                HGroup(
+                    Label(
+                        ICON_CHECK_CIRCLE,
+                        style_sheet=icon_label_css("success", pixel_size=18),
+                    ),
+                    UItem(
+                        "validation_message",
+                        style="readonly",
+                        style_sheet=status_label_css("success"),
+                    ),
+                    spring,
                 ),
                 UItem(
                     "normalized_url",
@@ -130,10 +143,17 @@ def make_add_channel_view():
                 visible_when="is_valid",
             ),
             VGroup(
-                UItem(
-                    "validation_message",
-                    style="readonly",
-                    style_sheet=status_label_css("warning"),
+                HGroup(
+                    Label(
+                        ICON_WARNING,
+                        style_sheet=icon_label_css("warning", pixel_size=18),
+                    ),
+                    UItem(
+                        "validation_message",
+                        style="readonly",
+                        style_sheet=status_label_css("warning"),
+                    ),
+                    spring,
                 ),
                 UItem(
                     "normalized_url",
@@ -146,11 +166,18 @@ def make_add_channel_view():
                 ),
                 visible_when="is_duplicate",
             ),
-            UItem(
-                "validation_message",
-                style="readonly",
+            HGroup(
+                Label(
+                    ICON_ERROR,
+                    style_sheet=icon_label_css("error", pixel_size=18),
+                ),
+                UItem(
+                    "validation_message",
+                    style="readonly",
+                    style_sheet=status_label_css("error"),
+                ),
+                spring,
                 visible_when="is_error",
-                style_sheet=status_label_css("error"),
             ),
             Label("Examples", style_sheet=subsection_title_css()),
             Label(_EXAMPLES_TEXT, style_sheet=muted_label_css()),

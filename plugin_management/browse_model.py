@@ -82,6 +82,9 @@ from plugin_management.errors import (
     InstallError,
 )
 
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_EXPAND_LESS, ICON_EXPAND_MORE
+
 # Logger import.
 from logger.logger_service import get_logger
 
@@ -127,7 +130,8 @@ class BrowsePluginsModel(HasTraits):
 
     #: Whether the technical Package metadata group is expanded.
     metadata_expanded = Bool(False)
-    metadata_toggle_label = Str("▸ Package metadata")
+    metadata_toggle_glyph = Str(ICON_EXPAND_MORE)
+    metadata_toggle_label = Str("Package metadata")
     toggle_metadata = Button()
 
     stale = Bool(False)
@@ -193,8 +197,9 @@ class BrowsePluginsModel(HasTraits):
     busy = Bool(False)
     install_current = Button()
 
-    #: Toggle label for expanding/collapsing the masked token field on prefix.dev.
-    token_toggle_label = Str("Use an access token ▾")
+    #: Toggle label and glyph for expanding/collapsing the masked token field.
+    token_toggle_glyph = Str(ICON_EXPAND_MORE)
+    token_toggle_label = Str("Use an access token")
     auth_scope_note = Str()
     not_found_guidance = Str(CHANNEL_ADDRESS_HINT)
 
@@ -241,8 +246,11 @@ class BrowsePluginsModel(HasTraits):
     @observe("toggle_token_panel")
     def _on_toggle_token_panel(self, event):
         self.show_token_field = not self.show_token_field
+        self.token_toggle_glyph = (
+            ICON_EXPAND_LESS if self.show_token_field else ICON_EXPAND_MORE
+        )
         self.token_toggle_label = (
-            "Hide access token ▴" if self.show_token_field else "Use an access token ▾"
+            "Hide access token" if self.show_token_field else "Use an access token"
         )
         self.show_token_input = self.show_auth_panel and (
             self.show_token_field or not self.browser_sign_in_available
@@ -251,8 +259,8 @@ class BrowsePluginsModel(HasTraits):
     @observe("toggle_metadata")
     def _on_toggle_metadata(self, event):
         self.metadata_expanded = not self.metadata_expanded
-        self.metadata_toggle_label = (
-            "▾ Package metadata" if self.metadata_expanded else "▸ Package metadata"
+        self.metadata_toggle_glyph = (
+            ICON_EXPAND_LESS if self.metadata_expanded else ICON_EXPAND_MORE
         )
 
     @observe(
@@ -465,7 +473,8 @@ class BrowsePluginsModel(HasTraits):
             self.access_message = CHANNEL_ACCOUNT_REJECTED_MESSAGE
         elif after_sign_in:
             self.show_token_field = True
-            self.token_toggle_label = "Hide access token ▴"
+            self.token_toggle_glyph = ICON_EXPAND_LESS
+            self.token_toggle_label = "Hide access token"
             self.access_message = CHANNEL_TOKEN_REJECTED_MESSAGE
         elif self.browser_sign_in_available:
             self.access_message = CHANNEL_BROWSER_SIGN_IN_MESSAGE

@@ -40,6 +40,9 @@ from microdrop_application.dialogs.pyface_wrapper import (
 )
 from microdrop_application.dialogs.pyface_wrapper import error as error_dialog
 
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT
+
 # Microdrop utils imports.
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
@@ -98,7 +101,7 @@ class ManagePluginsController(SafeCancelTableController):
     #     the view binds the button + visible_when to these) ---
     toggle_details = Button()
     details_shown = Bool(False)  # collapsed by default
-    details_btn_label = Str("chevron_left")  # points the way the pane moves
+    details_btn_label = Str(ICON_CHEVRON_LEFT)  # points the way the pane moves
 
     # Guards the version observer while we programmatically revert a
     # cancelled selection (so the revert doesn't re-prompt).
@@ -196,7 +199,7 @@ class ManagePluginsController(SafeCancelTableController):
         # chevron_right when shown (click collapses it rightward), chevron_left
         # when hidden (click brings it back in).
         self.details_btn_label = (
-            "chevron_right" if self.details_shown else "chevron_left"
+            ICON_CHEVRON_RIGHT if self.details_shown else ICON_CHEVRON_LEFT
         )
 
     def _tighten_splitters(self, control):

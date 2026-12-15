@@ -32,6 +32,9 @@ from traits.api import (
     observe,
 )
 
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_LOCK, ICON_SYNC_PROBLEM
+
 # Local imports.
 from . import package_installer
 from .browse_details import DEFAULT_DETAILS_CSS
@@ -49,7 +52,9 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 #: Hint appended under the new-plugins list (install path lives elsewhere).
-NEW_PLUGINS_HINT = "<br><i>Install new plugins via Tools ▸ Manage Plugins ▸ Browse.</i>"
+NEW_PLUGINS_HINT = (
+    "<br><i>Install new plugins via Tools &gt; Manage Plugins &gt; Browse Plugins…</i>"
+)
 
 
 def format_update_button_label(count):
@@ -83,6 +88,7 @@ class FailedChannelRow(HasTraits):
     channel_name = Str()
     channel_url = Str()
     access_refused = Bool(False)
+    status_glyph = Str()
     message = Str()
     sign_in = Button("Sign in")
 
@@ -417,18 +423,21 @@ class UpdateDialogModel(HasTraits):
                 if access_refused:
                     lines.append(
                         f"{escaped} could not be checked. "
-                        f"Sign in from Manage Plugins &gt; Install."
+                        f"Sign in from Manage Plugins &gt; Browse Plugins…"
                     )
-                    msg = f"🔒 {name} could not be checked."
+                    glyph = ICON_LOCK
+                    msg = f"{name} could not be checked."
                 else:
                     lines.append(f"{escaped} could not be reached.")
-                    msg = f"⚠ {name} could not be reached."
+                    glyph = ICON_SYNC_PROBLEM
+                    msg = f"{name} could not be reached."
 
                 failed_rows.append(
                     FailedChannelRow(
                         channel_name=name,
                         channel_url=url,
                         access_refused=access_refused,
+                        status_glyph=glyph,
                         message=msg,
                     )
                 )

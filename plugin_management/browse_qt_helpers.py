@@ -27,12 +27,14 @@ from microdrop_style.icons.icons import (
     ICON_ADD,
     ICON_CHECK_CIRCLE,
     ICON_ERROR,
+    ICON_LINK_OFF,
     ICON_LOCK,
+    ICON_PLAYLIST_REMOVE,
+    ICON_PUBLIC,
     ICON_SYNC,
     ICON_SYNC_PROBLEM,
 )
 from microdrop_style.palette_helpers import css, glyph_pixmap
-from microdrop_style.typography import BUTTON, role_font
 
 # Local imports.
 from .consts import (
@@ -42,16 +44,18 @@ from .consts import (
     CHANNEL_ACCESS_FETCHING,
     CHANNEL_ACCESS_NOT_FOUND,
     CHANNEL_ACCESS_OFFLINE,
+    CHANNEL_ACCESS_PUBLIC,
     CHANNEL_ACCESS_SIGN_IN_REQUIRED,
     CHANNEL_ACCESS_SIGNED_IN,
 )
 
-#: Tab badge (glyph, severity key) per channel access state. Public has no badge.
+#: Tab badge (glyph, severity key or None for muted) per channel access state.
 _TAB_BADGES = {
+    CHANNEL_ACCESS_PUBLIC: (ICON_PUBLIC, None),
     CHANNEL_ACCESS_SIGNED_IN: (ICON_CHECK_CIRCLE, "success"),
     CHANNEL_ACCESS_SIGN_IN_REQUIRED: (ICON_LOCK, "warning"),
     CHANNEL_ACCESS_CREDENTIALS_REJECTED: (ICON_LOCK, "error"),
-    CHANNEL_ACCESS_BROWSER_PENDING: (ICON_LOCK, "info"),
+    CHANNEL_ACCESS_BROWSER_PENDING: (ICON_SYNC, "info"),
     CHANNEL_ACCESS_NOT_FOUND: (ICON_ERROR, "error"),
     CHANNEL_ACCESS_OFFLINE: (ICON_SYNC_PROBLEM, "warning"),
     CHANNEL_ACCESS_FETCHING: (ICON_SYNC, "info"),
@@ -116,18 +120,21 @@ def configure_channel_tab_strip(tab_widget, on_add_channel):
     tab_widget.setUsesScrollButtons(True)
     tab_widget.setStyleSheet(_tab_strip_style_sheet(palette))
 
-    add_btn = QtWidgets.QPushButton("Add Channel")
-    add_btn.setFont(role_font(BUTTON))
-    add_btn.setIcon(panel_theme.outlined_button_icon(ICON_ADD, palette))
-    add_btn.setIconSize(QtCore.QSize(16, 16))
-    add_btn.setStyleSheet(panel_theme.outlined_button_style(palette))
-    add_btn.setToolTip("List the plugins of another conda channel in a tab of its own")
+    add_btn = QtWidgets.QToolButton(tab_widget)
+    add_btn.setText(ICON_ADD)
+    add_btn.setObjectName("add_channel_button")
+    add_btn.setStyleSheet(
+        panel_theme.icon_button_style(palette, pixel_size=20, selector="QToolButton")
+    )
+    add_btn.setToolTip("Add channel")
+    add_btn.setAccessibleName("Add channel")
+    add_btn.setFocusPolicy(QtCore.Qt.FocusPolicy.StrongFocus)
     add_btn.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
     add_btn.clicked.connect(lambda _checked=False: on_add_channel())
 
     corner = QtWidgets.QWidget(tab_widget)
     layout = QtWidgets.QHBoxLayout(corner)
-    layout.setContentsMargins(6, 2, 4, 2)
+    layout.setContentsMargins(4, 2, 4, 2)
     layout.addWidget(add_btn)
     tab_widget.setCornerWidget(corner, QtCore.Qt.Corner.TopRightCorner)
 
@@ -135,14 +142,18 @@ def configure_channel_tab_strip(tab_widget, on_add_channel):
 
 
 def _tab_badge_icon(access_state, palette):
-    """Return a QIcon for ``access_state``, or an empty QIcon for public."""
+    """Return a QIcon for ``access_state``."""
     spec = _TAB_BADGES.get(access_state)
 
     if spec is None:
         return QtGui.QIcon()
 
     glyph, severity = spec
-    color = panel_theme.role_color(palette, colour_roles.SEVERITY[severity])
+
+    if severity is None:
+        color = panel_theme.muted_text(palette)
+    else:
+        color = panel_theme.role_color(palette, colour_roles.SEVERITY[severity])
 
     return QtGui.QIcon(glyph_pixmap(glyph, 16, color))
 
@@ -204,14 +215,22 @@ def show_channel_overflow_menu(
     )
 
     if tab.removable:
+        palette = panel_theme.theme_palette()
+        icon_color = panel_theme.muted_text(palette)
         menu.addSeparator()
-        sign_out_action = menu.addAction(f"Sign out of {tab.host}…")
+        sign_out_action = menu.addAction(
+            QtGui.QIcon(glyph_pixmap(ICON_LINK_OFF, 18, icon_color)),
+            f"Sign out of {tab.host}…",
+        )
         sign_out_action.setEnabled(not tab.signing_in)
 
         if on_sign_out is not None:
             sign_out_action.triggered.connect(lambda _checked=False: on_sign_out(tab))
 
-        remove_action = menu.addAction("Remove channel…")
+        remove_action = menu.addAction(
+            QtGui.QIcon(glyph_pixmap(ICON_PLAYLIST_REMOVE, 18, icon_color)),
+            "Remove channel…",
+        )
 
         if on_remove_channel is not None:
             remove_action.triggered.connect(

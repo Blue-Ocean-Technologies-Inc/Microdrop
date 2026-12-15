@@ -24,9 +24,12 @@ from traitsui.api import TableEditor
 # Microdrop style imports.
 from microdrop_style.colors import GREY, INFO_COLOR, SUCCESS_COLOR, WARNING_COLOR
 from microdrop_style.icons.icons import (
+    ICON_CHECK,
     ICON_DELETE,
     ICON_DESCRIPTION,
     ICON_LOCK,
+    ICON_SYNC_PROBLEM,
+    ICON_UPGRADE,
     ICON_WARNING,
 )
 
@@ -44,10 +47,6 @@ from .consts import (
     INSTALLED_STATE_UNKNOWN_SOURCE,
 )
 
-#: Material Symbols Outlined resolves the "upgrade" ligature (no ICON_UPGRADE
-#: constant exists yet — same as ICON_DELETE = "delete").
-ICON_UPGRADE = "upgrade"
-
 _BUSY_TOOLTIP = "Wait for the current plugin change to finish."
 
 
@@ -56,30 +55,11 @@ class SourceColumn(ObjectColumn):
 
     def get_value(self, object):
         state = getattr(object, "check_state", "")
-        label = getattr(object, "source_label", "") or "Unknown source"
-
-        if state == INSTALLED_STATE_SIGN_IN_REQUIRED:
-            return f"🔒 {label}"
-
-        if state == INSTALLED_STATE_OFFLINE:
-            return f"⚠ {label}"
 
         if state == INSTALLED_STATE_UNKNOWN_SOURCE:
             return "Unknown source"
 
-        return label
-
-    def get_text_color(self, object):
-        state = getattr(object, "check_state", "")
-
-        if state in (
-            INSTALLED_STATE_SIGN_IN_REQUIRED,
-            INSTALLED_STATE_OFFLINE,
-            INSTALLED_STATE_UNKNOWN_SOURCE,
-        ):
-            return WARNING_COLOR
-
-        return super().get_text_color(object)
+        return getattr(object, "source_label", "") or "Unknown source"
 
     def get_tooltip(self, object):
         url = getattr(object, "channel_url", "")
@@ -175,10 +155,16 @@ class UpgradeColumn(GlyphActionColumn):
         if state == INSTALLED_STATE_SIGN_IN_REQUIRED:
             return ICON_LOCK
 
-        if state in (INSTALLED_STATE_OFFLINE, INSTALLED_STATE_UNKNOWN_SOURCE):
+        if state == INSTALLED_STATE_OFFLINE:
+            return ICON_SYNC_PROBLEM
+
+        if state == INSTALLED_STATE_UNKNOWN_SOURCE:
             return ICON_WARNING
 
-        return self.glyph
+        if object.upgrade_available():
+            return ICON_UPGRADE
+
+        return ICON_CHECK
 
     def get_text_color(self, object):
         if getattr(object, "busy", False):
@@ -207,13 +193,13 @@ class UpgradeColumn(GlyphActionColumn):
             return "Sign in required — click to sign in to this channel"
 
         if state == INSTALLED_STATE_OFFLINE:
-            return "Offline — could not check for updates"
+            return "Offline · could not check for updates"
 
         if state == INSTALLED_STATE_UNKNOWN_SOURCE:
-            return "Source channel unknown — could not check for updates"
+            return "Source unknown · updates unavailable"
 
         if object.upgrade_available():
-            return f"Upgrade to {object.available_versions[0]}"
+            return f"Update to {object.available_versions[0]}"
 
         return "Up to date"
 
@@ -246,7 +232,9 @@ class UninstallColumn(GlyphActionColumn):
         if getattr(object, "busy", False):
             return _BUSY_TOOLTIP
 
-        return "Uninstall plugin"
+        name = getattr(object, "label", "") or getattr(object, "name", "plugin")
+
+        return f"Uninstall {name}"
 
     def on_click(self, object):
         if not getattr(object, "busy", False):

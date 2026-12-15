@@ -20,7 +20,7 @@ from pyface.qt import QtGui, QtWidgets
 
 # Microdrop style imports.
 from microdrop_style import colour_roles, panel_theme
-from microdrop_style.fonts.fontnames import TEXT_FONT_FAMILY
+from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY, TEXT_FONT_FAMILY
 from microdrop_style.palette_helpers import css, with_alpha
 from microdrop_style.typography import BODY_TEXT, META, SECTION_TITLE, SUBSECTION_TITLE
 
@@ -58,10 +58,26 @@ def link_button_css():
     return panel_theme.link_button_style(palette, panel_theme.link_color(palette))
 
 
-def icon_button_css(pixel_size=18):
+def icon_button_css(pixel_size=20):
     """Borderless Material-glyph push button (e.g. Refresh, Copy, Overflow)."""
     return panel_theme.icon_button_style(
         current_palette(), pixel_size=pixel_size, selector="QPushButton"
+    )
+
+
+def icon_label_css(severity=None, pixel_size=18):
+    """Non-interactive Material-glyph label in a semantic severity or muted colour."""
+    palette = current_palette()
+
+    if severity is None:
+        color = panel_theme.muted_text(palette)
+    else:
+        raw = panel_theme.role_color(palette, colour_roles.SEVERITY[severity])
+        color = panel_theme.readable_accent(raw, palette)
+
+    return (
+        f"QLabel {{ font-family: '{ICON_FONT_FAMILY}';"
+        f" font-size: {pixel_size}px; color: {css(color)}; }}"
     )
 
 

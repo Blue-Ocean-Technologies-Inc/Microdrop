@@ -154,7 +154,7 @@ def derive_access_state(tab):
 
     status_map = {
         CHANNEL_ACCESS_PUBLIC: ("Public channel", "muted"),
-        CHANNEL_ACCESS_SIGNED_IN: ("✓ Signed in", "success"),
+        CHANNEL_ACCESS_SIGNED_IN: ("Signed in", "success"),
         CHANNEL_ACCESS_SIGN_IN_REQUIRED: ("Sign-in required", "warning"),
         CHANNEL_ACCESS_CREDENTIALS_REJECTED: ("Credentials rejected", "error"),
         CHANNEL_ACCESS_NOT_FOUND: ("Channel not found", "error"),

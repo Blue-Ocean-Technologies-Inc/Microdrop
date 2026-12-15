@@ -31,6 +31,7 @@ from traitsui.api import (
 # Local imports.
 from .consts import INLINE_STATUS_STYLE_SHEET
 from .dialog_styles import (
+    icon_label_css,
     outlined_button_css,
     status_label_css,
     subsection_title_css,
@@ -44,6 +45,11 @@ def _failed_channel_row_view():
     """Single failed-channel line with an inline Sign in button when needed."""
     return View(
         HGroup(
+            UItem(
+                "status_glyph",
+                style="readonly",
+                style_sheet=icon_label_css("warning", pixel_size=18),
+            ),
             UItem(
                 "message",
                 style="readonly",

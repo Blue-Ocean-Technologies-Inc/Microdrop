@@ -15,6 +15,7 @@ a themed details pane with collapsed technical metadata.
 """
 
 # Enthought library imports.
+from pyface.qt import QtGui
 from traitsui.api import (
     Action,
     ButtonEditor,
@@ -34,7 +35,15 @@ from traitsui.api import (
 
 # Microdrop style imports.
 from microdrop_style.colors import INFO_COLOR, SUCCESS_COLOR
-from microdrop_style.icons.icons import ICON_COPY, ICON_MORE_VERT, ICON_REFRESH
+from microdrop_style.fonts.fontnames import ICON_FONT_FAMILY
+from microdrop_style.icons.icons import (
+    ICON_CHECK,
+    ICON_COPY,
+    ICON_MORE_VERT,
+    ICON_REFRESH,
+    ICON_SEARCH,
+    ICON_UPGRADE,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.traitsui_qt_helpers import EnumSelectColumn, ObjectColumn
@@ -44,7 +53,7 @@ from .add_channel_dialog import add_channel_view, make_add_channel_view
 from .consts import INLINE_STATUS_STYLE_SHEET
 from .dialog_styles import (
     icon_button_css,
-    link_button_css,
+    icon_label_css,
     muted_label_css,
     outlined_button_css,
     primary_button_css,
@@ -63,14 +72,21 @@ close_action = Action(name="Close", action="do_close")
 
 
 class PackageStatusColumn(ObjectColumn):
-    """Read-only status marker: 'Installed' or 'Update available (<ver>)'."""
+    """Read-only Material-glyph status marker: installed or update available."""
+
+    def traits_init(self):
+        self.editable = False
+        self.horizontal_alignment = "center"
+        font = QtGui.QFont(ICON_FONT_FAMILY)
+        font.setPixelSize(18)
+        self.text_font = font
 
     def get_value(self, object):
         if object.update_available:
-            return f"↑ {object.update_target_version}"
+            return ICON_UPGRADE
 
         if object.installed:
-            return "✓ Installed"
+            return ICON_CHECK
 
         return ""
 
@@ -84,7 +100,15 @@ class PackageStatusColumn(ObjectColumn):
         return super().get_text_color(object)
 
     def get_tooltip(self, object):
-        return object.status_text or ""
+        if object.update_available:
+            return f"Update to {object.update_target_version}"
+
+        if object.installed:
+            ver = object.installed_version or object.version
+
+            return f"Installed {ver}".strip()
+
+        return ""
 
 
 _packages_table = TableEditor(
@@ -185,8 +209,14 @@ def _contextual_banners_group():
             ),
             UItem(
                 "toggle_token_panel",
-                editor=ButtonEditor(label_value="token_toggle_label"),
-                style_sheet=link_button_css(),
+                editor=ButtonEditor(label_value="token_toggle_glyph"),
+                style_sheet=icon_button_css(20),
+                tooltip="Show / Hide access token",
+            ),
+            UItem(
+                "token_toggle_label",
+                style="readonly",
+                style_sheet=muted_label_css(),
             ),
             spring,
             visible_when="browser_sign_in_available",
@@ -289,6 +319,7 @@ def _package_browser_group():
     """Search bar + loading line + master/detail split with empty states and
     collapsed technical metadata."""
     search_bar = HGroup(
+        Label(ICON_SEARCH, style_sheet=icon_label_css(None, pixel_size=18)),
         UItem(
             "search_query",
             editor=TextEditor(placeholder="Search plugins…"),
@@ -355,9 +386,11 @@ def _package_browser_group():
             HGroup(
                 UItem(
                     "toggle_metadata",
-                    editor=ButtonEditor(label_value="metadata_toggle_label"),
-                    style_sheet=link_button_css(),
+                    editor=ButtonEditor(label_value="metadata_toggle_glyph"),
+                    style_sheet=icon_button_css(20),
+                    tooltip="Show / Hide package metadata",
                 ),
+                Label("Package metadata", style_sheet=muted_label_css()),
                 spring,
             ),
             UItem(

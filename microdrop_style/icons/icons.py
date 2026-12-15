@@ -139,3 +139,8 @@ ICON_LOCK_PERSON = "lock_person"  # ...and has locked its inputs
 ICON_CAST_CONNECTED = "cast_connected"  # this MicroDrop mirrors a portable
 ICON_SYNC = "sync"  # captures are being copied from the joined portable
 ICON_SYNC_PROBLEM = "sync_problem"  # the joined portable is reconnecting
+
+# Plugin management (ligature names)
+ICON_PUBLIC = "public"  # a public plugin channel
+ICON_SEARCH = "search"  # filter or search a list
+ICON_UPGRADE = "upgrade"  # upgrade an installed plugin
