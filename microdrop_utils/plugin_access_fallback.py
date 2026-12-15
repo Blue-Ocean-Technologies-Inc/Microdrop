@@ -101,6 +101,7 @@ class FallbackActivationGate(ActivationGate):
 
     def refresh_provenance(self):
         """Reload provenance, tolerating a failure of any single provider."""
+        self._requirements = {}
         self._ownership_unread = False
 
         try:

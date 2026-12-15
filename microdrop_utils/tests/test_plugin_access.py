@@ -465,3 +465,32 @@ def test_editable_clone_requiring_a_locked_plugin_is_locked(tmp_path):
     assert editable["reason"] == "Requires locked plugin 'priv-plugin'."
     assert gate.is_spec_authorized("editable_pkg.plugin:EditablePlugin") is False
     assert gate.is_distribution_authorized("solo-plugin") is True
+
+
+def test_requirements_are_read_once_per_provenance_refresh(tmp_path):
+    reads = []
+
+    def requirements(name):
+        reads.append(name)
+
+        return set()
+
+    gate = ActivationGate(
+        environment_id="env-local",
+        state_path=tmp_path / "plugin_access.json",
+        clock=_FakeClock(),
+        package_channels_provider=lambda _names=None: {},
+        package_dependencies_provider=lambda _names=None: {},
+        ownership_provider=lambda: ({}, {}, {"editable-plugin"}),
+        python_requirements_provider=requirements,
+    )
+
+    for _row in range(3):
+        gate.distribution_status("editable-plugin")
+
+    assert reads == ["editable-plugin"]
+
+    gate.refresh_provenance()
+    gate.distribution_status("editable-plugin")
+
+    assert reads == ["editable-plugin", "editable-plugin"]

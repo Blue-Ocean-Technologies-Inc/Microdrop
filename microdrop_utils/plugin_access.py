@@ -211,6 +211,7 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
     def refresh_provenance(self):
         """Reload import-free spec ownership and the conda provenance of the
         plugin distributions only (not every package in the environment)."""
+        self._requirements = {}
         (
             self._spec_to_dist,
             self._module_to_dist,
@@ -402,7 +403,11 @@ class ActivationGate(ChannelDecisionMixin, HasTraits):
         if dist_name in self._resolving:
             return own
 
-        required = self.python_requirements_provider(dist_name)
+        # Read once per provenance refresh: callers ask per table row.
+        if dist_name not in self._requirements:
+            self._requirements[dist_name] = self.python_requirements_provider(dist_name)
+
+        required = self._requirements[dist_name]
         plugins = {normalize_package_name(name): name for name in self._plugin_dists}
         self._resolving.add(dist_name)
 
