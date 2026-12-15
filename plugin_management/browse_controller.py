@@ -25,7 +25,6 @@ import weakref
 
 # Enthought library imports.
 from pyface.api import GUI
-from pyface.qt import QtCore
 from pyface.tasks.api import Task
 from traits.api import Any, Bool, Dict, Instance, observe
 
@@ -40,7 +39,7 @@ from microdrop_application.dialogs.pyface_wrapper import (
 )
 
 # Microdrop style imports.
-from microdrop_style.icons.icons import ICON_CHECK, ICON_COPY, ICON_MORE_VERT
+from microdrop_style.icons.icons import ICON_MORE_VERT
 
 # Microdrop utils imports.
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
@@ -49,6 +48,7 @@ from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 from . import package_installer
 from .browse_auth_mixin import BrowseAuthMixin
 from .browse_channels_model import ChannelUrlEntry
+from .browse_copy_url_mixin import BrowseCopyUrlMixin
 from .browse_messages import (
     consent_html as _consent_html,
 )
@@ -64,10 +64,8 @@ from .browse_messages import (
 from .browse_qt_helpers import (
     apply_channel_tab_strip_style,
     configure_channel_tab_strip,
-    copy_to_clipboard,
     find_channel_tab_widget,
     find_tab_button_by_glyph,
-    set_tab_button_tooltip,
     show_channel_overflow_menu,
     sync_channel_tabs,
 )
@@ -85,7 +83,9 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
-class BrowseChannelsController(BrowseAuthMixin, SafeCancelTableController):
+class BrowseChannelsController(
+    BrowseAuthMixin, BrowseCopyUrlMixin, SafeCancelTableController
+):
     """Lists each channel tab, installs from the shown one, and adds,
     removes and signs in to channels (``model`` is a BrowseChannelsModel)."""
 
@@ -380,38 +380,6 @@ class BrowseChannelsController(BrowseAuthMixin, SafeCancelTableController):
 
         if tab is not None and not tab.signing_in and not tab.browser_sign_in_pending:
             GUI.invoke_later(self._load, tab, message=f"Refreshing {tab.title}…")
-
-    @observe("model:tabs:items:copy_url")
-    def _on_copy_url(self, event):
-        tab = event.object
-
-        if tab is None or tab not in self.model.tabs:
-            return
-
-        copy_to_clipboard(tab.channel_url)
-        tab.copy_url_glyph = ICON_CHECK
-        self._set_copy_button_tooltip(tab, "URL copied")
-
-        token = self._copy_tokens.get(id(tab), 0) + 1
-        self._copy_tokens[id(tab)] = token
-        QtCore.QTimer.singleShot(
-            1500, lambda t=tab, tok=token: self._reset_copy_feedback(t, tok)
-        )
-
-    def _reset_copy_feedback(self, tab, token):
-        if self._closed or self._copy_tokens.get(id(tab)) != token:
-            return
-
-        tab.copy_url_glyph = ICON_COPY
-        self._set_copy_button_tooltip(tab, "Copy channel URL")
-
-    def _set_copy_button_tooltip(self, tab, text):
-        if self._tab_widget is None or tab not in self.model.tabs:
-            return
-
-        set_tab_button_tooltip(
-            self._tab_widget, self.model.tabs.index(tab), (ICON_COPY, ICON_CHECK), text
-        )
 
     #: Optional callback ``(host, *, signed_out) -> None`` announcing local
     #: credential changes to the backend access controller.
