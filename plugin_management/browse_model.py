@@ -472,9 +472,13 @@ class BrowsePluginsModel(HasTraits):
 
         return package_installer.search_channel(self.channel_url), False
 
-    def do_sign_out(self):
+    def remove_host_credential(self):
         """Worker-thread safe: remove the credential of the channel's host."""
         channel_auth.sign_out_of_channel(self.channel_url)
+
+    def do_sign_out(self):
+        """Worker-thread safe: remove the credential of the channel's host."""
+        self.remove_host_credential()
 
         return self.fetch_data()
 
@@ -528,7 +532,6 @@ class BrowsePluginsModel(HasTraits):
         self.has_fetch_error = False
         self.fetch_error_message = ""
         self.not_found = True
-        self.authenticated = False
         self.credentials_rejected = False
         self.browser_sign_in_pending = False
         self.needs_sign_in = False

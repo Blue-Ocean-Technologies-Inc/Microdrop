@@ -319,13 +319,16 @@ class BrowseChannelsController(SafeCancelTableController):
         tab.authenticated = True
         self._after_fetch(tab, result)
 
-    def _after_sign_out(self, tab, result):
-        """Clear confirmed sign-in on all tabs sharing ``tab.host``."""
+    def _clear_host_authentication(self, host):
+        """Clear confirmed sign-in on every tab sharing ``host``."""
         for sibling in self.model.tabs:
-            if sibling.host == tab.host:
+            if sibling.host == host:
                 sibling.authenticated = False
 
-        self._after_fetch(tab, result)
+    def _after_credential_removed(self, tab):
+        """Clear host sign-in immediately, then re-fetch ``tab``."""
+        self._clear_host_authentication(tab.host)
+        self._load(tab, message=f"Refreshing {tab.channel_name}…")
 
     def _fetch_failed(self, tab, e):
         if isinstance(e, ChannelAccessError):
@@ -564,9 +567,9 @@ class BrowseChannelsController(SafeCancelTableController):
 
         self._run_tab_request(
             tab,
-            tab.do_sign_out,
+            tab.remove_host_credential,
             message=f"Signing out of {tab.host}…",
-            on_success=lambda result: self._after_sign_out(tab, result),
+            on_success=lambda _result: self._after_credential_removed(tab),
             on_error=lambda e: self._fetch_failed(tab, e),
         )
 
