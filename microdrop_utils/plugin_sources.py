@@ -193,22 +193,25 @@ def read_conda_meta(env_prefix=None, *, strict=False):
     return records
 
 
-def installed_package_channels(env_prefix=None, *, strict=False):
+def installed_package_channels(env_prefix=None, *, strict=False, include_unknown=False):
     """Return ``{package_name: normalized_channel_url}`` from ``conda-meta``.
 
     When ``strict=True``, raises ``ProvenanceError`` on unreadable records or
     conflicting channel URLs for the same normalized package name.
+    When ``include_unknown=True``, conda-meta records whose channel field is
+    missing or empty are included with ``""`` so callers can distinguish a
+    conda package with unreadable channel from a non-conda distribution.
     """
     result = {}
     seen_normalized = {}
 
     for record in read_conda_meta(env_prefix, strict=strict):
+        name = record["name"]
         url = record_channel_url(record)
 
-        if not url:
+        if not url and not include_unknown:
             continue
 
-        name = record["name"]
         norm = normalize_package_name(name)
         previous = seen_normalized.get(norm)
 
@@ -229,6 +232,18 @@ def installed_package_channels(env_prefix=None, *, strict=False):
         result[name] = url
 
     return result
+
+
+def is_conda_distribution(dist_name, package_channels):
+    """True when ``dist_name`` has a conda-meta entry in ``package_channels``."""
+    target = normalize_package_name(dist_name)
+
+    if not target or not package_channels:
+        return False
+
+    return any(
+        normalize_package_name(pkg_name) == target for pkg_name in package_channels
+    )
 
 
 def resolve_distribution_channel(dist_name, package_channels):

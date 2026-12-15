@@ -106,3 +106,19 @@ def test_app_distribution_exempt():
     assert ps.is_app_distribution("microdrop-py") is True
     assert ps.is_app_distribution("microdrop_py") is True
     assert ps.is_app_distribution("heater-microdrop-plugin") is False
+
+
+def test_include_unknown_distinguishes_conda_without_channel(tmp_path):
+    meta_dir = tmp_path / "conda-meta"
+    _write_meta(meta_dir, "missing-channel.json", {"name": "no-channel-pkg"})
+
+    default = ps.installed_package_channels(tmp_path, strict=True)
+    with_unknown = ps.installed_package_channels(
+        tmp_path, strict=True, include_unknown=True
+    )
+
+    assert default == {}
+    assert with_unknown == {"no-channel-pkg": ""}
+    assert ps.is_conda_distribution("no_channel_pkg", with_unknown) is True
+    assert ps.is_conda_distribution("editable-pkg", with_unknown) is False
+    assert ps.resolve_distribution_channel("no_channel_pkg", with_unknown) is None

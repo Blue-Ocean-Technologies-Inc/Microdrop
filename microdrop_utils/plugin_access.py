@@ -38,6 +38,7 @@ from .plugin_sources import (
     discover_plugin_spec_ownership,
     installed_package_channels,
     is_app_distribution,
+    is_conda_distribution,
     normalize_channel_url,
     resolve_distribution_channel,
 )
@@ -119,7 +120,7 @@ def get_environment_id(env_prefix=None, *, state_dir=None):
 
 def _default_package_channels():
     try:
-        return installed_package_channels(strict=True)
+        return installed_package_channels(strict=True, include_unknown=True)
 
     except ProvenanceError as error:
         logger.warning(f"strict package provenance unavailable: {error}")
@@ -373,6 +374,24 @@ class ActivationGate(HasTraits):
     def distribution_status(self, dist_name):
         """Return the access decision dict for ``dist_name``."""
         if is_app_distribution(dist_name):
+            return {
+                "authorized": True,
+                "channel_url": "",
+                "visibility": "public",
+                "eligibility": "allowed",
+                "reason": "",
+            }
+
+        if self._package_channels is None:
+            return {
+                "authorized": False,
+                "channel_url": "",
+                "visibility": "unknown",
+                "eligibility": "locked",
+                "reason": "Source channel could not be determined.",
+            }
+
+        if not is_conda_distribution(dist_name, self._package_channels):
             return {
                 "authorized": True,
                 "channel_url": "",

@@ -62,12 +62,37 @@ def _make_gate(tmp_path, clock, *, channels_map=None, ownership=None):
 
 def test_cold_start_locks_external_and_allows_builtin(tmp_path):
     clock = _FakeClock()
-    gate = _make_gate(tmp_path, clock)
+    gate = _make_gate(
+        tmp_path,
+        clock,
+        channels_map={
+            "priv-plugin": PRIVATE_CHANNEL,
+            "pub-plugin": PUBLIC_CHANNEL,
+            "corrupt-conda-plugin": "",
+        },
+    )
 
     assert gate.is_distribution_authorized("") is True
     assert gate.is_distribution_authorized("microdrop-py") is True
     assert gate.is_distribution_authorized("priv-plugin") is False
-    assert gate.is_distribution_authorized("unknown-plugin") is False
+    # Non-conda distributions (e.g. editable pip -e clones) are exempt.
+    assert gate.is_distribution_authorized("editable-local-plugin") is True
+    # Conda package whose record exists with an unreadable channel stays locked.
+    assert gate.is_distribution_authorized("corrupt-conda-plugin") is False
+
+
+def test_unreadable_conda_meta_fails_closed(tmp_path):
+    clock = _FakeClock()
+    gate = ActivationGate(
+        environment_id="env-local",
+        state_path=tmp_path / "plugin_access.json",
+        clock=clock,
+        package_channels_provider=lambda: None,
+        ownership_provider=lambda: ({}, {}, {"priv-plugin"}),
+    )
+
+    assert gate.is_distribution_authorized("") is True
+    assert gate.is_distribution_authorized("priv-plugin") is False
 
 
 def test_foreign_snapshot_and_older_revision_rejected(tmp_path):
