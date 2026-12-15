@@ -34,6 +34,7 @@ from pyface.api import GUI
 from traits.api import Any, Bool, Instance, List, Str, observe
 
 # Microdrop package imports.
+from message_router.consts import ACTOR_TOPIC_ROUTES
 from microdrop_application.consts import PKG as microdrop_application_PKG
 from microdrop_status_bar.consts import STATUS_BAR_ICONS
 from notifications.consts import (
@@ -45,6 +46,10 @@ from notifications.consts import (
 from user_help_plugin.consts import TUTORIAL_ORDER_MANAGEMENT, TUTORIALS, TutorialEntry
 
 # Microdrop utils imports.
+from microdrop_utils.dramatiq_controller_base import (
+    generate_class_method_dramatiq_listener_actor,
+    unregister_dramatiq_listener_actor,
+)
 from microdrop_utils.environment_update import IExternalPluginsProvider
 from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 from microdrop_utils.tasks_runtime_helpers import restore_saved_task_layout
@@ -52,6 +57,8 @@ from microdrop_utils.tasks_runtime_helpers import restore_saved_task_layout
 # Local imports.
 from . import external_plugins, package_installer
 from .consts import (
+    ACCESS_LISTENER_ACTOR_NAME,
+    ACTOR_TOPIC_DICT,
     LOAD_STATUS_SECTION_ID,
     PLUGIN_ID,
     PLUGIN_MANAGEMENT_CATEGORIES,
@@ -109,6 +116,24 @@ class PluginManagementPlugin(Plugin):
         PLUGIN_MANAGEMENT_CATEGORIES, contributes_to=NOTIFICATION_CATEGORIES
     )
 
+    #: Contributes frontend access-status and protocol-running routes.
+    actor_topic_routing = List(contributes_to=ACTOR_TOPIC_ROUTES)
+
+    def _actor_topic_routing_default(self):
+        from device_viewer.consts import PROTOCOL_RUNNING
+
+        topics = [*ACTOR_TOPIC_DICT[ACCESS_LISTENER_ACTOR_NAME], PROTOCOL_RUNNING]
+
+        return [{ACCESS_LISTENER_ACTOR_NAME: topics}]
+
+    #: Frontend sanitized channel access model.
+    access_model = Instance("plugin_management.access_model.PluginAccessModel")
+
+    #: Frontend Dramatiq subscriber reconciling group access on the GUI thread.
+    access_controller = Instance(
+        "plugin_management.access_controller.PluginAccessFrontendController"
+    )
+
     #: Plugin-owned FIFO job queue for background environment changes.
     jobs = Instance("plugin_management.jobs_model.PluginJobsModel")
 
@@ -139,6 +164,12 @@ class PluginManagementPlugin(Plugin):
         with the deferred plugins already counted as pending."""
         super().start()
         self._contribute_load_status_indicator()
+        unregister_dramatiq_listener_actor(ACCESS_LISTENER_ACTOR_NAME)
+        generate_class_method_dramatiq_listener_actor(
+            listener_name=ACCESS_LISTENER_ACTOR_NAME,
+            class_method=self.access_controller.handle_message,
+            listener_queue=SESSION_LISTENER_QUEUE,
+        )
 
         # Guard against a double start() (envisage starts a plugin once, but
         # add_extension_point_listener does not dedup — a second registration
@@ -155,6 +186,7 @@ class PluginManagementPlugin(Plugin):
 
     def stop(self):
         super().stop()
+        unregister_dramatiq_listener_actor(ACCESS_LISTENER_ACTOR_NAME)
         self.jobs.shutdown()
         self._withdraw_load_status_indicator()
 
@@ -231,6 +263,20 @@ class PluginManagementPlugin(Plugin):
 
         self._load_status_indicator = None
         self._load_status_controller = None
+
+    def _access_model_default(self):
+        from .access_model import PluginAccessModel
+
+        return PluginAccessModel()
+
+    def _access_controller_default(self):
+        from .access_controller import PluginAccessFrontendController
+
+        return PluginAccessFrontendController(
+            model=self.access_model,
+            access_gate=self._get_access_gate(),
+            job_runner=self.job_runner,
+        )
 
     def _jobs_default(self):
         from .jobs_model import PluginJobsModel
@@ -409,6 +455,9 @@ class PluginManagementPlugin(Plugin):
             manager.restore_persisted(self.application)
         except Exception:
             logger.exception("plugin-group launch restore failed")
+
+        # Request the backend's current access snapshot now that listeners exist.
+        self.access_controller.request_snapshot()
 
         # The reactive pane mount for any group enabled above is already
         # queued (LiveTaskExtensionsController defers its reconcile), and

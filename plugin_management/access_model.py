@@ -1,0 +1,134 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Qt-free Traits model holding sanitized channel access status for the UI."""
+
+# Enthought library imports.
+from traits.api import Any, Bool, Dict, Event, HasTraits, Int, List, Str
+
+# Microdrop package imports.
+from plugin_access_controller.consts import (
+    AccessStatusMessage,
+    ChannelEligibility,
+    ChannelStatus,
+    ChannelVisibility,
+)
+
+# Microdrop utils imports.
+from microdrop_utils.plugin_access import get_environment_id
+from microdrop_utils.plugin_sources import (
+    channel_host,
+    channel_name,
+    normalize_channel_url,
+)
+
+
+def lock_tooltip_for_channel(channel_url, reason=""):
+    """Standard lock tooltip naming the channel and host when known."""
+    normalized = normalize_channel_url(channel_url) if channel_url else ""
+    name = channel_name(normalized) if normalized else ""
+    host = channel_host(normalized) if normalized else ""
+
+    if name and host:
+        return f"Sign in to {name} on {host} to use this plugin."
+
+    return reason or "Sign in to use this plugin."
+
+
+class PluginAccessModel(HasTraits):
+    """Frontend model of sanitized per-channel access status and lock state."""
+
+    #: Local installation identifier; foreign snapshots are ignored.
+    environment_id = Str()
+
+    #: Highest revision applied from backend snapshots.
+    revision = Int(0)
+
+    #: Normalized channel URL -> ChannelStatus.
+    channels = Dict(Str, Any)
+
+    #: True while a protocol run is active (defers unloading locked plugins).
+    protocol_running = Bool(False)
+
+    #: Group names waiting to unload once the running protocol ends.
+    deferred_unload_groups = List(Str)
+
+    #: Monotonic per-host generation counter for local credential announcements.
+    host_generations = Dict(Str, Int)
+
+    #: Fired after any snapshot updates this model.
+    status_changed = Event()
+
+    def _environment_id_default(self):
+        return get_environment_id()
+
+    def next_host_generation(self, host):
+        """Increment and return the local generation counter for ``host``."""
+        clean_host = (host or "").strip().lower()
+        next_gen = self.host_generations.get(clean_host, 0) + 1
+        self.host_generations[clean_host] = next_gen
+
+        return next_gen
+
+    def apply_snapshot(self, message):
+        """Apply ``AccessStatusMessage`` if it matches ``self.environment_id``
+        and is not older than ``self.revision``. Returns True when applied."""
+        if not isinstance(message, AccessStatusMessage):
+            message = AccessStatusMessage.model_validate(message)
+
+        if message.environment_id != self.environment_id:
+            return False
+
+        if message.revision < self.revision:
+            return False
+
+        updated = {}
+
+        for url, status in message.channels.items():
+            normalized = normalize_channel_url(status.channel_url or url)
+            updated[normalized] = status
+            host = channel_host(normalized)
+
+            if host:
+                self.host_generations[host] = max(
+                    self.host_generations.get(host, 0), status.generation
+                )
+
+        self.revision = message.revision
+        self.channels = updated
+        self.status_changed = True
+
+        return True
+
+    def channel_status(self, channel_url):
+        """Return ``ChannelStatus`` for ``channel_url``, or None if unknown."""
+        if not channel_url:
+            return None
+
+        return self.channels.get(normalize_channel_url(channel_url))
+
+    def is_channel_locked(self, channel_url):
+        """True when ``channel_url`` is known to be locked."""
+        status = self.channel_status(channel_url)
+
+        if status is None:
+            return False
+
+        return status.eligibility is ChannelEligibility.LOCKED
+
+    def locked_channels(self):
+        """Return all currently locked ``ChannelStatus`` entries."""
+        return [
+            status
+            for status in self.channels.values()
+            if isinstance(status, ChannelStatus)
+            and status.eligibility is ChannelEligibility.LOCKED
+            and status.visibility is not ChannelVisibility.PUBLIC
+        ]

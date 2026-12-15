@@ -13,6 +13,7 @@ from pathlib import Path
 
 # Microdrop package imports.
 from notifications.consts import TONE_COMPLETION, NotificationCategorySpec
+from plugin_access_controller.consts import PLUGIN_ACCESS_STATUS
 
 # Microdrop style imports.
 from microdrop_style.colors import ERROR_COLOR, GREY, INFO_COLOR, SUCCESS_COLOR
@@ -33,6 +34,18 @@ PKG_name = PKG.title().replace("_", " ")
 
 #: Envisage plugin id of PluginManagementPlugin.
 PLUGIN_ID = f"{PKG}.plugin"
+
+#: Dramatiq listener actor for frontend plugin-access status & protocol updates.
+ACCESS_LISTENER_ACTOR_NAME = f"{PKG}_access_listener"
+
+#: Base topic routing contributed by PluginManagementPlugin (PROTOCOL_RUNNING is
+#: added lazily by PluginManagementPlugin._actor_topic_routing_default to avoid
+#: an import cycle through device_viewer.consts -> microdrop_application.consts).
+ACTOR_TOPIC_DICT = {
+    ACCESS_LISTENER_ACTOR_NAME: [
+        PLUGIN_ACCESS_STATUS,
+    ]
+}
 
 # Installed plugin packages advertise this entry-point group and ship this
 # TOML manifest (see PLUGIN_DEVELOPMENT.md).

@@ -413,15 +413,37 @@ class BrowseChannelsController(BrowseAuthMixin, SafeCancelTableController):
             self._tab_widget, self.model.tabs.index(tab), (ICON_COPY, ICON_CHECK), text
         )
 
+    #: Optional callback ``(host, *, signed_out) -> None`` announcing local
+    #: credential changes to the backend access controller.
+    on_credentials_changed = Any(None)
+
+    def _default_credentials_changed_callback(self):
+        get_plugin = getattr(self.application, "get_plugin", None)
+        plugin = (
+            get_plugin("plugin_management.plugin") if callable(get_plugin) else None
+        )
+        controller = getattr(plugin, "access_controller", None)
+
+        if controller is not None:
+            return controller.announce_credentials_changed
+
+        return None
+
+    def _on_credentials_changed_default(self):
+        return self._default_credentials_changed_callback()
+
     def _sign_out(self, tab):
-        """After confirming, remove the credential of the tab's host on a
-        worker and list the channel again; a private one then asks for a
-        sign-in."""
+        """After confirming, immediately announce sign-out (locking private
+        plugins even if pixi logout fails), remove the credential on a worker,
+        and list the channel again."""
         affected = _installed_plugins_on_host(tab.host)
         message = _sign_out_message(tab.host, affected)
 
         if confirm(parent=None, title="Sign out?", message=message) != YES:
             return
+
+        # Lock immediately on confirmed sign-out, before launching logout.
+        self._announce_credentials_changed(tab.host, signed_out=True)
 
         self._run_tab_request(
             tab,

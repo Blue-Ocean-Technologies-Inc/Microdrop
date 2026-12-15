@@ -33,9 +33,17 @@ class BrowseAuthMixin:
     """Mixin handling token sign-in, token paste, and browser sign-in for
     ``BrowseChannelsController``."""
 
+    def _announce_credentials_changed(self, host, *, signed_out):
+        """Publish sanitized ``credentials_changed`` for ``host`` if configured."""
+        callback = getattr(self, "on_credentials_changed", None)
+
+        if callback is not None:
+            callback(host, signed_out=signed_out)
+
     def _after_sign_in(self, tab, result):
         """Mark the tab as explicitly signed in before applying fetched rows."""
         tab.authenticated = True
+        self._announce_credentials_changed(tab.host, signed_out=False)
         self._after_fetch(tab, result)
 
     def _clear_host_authentication(self, host):
@@ -166,6 +174,9 @@ class BrowseAuthMixin:
     def _finish_browser_sign_in(self, tab, cancel, result, error):
         if self._browser_cancels.get(id(tab)) is cancel:
             self._browser_cancels.pop(id(tab), None)
+
+        if error is None and result is not None:
+            self._announce_credentials_changed(tab.host, signed_out=False)
 
         if self._closed or tab not in self.model.tabs:
             return
