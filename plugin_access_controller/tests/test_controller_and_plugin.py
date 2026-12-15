@@ -265,3 +265,15 @@ def test_credential_bearing_urls_never_probed_stored_published_or_logged(
         assert secret not in published_blob
         assert secret not in stored_blob
         assert secret not in caplog.text
+
+
+def test_unchanged_probe_publishes_nothing(tmp_path):
+    controller, published, _scheduled = _make_controller(tmp_path)
+
+    controller.execute_probe(PRIVATE_CHANNEL)
+    count = len(published)
+    revision = controller.service.revision
+    controller.execute_probe(PRIVATE_CHANNEL)
+
+    assert len(published) == count
+    assert controller.service.revision == revision

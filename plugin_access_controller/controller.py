@@ -280,6 +280,7 @@ class PluginAccessController(HasTraits):
 
         unregister_dramatiq_listener_actor(PROBE_ACTOR_NAME)
         self._probe_actor = None
+        self.service.flush()
 
     def _register_probe_actor(self):
         """Declare the dedicated local ``probe_channel`` actor with its own

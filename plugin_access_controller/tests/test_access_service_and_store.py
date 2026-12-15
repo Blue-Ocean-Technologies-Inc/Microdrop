@@ -279,37 +279,42 @@ def test_clock_rollback_invalidates_offline_grace(tmp_path):
     )
 
 
-def test_unchanged_probe_does_not_bump_revision_or_rewrite_file(tmp_path):
+def test_unchanged_probe_keeps_revision(tmp_path):
     clock = _FakeClock()
-    probe = _FakeProbe(
-        anon=AnonymousProbeOutcome.PRIVATE,
-        auth=AuthCheckOutcome.AUTHORIZED,
-    )
-    writes = []
-    store = AccessStore(path=tmp_path / "plugin_access.json")
-    orig_save = store.save
-
-    def tracking_save(*args, **kwargs):
-        writes.append(args[1])
-
-        return orig_save(*args, **kwargs)
-
-    store.save = tracking_save
-    service = ChannelAccessService(
-        environment_id="env-test",
-        origin="listener.1",
-        store=store,
-        probe=probe,
-        clock=clock,
-        grace_seconds_provider=lambda: 7 * 86400,
-    )
+    probe = _FakeProbe()
+    service = _make_service(tmp_path, clock, probe)
 
     service.probe_channel(PRIVATE_CHANNEL)
-    assert service.revision == 1
-    assert writes == [1]
+    clock.advance(hours=2)
+    service.probe_channel(PRIVATE_CHANNEL)
 
-    # Second probe with same visibility & eligibility: no bump, no file rewrite.
+    assert service.revision == 1
+
+
+def test_renewed_grant_survives_restart(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe()
+    service = _make_service(tmp_path, clock, probe)
+    first = service.probe_channel(PRIVATE_CHANNEL)
+
+    # Within the throttle interval the renewal stays in memory until flushed.
     clock.advance(minutes=15)
-    service.probe_channel(PRIVATE_CHANNEL)
-    assert service.revision == 1
-    assert writes == [1]
+    renewed = service.probe_channel(PRIVATE_CHANNEL)
+    restarted = _make_service(tmp_path, clock, probe)
+
+    assert restarted.channels[PRIVATE_CHANNEL].valid_until_utc == first.valid_until_utc
+
+    service.flush()
+    restarted = _make_service(tmp_path, clock, probe)
+
+    assert restarted.channels[PRIVATE_CHANNEL].valid_until_utc == (
+        renewed.valid_until_utc
+    )
+
+    # Past the interval the renewal is written straight away.
+    clock.advance(hours=2)
+    later = service.probe_channel(PRIVATE_CHANNEL)
+    restarted = _make_service(tmp_path, clock, probe)
+
+    assert restarted.revision == 1
+    assert restarted.channels[PRIVATE_CHANNEL].valid_until_utc == later.valid_until_utc

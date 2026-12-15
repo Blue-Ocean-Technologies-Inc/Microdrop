@@ -90,6 +90,10 @@ RECHECK_INTERVAL_S = 15 * 60
 #: Default offline grace window (days) after the last successful validation.
 DEFAULT_OFFLINE_GRACE_DAYS = 7
 
+#: Shortest interval (seconds) between rewrites of a renewed private grant
+#: whose visibility and eligibility did not change.
+VALIDATION_PERSIST_INTERVAL_S = 60 * 60
+
 #: Preferences node for plugin access settings.
 PREFERENCES_PATH = f"microdrop.{PKG}"
 

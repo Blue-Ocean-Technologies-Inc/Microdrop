@@ -12,13 +12,17 @@
 
 # Standard library imports.
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 
 # Enthought library imports.
 from traits.api import Callable, Dict, HasTraits, Instance, Int, Str
 
 # Microdrop utils imports.
-from microdrop_utils.plugin_access_identity import CLOCK_ROLLBACK_SKEW_SECONDS
+from microdrop_utils.plugin_access_identity import (
+    CLOCK_ROLLBACK_SKEW_SECONDS,
+    parse_utc,
+    utc_now,
+)
 from microdrop_utils.plugin_sources import (
     DEFAULT_PUBLIC_CHANNEL_URL,
     channel_host,
@@ -29,6 +33,7 @@ from microdrop_utils.plugin_sources import (
 
 # Local imports.
 from ..consts import (
+    VALIDATION_PERSIST_INTERVAL_S,
     AccessStatusMessage,
     ChannelEligibility,
     ChannelStatus,
@@ -48,28 +53,21 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
-def _utc_now():
-    return datetime.now(timezone.utc)
-
-
 def _format_utc(dt):
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _parse_utc(value):
-    if not value or not isinstance(value, str):
-        return None
-
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-    except ValueError:
-        return None
-
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
-
-    return parsed.astimezone(timezone.utc)
+def _locked(channel_url, visibility, generation, reason):
+    """Return a locked ``ChannelStatus`` carrying no grant."""
+    return ChannelStatus(
+        channel_url=channel_url,
+        visibility=visibility,
+        eligibility=ChannelEligibility.LOCKED,
+        reason=reason,
+        generation=generation,
+        last_validated_utc=None,
+        valid_until_utc=None,
+    )
 
 
 class ChannelAccessService(HasTraits):
@@ -89,7 +87,7 @@ class ChannelAccessService(HasTraits):
     probe = Instance(ChannelProbeService, ())
 
     #: Injectable UTC clock for pure unit tests.
-    clock = Callable(_utc_now)
+    clock = Callable(utc_now)
 
     #: Injectable grace-window provider returning seconds.
     grace_seconds_provider = Callable(read_offline_grace_seconds)
@@ -108,6 +106,8 @@ class ChannelAccessService(HasTraits):
         self._lock = threading.RLock()
         self._in_flight = set()
         self._signed_out_hosts = set()
+        self._persisted_at = None
+        self._validation_unsaved = False
         self.reload_from_disk()
 
     def reload_from_disk(self):
@@ -154,14 +154,14 @@ class ChannelAccessService(HasTraits):
         if previous is None or previous.generation != expected_gen:
             return False
 
-        validated = _parse_utc(previous.last_validated_utc)
+        validated = parse_utc(previous.last_validated_utc)
 
         if validated is None:
             return False
 
         grace_s = max(0, int(self.grace_seconds_provider()))
         hard_deadline = validated + timedelta(seconds=grace_s)
-        stored_deadline = _parse_utc(previous.valid_until_utc)
+        stored_deadline = parse_utc(previous.valid_until_utc)
         effective_deadline = (
             min(hard_deadline, stored_deadline)
             if stored_deadline is not None
@@ -206,14 +206,11 @@ class ChannelAccessService(HasTraits):
                     continue
 
                 if signed_out:
-                    self.channels[url] = ChannelStatus(
-                        channel_url=url,
-                        visibility=ChannelVisibility.PRIVATE,
-                        eligibility=ChannelEligibility.LOCKED,
-                        reason=f"Signed out of {clean_host}.",
-                        generation=next_gen,
-                        last_validated_utc=None,
-                        valid_until_utc=None,
+                    self.channels[url] = _locked(
+                        url,
+                        ChannelVisibility.PRIVATE,
+                        next_gen,
+                        f"Signed out of {clean_host}.",
                     )
                 elif status.eligibility in (
                     ChannelEligibility.ALLOWED,
@@ -282,8 +279,34 @@ class ChannelAccessService(HasTraits):
             if status_changed:
                 self.revision += 1
                 self._persist_locked()
+            elif self._renews_private_grant(current, new_status):
+                self._persist_renewal_locked()
 
             return new_status
+
+    @staticmethod
+    def _renews_private_grant(current, new_status):
+        """True when an authorised probe advanced a private grant's validation."""
+        return (
+            new_status.visibility is ChannelVisibility.PRIVATE
+            and new_status.eligibility is ChannelEligibility.ALLOWED
+            and new_status.last_validated_utc != current.last_validated_utc
+        )
+
+    def _persist_renewal_locked(self):
+        """Save a renewed grant without a revision bump, at most once per
+        ``VALIDATION_PERSIST_INTERVAL_S``; ``flush`` saves the rest."""
+        self._validation_unsaved = True
+        interval = timedelta(seconds=VALIDATION_PERSIST_INTERVAL_S)
+
+        if self._persisted_at is None or self.clock() - self._persisted_at >= interval:
+            self._persist_locked()
+
+    def flush(self):
+        """Save a renewed grant the throttle has not written yet."""
+        with self._lock:
+            if self._validation_unsaved:
+                self._persist_locked()
 
     def _evaluate_channel(self, normalized, host, gen, previous):
         """Run anonymous (and, if private, authenticated) probes for one channel."""
@@ -339,24 +362,13 @@ class ChannelAccessService(HasTraits):
                 else f"Sign in to {channel_name(normalized)} on {host}."
             )
 
-            return ChannelStatus(
-                channel_url=normalized,
-                visibility=ChannelVisibility.PRIVATE,
-                eligibility=ChannelEligibility.LOCKED,
-                reason=reason,
-                generation=gen,
-                last_validated_utc=None,
-                valid_until_utc=None,
-            )
+            return _locked(normalized, ChannelVisibility.PRIVATE, gen, reason)
 
-        return ChannelStatus(
-            channel_url=normalized,
-            visibility=ChannelVisibility.UNKNOWN,
-            eligibility=ChannelEligibility.LOCKED,
-            reason="Channel visibility could not be verified.",
-            generation=gen,
-            last_validated_utc=None,
-            valid_until_utc=None,
+        return _locked(
+            normalized,
+            ChannelVisibility.UNKNOWN,
+            gen,
+            "Channel visibility could not be verified.",
         )
 
     def _evaluate_private(self, normalized, host, gen, previous, now):
@@ -365,14 +377,8 @@ class ChannelAccessService(HasTraits):
             is_signed_out = host in self._signed_out_hosts
 
         if is_signed_out:
-            return ChannelStatus(
-                channel_url=normalized,
-                visibility=ChannelVisibility.PRIVATE,
-                eligibility=ChannelEligibility.LOCKED,
-                reason=f"Signed out of {host}.",
-                generation=gen,
-                last_validated_utc=None,
-                valid_until_utc=None,
+            return _locked(
+                normalized, ChannelVisibility.PRIVATE, gen, f"Signed out of {host}."
             )
 
         auth = self.probe.probe_authenticated(normalized)
@@ -393,25 +399,19 @@ class ChannelAccessService(HasTraits):
             )
 
         if auth in (AuthCheckOutcome.DENIED, AuthCheckOutcome.MISSING_CREDENTIAL):
-            return ChannelStatus(
-                channel_url=normalized,
-                visibility=ChannelVisibility.PRIVATE,
-                eligibility=ChannelEligibility.LOCKED,
-                reason=f"Sign in to {channel_name(normalized)} on {host}.",
-                generation=gen,
-                last_validated_utc=None,
-                valid_until_utc=None,
+            return _locked(
+                normalized,
+                ChannelVisibility.PRIVATE,
+                gen,
+                f"Sign in to {channel_name(normalized)} on {host}.",
             )
 
         if auth is AuthCheckOutcome.NOT_FOUND:
-            return ChannelStatus(
-                channel_url=normalized,
-                visibility=ChannelVisibility.PRIVATE,
-                eligibility=ChannelEligibility.LOCKED,
-                reason="Channel not found (HTTP 404).",
-                generation=gen,
-                last_validated_utc=None,
-                valid_until_utc=None,
+            return _locked(
+                normalized,
+                ChannelVisibility.PRIVATE,
+                gen,
+                "Channel not found (HTTP 404).",
             )
 
         # Transient failure during authenticated check: allow grace if valid.
@@ -426,14 +426,11 @@ class ChannelAccessService(HasTraits):
                 valid_until_utc=previous.valid_until_utc,
             )
 
-        return ChannelStatus(
-            channel_url=normalized,
-            visibility=ChannelVisibility.PRIVATE,
-            eligibility=ChannelEligibility.LOCKED,
-            reason=f"Sign in to {channel_name(normalized)} on {host}.",
-            generation=gen,
-            last_validated_utc=None,
-            valid_until_utc=None,
+        return _locked(
+            normalized,
+            ChannelVisibility.PRIVATE,
+            gen,
+            f"Sign in to {channel_name(normalized)} on {host}.",
         )
 
     def build_status_message(self, *, initial_probe_complete=True):
@@ -480,6 +477,8 @@ class ChannelAccessService(HasTraits):
         if not self.environment_id:
             return
 
+        self._persisted_at = self.clock()
+        self._validation_unsaved = False
         self.store.save(
             self.environment_id,
             self.revision,
