@@ -45,7 +45,10 @@ class _FakeRunner:
         self._summaries = list(summaries)
 
     def submit_access_reconcile(self, *, defer_unload=False, on_complete=None):
-        self.calls.append(defer_unload)
+        resolved = (
+            bool(defer_unload()) if callable(defer_unload) else bool(defer_unload)
+        )
+        self.calls.append(resolved)
         summary = (
             self._summaries.pop(0)
             if self._summaries
@@ -274,3 +277,94 @@ def test_normal_browser_sign_in_announces_once():
     assert announced == [("prefix.dev", False)]
     assert tab.authenticated is True
     assert len(fetched) == 1
+
+
+def test_deferral_is_decided_when_queued_reconcile_executes():
+    model = PluginAccessModel(environment_id="env-local")
+    queued = []
+    executed_defer = []
+
+    class _QueuedRunner:
+        def submit_access_reconcile(self, *, defer_unload=False, on_complete=None):
+            queued.append((defer_unload, on_complete))
+
+            return True
+
+        def run_next(self, summary):
+            defer_fn, on_complete = queued.pop(0)
+            resolved = bool(defer_fn()) if callable(defer_fn) else bool(defer_fn)
+            executed_defer.append(resolved)
+
+            if on_complete is not None:
+                on_complete(summary)
+
+    runner = _QueuedRunner()
+    controller = PluginAccessFrontendController(
+        model=model,
+        job_runner=runner,
+        dispatch=lambda fn, *a: fn(*a),
+    )
+
+    # Order 1: lock arrives before protocol starts; protocol starts before job runs.
+    locked = _status_msg("env-local", 1, ChannelEligibility.LOCKED)
+    controller.handle_message(
+        TimestampedMessage(content=locked.model_dump_json(), timestamp=None),
+        PLUGIN_ACCESS_STATUS,
+    )
+    controller.handle_message(
+        TimestampedMessage(content="True", timestamp=None),
+        PROTOCOL_RUNNING,
+    )
+    runner.run_next(
+        {
+            "loaded": [],
+            "unloaded": [],
+            "deferred_unload": ["priv_g"],
+            "locked": ["priv_g"],
+        }
+    )
+
+    assert executed_defer == [True]
+    assert model.deferred_unload_groups == ["priv_g"]
+
+    # Stopping the protocol queues a reconcile that executes with defer=False.
+    controller.handle_message(
+        TimestampedMessage(content="False", timestamp=None),
+        PROTOCOL_RUNNING,
+    )
+    runner.run_next(
+        {
+            "loaded": [],
+            "unloaded": ["priv_g"],
+            "deferred_unload": [],
+            "locked": ["priv_g"],
+        }
+    )
+
+    assert executed_defer == [True, False]
+    assert model.deferred_unload_groups == []
+
+    # Order 2: lock arrives while protocol runs, protocol stops before job runs.
+    controller.handle_message(
+        TimestampedMessage(content="True", timestamp=None),
+        PROTOCOL_RUNNING,
+    )
+    locked2 = _status_msg("env-local", 2, ChannelEligibility.LOCKED)
+    controller.handle_message(
+        TimestampedMessage(content=locked2.model_dump_json(), timestamp=None),
+        PLUGIN_ACCESS_STATUS,
+    )
+    controller.handle_message(
+        TimestampedMessage(content="False", timestamp=None),
+        PROTOCOL_RUNNING,
+    )
+    runner.run_next(
+        {
+            "loaded": [],
+            "unloaded": ["priv_g"],
+            "deferred_unload": [],
+            "locked": ["priv_g"],
+        }
+    )
+
+    assert executed_defer == [True, False, False]

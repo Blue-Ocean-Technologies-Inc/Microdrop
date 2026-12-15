@@ -487,10 +487,13 @@ class PluginJobRunner(HasTraits):
                 "deferred_unload": [],
                 "locked": [],
             }
+            should_defer = (
+                bool(defer_unload()) if callable(defer_unload) else bool(defer_unload)
+            )
 
             if manager is not None and self.application is not None:
                 summary = manager.reconcile_access(
-                    self.application, defer_unload=defer_unload
+                    self.application, defer_unload=should_defer
                 )
 
             if on_complete is not None:

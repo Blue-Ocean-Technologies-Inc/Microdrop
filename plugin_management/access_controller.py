@@ -134,7 +134,7 @@ class PluginAccessFrontendController(HasTraits):
             return
 
         self.job_runner.submit_access_reconcile(
-            defer_unload=self.model.protocol_running,
+            defer_unload=lambda: self.model.protocol_running,
             on_complete=self._after_reconcile,
         )
 
@@ -145,7 +145,7 @@ class PluginAccessFrontendController(HasTraits):
         if was_running and not running and self.model.deferred_unload_groups:
             if self.job_runner is not None:
                 self.job_runner.submit_access_reconcile(
-                    defer_unload=False,
+                    defer_unload=lambda: self.model.protocol_running,
                     on_complete=self._after_reconcile,
                 )
 
