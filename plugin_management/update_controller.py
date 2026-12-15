@@ -21,7 +21,7 @@ from traitsui.api import Handler
 from .browse_channels_model import BrowseChannelsModel
 from .browse_controller import BrowseChannelsController
 from .browse_view import browse_view
-from .dialog_styles import html_theme_css
+from .dialog_styles import html_theme_css, mark_dialog_primary_button
 from .dialog_touch_theme import attach_dialog_touch_theme
 from .i_plugin_group_manager import IPluginGroupManager
 from .job_runner import PluginJobRunner
@@ -85,8 +85,10 @@ class UpdateDialogHandler(Handler):
     def init(self, info):
         self._model = info.object
         info.object.details_css = html_theme_css()
+        control = getattr(info.ui, "control", None)
+        mark_dialog_primary_button(control, "Update")
         self._touch_theme_filter = attach_dialog_touch_theme(
-            getattr(info.ui, "control", None),
+            control,
             on_refresh=self._on_touch_or_palette_refresh,
         )
 

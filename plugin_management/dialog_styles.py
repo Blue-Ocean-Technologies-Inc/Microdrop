@@ -68,6 +68,26 @@ def primary_button_css(touch=False):
     return _strip_padding(qss) if touch else qss
 
 
+def mark_dialog_primary_button(control, text_prefix):
+    """Find the footer button in ``control`` whose label starts with
+    ``text_prefix`` and tag it as the dialog's primary action so
+    ``attach_dialog_touch_theme`` styles and refreshes it."""
+    if control is None:
+        return None
+
+    for box in control.findChildren(QtWidgets.QDialogButtonBox):
+        for btn in box.buttons():
+            label = btn.text().replace("&", "").strip()
+
+            if label.startswith(text_prefix):
+                btn.setProperty("_plugin_style_role", "primary")
+                btn.setStyleSheet(primary_button_css())
+
+                return btn
+
+    return None
+
+
 def quiet_button_css(touch=False):
     """Subtle outlined style for secondary actions such as Cancel or Later."""
     qss = panel_theme.quiet_button_style(current_palette())

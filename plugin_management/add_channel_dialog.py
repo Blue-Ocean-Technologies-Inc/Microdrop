@@ -38,6 +38,7 @@ from microdrop_style.icons.icons import (
 from .consts import CHANNEL_URL_EXAMPLE, CHANNEL_URL_TOOLTIP
 from .dialog_styles import (
     icon_button_css,
+    mark_dialog_primary_button,
     muted_label_css,
     outlined_button_css,
     status_label_css,
@@ -58,6 +59,7 @@ class AddChannelHandler(Handler):
 
     def init(self, info):
         control = getattr(info.ui, "control", None)
+        mark_dialog_primary_button(control, "Add")
         self._touch_theme_filter = attach_dialog_touch_theme(control)
 
         if control is not None:

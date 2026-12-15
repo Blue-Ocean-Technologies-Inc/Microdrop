@@ -66,14 +66,13 @@ from .browse_qt_helpers import (
     configure_channel_tab_strip,
     copy_to_clipboard,
     find_channel_tab_widget,
-    find_install_button,
     find_tab_button_by_glyph,
     set_tab_button_tooltip,
     show_channel_overflow_menu,
     sync_channel_tabs,
 )
 from .browse_view import add_channel_view
-from .dialog_styles import html_theme_css
+from .dialog_styles import html_theme_css, mark_dialog_primary_button
 from .dialog_touch_theme import attach_dialog_touch_theme
 from .errors import ChannelAccessError, ChannelNotFoundError
 from .job_runner import PluginJobRunner
@@ -190,9 +189,9 @@ class BrowseChannelsController(BrowseAuthMixin, SafeCancelTableController):
         sync_channel_tabs(self._tab_widget, self.model.tabs)
 
     def _find_install_button(self):
-        """Locate the footer Install QPushButton so its label tracks the
-        selected package version."""
-        self._install_button = find_install_button(self._control)
+        """Locate the footer Install QPushButton, mark it as the primary
+        action, and keep its label synced with the selected package version."""
+        self._install_button = mark_dialog_primary_button(self._control, "Install")
         self._sync_install_button_label()
 
     def _sync_install_button_label(self):
