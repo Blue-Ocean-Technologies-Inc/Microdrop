@@ -154,3 +154,39 @@ def test_malformed_manifest_shapes_are_skipped(manifest, caplog):
     assert module_to_dist == {"bad_pkg": "bad-plugin"}
     assert plugin_dists == {"bad-plugin"}
     assert "malformed" in caplog.text or "non-table" in caplog.text
+
+
+class _UndecodableFile(_FakeFile):
+    def read_text(self, encoding=None):
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+
+def test_undecodable_manifest_skips_only_its_own_entry_point():
+    bad_dist = types.SimpleNamespace(
+        name="bad-plugin",
+        files=[
+            _FakeFile(("bad_pkg", "__init__.py")),
+            _UndecodableFile(("bad_pkg", "microdrop_plugin.toml")),
+        ],
+        read_text=lambda _n: None,
+    )
+    good_dist = types.SimpleNamespace(
+        name="priv-plugin",
+        files=[
+            _FakeFile(("priv_pkg", "__init__.py")),
+            _FakeFile(("priv_pkg", "microdrop_plugin.toml"), MANIFEST),
+        ],
+        read_text=lambda _n: None,
+    )
+    entry_points = [
+        types.SimpleNamespace(name="bad", module="bad_pkg", dist=bad_dist),
+        types.SimpleNamespace(name="priv", module="priv_pkg", dist=good_dist),
+    ]
+
+    spec_to_dist, module_to_dist, plugin_dists = po.discover_plugin_spec_ownership(
+        entry_points=entry_points
+    )
+
+    assert spec_to_dist == {"priv_pkg.plugin:PrivatePlugin": "priv-plugin"}
+    assert module_to_dist["bad_pkg"] == "bad-plugin"
+    assert plugin_dists == {"bad-plugin", "priv-plugin"}

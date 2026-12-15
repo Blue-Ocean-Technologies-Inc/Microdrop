@@ -150,7 +150,14 @@ def discover_plugin_spec_ownership(entry_points=None, distributions=None):
             for top in _dist_top_level_modules(dist):
                 module_to_dist.setdefault(top, dist_name)
 
-        text = read_entry_point_manifest_text(ep)
+        # One unreadable manifest (e.g. not UTF-8) must not hide the others.
+        try:
+            text = read_entry_point_manifest_text(ep)
+
+        except (OSError, ValueError) as error:
+            logger.warning(f"ignoring unreadable manifest in '{dist_name}': {error}")
+
+            continue
 
         if not text:
             continue

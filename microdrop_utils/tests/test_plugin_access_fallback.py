@@ -13,7 +13,11 @@
 # Standard library imports.
 import json
 
+# Enthought library imports.
+from envisage.api import CorePlugin
+
 # Microdrop utils imports.
+from microdrop_utils.deferred_plugins import DeferredPlugin
 from microdrop_utils.plugin_access_fallback import FallbackActivationGate
 from microdrop_utils.plugin_sources import DEFAULT_PUBLIC_CHANNEL_URL
 
@@ -63,16 +67,26 @@ def test_fallback_ignores_persisted_state_and_locks_unclassified(tmp_path):
     assert gate.is_spec_authorized("device_viewer.plugin:DeviceViewerPlugin")
 
 
-def test_fallback_survives_failing_providers(tmp_path):
+def test_fallback_blocks_external_specs_when_ownership_is_unreadable(tmp_path):
+    def unreadable(*_args):
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+    gate = _gate(tmp_path, ownership_provider=unreadable)
+    private = DeferredPlugin(spec="priv_pkg.plugin:PrivPlugin")
+    builtin = DeferredPlugin(spec="device_viewer.plugin:DeviceViewerPlugin")
+
+    assert gate.filter_startup_plugins([private, builtin]) == [builtin]
+    assert gate.is_plugin_authorized(CorePlugin)
+    assert gate.distribution_status("priv-plugin")["authorized"] is False
+
+
+def test_fallback_survives_failing_channel_and_dependency_providers(tmp_path):
     def boom(*_args):
         raise RuntimeError("broken")
 
     gate = _gate(
-        tmp_path,
-        ownership_provider=boom,
-        package_channels_provider=boom,
-        package_dependencies_provider=boom,
+        tmp_path, package_channels_provider=boom, package_dependencies_provider=boom
     )
 
     assert gate.is_spec_authorized("device_viewer.plugin:DeviceViewerPlugin")
-    assert gate.distribution_status("priv-plugin")["authorized"] is False
+    assert not gate.is_spec_authorized("priv_pkg.plugin:PrivPlugin")

@@ -10,12 +10,20 @@
 
 """Unit tests for plugin_access_controller composition in plugin_consts."""
 
+# Enthought library imports.
+from traits.api import Callable, Str
+
 # Microdrop package imports.
 from examples.plugin_consts import (
     PluginAccessControllerPlugin,
     PluginManagementPlugin,
     with_plugin_access_controller,
 )
+
+# Microdrop utils imports.
+from microdrop_utils import plugin_access, plugin_access_fallback
+from microdrop_utils.deferred_plugins import DeferredPlugin
+from microdrop_utils.plugin_access_fallback import FallbackActivationGate
 
 
 def test_with_plugin_access_controller_composition_and_dedup():
@@ -26,25 +34,31 @@ def test_with_plugin_access_controller_composition_and_dedup():
     assert with_plugin_access_controller([]) == []
 
 
-def test_startup_gate_falls_back_when_the_normal_gate_fails(monkeypatch):
+def _unreadable_ownership():
+    raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+
+
+class _UnreadableOwnershipGate(FallbackActivationGate):
+    environment_id = Str("env-test")
+    ownership_provider = Callable(_unreadable_ownership)
+    package_channels_provider = Callable(lambda names=None: {})
+    package_dependencies_provider = Callable(lambda names=None: {})
+
+
+def test_startup_gate_falls_back_and_blocks_external_specs(monkeypatch):
     from examples import run_device_viewer_pluggable as runner
 
-    from microdrop_utils import plugin_access, plugin_access_fallback
+    def broken_gate(**_traits):
+        raise TypeError("malformed state")
 
-    class _BrokenGate:
-        def __init__(self, **_traits):
-            raise TypeError("malformed state")
-
-    class _FakeFallbackGate:
-        def filter_startup_plugins(self, plugins):
-            return plugins[:1]
-
-    monkeypatch.setattr(plugin_access, "ActivationGate", _BrokenGate)
+    monkeypatch.setattr(plugin_access, "ActivationGate", broken_gate)
     monkeypatch.setattr(
-        plugin_access_fallback, "FallbackActivationGate", _FakeFallbackGate
+        plugin_access_fallback, "FallbackActivationGate", _UnreadableOwnershipGate
     )
+    private = DeferredPlugin(spec="priv_pkg.plugin:PrivPlugin")
+    builtin = DeferredPlugin(spec="device_viewer.plugin:DeviceViewerPlugin")
 
-    gate, plugins = runner._gate_startup_plugins(["a", "b"])
+    gate, plugins = runner._gate_startup_plugins([private, builtin])
 
-    assert isinstance(gate, _FakeFallbackGate)
-    assert plugins == ["a"]
+    assert isinstance(gate, FallbackActivationGate)
+    assert plugins == [builtin]
