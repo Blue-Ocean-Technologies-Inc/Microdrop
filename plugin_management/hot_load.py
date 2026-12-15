@@ -433,9 +433,12 @@ def _hot_load_installed(application, manager, dist_name, diff):
 
     # Refresh provenance after pixi installed the package so the activation
     # gate evaluates the actual installed source channel.
+    invalidate = getattr(manager, "invalidate_provenance", None)
     access_gate = getattr(manager, "access_gate", None)
 
-    if access_gate is not None:
+    if invalidate is not None:
+        invalidate()
+    elif access_gate is not None:
         access_gate.refresh_provenance()
 
     # apply() rather than enable(): it is the public reconcile entry point AND

@@ -31,7 +31,7 @@ def _ownership():
     )
 
 
-def _channels():
+def _channels(_names=None):
     return {"pub-plugin": DEFAULT_PUBLIC_CHANNEL_URL, "priv-plugin": PRIVATE_URL}
 
 

@@ -218,11 +218,11 @@ def test_credential_bearing_urls_never_probed_stored_published_or_logged(
 
     meta_dir = tmp_path / "conda-meta"
     meta_dir.mkdir()
-    (meta_dir / "a.json").write_text(
+    (meta_dir / "pkg-a-1.0-0.json").write_text(
         json.dumps({"name": "pkg-a", "channel": f"{userinfo_url}/noarch"}),
         encoding="utf-8",
     )
-    (meta_dir / "b.json").write_text(
+    (meta_dir / "pkg-b-1.0-0.json").write_text(
         json.dumps({"name": "pkg-b", "channel": f"{token_path_url}/noarch"}),
         encoding="utf-8",
     )
@@ -247,7 +247,9 @@ def test_credential_bearing_urls_never_probed_stored_published_or_logged(
 
     with caplog.at_level(logging.DEBUG):
         discovered = discover_local_channels(
-            tmp_path, channels_file=tmp_path / "missing.ini"
+            tmp_path,
+            channels_file=tmp_path / "missing.ini",
+            package_names={"pkg-a", "pkg-b"},
         )
         controller.schedule_recheck()
         assert controller.execute_probe(userinfo_url) is None

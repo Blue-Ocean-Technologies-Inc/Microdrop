@@ -226,8 +226,11 @@ def read_conda_meta(env_prefix=None, *, strict=False, package_names=None):
     return records
 
 
-def installed_package_channels(env_prefix=None, *, strict=False, include_unknown=False):
-    """Return ``{package_name: normalized_channel_url}`` from ``conda-meta``.
+def installed_package_channels(
+    env_prefix=None, *, strict=False, include_unknown=False, package_names=None
+):
+    """Return ``{package_name: normalized_channel_url}`` from ``conda-meta``
+    (every record, or only those of ``package_names``).
 
     When ``strict=True``, raises ``ProvenanceError`` on unreadable records or
     conflicting channel URLs for the same normalized package name.
@@ -238,7 +241,9 @@ def installed_package_channels(env_prefix=None, *, strict=False, include_unknown
     result = {}
     seen_normalized = {}
 
-    for record in read_conda_meta(env_prefix, strict=strict):
+    for record in read_conda_meta(
+        env_prefix, strict=strict, package_names=package_names
+    ):
         name = record["name"]
         url = record_channel_url(record)
 
@@ -404,6 +409,20 @@ def _dist_top_level_modules(dist):
             tops.add(first)
 
     return tops
+
+
+def plugin_distribution_names(entry_points=None):
+    """Names of the external distributions declaring a MicroDrop plugin entry
+    point, read from entry-point metadata only (no RECORD, no import)."""
+    if entry_points is None:
+        entry_points = importlib_metadata.entry_points(group=ENTRY_POINT_GROUP)
+
+    names = {
+        (getattr(getattr(ep, "dist", None), "name", "") or "").strip()
+        for ep in entry_points
+    }
+
+    return {name for name in names if name and not is_app_distribution(name)}
 
 
 def discover_plugin_spec_ownership(entry_points=None, distributions=None):

@@ -80,9 +80,11 @@ def _decision(
     }
 
 
-def _default_package_channels():
+def _default_package_channels(package_names=None):
     try:
-        return installed_package_channels(strict=True, include_unknown=True)
+        return installed_package_channels(
+            strict=True, include_unknown=True, package_names=package_names
+        )
 
     except ProvenanceError as error:
         logger.warning(f"strict package provenance unavailable: {error}")
@@ -212,19 +214,15 @@ class ActivationGate(HasTraits):
         self._channels = channels
 
     def refresh_provenance(self):
-        """Reload installed package provenance and import-free spec ownership."""
+        """Reload import-free spec ownership and the conda provenance of the
+        plugin distributions only (not every package in the environment)."""
         (
             self._spec_to_dist,
             self._module_to_dist,
             self._plugin_dists,
         ) = self.ownership_provider()
-        self._package_channels = self.package_channels_provider()
-
-        try:
-            raw_deps = self.package_dependencies_provider(self._plugin_dists)
-
-        except TypeError:
-            raw_deps = self.package_dependencies_provider()
+        self._package_channels = self.package_channels_provider(self._plugin_dists)
+        raw_deps = self.package_dependencies_provider(self._plugin_dists)
 
         self._package_dependencies = self._normalize_dependencies(raw_deps)
 

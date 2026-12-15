@@ -171,6 +171,10 @@ class PluginGroupManager(HasTraits):
     #: Injectable dependent-plugin lookup for blocking dependents of locked dists.
     dependents_provider = Callable(dependent_plugins)
 
+    #: Dependent-plugin reads by (dist, installed dists); cleared by
+    #: ``invalidate_provenance`` after an install, uninstall or hot load.
+    _dependents_cache = Dict()
+
     def _groups_default(self):
         """Built-in groups plus every group declared by an installed package's
         microdrop.plugins entry-point manifest. Manifest discovery reads TOML
@@ -253,6 +257,34 @@ class PluginGroupManager(HasTraits):
             group = self.groups.pop(name)
             self.preference_store.clear(group)
 
+        self._dependents_cache.clear()
+
+    def invalidate_provenance(self):
+        """Re-read the gate's provenance and forget cached dependency reads,
+        after an install, uninstall or hot load changed the environment."""
+        self._dependents_cache.clear()
+
+        if self.access_gate is not None:
+            self.access_gate.refresh_provenance()
+
+    def _cached_dependents(self, dist, installed):
+        """``dependents_provider`` read once per environment state; an
+        unreadable result (None) is retried on the next call."""
+        key = (
+            normalize_package_name(dist),
+            frozenset(normalize_package_name(name) for name in installed),
+        )
+
+        if key not in self._dependents_cache:
+            dependents = self.dependents_provider(dist, installed)
+
+            if dependents is None:
+                return None
+
+            self._dependents_cache[key] = dependents
+
+        return self._dependents_cache[key]
+
     def _blocked_dist_map(self):
         dists = [
             group.dist_name
@@ -263,7 +295,7 @@ class PluginGroupManager(HasTraits):
         return blocked_distributions(
             dists,
             self.access_gate,
-            dependents_fn=self.dependents_provider,
+            dependents_fn=self._cached_dependents,
         )
 
     def is_group_authorized(self, group_name):

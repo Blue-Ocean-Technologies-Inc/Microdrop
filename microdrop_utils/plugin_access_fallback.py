@@ -55,7 +55,7 @@ class FallbackActivationGate(ActivationGate):
         self._spec_to_dist, self._module_to_dist, self._plugin_dists = ownership
 
         try:
-            self._package_channels = self.package_channels_provider()
+            self._package_channels = self.package_channels_provider(self._plugin_dists)
 
         except Exception:
             logger.error("Could not read plugin source channels.", exc_info=True)

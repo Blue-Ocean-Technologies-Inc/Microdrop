@@ -44,6 +44,7 @@ from microdrop_utils.plugin_sources import (
     channel_url_carries_credentials,
     installed_package_channels,
     normalize_channel_url,
+    plugin_distribution_names,
 )
 
 # Local imports.
@@ -71,13 +72,17 @@ logger = get_logger(__name__)
 _PLUGIN_CHANNELS_FILENAME = "plugin_channels.ini"
 
 
-def discover_local_channels(env_prefix=None, *, channels_file=None):
-    """Return normalized channel URLs of locally installed packages and
-    registered channel tabs, plus the built-in public channel.
+def discover_local_channels(env_prefix=None, *, channels_file=None, package_names=None):
+    """Return normalized channel URLs of locally installed plugin packages
+    (``package_names``, default every distribution with a MicroDrop plugin
+    entry point) and registered channel tabs, plus the built-in public channel.
 
     Used to constrain ``refresh`` requests so the backend never becomes an
     arbitrary URL fetcher.
     """
+    if package_names is None:
+        package_names = plugin_distribution_names()
+
     urls = [PLUGIN_CHANNEL_URL]
     prefs_path = (
         Path(channels_file)
@@ -106,7 +111,9 @@ def discover_local_channels(env_prefix=None, *, channels_file=None):
             logger.debug(f"could not read registered channels: {error}")
 
     try:
-        installed = installed_package_channels(env_prefix, strict=False)
+        installed = installed_package_channels(
+            env_prefix, strict=False, package_names=package_names
+        )
         urls.extend(installed.values())
 
     except ProvenanceError as error:
@@ -210,16 +217,18 @@ class PluginAccessController(HasTraits):
         self._register_probe_actor()
 
         if run_initial_probe:
-            targets = self.discover_channels()
-
             with self._initial_probe_lock:
-                self._initial_probe_pending = set(targets)
-                self._initial_probe_complete = not targets
+                self._initial_probe_pending = set()
+                self._initial_probe_complete = False
 
             self._publish_current_status()
 
-            for url in targets:
-                self._enqueue_probe(url, force=False)
+            # Discovery reads conda-meta: keep it off the GUI thread.
+            threading.Thread(
+                target=self._run_initial_probe,
+                name="plugin-access-discovery",
+                daemon=True,
+            ).start()
         else:
             with self._initial_probe_lock:
                 self._initial_probe_pending.clear()
@@ -233,6 +242,29 @@ class PluginAccessController(HasTraits):
             daemon=True,
         )
         self._timer_thread.start()
+
+    def _run_initial_probe(self):
+        """Discover the local channels and probe each once."""
+        try:
+            targets = self.discover_channels()
+
+        except Exception:
+            logger.error("plugin channel discovery failed", exc_info=True)
+
+            targets = []
+
+        if not self.running:
+            return
+
+        with self._initial_probe_lock:
+            self._initial_probe_pending = set(targets)
+            self._initial_probe_complete = not targets
+
+        if not targets:
+            self._publish_current_status()
+
+        for url in targets:
+            self._enqueue_probe(url, force=False)
 
     def stop(self):
         """Stop the periodic re-check timer and unregister the probe actor."""

@@ -43,7 +43,7 @@ def _make_gate(tmp_path, clock, *, channels_map=None, ownership=None):
         environment_id="env-local",
         state_path=tmp_path / "plugin_access.json",
         clock=clock,
-        package_channels_provider=lambda: (
+        package_channels_provider=lambda _names=None: (
             channels_map
             if channels_map is not None
             else {"priv-plugin": PRIVATE_CHANNEL, "pub-plugin": PUBLIC_CHANNEL}
@@ -87,7 +87,7 @@ def test_unreadable_conda_meta_fails_closed(tmp_path):
         environment_id="env-local",
         state_path=tmp_path / "plugin_access.json",
         clock=clock,
-        package_channels_provider=lambda: None,
+        package_channels_provider=lambda _names=None: None,
         ownership_provider=lambda: ({}, {}, {"priv-plugin"}),
     )
 
@@ -137,7 +137,7 @@ def test_startup_gate_blocks_dependents_of_locked_plugin_and_fails_closed(tmp_pa
         environment_id="env-local",
         state_path=tmp_path / "plugin_access.json",
         clock=clock,
-        package_channels_provider=lambda: {
+        package_channels_provider=lambda _names=None: {
             "priv-plugin": PRIVATE_CHANNEL,
             "pub-plugin": PUBLIC_CHANNEL,
         },
@@ -170,7 +170,7 @@ def test_startup_gate_blocks_dependents_of_locked_plugin_and_fails_closed(tmp_pa
         environment_id="env-local",
         state_path=tmp_path / "plugin_access.json",
         clock=clock,
-        package_channels_provider=lambda: {"pub-plugin": PUBLIC_CHANNEL},
+        package_channels_provider=lambda _names=None: {"pub-plugin": PUBLIC_CHANNEL},
         package_dependencies_provider=lambda _names=None: None,
         ownership_provider=lambda: ({}, {}, {"pub-plugin"}),
     )
