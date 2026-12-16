@@ -22,9 +22,9 @@ from traits.api import Bool, Property, Str
 from self_test_hub.models.run_outputs import BaseSelfTestRunOutputs
 
 # Local imports.
-from ..services.self_test_provider import PortableSelfTestProvider
 from .consts import MARKDOWN_REPORT_SUFFIXES
 from .plot_model import SelfTestPlot
+from .self_test_provider import PortableSelfTestProvider
 
 
 class SelfTestRunOutputs(BaseSelfTestRunOutputs):

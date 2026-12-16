@@ -15,7 +15,7 @@ by the vendor's own plot code."""
 from self_test_hub.models.plot_model import BaseSelfTestPlot
 
 # Local imports.
-from ..services.self_test_provider import PortableSelfTestProvider
+from .self_test_provider import PortableSelfTestProvider
 
 
 class SelfTestPlot(BaseSelfTestPlot):

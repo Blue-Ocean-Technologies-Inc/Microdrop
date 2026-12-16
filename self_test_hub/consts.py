@@ -15,8 +15,8 @@ A device's own ``consts`` module holds its contract: it subclasses the
 declares its topics and publishers. Validate a message with the DEVICE's
 class: Pydantic drops the fields a ``Base*`` class does not know.
 
-Keep this module free of Qt, TraitsUI and vendor imports: the headless
-backends import it.
+Keep this module free of Qt, TraitsUI and device driver imports: the
+headless backends import it.
 """
 
 # Standard library imports.
@@ -41,7 +41,7 @@ OUTCOME_STOPPED = "stopped"
 OUTCOME_INFO_DONE = "done (no verdict)"
 OUTCOME_NO_VERDICT = "n/a"
 
-#: The hub's output views; a run opens the Report (vendor rule).
+#: The hub's output views; a run opens the Report.
 OUTPUT_VIEW_REPORT = "Report"
 OUTPUT_VIEW_PLOTS = "Plots"
 
@@ -131,7 +131,7 @@ class SelfTestProgress(BaseModel):
 
     run_id: str
     #: "choreography" = a between-test step, e.g. HV-off / pad move /
-    #: restore (described in ``text``); start/step/done = the vendor test
+    #: restore (described in ``text``); start/step/done = the test's own
     #: events.
     phase: Literal["choreography", "start", "step", "done"]
     index: int = 0
@@ -157,7 +157,7 @@ class SelfTestResult(BaseModel):
     error: str = ""
     cancelled: bool = False
     restore_errors: list[str] = []
-    #: The vendor result dict, JSON-safe; the traceback goes to the log.
+    #: The test's result dict, JSON-safe; the traceback goes to the log.
     result: dict = {}
     #: Where the backend saved this test's JSON (reference only).
     results_path: str = ""

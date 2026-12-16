@@ -30,7 +30,7 @@ from ..consts import (
     self_test_abort_publisher,
     self_test_run_publisher,
 )
-from ..models.consts import (
+from .consts import (
     CALIBRATION_TEST,
     CHANNELS_TEST,
     DEFAULT_PLOT_VIEW,
@@ -39,7 +39,7 @@ from ..models.consts import (
     PADS_LABELS,
     PLOT_VIEW_LABELS,
 )
-from ..models.self_test_row import SelfTestRow
+from .self_test_row import SelfTestRow
 
 # The vendor module (``dropbot_portable.self_test``) is imported inside the
 # methods that need it: it loads its service module on import, which only an
@@ -50,10 +50,16 @@ from ..models.self_test_row import SelfTestRow
 class PortableSelfTestProvider(HasTraits):
     """The vendor's self tests (``dropbot_portable.self_test``)."""
 
+    #: Publishes a SelfTestRunRequest to the portable backend.
     run_publisher = Instance(ValidatedTopicPublisher)
+
+    #: Publishes a SelfTestAbortRequest to the portable backend.
     abort_publisher = Instance(ValidatedTopicPublisher)
+
+    #: Asks the portable backend for a SelfTestPreflight.
     preflight_read_topic = Str(SELF_TEST_PREFLIGHT_READ)
 
+    #: The vendor's two reports; HTML, the default, has the raw data beside it.
     report_formats = List(
         Tuple(Str, Str),
         [("HTML report + raw data", "*.html"), ("Markdown", "*.md")],
@@ -105,16 +111,32 @@ class PortableSelfTestProvider(HasTraits):
 
         return self_test.draw_test_figure(name, result, view=view or DEFAULT_PLOT_VIEW)
 
-    def restore_result(self, name, result):
-        """``result`` with NaN restored. The health tests record a missing
-        reading as None, never NaN (e.g. a dead sensor in test_heaters'
-        ``sensors``), so their nulls stay None."""
+    def received_result(self, message):
+        """The vendor result as the vendor's formatters expect it: NaN
+        restored, and the message's error / timing fields folded back in
+        where the backend left them out of the dict. The health tests
+        record a missing reading as None, never NaN (e.g. a dead sensor in
+        test_heaters' ``sensors``), so their nulls stay None."""
         from dropbot_portable import self_test
 
-        if name in self_test.HEALTH_TESTS:
-            return result
+        received = dict(message.result)
 
-        return restore_nan_from_json_nulls(result)
+        if message.name not in self_test.HEALTH_TESTS:
+            received = restore_nan_from_json_nulls(received)
+
+        message_fields = {
+            "error": message.error,
+            "cancelled": message.cancelled,
+            "restore_errors": message.restore_errors,
+            "duration": message.duration,
+            "utc_timestamp": message.utc_timestamp,
+        }
+
+        for key, value in message_fields.items():
+            if value not in (None, "", False, []):
+                received.setdefault(key, value)
+
+        return received
 
     def format_report(self, results):
         from dropbot_portable import self_test

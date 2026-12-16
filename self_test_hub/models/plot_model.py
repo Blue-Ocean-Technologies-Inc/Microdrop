@@ -30,13 +30,13 @@ class BaseSelfTestPlot(HasTraits):
     #: Draws the figure and names its views; must be set before ``result``.
     provider = Instance(ISelfTestProvider)
 
-    #: The vendor test name.
+    #: The test's name in the device's catalogue.
     name = Str()
 
     #: The tab label.
     title = Str()
 
-    #: The received result (NaN restored) the figure is drawn from.
+    #: The received result, as the provider shaped it, to draw from.
     result = Dict()
 
     #: Figure view choices of this test as EnumEditor values; empty when it

@@ -34,7 +34,7 @@ class BaseSelfTestRunOutputs(HasTraits):
     #: Formats and saves the reports and draws the figures.
     provider = Instance(ISelfTestProvider)
 
-    #: Received results by test name: the vendor dicts, NaN restored.
+    #: Received results by test name, as the provider shaped them.
     results = Dict(Str, Dict)
 
     #: The Markdown report of ``results``, prepared for a Markdown viewer.
@@ -64,7 +64,7 @@ class BaseSelfTestRunOutputs(HasTraits):
 
     def add_result(self, result):
         """Keep a SelfTestResult and update the report and its figure."""
-        received = self._received_result(result)
+        received = self.provider.received_result(result)
         self.results = {**self.results, result.name: received}
 
         self._regenerate_report()
@@ -80,7 +80,7 @@ class BaseSelfTestRunOutputs(HasTraits):
             self._append_to_report(target)
 
         except Exception as exc:
-            # OSError, or a vendor formatter bug: report it, keep the panel.
+            # OSError, or a device formatter bug: report it, keep the panel.
             logger.error(f"Saving the self-test report to {target} failed: {exc!r}")
             self.report_status = f"Save FAILED: {exc}"
 
@@ -98,32 +98,12 @@ class BaseSelfTestRunOutputs(HasTraits):
         BaseSelfTestPlot subclass."""
         return BaseSelfTestPlot(provider=self.provider, name=name, title=title)
 
-    def _received_result(self, result):
-        """The vendor result as the vendor's formatters expect it: restored
-        by the provider, and the message's error / timing fields folded back
-        in where the backend left them out of the dict."""
-        received = self.provider.restore_result(result.name, dict(result.result))
-
-        message_fields = {
-            "error": result.error,
-            "cancelled": result.cancelled,
-            "restore_errors": result.restore_errors,
-            "duration": result.duration,
-            "utc_timestamp": result.utc_timestamp,
-        }
-
-        for key, value in message_fields.items():
-            if value not in (None, "", False, []):
-                received.setdefault(key, value)
-
-        return received
-
     def _regenerate_report(self):
         try:
             report = self.provider.format_report(self.results)
 
         except Exception as exc:
-            # A vendor formatter bug must not lose the run: show it instead.
+            # A device formatter bug must not lose the run: show it instead.
             logger.warning("Self-test report formatting failed", exc_info=True)
             report = f"Report formatting failed: `{exc!r}`"
 

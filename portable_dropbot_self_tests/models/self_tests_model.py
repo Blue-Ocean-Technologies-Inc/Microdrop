@@ -20,7 +20,6 @@ from self_test_hub.models.hub_model import BaseSelfTestHubModel
 
 # Local imports.
 from ..consts import UNSAVED_CALIBRATION, UNSAVED_TARE
-from ..services.self_test_provider import PortableSelfTestProvider
 from .consts import (
     CALIBRATION_TEST,
     CHANNELS_TEST,
@@ -30,6 +29,7 @@ from .consts import (
 from .preflight_model import PreflightModel
 from .run_outputs import SelfTestRunOutputs
 from .self_test_parameters import SelfTestParameters
+from .self_test_provider import PortableSelfTestProvider
 
 
 class SelfTestHubModel(BaseSelfTestHubModel):

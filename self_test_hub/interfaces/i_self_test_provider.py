@@ -21,7 +21,7 @@ class ISelfTestProvider(Interface):
     """A device's test catalogue, figures, reports and request topics.
 
     Stateless: board state and its buttons belong to the device's own model
-    subclasses. Creating a provider must stay cheap, so import a vendor
+    subclasses. Creating a provider must stay cheap, so import the device's
     driver inside the methods that need it.
     """
 
@@ -56,13 +56,16 @@ class ISelfTestProvider(Interface):
         it has none (e.g. an error). ``view`` is a ``plot_view_labels`` key,
         empty for a test with a single figure."""
 
-    def restore_result(self, name, result):
-        """The result dict of a SelfTestResult as the device's formatters
-        expect it, e.g. with NaN restored from the JSON nulls."""
+    def received_result(self, message):
+        """The result dict the hub stores, reports and plots for a
+        SelfTestResult ``message``, as the device's formatters expect it,
+        e.g. with NaN restored from the JSON nulls and the message's error
+        and timing folded in."""
 
     def format_report(self, results):
         """The report of ``results`` (by test name, errored tests included)
-        as Markdown for a Markdown viewer."""
+        as Markdown. The hub displays Markdown; a device without a Markdown
+        report writes a formatter in its provider."""
 
     def save_report(self, results, path):
         """Write the report of ``results`` in the format of ``path``'s

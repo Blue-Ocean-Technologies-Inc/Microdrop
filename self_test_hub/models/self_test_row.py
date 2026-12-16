@@ -29,10 +29,10 @@ class BaseSelfTestRow(HasTraits):
     """A test of the device's catalogue: whether to run it, and how it went
     last time."""
 
-    #: The vendor test name, e.g. "test_voltage".
+    #: The test's name in the device's catalogue, e.g. "test_voltage".
     name = Str()
 
-    #: The vendor title, e.g. "Voltage".
+    #: The test's title in the table, e.g. "Voltage".
     title = Str()
 
     #: The test collects information only, so "no verdict" is its normal end.
