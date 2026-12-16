@@ -14,7 +14,9 @@ This plugin is the frontend (Tools > Self Tests... opens the hub panel);
 the HANDLER of every request below is the portable backend,
 ``portable_dropbot_controller``'s self-test mixin service, which imports
 this module (consts-only, allowed by ``.importlinter``). The contract lives
-here rather than in the controller's consts so that file stops growing.
+here rather than in the controller's consts so that file stops growing. Its
+device-agnostic schemas come from ``self_test_hub.consts``; import them
+from here, with the portable's own.
 
 Keep this module free of Qt, TraitsUI and vendor (``dropbot_portable``)
 imports: the headless backend imports it. Both sides take the test
@@ -103,11 +105,21 @@ Results and reports
     or HTML) locally from the inline results, so a remote frontend works.
 """
 
-# Standard library imports.
-from typing import Literal
-
 # Third-party imports.
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
+
+# Microdrop package imports.
+from self_test_hub.consts import (
+    PREFLIGHT_BOARD_BUSY_ERROR as PREFLIGHT_BOARD_BUSY_ERROR,
+)
+from self_test_hub.consts import (
+    BaseSelfTestFinished,
+    BaseSelfTestPreflight,
+    BaseSelfTestRunRequest,
+    SelfTestAbortRequest,
+    SelfTestProgress,
+    SelfTestResult,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
@@ -120,10 +132,6 @@ PKG_name = PKG.title().replace("_", " ")
 UNSAVED_CALIBRATION = "calibration"
 UNSAVED_TARE = "tare"
 UNSAVED_PARTS = (UNSAVED_CALIBRATION, UNSAVED_TARE)
-
-#: Preflight / board diagnostics reply ``error`` while another step holds
-#: the board; the frontend keeps its last checklist and polls again.
-PREFLIGHT_BOARD_BUSY_ERROR = "board busy"
 
 #: Tests that need the tray IN (the vendor pre-flight's TRAY_IN_TESTS: the
 #: motor test moves PMT-Y, and the PMT / magnet interlocks want the tray
@@ -179,32 +187,19 @@ ACTOR_TOPIC_DICT = {
 # --------------------------------------------------------------------- #
 
 
-class SelfTestRunRequest(BaseModel):
-    """Run the listed tests in this order."""
+class SelfTestRunRequest(BaseSelfTestRunRequest):
+    """Run the listed tests in this order. ``tests`` are names from the
+    vendor's ``ALL_TESTS`` and ``HEALTH_TESTS``; ``test_kwargs`` is e.g.
+    ``{"test_voltage": {"n": 5}, "test_channels": {"n_reps": 3,
+    "threshold_pf": 5.0}, "test_motors": {"moves": False}}``; ``run_all``
+    always runs with the tray IN."""
 
-    run_id: str = Field(min_length=1)
-    #: Names from the vendor's ``ALL_TESTS`` and ``HEALTH_TESTS``;
-    #: validated by the backend.
-    tests: list[str] = Field(min_length=1)
-    #: Per-test keyword overrides, e.g. ``{"test_voltage": {"n": 5},
-    #: "test_channels": {"n_reps": 3, "threshold_pf": 5.0},
-    #: "test_motors": {"moves": False}}``.
-    test_kwargs: dict[str, dict[str, float | int | bool]] = {}
     #: The operator confirmed starting without a detected test board.
     chip_absent_acknowledged: bool = False
-    #: Started by Run all, which always runs with the tray IN.
-    run_all: bool = False
     #: The tray position the operator chose (True = in); overridden to IN
     #: when ``tray_in_required`` says so. The run refuses when the tray
     #: reads elsewhere.
     tray_in: bool = True
-
-
-class SelfTestAbortRequest(BaseModel):
-    """Stop the running test at its next step; the restore still runs."""
-
-    #: Empty aborts whatever run is in progress.
-    run_id: str = ""
 
 
 class SelfTestSaveCalibrationRequest(BaseModel):
@@ -214,7 +209,7 @@ class SelfTestSaveCalibrationRequest(BaseModel):
     tare: bool = False
 
 
-class SelfTestPreflight(BaseModel):
+class SelfTestPreflight(BaseSelfTestPreflight):
     """Raw board state for the pre-run checklist, plus the hub's own
     state so a reopened panel can resync. None = could not be read."""
 
@@ -226,65 +221,13 @@ class SelfTestPreflight(BaseModel):
     #: STATUS chip_res; the vendor's test-board window is 1200-2200.
     chip_res: int | None = None
     board_detected: bool | None = None
-    running: bool = False
-    #: The run in progress, empty when idle.
-    run_id: str = ""
     unsaved: list[str] = []
-    error: str = ""
 
 
-class SelfTestProgress(BaseModel):
-    """Progress of the running run; ``index``/``total`` span the whole
-    run, not one test."""
-
-    run_id: str
-    #: "choreography" = HV-off / pad move / restore step between tests
-    #: (described in ``text``); start/step/done = the vendor test events.
-    phase: Literal["choreography", "start", "step", "done"]
-    index: int = 0
-    total: int = 0
-    name: str = ""
-    step: int | None = None
-    steps: int | None = None
-    text: str = ""
-    error: bool = False
-    cancelled: bool = False
-
-
-class SelfTestResult(BaseModel):
-    """One finished test."""
-
-    run_id: str
-    name: str
-    title: str
-    #: None = the test gives no verdict (info tests, errors, no data).
-    verdict: bool | None = None
-    duration: float | None = None
-    utc_timestamp: str = ""
-    error: str = ""
-    cancelled: bool = False
-    restore_errors: list[str] = []
-    #: The vendor result dict, JSON-safe; the traceback goes to the log.
-    result: dict = {}
-    #: Where the backend saved this test's JSON (reference only).
-    results_path: str = ""
-
-
-class SelfTestFinished(BaseModel):
+class SelfTestFinished(BaseSelfTestFinished):
     """Exactly one per run request, always the run's last message."""
 
-    run_id: str
-    #: Set when the run never started; nothing else happened.
-    refused_reason: str = ""
-    cancelled: bool = False
-    #: A failure that ended the run early (e.g. disconnect, pad move).
-    error: str = ""
-    #: What the restore did, or why it was skipped.
-    restore_note: str = ""
-    verdicts: dict[str, bool | None] = {}
     unsaved: list[str] = []
-    #: The backend folder holding this run's JSON files (reference only).
-    directory: str = ""
 
 
 class SelfTestCalibrationSaved(BaseModel):

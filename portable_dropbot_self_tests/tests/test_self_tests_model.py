@@ -14,6 +14,17 @@ preflight resync and the backend-owned unsaved calibration."""
 # Third-party imports.
 import pytest
 
+# Microdrop package imports.
+from self_test_hub.consts import (
+    OUTCOME_FAIL,
+    OUTCOME_NOT_RUN,
+    OUTCOME_PASS,
+    OUTCOME_QUEUED,
+    OUTCOME_RUNNING,
+    OUTPUT_VIEW_PLOTS,
+    OUTPUT_VIEW_REPORT,
+)
+
 # Local imports.
 from ..consts import (
     PREFLIGHT_BOARD_BUSY_ERROR,
@@ -31,13 +42,6 @@ from ..models.consts import (
     CHANNELS_TEST,
     HEATERS_TEST,
     MOTORS_TEST,
-    OUTCOME_FAIL,
-    OUTCOME_NOT_RUN,
-    OUTCOME_PASS,
-    OUTCOME_QUEUED,
-    OUTCOME_RUNNING,
-    OUTPUT_VIEW_PLOTS,
-    OUTPUT_VIEW_REPORT,
     PREFLIGHT_DISCONNECTED_ERROR,
     VOLTAGE_TEST,
 )

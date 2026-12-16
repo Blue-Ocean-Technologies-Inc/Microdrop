@@ -9,7 +9,7 @@
 # Thanks for using Microdrop open source!
 
 """One figure tab of the hub: the view choice and the canvas. Instantiable
-alone against a SelfTestPlot."""
+alone against a BaseSelfTestPlot that has a provider."""
 
 # Enthought library imports.
 from traitsui.api import EnumEditor, UItem, VGroup, View

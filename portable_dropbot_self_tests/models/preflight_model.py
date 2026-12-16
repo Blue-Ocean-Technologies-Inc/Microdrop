@@ -12,10 +12,13 @@
 and whether the run may start."""
 
 # Enthought library imports.
-from traits.api import Bool, Button, Event, HasTraits, Int, Property, Str, Union
+from traits.api import Bool, Button, Int, Property, Str, Union
+
+# Microdrop package imports.
+from self_test_hub.models.preflight_model import BasePreflightModel
 
 # Local imports.
-from ..consts import PREFLIGHT_BOARD_BUSY_ERROR
+from ..consts import tray_in_required
 from .consts import PREFLIGHT_DISCONNECTED_ERROR
 
 #: STATUS chip_on_pad bit0: debounced pad contact, the bit the HV interlock
@@ -23,13 +26,13 @@ from .consts import PREFLIGHT_DISCONNECTED_ERROR
 CHIP_ON_PAD_CONTACT_BIT = 0x1
 
 
-class PreflightModel(HasTraits):
+class PreflightModel(BasePreflightModel):
     """Qt-free pre-flight state. A run starts only with the tray where the
     run wants it and either a detected test board or the operator's
     explicit go-ahead without one."""
 
-    #: The tests the pending run will do, for the intro line.
-    tests_text = Str()
+    #: How the portable backend's refusal starts while disconnected.
+    disconnected_error = PREFLIGHT_DISCONNECTED_ERROR
 
     #: The pending run needs the tray IN (Run all, or a tray-in test).
     tray_required = Bool(False)
@@ -52,26 +55,13 @@ class PreflightModel(HasTraits):
     chip_res = Union(None, Int)
     board_detected = Union(None, Bool)
 
-    #: The reply's refusal or read failure.
-    error = Str()
-
-    #: False once a reply said the board is disconnected; polling pauses
-    #: until a reply (Refresh, or reopening the panel) says otherwise.
-    board_connected = Bool(True)
-
-    #: Fires on every reply, busy ones included, so a poll can follow it.
-    replied = Event()
-
     #: The operator confirmed starting without a detected test board.
     chip_absent_acknowledged = Bool(False)
 
-    refresh_button = Button("Refresh")
     tray_in_button = Button("Tray in")
     tray_out_button = Button("Tray out")
     pads_press_button = Button("Pogos engage")
     pads_release_button = Button("Pogos release")
-    start_button = Button("Start")
-    cancel_button = Button("Cancel")
 
     tray_text = Property(Str, observe="tray_in")
     pads_text = Property(Str, observe="pads_pressed")
@@ -91,34 +81,35 @@ class PreflightModel(HasTraits):
         "error",
     )
 
-    def reset_for_run(self, titles, tray_required):
-        """Begin a pre-flight check for the tests titled ``titles``;
-        ``tray_required`` locks the run to the tray IN."""
+    def reset_for_run(self, rows, run_all):
+        """Begin a pre-flight check for the tests of ``rows``; a Run all or
+        a tray-in test locks the run to the tray IN."""
+        super().reset_for_run(rows, run_all)
+
         self.chip_absent_acknowledged = False
-        self.tray_required = tray_required
-        self.tests_text = (
-            f"Run {len(titles)} test(s): {', '.join(titles)}. Preparation: the "
-            "tray goes to the chosen position and the pogo pads press (by hand, "
-            "with the buttons below). Run: the tests switch HV and electrodes "
-            "and only the pads move. Cleanup: the pads go back to where they "
-            "were and the HV is left off."
+        self.tray_required = tray_in_required([row.name for row in rows], run_all)
+        self.tests_text += (
+            " Preparation: the tray goes to the chosen position and the pogo "
+            "pads press (by hand, with the buttons below). Run: the tests "
+            "switch HV and electrodes and only the pads move. Cleanup: the "
+            "pads go back to where they were and the HV is left off."
         )
 
-    def apply_reply(self, reply):
-        """Take the board state of a SelfTestPreflight reply. A busy board
-        is a passing state, not news: its reply keeps the last checklist."""
-        self.replied = True
+    def run_request_fields(self):
+        """The operator's go-ahead without a test board, and where the run
+        wants the tray."""
+        return {
+            "chip_absent_acknowledged": self.chip_absent_acknowledged,
+            "tray_in": self.wants_tray_in,
+        }
 
-        if reply.error.startswith(PREFLIGHT_BOARD_BUSY_ERROR):
-            return
-
-        self.board_connected = not reply.error.startswith(PREFLIGHT_DISCONNECTED_ERROR)
+    def _take_device_state(self, reply):
+        """Take the board state of a SelfTestPreflight reply."""
         self.tray_in = reply.tray_in
         self.pads_pressed = reply.pads_pressed
         self.chip_on_pad_mask = reply.chip_on_pad_mask
         self.chip_res = reply.chip_res
         self.board_detected = reply.board_detected
-        self.error = reply.error
 
     def _get_tray_text(self):
         return {None: "not read", True: "in", False: "OUT"}[self.tray_in]

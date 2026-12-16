@@ -42,6 +42,8 @@ root_packages =
     # plugin-decoupling contract below.
     remote_portal
     rpi_battery_status
+    # Not an Envisage plugin: shared base classes, like template_status_and_controls.
+    self_test_hub
     ssh_controls
     ssh_controls_ui
     template_status_and_controls

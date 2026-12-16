@@ -8,57 +8,26 @@
 #
 # Thanks for using Microdrop open source!
 
-"""The hub panel's controller: buttons to request topics, the two file /
-flash saves behind their dialogs, and the preflight polling while the
-pre-flight check shows. The replies come back through the plugin's
-message handler into the same model.
-
-The plugin keeps ONE controller for its lifetime and reopens the panel
-through it, so the model's buttons have exactly one set of observers: a
-controller per open would outlive its closed panel (the UIInfo cycle) and
-fire every button twice after a reopen."""
-
-# Standard library imports.
-import time
-from pathlib import Path
+"""The Portable DropBot hub panel's controller: the shared run, pre-flight
+and report actions, plus the board diagnostics, the tray and pogo pad
+buttons, the calibration save and the confirm before the motor test moves
+axes."""
 
 # Enthought library imports.
-from pyface.api import YES, FileDialog
-from pyface.timer.api import CallbackTimer
-from traits.api import Float, Instance, Union, observe
-from traitsui.api import Controller
+from pyface.api import YES
+from traits.api import observe
 
 # Microdrop package imports.
-from microdrop_application.dialogs.pyface_wrapper import confirm, file_dialog
-from microdrop_application.helpers import get_current_experiment_directory
+from microdrop_application.dialogs.pyface_wrapper import confirm
 from portable_dropbot_controller.consts import LOCK_CHIP, move_tray_publisher
+from self_test_hub.controllers.hub_controller import BaseSelfTestHubController
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 
 # Local imports.
-from ..consts import (
-    SELF_TEST_DIAG_INFO_READ,
-    SELF_TEST_PREFLIGHT_READ,
-    self_test_abort_publisher,
-    self_test_run_publisher,
-    self_test_save_calibration_publisher,
-)
+from ..consts import SELF_TEST_DIAG_INFO_READ, self_test_save_calibration_publisher
 from ..models.consts import UNSAVED_PART_LABELS
-
-# Logger import.
-from logger.logger_service import get_logger
-
-logger = get_logger(__name__)
-
-#: Board-state refresh period (s) while the pre-flight check shows, as the
-#: vendor's pre-flight dialog polls; a read goes out only once the previous
-#: one was answered, or after PREFLIGHT_REPLY_TIMEOUT_S without a reply.
-PREFLIGHT_POLL_S = 2.0
-PREFLIGHT_REPLY_TIMEOUT_S = 5.0
-
-#: Delay (s) of the state read after abandoning an unacknowledged run.
-ABANDON_RESYNC_DELAY_S = 1.5
 
 #: The vendor tab's extra confirm before the motor test moves axes.
 MOTOR_MOVES_CONFIRM = (
@@ -66,64 +35,39 @@ MOTOR_MOVES_CONFIRM = (
     "Keep hands clear of the instrument. Continue?"
 )
 
-REPORT_WILDCARD = FileDialog.create_wildcard(
-    "HTML report + raw data", "*.html"
-) + FileDialog.create_wildcard("Markdown", "*.md")
 
+class SelfTestHubController(BaseSelfTestHubController):
+    """The hub controller with the portable's own buttons."""
 
-class SelfTestHubController(Controller):
-    """Buttons -> request topics. Opening the panel asks the backend for its
-    state, so a reopened panel resyncs to a run in progress."""
+    def _panel_view_default(self):
+        # Imported here: the plugin makes the controller in its start(),
+        # before the GUI needs the panel's editors.
+        from ..views.self_tests_view import self_tests_view
 
-    #: Polls the board state while the pre-flight check shows.
-    preflight_timer = Instance(CallbackTimer)
-
-    #: When the unanswered preflight read went out (time.monotonic());
-    #: None once it was answered.
-    preflight_read_sent_at = Union(None, Float)
-
-    def is_panel_open(self):
-        return (
-            self.info is not None
-            and self.info.ui is not None
-            and self.info.ui.control is not None
-        )
-
-    def close_panel(self):
-        if self.is_panel_open():
-            self.info.ui.dispose()
-
-    def init(self, info):
-        self._read_preflight()
-        self._poll_while_preflight_pending()
-
-        return True
-
-    def closed(self, info, is_ok):
-        self._stop_polling()
+        return self_tests_view
 
     # ------------------------------------------------------------------ #
     # Run                                                                  #
     # ------------------------------------------------------------------ #
 
-    @observe("model:run_selected_button")
-    def _run_selected(self, event):
-        self._request_run(self.model.selected_test_names())
+    def _confirm_run(self, tests):
+        """The vendor's extra confirm when the motor test will move axes."""
 
-    @observe("model:run_all_button")
-    def _run_all(self, event):
-        self._request_run(self.model.all_test_names(), run_all=True)
+        if not self.model.parameters.motor_moves(tests):
+            return True
 
-    @observe("model:abort_button")
-    def _abort(self, event):
-        # An empty run_id stops whatever runs: the board's run is what the
-        # operator sees, whichever run_id it carries.
-        self_test_abort_publisher.publish({"run_id": ""})
+        answer = confirm(
+            self._parent_control(),
+            MOTOR_MOVES_CONFIRM,
+            title="Self-test: motor moves",
+        )
 
-        if self.model.mark_aborting():
-            CallbackTimer.single_shot(
-                interval=ABANDON_RESYNC_DELAY_S, callback=self._read_preflight
-            )
+        if answer != YES:
+            self.model.summary = "Self-test not started (motor moves not confirmed)"
+
+            return False
+
+        return True
 
     @observe("model:diagnostics_button")
     def _read_diagnostics(self, event):
@@ -133,18 +77,6 @@ class SelfTestHubController(Controller):
     # ------------------------------------------------------------------ #
     # Pre-flight                                                           #
     # ------------------------------------------------------------------ #
-
-    @observe("model:preflight_pending")
-    def _on_preflight_pending_changed(self, event):
-        self._poll_while_preflight_pending()
-
-    @observe("model:preflight:replied")
-    def _on_preflight_replied(self, event):
-        self.preflight_read_sent_at = None
-
-    @observe("model:preflight:refresh_button")
-    def _refresh(self, event):
-        self._read_preflight()
 
     @observe("model:preflight:tray_in_button")
     def _tray_in(self, event):
@@ -162,35 +94,9 @@ class SelfTestHubController(Controller):
     def _pads_release(self, event):
         publish_message(topic=LOCK_CHIP, message="False")
 
-    @observe("model:preflight:start_button")
-    def _start(self, event):
-        if not self.model.preflight.can_start:
-            return
-
-        request = self.model.start_run()
-
-        if request is not None:
-            self_test_run_publisher.publish(request)
-
-    @observe("model:preflight:cancel_button")
-    def _cancel(self, event):
-        self.model.cancel_preflight()
-
     # ------------------------------------------------------------------ #
-    # Saves                                                                #
+    # Calibration                                                          #
     # ------------------------------------------------------------------ #
-
-    @observe("model:save_report_button")
-    def _save_report(self, event):
-        path = file_dialog(
-            parent=self._parent_control(),
-            action="save",
-            default_path=str(_default_report_path()),
-            wildcard=REPORT_WILDCARD,
-        )
-
-        if path:
-            self.model.outputs.save_report(path)
 
     @observe("model:save_calibration_button")
     def _save_calibration(self, event):
@@ -210,81 +116,3 @@ class SelfTestHubController(Controller):
         self_test_save_calibration_publisher.publish(
             self.model.save_calibration_request()
         )
-
-    # ------------------------------------------------------------------ #
-    # Helpers                                                              #
-    # ------------------------------------------------------------------ #
-
-    def _request_run(self, tests, run_all=False):
-        """The pre-flight of ``tests``, behind the vendor's extra confirm
-        when the motor test will move axes."""
-
-        if self.model.parameters.motor_moves(tests):
-            answer = confirm(
-                self._parent_control(),
-                MOTOR_MOVES_CONFIRM,
-                title="Self-test: motor moves",
-            )
-
-            if answer != YES:
-                self.model.summary = "Self-test not started (motor moves not confirmed)"
-
-                return
-
-        self.model.request_preflight(tests, run_all=run_all)
-
-    def _read_preflight(self):
-        self.preflight_read_sent_at = time.monotonic()
-        publish_message(topic=SELF_TEST_PREFLIGHT_READ, message="")
-
-    def _poll_preflight(self):
-        """One poll tick: read again unless the last read is unanswered
-        (and not yet timed out), or the board is disconnected."""
-
-        if not self.is_panel_open() or not self.model.preflight_pending:
-            self._stop_polling()
-
-            return
-
-        sent_at = self.preflight_read_sent_at
-        waiting = (
-            sent_at is not None
-            and time.monotonic() - sent_at < PREFLIGHT_REPLY_TIMEOUT_S
-        )
-
-        if not waiting and self.model.preflight.board_connected:
-            self._read_preflight()
-
-    def _poll_while_preflight_pending(self):
-        if not self.is_panel_open() or not self.model.preflight_pending:
-            self._stop_polling()
-
-            return
-
-        if self.preflight_timer is None:
-            self.preflight_timer = CallbackTimer(
-                interval=PREFLIGHT_POLL_S, callback=self._poll_preflight
-            )
-            self.preflight_timer.start()
-
-    def _stop_polling(self):
-        if self.preflight_timer is not None:
-            self.preflight_timer.stop()
-            self.preflight_timer = None
-
-    def _parent_control(self):
-        return self.info.ui.control if self.info is not None and self.info.ui else None
-
-
-def _default_report_path():
-    """A time-stamped report name in the current experiment folder, or the
-    home folder when that cannot be looked up (no Redis)."""
-    name = time.strftime("self_test_report_%Y%m%d_%H%M%S.html")
-
-    try:
-        return get_current_experiment_directory() / name
-
-    except Exception:
-        logger.debug("No experiment directory; offering the home folder", exc_info=True)
-
-        return Path.home() / name
