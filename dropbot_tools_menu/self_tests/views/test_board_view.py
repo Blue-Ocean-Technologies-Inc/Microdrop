@@ -26,16 +26,14 @@ from microdrop_style.icons.icons import ICON_OPEN_IN_NEW
 from microdrop_utils.traitsui_qt_helpers import IconButtonEditor
 
 # Local imports.
+from ...consts import TEST_BOARD_DOCS_URL
 from ...self_test_dialogs import SelfTestIntroDialog
 
 #: As text where it is used: pyface looks in no Path, and shows "?" instead.
 TEST_BOARD_IMAGES = Path(__file__).parents[2] / "resources" / "self_test_images"
 
-#: The last image of the loading sequence: the test board in place.
-TEST_BOARD_IMAGE = "image5.png"
-
-#: The image is square.
-TEST_BOARD_IMAGE_SIZE_PX = 120
+#: The images are square; the five fit side by side in the opening pane.
+TEST_BOARD_THUMBNAIL_PX = 92
 
 
 class LoadTestBoardDialog(SelfTestIntroDialog):
@@ -52,32 +50,37 @@ class LoadTestBoardDialog(SelfTestIntroDialog):
 
 
 def build_test_board_group():
-    """The content of the Test board section, new on every call."""
+    """The content of the Test board section, new on every call: the steps in
+    small, in the order the dialog plays them."""
     return VGroup(
         HGroup(
-            Label("The Test board scan needs the DropBot test board, as shown."),
+            Label(
+                "The Test board scan needs the DropBot test board: "
+                f'<a href="{TEST_BOARD_DOCS_URL}">documentation</a>'
+            ),
             UItem(
                 "test_board_steps_button",
                 editor=IconButtonEditor(
-                    glyph=ICON_OPEN_IN_NEW,
-                    tooltip="Show how to insert it",
+                    glyph=ICON_OPEN_IN_NEW, tooltip="Show the steps larger"
                 ),
             ),
         ),
-        # The editor shows its own image; the trait only gives it an item. Both
-        # sizes are fixed: the pane would else make room for the full image.
         HGroup(
-            UItem(
-                "show_setup",
-                editor=ImageEditor(
-                    image=ImageResource(
-                        TEST_BOARD_IMAGE, search_path=[str(TEST_BOARD_IMAGES)]
-                    ),
-                    scale=True,
-                    preserve_aspect_ratio=True,
-                ),
-                width=-TEST_BOARD_IMAGE_SIZE_PX,
-                height=-TEST_BOARD_IMAGE_SIZE_PX,
-            ),
+            *(_thumbnail(path.name) for path in sorted(TEST_BOARD_IMAGES.glob("*.png")))
         ),
+    )
+
+
+def _thumbnail(image_name):
+    """The editor shows its own image; the trait only gives it an item. Both
+    sizes are fixed: the pane would else make room for the full image."""
+    return UItem(
+        "show_setup",
+        editor=ImageEditor(
+            image=ImageResource(image_name, search_path=[str(TEST_BOARD_IMAGES)]),
+            scale=True,
+            preserve_aspect_ratio=True,
+        ),
+        width=-TEST_BOARD_THUMBNAIL_PX,
+        height=-TEST_BOARD_THUMBNAIL_PX,
     )

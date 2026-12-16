@@ -34,6 +34,13 @@ PKG_name = PKG.title().replace("_", " ")
 RUN_SELF_TESTS_REQUEST = "ui/dropbot_tools_menu/run_self_tests"
 
 
+#: How to load the test board, with its revisions and parts.
+TEST_BOARD_DOCS_URL = (
+    "https://github.com/sci-bots/dropbot-v3/wiki/DropBot-Test-Board"
+    "#loading-dropbot-test-board"
+)
+
+
 class RunSelfTestsRequest(BaseModel):
     """Open the self-test window, as the Tools menu does. No fields."""
 

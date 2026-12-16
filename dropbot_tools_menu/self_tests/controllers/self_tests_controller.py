@@ -12,6 +12,7 @@
 actions, plus disabling the shorted channels."""
 
 # Enthought library imports.
+from pyface.qt import QtWidgets
 from traits.api import Any, observe
 
 # Microdrop package imports.
@@ -31,6 +32,14 @@ class DropbotSelfTestHubController(BaseSelfTestHubController):
         from ..views.self_tests_view import self_tests_view
 
         return self_tests_view
+
+    def init(self, info):
+        # TraitsUI draws a link in a Label, but leaves it dead.
+        for label in info.ui.control.findChildren(QtWidgets.QLabel):
+            if "<a href" in label.text():
+                label.setOpenExternalLinks(True)
+
+        return super().init(info)
 
     @observe("model:test_board_steps_button")
     def _show_test_board_steps(self, event):

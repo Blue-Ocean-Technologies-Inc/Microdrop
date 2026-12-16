@@ -25,9 +25,10 @@ from dropbot_controller.consts import (
 )
 from dropbot_tools_menu import plugin as plugin_module
 from dropbot_tools_menu import self_test_reminder_controller
+from dropbot_tools_menu.consts import TEST_BOARD_DOCS_URL
 from dropbot_tools_menu.menus import SelfTestsAction, dropbot_tools_menu_factory
 from dropbot_tools_menu.self_tests.views.test_board_view import (
-    TEST_BOARD_IMAGE_SIZE_PX,
+    TEST_BOARD_THUMBNAIL_PX,
 )
 from self_test_hub.controllers import hub_controller
 from template_status_and_controls import base_message_handler
@@ -82,21 +83,37 @@ def test_a_second_click_keeps_the_open_window(plugin):
     assert window.isVisible() and not window.isModal()
 
 
-def test_the_test_board_picture_is_always_shown(plugin):
+def test_the_test_board_pictures_are_always_shown(plugin):
     plugin.open_self_tests()
     window = plugin.self_tests_controller.info.ui.control
     QtWidgets.QApplication.processEvents()
 
-    (picture,) = [
+    pictures = [
         widget
         for widget in window.findChildren(QtWidgets.QFrame)
         if type(widget).__name__ == "QImageView"
     ]
 
-    assert picture.isVisible()
-    # An image pyface cannot find is a small "?", not a null pixmap.
-    assert picture.pixmap().width() > TEST_BOARD_IMAGE_SIZE_PX
-    assert picture.height() == TEST_BOARD_IMAGE_SIZE_PX
+    assert len(pictures) == 5
+
+    for picture in pictures:
+        assert picture.isVisible()
+        # An image pyface cannot find is a small "?", not a null pixmap.
+        assert picture.pixmap().width() > TEST_BOARD_THUMBNAIL_PX
+        assert picture.height() == TEST_BOARD_THUMBNAIL_PX
+
+
+def test_the_test_board_documentation_link_opens(plugin):
+    plugin.open_self_tests()
+    window = plugin.self_tests_controller.info.ui.control
+
+    (link,) = [
+        label
+        for label in window.findChildren(QtWidgets.QLabel)
+        if TEST_BOARD_DOCS_URL in label.text()
+    ]
+
+    assert link.openExternalLinks()
 
 
 def test_the_test_board_steps_open_once_beside_the_window(plugin):
