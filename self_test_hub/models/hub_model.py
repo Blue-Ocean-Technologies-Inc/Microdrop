@@ -66,6 +66,8 @@ class BaseSelfTestHubModel(HasTraits):
     #: The test parameters of the next run.
     parameters = Instance(BaseSelfTestParameters, ())
 
+    select_all_button = Button("Select all")
+    deselect_all_button = Button("Deselect all")
     run_selected_button = Button("Run selected")
     run_all_button = Button("Run all")
     abort_button = Button("Abort self-test")
@@ -180,6 +182,18 @@ class BaseSelfTestHubModel(HasTraits):
 
         if self.output_view == OUTPUT_VIEW_PLOTS:
             self.output_view = OUTPUT_VIEW_REPORT
+
+    @observe("select_all_button")
+    def _select_all(self, event):
+        self._set_all_selected(True)
+
+    @observe("deselect_all_button")
+    def _deselect_all(self, event):
+        self._set_all_selected(False)
+
+    def _set_all_selected(self, selected):
+        for row in self.rows:
+            row.selected = selected
 
     def selected_test_names(self):
         return [row.name for row in self.rows if row.selected]

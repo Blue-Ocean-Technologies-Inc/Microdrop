@@ -34,7 +34,7 @@ from traitsui.api import (
 
 # Microdrop style imports.
 from microdrop_style.colors import ERROR_COLOR
-from microdrop_style.icons.icons import ICON_SAVE
+from microdrop_style.icons.icons import ICON_DESELECT, ICON_SAVE, ICON_SELECT_All
 
 # Microdrop utils imports.
 from microdrop_utils.markdown_browser_editor import MarkdownBrowserEditor
@@ -166,7 +166,23 @@ def _collapsible_section(trait, label, content):
 
 
 def _tests_pane(row_columns):
+    """The bulk selection glyphs over the test table."""
     return VGroup(
+        HGroup(
+            UItem(
+                "select_all_button",
+                editor=IconButtonEditor(
+                    glyph=ICON_SELECT_All, tooltip="Select every test"
+                ),
+            ),
+            UItem(
+                "deselect_all_button",
+                editor=IconButtonEditor(
+                    glyph=ICON_DESELECT, tooltip="Deselect every test"
+                ),
+            ),
+            enabled_when="idle",
+        ),
         UItem(
             "rows",
             editor=_tests_table(row_columns),

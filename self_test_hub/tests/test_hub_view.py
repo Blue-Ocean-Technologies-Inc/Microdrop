@@ -99,10 +99,12 @@ def test_the_slots_sit_between_the_shared_items():
         footer=UItem("device_footer"),
     )
 
-    assert _names(view)[:18] == [
+    assert _names(view)[:20] == [
         "summary",
         "progress",
         "step_text",
+        "select_all_button",
+        "deselect_all_button",
         "rows",
         "show_parameters",
         "device_parameter",
@@ -154,7 +156,7 @@ def test_the_results_sit_right_of_the_tests_and_controls():
     assert outer.content == [left, results]
     assert len({outer.id, left.id, results.id} - {""}) == 3
     assert _names(view)[:2] == ["show_instructions", "summary"]
-    assert _names(tests) == ["rows"]
+    assert _names(tests) == ["select_all_button", "deselect_all_button", "rows"]
     assert "preflight" in _names(controls) and controls.scrollable
     assert _names(results) == ["outputs.display_markdown", "outputs.plots"]
 

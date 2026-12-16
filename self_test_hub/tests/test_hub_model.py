@@ -114,6 +114,16 @@ def test_a_run_brings_the_report_and_abort_into_view(model, chosen, shown):
     assert model.show_run_controls
 
 
+def test_all_tests_are_selected_or_deselected_at_once(model):
+    model.rows[0].selected = False
+
+    model.select_all_button = True
+    assert model.selected_test_names() == model.all_test_names()
+
+    model.deselect_all_button = True
+    assert model.selected_test_names() == []
+
+
 def test_a_failed_test_fails_the_run(model):
     run_id = _start(model, [PLAIN_TEST])["run_id"]
 
