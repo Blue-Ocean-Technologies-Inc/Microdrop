@@ -8,37 +8,8 @@
 #
 # Thanks for using Microdrop open source!
 
-"""One figure tab of the hub: the view choice and the canvas. Instantiable
-alone against a SelfTestPlot."""
+"""One figure tab of the hub: the shared view, instantiable alone against a
+SelfTestPlot."""
 
-# Enthought library imports.
-from traitsui.api import EnumEditor, UItem, VGroup, View
-
-# Microdrop utils imports.
-from microdrop_utils.matplotlib_editors import MatplotlibFigureEditor
-
-#: Canvas height (px) of a figure tab.
-PLOT_CANVAS_HEIGHT_PX = 340
-
-plot_view = View(
-    VGroup(
-        UItem(
-            "view",
-            editor=EnumEditor(name="view_labels"),
-            visible_when="view_labels",
-            enabled_when="has_views",
-            tooltip="Which values the figure shows",
-        ),
-        UItem(
-            "figure",
-            resizable=True,
-            editor=MatplotlibFigureEditor(
-                min_height=PLOT_CANVAS_HEIGHT_PX, follow_dark_theme=True
-            ),
-            visible_when="figure is not None",
-        ),
-        UItem(
-            "plot_error", style="readonly", resizable=True, visible_when="plot_error"
-        ),
-    ),
-)
+# Microdrop package imports.
+from self_test_hub.views.plot_view import plot_view as plot_view
