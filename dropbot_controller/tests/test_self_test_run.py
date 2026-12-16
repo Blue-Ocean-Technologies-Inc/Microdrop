@@ -29,6 +29,7 @@ from dropbot_controller.consts import (
     DROPBOT_CHIP_INSERTED_KEY,
     DROPBOT_DISCONNECTED,
     HALT,
+    REALTIME_MODE_UPDATED,
     SELF_TEST_ABORT,
     SELF_TEST_DISCONNECTED_ERROR,
     SELF_TEST_PREFLIGHT_READ,
@@ -378,9 +379,12 @@ def test_a_run_never_starts_under_a_board_request(device, monkeypatch):
     assert not _finished(device, "one")["error"]
 
 
-def test_board_requests_refused_and_settings_replayed_in_order(device):
+def test_board_requests_refused_and_settings_replayed_in_order(device, monkeypatch):
+    echoed = []
+    monkeypatch.setattr(runner, "publish_message", lambda **sent: echoed.append(sent))
     _start(device)
     _send(device, SET_REALTIME_MODE, True)
+    assert echoed == [{"topic": REALTIME_MODE_UPDATED, "message": "False"}]
     _send(device, CHANGE_SETTINGS, {"interval": 25}, timestamp=2000)
     _send(device, CHANGE_SETTINGS, {"interval": 50}, timestamp=1000)
     assert not device.backend.handler_calls

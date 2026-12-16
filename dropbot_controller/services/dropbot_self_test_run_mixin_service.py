@@ -42,11 +42,13 @@ from self_test_hub.consts import SelfTestAbortRequest
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_controller_base import invoke_class_method
+from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 
 # Local imports.
 from ..consts import (
     CHANGE_SETTINGS,
     DROPBOT_CHIP_INSERTED_KEY,
+    REALTIME_MODE_UPDATED,
     SELF_TEST_ALLOWED_REQUESTS,
     SELF_TEST_BUSY_REFUSAL,
     SELF_TEST_BUSY_WAIT_S,
@@ -57,6 +59,7 @@ from ..consts import (
     SELF_TEST_REALTIME_REFUSAL,
     SELF_TEST_RUN,
     SELF_TEST_TITLES,
+    SET_REALTIME_MODE,
     DropbotSelfTestRunRequest,
     self_test_finished_publisher,
     self_test_preflight_publisher,
@@ -231,6 +234,11 @@ class DropbotSelfTestRunMixinService(HasTraits):
             )
         elif topic == SELF_TEST_PREFLIGHT_READ:
             self.on_self_test_preflight_read_request(message)
+        elif topic == SET_REALTIME_MODE:
+            # A pane flips its toggle before the reply; this flips it back.
+            publish_message(
+                topic=REALTIME_MODE_UPDATED, message=str(self.realtime_mode)
+            )
         elif topic == CHANGE_SETTINGS:
             self._self_test_deferred_settings.append(message)
             self.timestamps[topic] = max(

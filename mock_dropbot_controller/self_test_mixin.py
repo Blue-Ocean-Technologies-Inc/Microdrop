@@ -22,11 +22,13 @@ from traits.api import Any, HasTraits, Instance, List, Str, observe
 # Microdrop package imports.
 from dropbot_controller.consts import (
     CHANGE_SETTINGS,
+    REALTIME_MODE_UPDATED,
     SELF_TEST_ALLOWED_REQUESTS,
     SELF_TEST_DISCONNECTED_ERROR,
     SELF_TEST_JOIN_TIMEOUT_S,
     SELF_TEST_REALTIME_REFUSAL,
     SELF_TEST_TITLES,
+    SET_REALTIME_MODE,
     DropbotSelfTestRunRequest,
     self_test_finished_publisher,
     self_test_preflight_publisher,
@@ -36,6 +38,9 @@ from dropbot_controller.consts import (
     self_test_run_id_echo,
 )
 from self_test_hub.consts import SelfTestAbortRequest
+
+# Microdrop utils imports.
+from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -226,6 +231,11 @@ class MockDropbotSelfTestMixin(HasTraits):
                 self._mock_test_deferred_settings.append(message)
 
         logger.warning(f"Mock: request for '{topic}' refused: a self-test is running")
+
+        if topic == SET_REALTIME_MODE:
+            publish_message(
+                topic=REALTIME_MODE_UPDATED, message=str(self.realtime_mode)
+            )
 
         return True
 
