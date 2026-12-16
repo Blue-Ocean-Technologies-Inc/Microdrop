@@ -109,7 +109,15 @@ class BaseSelfTestHubController(Controller):
 
     def request_run(self, tests, run_all=False):
         """Begin the pre-flight of ``tests``, once the device's own confirm
-        allows it."""
+        allows it. Refused while a run or a pre-flight is in progress: not
+        every caller is a button the panel disables."""
+
+        if not self.model.idle:
+            logger.info(
+                f"Self-test request refused, the hub is busy: {', '.join(tests)}"
+            )
+
+            return
 
         if self._confirm_run(tests):
             self.model.request_preflight(tests, run_all=run_all)

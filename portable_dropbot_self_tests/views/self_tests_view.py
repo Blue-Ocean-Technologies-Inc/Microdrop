@@ -8,37 +8,19 @@
 #
 # Thanks for using Microdrop open source!
 
-"""The self-test hub panel, after the vendor's self-test tab: the test
-table and parameters, Run / Abort, the pre-flight check, progress, the
-rendered report, the figures, and the two saves. Instantiable alone
+"""The self-test hub panel, after the vendor's self-test tab: the shared hub
+view with the pads column, the vendor parameters, the board diagnostics, the
+tray and pads checklist, and the calibration save. Instantiable alone
 against a SelfTestHubModel (``model.edit_traits(view=self_tests_view)``)."""
 
 # Enthought library imports.
-from traitsui.api import (
-    EnumEditor,
-    HGroup,
-    InstanceEditor,
-    Item,
-    Label,
-    ListEditor,
-    ProgressEditor,
-    RangeEditor,
-    TableEditor,
-    UItem,
-    VGroup,
-    View,
-)
+from traitsui.api import HGroup, Item, RangeEditor, UItem, VGroup
 
-# Microdrop style imports.
-from microdrop_style.colors import ERROR_COLOR
+# Microdrop package imports.
+from self_test_hub.views.hub_view import build_self_tests_view
 
 # Microdrop utils imports.
-from microdrop_utils.markdown_browser_editor import MarkdownBrowserEditor
-from microdrop_utils.traitsui_qt_helpers import (
-    CustomCheckboxColumn,
-    DoubleSpinBoxEditor,
-    ObjectColumn,
-)
+from microdrop_utils.traitsui_qt_helpers import DoubleSpinBoxEditor, ObjectColumn
 
 # Local imports.
 from ..models.consts import (
@@ -47,43 +29,11 @@ from ..models.consts import (
     CALIBRATION_REPLICATES_BOUNDS,
     CHANNELS_REPLICATES_BOUNDS,
     CHANNELS_THRESHOLD_PF_BOUNDS,
-    OUTPUT_VIEW_PLOTS,
-    OUTPUT_VIEW_REPORT,
     VOLTAGE_POINTS_BOUNDS,
 )
-from .plot_view import plot_view
 from .preflight_view import preflight_view
 
-#: Height (px) of the report browser, which scrolls its own content.
-REPORT_HEIGHT_PX = 380
-
-
-class OutcomeColumn(ObjectColumn):
-    """The last-result column: FAIL / ERROR in the error colour."""
-
-    def get_text_color(self, object):
-        return ERROR_COLOR if object.outcome_is_bad else super().get_text_color(object)
-
-
-tests_table = TableEditor(
-    columns=[
-        CustomCheckboxColumn(
-            name="selected",
-            label="Run",
-            editable=False,
-            horizontal_alignment="center",
-        ),
-        ObjectColumn(name="title", label="Test", editable=False),
-        ObjectColumn(name="pads", label="Pads", editable=False),
-        OutcomeColumn(name="outcome", label="Last result", editable=False),
-        ObjectColumn(name="duration", label="Duration", editable=False),
-    ],
-    editable=True,
-    sortable=False,
-    deletable=False,
-    show_toolbar=False,
-    auto_size=True,
-)
+pads_column = ObjectColumn(name="pads", label="Pads", editable=False)
 
 parameters_group = HGroup(
     VGroup(
@@ -178,72 +128,11 @@ parameters_group = HGroup(
     enabled_when="idle",
 )
 
-run_buttons = HGroup(
-    UItem("run_selected_button", enabled_when="idle"),
-    UItem("run_all_button", enabled_when="idle"),
-    UItem(
-        "abort_button",
-        enabled_when="running and not aborting",
-        tooltip="Abort between steps: HV off, pads back to where they were",
-    ),
-    UItem(
-        "diagnostics_button",
-        enabled_when="idle",
-        tooltip="Read the signal board's diagnostics (read-only): watchdog "
-        "liveness, kernel asserts and thread stacks, shown after the report",
-    ),
-)
-
-run_state = VGroup(
-    UItem("summary", style="readonly", resizable=True),
-    UItem(
-        "progress",
-        editor=ProgressEditor(min=0, max=100),
-        visible_when="running",
-    ),
-    UItem("step_text", style="readonly", resizable=True),
-)
-
-# The Report / Plots switch, as the vendor tab's view selector; the model
-# picks the Report when a run starts.
-outputs_views = VGroup(
-    UItem(
-        "output_view",
-        style="custom",
-        editor=EnumEditor(values=[OUTPUT_VIEW_REPORT, OUTPUT_VIEW_PLOTS], cols=2),
-    ),
-    VGroup(
-        UItem(
-            "object.outputs.display_markdown",
-            editor=MarkdownBrowserEditor(min_height=REPORT_HEIGHT_PX),
-            resizable=True,
-        ),
-        HGroup(
-            UItem(
-                "save_report_button",
-                enabled_when="can_save_report",
-                tooltip="HTML report (figures embedded, raw-data JSON beside "
-                "it), or Markdown for a .md name",
-            ),
-            UItem("object.outputs.report_status", style="readonly", resizable=True),
-        ),
-        visible_when=f"output_view == {OUTPUT_VIEW_REPORT!r}",
-    ),
-    VGroup(
-        UItem(
-            "object.outputs.plots",
-            resizable=True,
-            style="custom",
-            editor=ListEditor(
-                use_notebook=True,
-                page_name=".title",
-                selected="selected_plot",
-                view=plot_view,
-                deletable=False,
-            ),
-        ),
-        visible_when=f"output_view == {OUTPUT_VIEW_PLOTS!r}",
-    ),
+diagnostics_button = UItem(
+    "diagnostics_button",
+    enabled_when="idle",
+    tooltip="Read the signal board's diagnostics (read-only): watchdog "
+    "liveness, kernel asserts and thread stacks, shown after the report",
 )
 
 calibration = HGroup(
@@ -260,31 +149,21 @@ calibration = HGroup(
     ),
 )
 
-self_tests_view = View(
-    VGroup(
-        Label(
-            "Load the capacitor test board, tick the tests and run. Preparation\n"
-            "(the pre-flight check): the tray goes in or out as you choose there\n"
-            "(always IN for the motor test and Run all) and the pogo pads press.\n"
-            "Run: only the pads move, per test, with the HV off before every move.\n"
-            "Cleanup: the pads go back to where they were and the HV is left off."
-        ),
-        UItem("rows", editor=tests_table, enabled_when="idle"),
-        parameters_group,
-        run_buttons,
-        UItem(
-            "preflight",
-            style="custom",
-            editor=InstanceEditor(view=preflight_view),
-            visible_when="preflight_pending",
-        ),
-        run_state,
-        outputs_views,
-        calibration,
-    ),
+self_tests_view = build_self_tests_view(
     title="Portable DropBot Self Tests",
-    resizable=True,
-    scrollable=True,
-    width=900,
-    height=900,
+    intro=(
+        "Load the capacitor test board, tick the tests and run. Preparation\n"
+        "(the pre-flight check): the tray goes in or out as you choose there\n"
+        "(always IN for the motor test and Run all) and the pogo pads press.\n"
+        "Run: only the pads move, per test, with the HV off before every move.\n"
+        "Cleanup: the pads go back to where they were and the HV is left off."
+    ),
+    abort_tooltip="Abort between steps: HV off, pads back to where they were",
+    save_report_tooltip="HTML report (figures embedded, raw-data JSON beside "
+    "it), or Markdown for a .md name",
+    row_columns=[pads_column],
+    parameters_group=parameters_group,
+    run_buttons=[diagnostics_button],
+    preflight_view=preflight_view,
+    footer=calibration,
 )
