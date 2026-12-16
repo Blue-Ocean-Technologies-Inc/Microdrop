@@ -13,7 +13,10 @@ looping tests, the channels / calibration limits and the health tests'
 switches."""
 
 # Enthought library imports.
-from traits.api import Bool, HasTraits, Range
+from traits.api import Bool, Range
+
+# Microdrop package imports.
+from self_test_hub.models.self_test_parameters import BaseSelfTestParameters
 
 # Local imports.
 from .consts import (
@@ -34,7 +37,7 @@ from .consts import (
 # methods that need it: it loads its service module on import.
 
 
-class SelfTestParameters(HasTraits):
+class SelfTestParameters(BaseSelfTestParameters):
     """Qt-free parameters, defaulting to the vendor's and kept for the
     session (the hub model outlives the panel)."""
 

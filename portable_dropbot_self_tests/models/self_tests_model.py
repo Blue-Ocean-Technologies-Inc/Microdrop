@@ -29,10 +29,11 @@ from traits.api import (
 )
 
 # Local imports.
-from ..consts import UNSAVED_CALIBRATION, UNSAVED_TARE, tray_in_required
+from ..consts import UNSAVED_CALIBRATION, UNSAVED_TARE
 from .consts import (
     CALIBRATION_TEST,
     CHANNELS_TEST,
+    INFO_TESTS,
     OUTCOME_NOT_RUN,
     OUTCOME_QUEUED,
     OUTCOME_RUNNING,
@@ -146,6 +147,7 @@ class SelfTestHubModel(HasTraits):
             SelfTestRow(
                 name=name,
                 title=self_test.test_title(name),
+                informational=name in INFO_TESTS,
                 pads=PADS_LABELS[self_test.TEST_PADS.get(name, self_test.PADS_ANY)],
             )
             for name in self_test.ALL_TESTS + self_test.HEALTH_TESTS
@@ -192,10 +194,7 @@ class SelfTestHubModel(HasTraits):
 
         self.pending_tests = tests
         self.pending_run_all = run_all
-        self.preflight.reset_for_run(
-            [self._row(name).title for name in tests],
-            tray_in_required(tests, run_all),
-        )
+        self.preflight.reset_for_run([self._row(name) for name in tests], run_all)
         self.summary = "Pre-flight: check the board, then Start."
 
     def cancel_preflight(self):
