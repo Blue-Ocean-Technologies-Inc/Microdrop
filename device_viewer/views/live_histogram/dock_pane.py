@@ -12,6 +12,7 @@
 frame, an exposure aid like a camera's histogram display."""
 
 # Enthought library imports.
+from pyface.qt import QtWidgets
 from pyface.tasks.api import TraitsDockPane
 from traits.api import Instance, observe
 
@@ -63,6 +64,17 @@ class LiveHistogramDockPane(LazyContentDockPane, TraitsDockPane):
     def _sample_while_shown(self, event):
         """Not on ``visible``: pyface keeps that True behind another tab."""
         self.controller.active = event.new
+
+    def create_contents(self, parent):
+        control = super().create_contents(parent)
+
+        # TraitsUI's HSplit defaults to rubber-band resizing, so the side
+        # panel and the plot only re-lay out on release. Opaque resize makes
+        # the drag continuous.
+        for splitter in control.findChildren(QtWidgets.QSplitter):
+            splitter.setOpaqueResize(True)
+
+        return control
 
     def destroy(self):
         """Stop sampling and close the region picker before the pane's

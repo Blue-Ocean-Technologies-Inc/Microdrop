@@ -178,6 +178,10 @@ class LiveHistogramModel(HasTraits):
     range_text = Property(Str, observe="has_frame, percentile_1, percentile_99")
     region_text = Property(Str, observe="region, frame_size")
 
+    #: What sets the plot apart from a live, whole-frame histogram, painted on
+    #: it as the side panel may be collapsed; empty when nothing does.
+    badge_text = Property(Str, observe="paused, feed_idle, region_active")
+
     def update_from_rgb(self, rgb, frame_size=None):
         """Bin an (H, W, 3) uint8 frame and refresh every readout.
 
@@ -272,6 +276,19 @@ class LiveHistogramModel(HasTraits):
 
     def _get_region_text(self):
         return format_region(self.region, self.frame_size)
+
+    def _get_badge_text(self):
+        labels = []
+
+        if self.paused:
+            labels.append("Paused")
+        elif self.feed_idle:
+            labels.append("No feed update")
+
+        if self.region_active:
+            labels.append("Region")
+
+        return " · ".join(labels)
 
     def _get_clipped_low_pct(self):
         return self._end_bin_share_pct(0)

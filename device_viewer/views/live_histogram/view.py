@@ -50,11 +50,10 @@ from .histogram_widget import LiveHistogramPlotEditor
 #: Width (px) the side panel opens at, before the user drags its divider.
 SIDE_PANEL_WIDTH_PX = 300
 
-# Full stretch: the plot takes every spare pixel the pane has.
+# Full vertical stretch: the plot takes all the height of its group.
 plot = UItem(
     "counts",
     editor=LiveHistogramPlotEditor(),
-    width=1.0,
     height=1.0,
     resizable=True,
 )
