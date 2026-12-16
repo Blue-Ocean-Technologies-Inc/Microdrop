@@ -65,7 +65,7 @@ def test_the_menu_has_one_self_test_entry(plugin):
     names = [item.name for item in dropbot_tools_menu_factory(plugin).items]
 
     assert names == [
-        "&Self Tests...",
+        "Self &Tests...",
         "&Search for Dropbot Connection",
         "&Reboot Dropbot",
     ]

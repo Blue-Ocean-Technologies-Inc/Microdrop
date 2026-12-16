@@ -35,7 +35,7 @@ class SelfTestsAction(Action):
     connected; a second click brings the open window to the front."""
 
     id = f"{PKG}.self_tests"
-    name = "&Self Tests..."
+    name = "Self &Tests..."
     tooltip = "Run the DropBot self-tests and save their report"
 
     #: The plugin whose controller opens the window (made in its start()).
