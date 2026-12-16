@@ -12,11 +12,10 @@
 regenerated from them, its saved copy, and the figures."""
 
 # Standard library imports.
-from copy import deepcopy
 from pathlib import Path
 
 # Enthought library imports.
-from traits.api import Dict, HasTraits, Instance, List, Property, Str
+from traits.api import Dict, Event, HasTraits, Instance, List, Property, Str
 
 # Local imports.
 from ..interfaces.i_self_test_provider import ISelfTestProvider
@@ -47,6 +46,9 @@ class BaseSelfTestRunOutputs(HasTraits):
 
     #: Where the last report was saved, or why that failed.
     report_status = Str()
+
+    #: Device-specific archive state changed after receiving the results.
+    amended = Event()
 
     #: Figures of the plottable tests that have one, in the provider's order.
     plots = List(Instance(BaseSelfTestPlot))
@@ -80,9 +82,12 @@ class BaseSelfTestRunOutputs(HasTraits):
 
         self._regenerate_report()
 
-    def report_snapshot(self):
-        """Capture just the inputs used by the deferred report writer."""
-        return type(self)(provider=self.provider, results=deepcopy(self.results))
+    def archive_state(self):
+        """Return the JSON-safe device state to store with the results."""
+        return {}
+
+    def restore_archive_state(self, state):
+        """Restore device state after loading the archived results."""
 
     def save_report(self, path):
         """Write the report to ``path``, in the format the provider gives
@@ -102,6 +107,8 @@ class BaseSelfTestRunOutputs(HasTraits):
 
         self.report_status = f"Saved to {saved}"
         logger.info(f"Self-test report saved to {saved}")
+
+        return target
 
     def _append_to_report(self, path):
         """Add the device's own sections to the report just saved at

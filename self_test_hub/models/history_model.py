@@ -19,7 +19,6 @@ from traits.api import (
     Bool,
     Button,
     Dict,
-    Event,
     HasTraits,
     Instance,
     List,
@@ -32,9 +31,10 @@ from traits.etsconfig.api import ETSConfig
 from ..consts import HISTORY_DIRECTORY, HISTORY_FILENAME, HISTORY_SCHEMA_VERSION
 from .run_history import (
     StoredRun,
+    is_run_folder,
     load_run,
     local_now,
-    outcome_word,
+    rewrite_run,
     run_date,
     save_run,
 )
@@ -61,22 +61,24 @@ class HistoryRow(HasTraits):
 
     @classmethod
     def from_run(cls, folder, run):
-        outcomes = [outcome_word(message) for message in run.results]
+        reported = run.test_outcomes()
+        outcomes = list(reported.values())
+        titles = {message.name: message.title for message in run.results}
         verdicts = outcomes.count("Passed") + outcomes.count("Failed")
         counts = []
 
         if verdicts:
             counts.append(f"{outcomes.count('Passed')} of {verdicts} passed")
 
-        else:
+        elif "Done" in outcomes:
             counts.append(f"{outcomes.count('Done')} done")
 
-        if "Error" in outcomes:
-            counts.append(f"{outcomes.count('Error')} error")
+        for outcome in ("Error", "Stopped", "No data"):
+            if outcome in outcomes:
+                counts.append(f"{outcomes.count(outcome)} {outcome.lower()}")
 
         details = [
-            f"{message.title}: {outcome}"
-            for message, outcome in zip(run.results, outcomes, strict=True)
+            f"{titles.get(name, name)}: {word}" for name, word in reported.items()
         ]
 
         if run.device:
@@ -115,11 +117,12 @@ class SelfTestHistory(HasTraits):
     #: The runs to show, compare or delete.
     selected = List(Instance(HistoryRow))
     has_selection = Property(Bool, observe="selected.items")
+    #: Exactly one run can be exported at a time.
+    has_single_selection = Property(Bool, observe="selected.items")
     delete_button = Button()
+    #: Create and open the selected run's report.
+    report_button = Button()
     open_button = Button()
-
-    #: A written run is ready for its report export on the UI thread.
-    report_pending = Event()
 
     #: Cache only table metadata so rescans avoid parsing unchanged results.
     _cached_rows = Dict()
@@ -136,6 +139,9 @@ class SelfTestHistory(HasTraits):
 
     def _get_has_selection(self):
         return bool(self.selected)
+
+    def _get_has_single_selection(self):
+        return len(self.selected) == 1
 
     def root(self):
         if self.root_override is not None:
@@ -235,6 +241,9 @@ class SelfTestHistory(HasTraits):
                 partial=self._partial,
                 results=self._messages,
                 device=identify(outputs.results) if identify is not None else "",
+                verdicts=finished.verdicts,
+                errored=getattr(finished, "errored", []),
+                device_state=outputs.archive_state(),
             )
             folder = save_run(self.root(), run, self._saved_folder)
 
@@ -246,4 +255,24 @@ class SelfTestHistory(HasTraits):
 
         self._saved_folder = folder
         self.refresh(select=folder)
-        self.report_pending = (folder, outputs)
+
+    def amend(self, outputs):
+        """Update the captured run's device state in its existing archive."""
+        folder = self._saved_folder
+
+        if folder is None:
+            return
+
+        try:
+            root = self.root()
+
+            if not is_run_folder(root, folder):
+                return
+
+            run = load_run(folder)
+            run.device_state = outputs.archive_state()
+            rewrite_run(root, folder, run)
+
+        except Exception as exc:
+            logger.error(f"Could not update self-test run in {folder}: {exc}")
+            outputs.report_status = f"History save FAILED: {exc}"

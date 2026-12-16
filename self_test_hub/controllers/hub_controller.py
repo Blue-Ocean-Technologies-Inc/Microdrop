@@ -46,7 +46,6 @@ from microdrop_utils.window_placement import fit_window_on_screen
 
 # Local imports.
 from ..consts import (
-    HISTORY_REPORT_DELAY_S,
     HISTORY_REPORT_STEM,
     HISTORY_TRASH_FEATURE,
     HISTORY_TRASH_PACKAGE,
@@ -322,48 +321,49 @@ class BaseSelfTestHubController(Controller):
     # History                                                              #
     # ------------------------------------------------------------------ #
 
-    @observe("model:history:report_pending")
-    def _queue_history_report(self, event):
-        folder, outputs = event.new
+    @observe("model:history:report_button")
+    def _open_history_report(self, event):
+        history = self.model.history
+
+        if not self.model.idle or not history.has_single_selection:
+            return
+
+        folder = history.selected[0].folder
+        outputs = self.model.shown_outputs
         formats = self.model.provider.report_formats
 
-        if not formats:
-            outputs.report_status = "History report FAILED: no report format available"
-            logger.error(outputs.report_status)
-
-            return
-
-        suffix = Path(formats[0][1]).suffix
-
         try:
-            snapshot = outputs.report_snapshot()
+            if not is_run_folder(history.root(), folder):
+                raise ValueError(f"Invalid self-test run folder: {folder}")
 
-        except Exception as exc:
-            logger.error(f"Could not prepare self-test report for {folder}: {exc}")
-            outputs.report_status = f"History report FAILED: {exc}"
+            if not outputs.results or not formats:
+                raise ValueError("No report is available for the selected run")
 
-            return
+            suffix = Path(formats[0][1]).suffix
+            path = folder / f"{HISTORY_REPORT_STEM}{suffix}"
 
-        run_id = self.model.run_id
+            if path.is_symlink():
+                raise ValueError(f"Invalid self-test report path: {path}")
 
-        # Let Qt paint the finished run before running the pyplot writer.
-        def write_report():
+            QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+
             try:
-                if not is_run_folder(folder.parent, folder):
-                    return
+                target = outputs.save_report(path)
 
-                snapshot.save_report(folder / f"{HISTORY_REPORT_STEM}{suffix}")
+            finally:
+                QtWidgets.QApplication.restoreOverrideCursor()
 
-            except (OSError, RuntimeError) as exc:
-                logger.error(f"Could not access self-test folder {folder}: {exc}")
-                snapshot.report_status = f"History report FAILED: {exc}"
+            if target is None:
+                raise OSError(outputs.report_status)
 
-            if self.model.run_id == run_id:
-                outputs.report_status = snapshot.report_status
+            if not QtGui.QDesktopServices.openUrl(
+                QtCore.QUrl.fromLocalFile(str(target))
+            ):
+                raise OSError(f"Could not open {target}")
 
-        CallbackTimer.single_shot(
-            interval=HISTORY_REPORT_DELAY_S, callback=write_report
-        )
+        except (OSError, ValueError, RuntimeError) as exc:
+            logger.error(f"Could not open the self-test report for {folder}: {exc}")
+            error(self._parent_control(), str(exc), title="Self-test report")
 
     @observe("model:history:open_button")
     def _open_history_folder(self, event):

@@ -37,6 +37,7 @@ from traitsui.api import (
 from microdrop_style.colors import ERROR_COLOR
 from microdrop_style.icons.icons import (
     ICON_DELETE,
+    ICON_DESCRIPTION,
     ICON_DESELECT,
     ICON_FOLDER_OPEN,
     ICON_SELECT_All,
@@ -284,6 +285,14 @@ def _history_controls():
                 enabled_when="idle and object.history.has_selection",
             ),
             UItem(
+                "object.history.report_button",
+                editor=IconButtonEditor(
+                    glyph=ICON_DESCRIPTION,
+                    tooltip="Create and open the selected run's HTML report",
+                ),
+                enabled_when="idle and object.history.has_single_selection",
+            ),
+            UItem(
                 "object.history.open_button",
                 editor=IconButtonEditor(
                     glyph=ICON_FOLDER_OPEN, tooltip="Open history folder"
@@ -357,7 +366,7 @@ def _run_log_text(name):
 
 
 def _results_options():
-    """Show output options and automatic save status."""
+    """Show output options and save status."""
     return VGroup(
         HGroup(
             UItem(

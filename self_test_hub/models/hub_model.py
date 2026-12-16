@@ -208,6 +208,7 @@ class BaseSelfTestHubModel(HasTraits):
 
                 else:
                     preview.load_results(run.results)
+                    preview.restore_archive_state(run.device_state)
 
                 self.showing_run = f"Showing the run of {run_date(run)}{partial}"
 
@@ -221,7 +222,13 @@ class BaseSelfTestHubModel(HasTraits):
 
         except Exception as exc:
             logger.warning(f"Could not open self-test history selection: {exc}")
+            self.shown_outputs = type(self.outputs)(provider=self.provider)
             self.showing_run = f"Could not open the selected run: {exc}"
+
+    @observe("outputs:amended")
+    def _archive_amended_outputs(self, event):
+        if not self.running:
+            self.history.amend(self.outputs)
 
     def _reset_shown_outputs(self):
         self.shown_outputs = self.outputs

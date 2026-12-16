@@ -99,7 +99,7 @@ def test_the_slots_sit_between_the_shared_items():
         footer=UItem("device_footer"),
     )
 
-    assert _names(view)[:23] == [
+    assert _names(view)[:24] == [
         "summary",
         "progress",
         "step_text",
@@ -119,6 +119,7 @@ def test_the_slots_sit_between_the_shared_items():
         "outputs.report_status",
         "show_history",
         "history.delete_button",
+        "history.report_button",
         "history.open_button",
         "history.rows",
         "show_footer",

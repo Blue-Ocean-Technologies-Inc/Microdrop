@@ -11,6 +11,7 @@
 """Exercise archived runs without writing to the user data directory."""
 
 # Standard library imports.
+import json
 import logging
 from datetime import timedelta
 from math import isnan
@@ -34,7 +35,8 @@ from .fake_provider import PLAIN_TEST, PLOTTED_TEST, FakeSelfTestProvider
 
 @pytest.fixture
 def model(tmp_path):
-    model = BaseSelfTestHubModel(provider=FakeSelfTestProvider())
+    provider = FakeSelfTestProvider(report_formats=[("HTML", "*.html")])
+    model = BaseSelfTestHubModel(provider=provider)
     model.history.root_override = tmp_path / "history"
 
     return model
@@ -187,6 +189,78 @@ def test_adopted_and_stopped_run_is_saved_as_partial(model):
     assert "partial" in model.showing_run
 
 
+def test_adopted_run_includes_a_failure_from_before_capture(model):
+    model.apply_preflight(BaseSelfTestPreflight(run_id="adopted", running=True))
+    _receive(model, PLOTTED_TEST, title="Plotted")
+    _finish(model, verdicts={PLAIN_TEST: False, PLOTTED_TEST: False, "unknown": None})
+    (row,) = model.history.rows
+    run = load_run(row.folder)
+
+    assert row.outcome == "Failed"
+    assert row.tests == "1 of 2 passed, 1 no data"
+    assert f"{PLAIN_TEST}: Failed" in row.tooltip
+    assert "Plotted: Passed" in row.tooltip
+    assert f"| {PLAIN_TEST} | Failed |" in comparison_markdown([run])
+    assert "| unknown | No data |" in comparison_markdown([run])
+
+
+def test_finished_error_list_fills_in_a_missing_result(model):
+    class FinishedWithErrors(BaseSelfTestFinished):
+        errored: list[str]
+
+    model.apply_preflight(BaseSelfTestPreflight(run_id="adopted", running=True))
+    _receive(model, PLOTTED_TEST, title="Plotted")
+    model.apply_finished(
+        FinishedWithErrors(
+            run_id=model.run_id, verdicts={PLAIN_TEST: None}, errored=[PLAIN_TEST]
+        )
+    )
+    (row,) = model.history.rows
+    run = load_run(row.folder)
+
+    assert run.errored == [PLAIN_TEST]
+    assert row.outcome == "Error"
+    assert row.tests == "1 of 1 passed, 1 error"
+    assert f"{PLAIN_TEST}: Error" in row.tooltip
+    assert f"| {PLAIN_TEST} | Error |" in comparison_markdown([run])
+
+
+def test_verdicts_alone_do_not_create_a_history_run(model):
+    model.apply_preflight(BaseSelfTestPreflight(run_id="adopted", running=True))
+    _finish(model, verdicts={PLAIN_TEST: False})
+
+    assert not model.history.root().exists()
+
+
+def test_cancelled_result_takes_precedence_over_its_error(model):
+    _start(model)
+    _receive(model, cancelled=True, error="Interrupted")
+    _finish(model, cancelled=True)
+    (row,) = model.history.rows
+    run = load_run(row.folder)
+
+    assert row.outcome == "Stopped"
+    assert row.tests == "1 stopped"
+    assert "Plain: Stopped" in row.tooltip
+    assert "| Plain | Stopped |" in comparison_markdown([run])
+
+
+def test_version_one_run_loads_without_the_new_fields(model):
+    _start(model)
+    _receive(model)
+    _finish(model)
+    (row,) = model.history.rows
+    path = row.folder / HISTORY_FILENAME
+    run = load_run(row.folder)
+    path.write_text(
+        run.model_dump_json(exclude={"verdicts", "errored", "device_state"}),
+        encoding="utf-8",
+    )
+
+    assert json.loads(path.read_text(encoding="utf-8"))["schema_version"] == 1
+    assert load_run(row.folder) == run
+
+
 def test_compare_orders_runs_and_escapes_cells(model):
     _start(model)
     _receive(model, title="Voltage | sweep\nV", verdict=False, duration=1.2)
@@ -240,49 +314,83 @@ def test_trash_only_accepts_direct_run_folders(model, tmp_path):
     assert trashed == [str(valid)]
 
 
-def test_finished_run_is_visible_before_deferred_report_even_with_closed_panel(
-    model, monkeypatch
-):
-    callbacks = []
-    monkeypatch.setattr(
-        hub_controller.CallbackTimer,
-        "single_shot",
-        lambda **kw: callbacks.append(kw["callback"]),
-    )
-    controller = BaseSelfTestHubController(model=model)
-    _start(model)
-    _receive(model)
-    _finish(model)
-    (row,) = model.history.rows
-    path = row.folder / "report.md"
-
-    assert not controller.is_panel_open()
-    assert model.idle and model.history.selected == [row]
-    assert (row.folder / HISTORY_FILENAME).exists() and not path.exists()
-    (callback,) = callbacks
-    callback()
-
-    assert path.read_text(encoding="utf-8") == "# Plain"
-
-
-def test_report_failure_keeps_the_run(model, monkeypatch):
-    callbacks = []
-    monkeypatch.setattr(
-        hub_controller.CallbackTimer,
-        "single_shot",
-        lambda **kw: callbacks.append(kw["callback"]),
-    )
-
-    def fail(self, results, path):
-        raise OSError("disk full")
+def test_finished_run_only_writes_json(model, monkeypatch):
+    def fail(*args):
+        pytest.fail("A run wrote a report automatically")
 
     monkeypatch.setattr(FakeSelfTestProvider, "save_report", fail)
     controller = BaseSelfTestHubController(model=model)
     _start(model)
     _receive(model)
     _finish(model)
-    callbacks[0]()
+    (row,) = model.history.rows
+
+    assert not controller.is_panel_open()
+    assert model.idle and model.history.selected == [row]
+    assert list(row.folder.iterdir()) == [row.folder / HISTORY_FILENAME]
+    assert model.outputs.report_status == ""
+
+
+def test_history_report_opens_html_from_an_older_run(model, monkeypatch):
+    opened = []
+
+    def open_url(url):
+        opened.append(url.toLocalFile())
+
+        return True
+
+    def save_html(self, results, path):
+        cursor = hub_controller.QtWidgets.QApplication.overrideCursor()
+        assert cursor.shape() == hub_controller.QtCore.Qt.CursorShape.WaitCursor
+        path.write_text(f"<h1>{results[PLAIN_TEST]['title']}</h1>", encoding="utf-8")
+
+        return path, str(path)
+
+    monkeypatch.setattr(FakeSelfTestProvider, "save_report", save_html)
+    monkeypatch.setattr(hub_controller.QtGui.QDesktopServices, "openUrl", open_url)
+    controller = BaseSelfTestHubController(model=model)
+    _start(model)
+    _receive(model, title="Older result")
+    _finish(model)
+    _start(model)
+    _receive(model, title="Live result")
+    _finish(model)
+    newest, oldest = model.history.rows
+    path = oldest.folder / "report.html"
+    path.write_text("Previous report", encoding="utf-8")
+    model.history.selected = [newest, oldest]
+    model.history.report_button = True
+    assert not opened
+
+    model.history.selected = [oldest]
+    model.history.report_button = True
+
+    assert path.read_text(encoding="utf-8") == "<h1>Older result</h1>"
+    assert newest.folder.joinpath("report.html").exists() is False
+    assert opened == [path.as_posix()]
+    assert hub_controller.QtWidgets.QApplication.overrideCursor() is None
+    assert controller.model.history.selected == [oldest]
+
+
+def test_report_failure_keeps_the_run(model, monkeypatch):
+    def fail(self, results, path):
+        raise OSError("disk full")
+
+    def no_browser(url):
+        pytest.fail("A failed export tried to open a browser")
+
+    errors = []
+    monkeypatch.setattr(FakeSelfTestProvider, "save_report", fail)
+    monkeypatch.setattr(hub_controller.QtGui.QDesktopServices, "openUrl", no_browser)
+    monkeypatch.setattr(
+        hub_controller, "error", lambda parent, message, **kw: errors.append(message)
+    )
+    controller = BaseSelfTestHubController(model=model)
+    _start(model)
+    _receive(model)
+    _finish(model)
+    model.history.report_button = True
 
     assert controller.model.idle
     assert load_run(model.history.rows[0].folder).run_id == model.run_id
-    assert "disk full" in model.outputs.report_status
+    assert len(errors) == 1 and "disk full" in errors[0]

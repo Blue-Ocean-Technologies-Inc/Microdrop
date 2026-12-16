@@ -56,6 +56,22 @@ class StoredRun(BaseModel):
     partial: bool
     results: list[SelfTestResult] = Field(min_length=1)
     device: str = ""
+    verdicts: dict[str, bool | None] = {}
+    errored: list[str] = []
+    device_state: dict = {}
+
+    def test_outcomes(self):
+        """Summarize tests reported in a result or in the final message."""
+        outcomes = {
+            name: "No data" if verdict is None else "Passed" if verdict else "Failed"
+            for name, verdict in self.verdicts.items()
+        }
+        outcomes.update(dict.fromkeys(self.errored, "Error"))
+        outcomes.update(
+            (message.name, outcome_word(message)) for message in self.results
+        )
+
+        return outcomes
 
     @property
     def outcome(self):
@@ -65,7 +81,7 @@ class StoredRun(BaseModel):
         if self.cancelled:
             return "Stopped"
 
-        outcomes = {outcome_word(message) for message in self.results}
+        outcomes = self.test_outcomes().values()
 
         for outcome in ("Error", "Failed", "Passed"):
             if outcome in outcomes:
@@ -143,6 +159,12 @@ def _write_json(folder, payload):
         raise
 
 
+def rewrite_run(root, folder, run):
+    """Replace a saved run's JSON only while its folder is still valid."""
+    if is_run_folder(root, folder):
+        _write_json(folder, run.model_dump_json().encode("utf-8"))
+
+
 def load_run(folder):
     if not is_run_folder(folder.parent, folder):
         raise ValueError(f"Invalid self-test run folder: {folder}")
@@ -172,11 +194,11 @@ def trash_run(root, folder, send_to_trash):
 
 def outcome_word(message):
     """One word for a test; Done says it ran and gives no verdict."""
-    if message.error:
-        return "Error"
-
     if message.cancelled:
         return "Stopped"
+
+    if message.error:
+        return "Error"
 
     if message.verdict is None:
         return "Done"
@@ -189,13 +211,14 @@ def run_date(run):
 
 
 def comparison_markdown(runs, titles=None):
-    """Compare requested and received tests in chronological run order."""
+    """Compare reported tests in chronological run order."""
     runs = sorted(runs, key=lambda run: run.started)
     by_name = [{message.name: message for message in run.results} for run in runs]
+    outcomes = [run.test_outcomes() for run in runs]
     tests = dict.fromkeys(
         name
-        for run, messages in zip(runs, by_name, strict=True)
-        for name in (*run.requested_tests, *messages)
+        for run, reported in zip(runs, outcomes, strict=True)
+        for name in (*run.requested_tests, *reported)
     )
     labels = dict(titles or {})
 
@@ -217,18 +240,17 @@ def comparison_markdown(runs, titles=None):
     ]
 
     for name in tests:
-        cells = [_comparison_cell(messages.get(name)) for messages in by_name]
+        cells = [
+            _comparison_cell(reported.get(name, "Not run"), messages.get(name))
+            for reported, messages in zip(outcomes, by_name, strict=True)
+        ]
         lines.append(_markdown_row([labels.get(name, name), *cells]))
 
     return "\n".join(lines)
 
 
-def _comparison_cell(message):
-    if message is None:
-        return "Not run"
-
-    outcome = outcome_word(message)
-    duration = message.duration
+def _comparison_cell(outcome, message):
+    duration = message.duration if message is not None else None
 
     # A no-break space keeps the unit on the number's line.
     return f"{outcome} ({duration:.1f}\u00a0s)" if duration is not None else outcome

@@ -30,6 +30,7 @@ from dropbot_tools_menu.menus import SelfTestsAction, dropbot_tools_menu_factory
 from dropbot_tools_menu.self_tests.views.test_board_view import (
     TEST_BOARD_THUMBNAIL_PX,
 )
+from self_test_hub.consts import HISTORY_FILENAME
 from self_test_hub.controllers import hub_controller
 from template_status_and_controls import base_message_handler
 
@@ -185,13 +186,7 @@ def test_a_stopped_plugin_ignores_a_late_request(plugin):
     assert plugin.self_tests_controller is None
 
 
-def test_closing_the_window_mid_run_keeps_the_listener_and_history(plugin, monkeypatch):
-    callbacks = []
-    monkeypatch.setattr(
-        hub_controller.CallbackTimer,
-        "single_shot",
-        lambda **kw: callbacks.append(kw["callback"]),
-    )
+def test_closing_the_window_mid_run_keeps_the_listener_and_history(plugin):
     plugin.open_self_tests()
     controller = plugin.self_tests_controller
     model = plugin.self_tests_model
@@ -212,4 +207,5 @@ def test_closing_the_window_mid_run_keeps_the_listener_and_history(plugin, monke
 
     assert not controller.is_panel_open()
     assert model.idle and len(model.history.rows) == 1
-    assert len(callbacks) == 1
+    (row,) = model.history.rows
+    assert list(row.folder.iterdir()) == [row.folder / HISTORY_FILENAME]

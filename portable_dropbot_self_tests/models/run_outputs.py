@@ -16,7 +16,7 @@ saved with it."""
 import re
 
 # Enthought library imports.
-from traits.api import Bool, Property, Str
+from traits.api import Bool, List, Property, Str, Tuple
 
 # Microdrop package imports.
 from self_test_hub.models.run_outputs import BaseSelfTestRunOutputs
@@ -36,6 +36,12 @@ class SelfTestRunOutputs(BaseSelfTestRunOutputs):
     #: A diagnostics read is in flight: its placeholder section is not saved.
     diagnostics_reading = Bool(False)
 
+    #: The completed diagnostics section, retained during a subsequent read.
+    _archived_diagnostics = Str()
+
+    #: Result names and nested keys changed by a save to flash.
+    _saved_flags = List(Tuple(Str, List(Str)))
+
     #: What the report view shows: the report, then the diagnostics.
     display_markdown = Property(Str, observe="report_markdown, diagnostics_markdown")
 
@@ -52,6 +58,8 @@ class SelfTestRunOutputs(BaseSelfTestRunOutputs):
 
         self.diagnostics_markdown = ""
         self.diagnostics_reading = False
+        self._archived_diagnostics = ""
+        self._saved_flags = []
 
     def show_diagnostics(self, diag_info):
         """Render a SelfTestDiagInfo as the diagnostics section; None marks
@@ -74,24 +82,52 @@ class SelfTestRunOutputs(BaseSelfTestRunOutputs):
         self.diagnostics_reading = diag_info is None
         self.diagnostics_markdown = "\n".join(lines)
 
+        if diag_info is not None:
+            self._archived_diagnostics = self.diagnostics_markdown
+            self.amended = True
+
     def mark_saved(self, name, *keys):
         """Set the nested flag ``keys`` of result ``name`` to True (a part
         the backend has since saved to flash) and regenerate the report."""
+        if self._set_saved_flag(name, keys):
+            self._saved_flags.append((name, list(keys)))
+            self._regenerate_report()
+            self.amended = True
+
+    def _set_saved_flag(self, name, keys):
         target = self.results.get(name)
 
         for key in keys[:-1]:
             target = target.get(key) if isinstance(target, dict) else None
 
-        if isinstance(target, dict):
-            target[keys[-1]] = True
+        if not keys or not isinstance(target, dict) or target.get(keys[-1]) is True:
+            return False
+
+        target[keys[-1]] = True
+
+        return True
+
+    def archive_state(self):
+        return {
+            "diagnostics_markdown": self._archived_diagnostics,
+            "saved_flags": [
+                {"name": name, "keys": list(keys)} for name, keys in self._saved_flags
+            ],
+        }
+
+    def restore_archive_state(self, state):
+        self._archived_diagnostics = state.get("diagnostics_markdown", "")
+        self.diagnostics_markdown = self._archived_diagnostics
+        self._saved_flags = []
+
+        for flag in state.get("saved_flags", []):
+            name, keys = flag["name"], flag["keys"]
+
+            if self._set_saved_flag(name, keys):
+                self._saved_flags.append((name, keys))
+
+        if self._saved_flags:
             self._regenerate_report()
-
-    def report_snapshot(self):
-        snapshot = super().report_snapshot()
-        snapshot.diagnostics_markdown = self.diagnostics_markdown
-        snapshot.diagnostics_reading = self.diagnostics_reading
-
-        return snapshot
 
     def _make_plot(self, name, title):
         return SelfTestPlot(provider=self.provider, name=name, title=title)
