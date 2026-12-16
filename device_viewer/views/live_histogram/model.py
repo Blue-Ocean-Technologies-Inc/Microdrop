@@ -30,6 +30,9 @@ from traits.api import (
     Tuple,
 )
 
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT
+
 # Local imports.
 from ...consts import (
     LIVE_HISTOGRAM_BINS,
@@ -104,6 +107,22 @@ class LiveHistogramModel(HasTraits):
 
     #: Logarithmic count axis, which lifts sparse levels into view.
     log_y = Bool(False)
+
+    #: The side panel with the options and statistics is revealed, left of the
+    #: plot (collapsed by default, leaving the pane to the plot).
+    show_sidebar = Bool(False)
+
+    #: The full-height chevron button that flips ``show_sidebar``.
+    toggle_sidebar_button = Button()
+
+    #: The chevron glyph, pointing the way the side panel's edge will move.
+    sidebar_glyph = Property(Str, observe="show_sidebar")
+
+    #: The display controls are expanded within the side panel.
+    show_options = Bool(True)
+
+    #: The statistics readouts are expanded within the side panel.
+    show_stats = Bool(True)
 
     #: Freeze the histogram on the current frame.
     paused = Bool(False)
@@ -239,9 +258,15 @@ class LiveHistogramModel(HasTraits):
     def _clear_region_fired(self):
         self.region = LIVE_HISTOGRAM_FULL_FRAME_REGION
 
+    def _toggle_sidebar_button_fired(self):
+        self.show_sidebar = not self.show_sidebar
+
     # ------------------------------------------------------------------ #
     # Property getters                                                     #
     # ------------------------------------------------------------------ #
+    def _get_sidebar_glyph(self):
+        return ICON_CHEVRON_LEFT if self.show_sidebar else ICON_CHEVRON_RIGHT
+
     def _get_region_active(self):
         return not is_full_frame(self.region)
 
