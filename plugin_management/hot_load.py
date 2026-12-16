@@ -421,7 +421,10 @@ def _hot_load_installed(application, manager, dist_name, diff):
             manager.register_manifest(manifest, dist_name=dist)
 
             for group in manifest.groups:
-                desired[group.name] = manager.persisted_enabled(group.name)
+                enabled = manager.persisted_enabled(group.name)
+
+                if enabled or manager.is_loaded(group.name):
+                    desired[group.name] = enabled
 
         for manifest, dist in mine:
             manager.register_manifest(manifest, dist_name=dist)

@@ -295,17 +295,23 @@ class GroupAccessMixin:
                 )
 
         for group_name in names:
+            if group_name in desired and group_name not in skipped:
+                self.preference_store.set(
+                    self.groups[group_name], bool(desired[group_name])
+                )
+
+        for group_name in names:
             if group_name in skipped or not desired.get(group_name):
                 continue
 
             if not self.is_loaded(group_name):
-                self.enable(application, group_name)
+                self.enable(application, group_name, persist=False)
 
         for group_name in reversed(names):
             if group_name in skipped or desired.get(group_name, True):
                 continue
 
             if self.is_loaded(group_name):
-                self.disable(application, group_name)
+                self.disable(application, group_name, persist=False)
 
         return skipped

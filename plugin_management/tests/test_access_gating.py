@@ -168,6 +168,35 @@ def test_preference_preserved_through_lock_and_unlock():
     assert len(prefs.set_calls) == writes_before
 
 
+def test_disabling_a_group_after_load_failure_saves_the_choice(monkeypatch):
+    prefs = _MemoryPrefs()
+    gate = _FakeGate(allowed={"priv-dist"})
+    manager = _make_manager(gate, prefs)
+    group = manager.groups["priv_g"]
+    group.plugin_specs = ["missing_plugin:Plugin"]
+    app = Application(plugins=[])
+    manager.preference_store.set(group, True)
+    manager.reconcile_access(app)
+
+    assert group.load_error
+    assert not manager.is_loaded("priv_g")
+    assert manager.persisted_enabled("priv_g")
+
+    prefs.set_calls.clear()
+    manager.apply(app, {"priv_g": False})
+
+    assert manager.persisted_enabled("priv_g") is False
+    assert len(prefs.set_calls) == 1
+
+    attempts = []
+    monkeypatch.setattr(
+        manager, "enable", lambda _app, name, **kwargs: attempts.append(name)
+    )
+    manager.reconcile_access(app)
+
+    assert "priv_g" not in attempts
+
+
 def test_applying_a_toggle_never_unloads_a_group_whose_grace_expired():
     prefs = _MemoryPrefs()
     gate = _FakeGate(allowed={"priv-dist"})

@@ -268,7 +268,8 @@ class PluginGroupManager(GroupAccessMixin, HasTraits):
 
         All or nothing: when a spec, a plugin's construction or its start
         fails, the plugins added are rolled back, the group is not marked
-        loaded nor persisted, and the reason goes to ``group.load_error``.
+        loaded, and the reason goes to ``group.load_error``. The user's
+        choice is still saved: ``group_access.apply`` persists it either way.
 
         Dock panes + the menu bar are mounted/rebuilt reactively by
         LiveTaskExtensionsController when these plugins contribute their
