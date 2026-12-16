@@ -347,7 +347,7 @@ def test_history_selects_and_displays_the_finished_run_and_comparison(app, contr
 
     assert model.showing_comparison
     assert browser.isVisible()
-    assert "No verdict" in browser.toPlainText()
+    assert "Done" in browser.toPlainText()
     assert _splitter(controller, REPORT_PLOTS_SPLIT_ID).sizes()[1] == 0
 
     model.request_preflight([PLAIN_TEST])

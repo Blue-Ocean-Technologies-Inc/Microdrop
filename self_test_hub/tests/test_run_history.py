@@ -72,7 +72,7 @@ def test_round_trip_including_nan_and_timestamp_collision(model):
     assert run.requested_tests == [PLAIN_TEST, PLOTTED_TEST] and run.run_all
     assert [message.name for message in run.results] == [PLAIN_TEST, PLOTTED_TEST]
     assert isnan(run.results[0].result["samples"][1])
-    assert row.tests == "1 of 1 passed, 1 no verdict"
+    assert row.tests == "1 of 1 passed"
     assert model.shown_outputs is model.outputs
 
     model.history.refresh()
@@ -178,7 +178,7 @@ def test_compare_orders_runs_and_escapes_cells(model):
     new = old.model_copy(
         update={
             "started": old.started + timedelta(minutes=1),
-            "device": "board | A",
+            "device": "bd | A",
             "results": [
                 SelfTestResult(
                     run_id="new",
@@ -193,8 +193,8 @@ def test_compare_orders_runs_and_escapes_cells(model):
     markdown = comparison_markdown([new, old])
 
     assert "Failed |" in markdown.splitlines()[0]
-    assert "board &#124; A" in markdown
-    assert "| Voltage &#124; sweep V | Failed (1.2 s) | Not run |" in markdown
+    assert "bd &#124; A" in markdown
+    assert "| Voltage &#124; sweep V | Failed (1.2\u00a0s) | Not run |" in markdown
     assert "| Plotted | Not run | Error |" in markdown
 
 

@@ -223,11 +223,6 @@ def _controls_pane(
 ):
     """What the operator sets and presses. The pre-flight panel does not
     fold: a pending run waits on its Start or Cancel."""
-    history_header, history_group = _collapsible_section(
-        "show_history", "History", _history_controls()
-    )
-    history_header.enabled_when = "idle"
-
     return VGroup(
         *_collapsible_section("show_parameters", "Parameters", parameters_group),
         *_collapsible_section("show_run_controls", "Run", run_buttons),
@@ -241,8 +236,7 @@ def _controls_pane(
         ),
         *setup_section,
         *_collapsible_section("show_results_options", "Results", results_options),
-        history_header,
-        history_group,
+        *_collapsible_section("show_history", "History", _history_controls()),
         *_collapsible_section("show_footer", footer_label, footer),
         VGroup(Spring()),
         scrollable=True,
@@ -287,13 +281,14 @@ def _history_controls():
                 editor=IconButtonEditor(
                     glyph=ICON_DELETE, tooltip="Delete selected runs"
                 ),
-                enabled_when="object.history.has_selection",
+                enabled_when="idle and object.history.has_selection",
             ),
             UItem(
                 "object.history.open_button",
                 editor=IconButtonEditor(
                     glyph=ICON_FOLDER_OPEN, tooltip="Open history folder"
                 ),
+                enabled_when="idle",
             ),
         ),
         UItem(
@@ -301,10 +296,10 @@ def _history_controls():
             id="history_table",
             editor=TableEditor(
                 columns=[
-                    HistoryColumn(name="date", label="Date", width=120),
-                    HistoryColumn(name="outcome", label="Result", width=76),
-                    HistoryColumn(name="tests", label="Tests", width=146),
-                    HistoryColumn(name="duration", label="Duration", width=65),
+                    HistoryColumn(name="date", label="Date", width=150),
+                    HistoryColumn(name="outcome", label="Result", width=75),
+                    HistoryColumn(name="tests", label="Tests", width=110),
+                    HistoryColumn(name="duration", label="Duration", width=70),
                     HistoryColumn(name="device", label="Device", resize_mode="stretch"),
                 ],
                 selected="object.history.selected",
@@ -316,8 +311,8 @@ def _history_controls():
             ),
             height=-HISTORY_TABLE_HEIGHT_PX,
             resizable=False,
+            enabled_when="idle",
         ),
-        enabled_when="idle",
     )
 
 

@@ -207,6 +207,7 @@ class BaseSelfTestHubController(Controller):
             panel = results_split.splitter.parentWidget().layout()
             inset = panel.spacing()
             panel.setContentsMargins(inset, inset, inset, inset)
+            info.showing_run.control.setIndent(inset)
 
         if split is not None:
             controls = split.splitter.widget(1).widget().layout()

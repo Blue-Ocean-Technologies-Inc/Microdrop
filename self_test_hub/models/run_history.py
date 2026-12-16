@@ -11,6 +11,7 @@
 """Store and summarize self-test runs in independent folders."""
 
 # Standard library imports.
+import re
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -23,6 +24,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 # Local imports.
 from ..consts import (
     HISTORY_DATE_FORMAT,
+    HISTORY_DEVICE_ID_LENGTH,
     HISTORY_FILENAME,
     HISTORY_FOLDER_FORMAT,
     HISTORY_SCHEMA_VERSION,
@@ -69,7 +71,11 @@ class StoredRun(BaseModel):
             if outcome in outcomes:
                 return outcome
 
-        return "No verdict"
+        return "Done"
+
+    @property
+    def short_device(self):
+        return self.device[:HISTORY_DEVICE_ID_LENGTH]
 
 
 def local_now():
@@ -145,11 +151,15 @@ def trash_run(root, folder, send_to_trash):
 
 
 def test_outcome(message):
+    """One word for a test; Done says it ran and gives no verdict."""
     if message.error:
         return "Error"
 
-    if message.cancelled or message.verdict is None:
-        return "No verdict"
+    if message.cancelled:
+        return "Stopped"
+
+    if message.verdict is None:
+        return "Done"
 
     return "Passed" if message.verdict else "Failed"
 
@@ -176,7 +186,7 @@ def comparison_markdown(runs, titles=None):
 
     for index, run in enumerate(runs):
         if run.device:
-            headers[index] += f" · {run.device}"
+            headers[index] += f" · {run.short_device}"
 
         if run.partial:
             headers[index] += " · Partial"
@@ -200,12 +210,15 @@ def _comparison_cell(message):
     outcome = test_outcome(message)
     duration = message.duration
 
-    return f"{outcome} ({duration:.1f} s)" if duration is not None else outcome
+    # A no-break space keeps the unit on the number's line.
+    return f"{outcome} ({duration:.1f}\u00a0s)" if duration is not None else outcome
 
 
 def _markdown_row(cells):
     escaped = [
-        escape(" ".join(cell.split())).replace("\\", "&#92;").replace("|", "&#124;")
+        escape(re.sub(r"[ \t\r\n]+", " ", cell))
+        .replace("\\", "&#92;")
+        .replace("|", "&#124;")
         for cell in cells
     ]
 

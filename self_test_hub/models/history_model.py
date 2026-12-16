@@ -64,13 +64,16 @@ class HistoryRow(HasTraits):
         if verdicts:
             counts.append(f"{outcomes.count('Passed')} of {verdicts} passed")
 
-        for outcome in ("No verdict", "Error"):
-            count = outcomes.count(outcome)
+        else:
+            counts.append(f"{outcomes.count('Done')} done")
 
-            if count:
-                counts.append(f"{count} {outcome.lower()}")
+        if "Error" in outcomes:
+            counts.append(f"{outcomes.count('Error')} error")
 
-        details = [message.title for message in run.results]
+        details = [
+            f"{message.title}: {outcome}"
+            for message, outcome in zip(run.results, outcomes, strict=True)
+        ]
 
         if run.device:
             details.insert(0, f"Device: {run.device}")
@@ -88,7 +91,7 @@ class HistoryRow(HasTraits):
             outcome=run.outcome,
             tests=", ".join(counts),
             duration=f"{max(0, duration):.1f} s" if not run.partial else "",
-            device=run.device,
+            device=run.short_device,
             tooltip=tooltip,
         )
 

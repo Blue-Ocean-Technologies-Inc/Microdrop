@@ -191,3 +191,5 @@ HISTORY_TRASH_PACKAGE = "send2trash"
 HISTORY_TRASH_FEATURE = "Delete self-test runs"
 HISTORY_REPORT_DELAY_S = 0.05
 HISTORY_TABLE_HEIGHT_PX = 170
+#: Enough of a device's id to tell two apart; the tooltip has all of it.
+HISTORY_DEVICE_ID_LENGTH = 8
