@@ -15,8 +15,10 @@ from pydantic import BaseModel
 from dropbot_controller.consts import (
     CHIP_INSERTED,
     DROPBOT_DISCONNECTED,
-    SELF_TESTS_PROGRESS,
-    SELF_TESTS_RESULTS,
+    SELF_TEST_FINISHED,
+    SELF_TEST_PREFLIGHT_UPDATED,
+    SELF_TEST_PROGRESS,
+    SELF_TEST_RESULT,
 )
 
 # Microdrop utils imports.
@@ -26,30 +28,43 @@ from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
 PKG = ".".join(__name__.split(".")[:-1])
 PKG_name = PKG.title().replace("_", " ")
 
-#: Run all the DropBot self tests as Tools > Dropbot > Run all on-board
-#: self-tests does: the "insert the test board" dialog first, nothing
-#: without a DropBot. Handled on the frontend by this plugin; the self-test
-#: reminder's "Run self test" publishes it.
+#: Open the DropBot self-test window, as Tools > Dropbot > Self Tests...
+#: does; the user starts the run there. Handled on the frontend by this
+#: plugin; the self-test reminder's "Open self tests" publishes it.
 RUN_SELF_TESTS_REQUEST = "ui/dropbot_tools_menu/run_self_tests"
 
 
+#: How to load the test board, with its revisions and parts.
+TEST_BOARD_DOCS_URL = (
+    "https://github.com/sci-bots/dropbot-v3/wiki/DropBot-Test-Board"
+    "#loading-dropbot-test-board"
+)
+
+
 class RunSelfTestsRequest(BaseModel):
-    """Run all the self tests, as the Tools menu does. No fields: the
-    report goes where the menu's goes (the user data folder)."""
+    """Open the self-test window, as the Tools menu does. No fields."""
 
 
 run_self_tests_request_publisher = ValidatedTopicPublisher(
     topic=RUN_SELF_TESTS_REQUEST, validator_class=RunSelfTestsRequest
 )
 
+#: The self-test window's plugin-lifetime listener (its model outlives the
+#: window, so reopening it mid-run or after a run still shows the state).
+SELF_TEST_LISTENER = f"{PKG}_self_tests_listener"
+
 # Topics this plugin wants some actors to subscribe to:
 ACTOR_TOPIC_DICT = {
     f"{PKG}_listener": [
         CHIP_INSERTED,
         DROPBOT_DISCONNECTED,
-        SELF_TESTS_PROGRESS,
-        SELF_TESTS_RESULTS,
         RUN_SELF_TESTS_REQUEST,
+    ],
+    SELF_TEST_LISTENER: [
+        SELF_TEST_PREFLIGHT_UPDATED,
+        SELF_TEST_PROGRESS,
+        SELF_TEST_RESULT,
+        SELF_TEST_FINISHED,
     ],
 }
 

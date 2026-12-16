@@ -38,7 +38,6 @@ from notifications.consts import LOG_RECORDED_EXTRA
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_controller_base import (
-    TimestampedMessage,
     generate_class_method_dramatiq_listener_actor,
     invoke_class_method,
 )
@@ -59,6 +58,8 @@ from .consts import (
     OUTPUT_ENABLE_PIN,
     PKG,
     RETRY_CONNECTION,
+    SELF_TEST_DISCONNECTED_ERROR,
+    SELF_TEST_REQUESTS,
     SET_REALTIME_MODE,
     START_DEVICE_MONITORING,
     shorts_detected_publisher,
@@ -158,78 +159,51 @@ class DropbotControllerBase(HasTraits):
             f"{self.dropbot_connection_active}"
         )
 
-    def listener_actor_routine(
-        self, timestamped_message: TimestampedMessage, topic: str
-    ):
-        """
-        A Dramatiq actor that listens to messages.
-
-        Parameters:
-        message (str): The received message.
-        topic (str): The topic of the message.
-
-        """
-
+    def listener_actor_routine(self, timestamped_message, topic):
+        """Dispatch device signals and requests, subject to board ownership."""
         logger.info(
             f"DROPBOT BACKEND LISTENER: Received message: '{timestamped_message}' "
             f"from topic: {topic} at {timestamped_message.timestamp} "
             f"{describe_proxy(self.proxy)}"
         )
+        head_topic, primary_sub_topic, *_ = topic.split("/")
+        specific_sub_topic = topic.rsplit("/", 1)[-1]
 
-        # find the topics hierarchy: first element is the head topic. Last
-        # element is the specific topic
-        topics_tree = topic.split("/")
-        head_topic = topics_tree[0]
-        primary_sub_topic = topics_tree[1]  # if len(topics_tree) > 1 else ""
-        specific_sub_topic = topics_tree[-1]
+        if primary_sub_topic == "requests":
+            reason = self._exclusive_owner_reason(topic)
 
-        # set requested method to None for now
-        requested_method = None
-
-        # Determine the requested method to call based on the topic, if it is
-        # a dropbot request or signal topic for external dropbot signals
-        # connected/disconnected, we handle them everytime. For requests,
-        # we need to check if we have a dropbot available or not. Unless it
-        # is a request to start looking for a device or disconnect the device.
-
-        # 1. Check if it is a dropbot related topic
-        if head_topic in ["dropbot", "hardware"]:
-            # Handle the connected / disconnected signals
-            if topic in [DROPBOT_CONNECTED, DROPBOT_DISCONNECTED]:
-                if topic == DROPBOT_CONNECTED:
-                    self.dropbot_connection_active = True
-                else:
-                    self.dropbot_connection_active = False
-                requested_method = f"on_{specific_sub_topic}_signal"
-            # Chip inserted means device connected. This message can only come
-            # from the self.proxy, likely from another thread. Update this
-            # thread and return.
-            elif topic == CHIP_INSERTED and timestamped_message == "True":
-                self.dropbot_connection_active = True
+            if reason:
+                self._on_request_refused(topic, timestamped_message, reason)
                 return
 
-            # 3. Handle exceptions:
-            # specific dropbot requests that would change dropbot connectivity
-            # dropbot settings change (user preference)
-            elif topic in [START_DEVICE_MONITORING, RETRY_CONNECTION, CHANGE_SETTINGS]:
-                requested_method = f"on_{specific_sub_topic}_request"
-
-            # Handle all other requests only if dropbot connected
-            elif primary_sub_topic == "requests":
-                if self.dropbot_connection_active:
-                    requested_method = f"on_{specific_sub_topic}_request"
-                else:
-                    logger.warning(
-                        f"Request for {specific_sub_topic} denied: "
-                        "Dropbot is disconnected."
-                    )
-
-        else:
+        if head_topic not in ("dropbot", "hardware"):
             logger.debug(
-                f"Ignored request from topic '{topic}': Not a Dropbot-related request."
+                f"Ignored request from topic '{topic}': Not a Dropbot request."
             )
+            return
 
-        if requested_method:
+        if topic in (DROPBOT_CONNECTED, DROPBOT_DISCONNECTED):
+            self.dropbot_connection_active = topic == DROPBOT_CONNECTED
+            requested_method = f"on_{specific_sub_topic}_signal"
+        elif topic == CHIP_INSERTED and timestamped_message == "True":
+            self.dropbot_connection_active = True
+            return
+        elif primary_sub_topic == "requests":
+            if not self.dropbot_connection_active and topic not in (
+                START_DEVICE_MONITORING,
+                RETRY_CONNECTION,
+                CHANGE_SETTINGS,
+            ):
+                self._on_request_refused(
+                    topic, timestamped_message, SELF_TEST_DISCONNECTED_ERROR
+                )
+                return
+
+            requested_method = f"on_{specific_sub_topic}_request"
+        else:
+            return
+
+        if topic not in SELF_TEST_REQUESTS:
             if (
                 self.timestamps.get(topic, datetime.min)
                 > timestamped_message.timestamp_dt
@@ -242,11 +216,16 @@ class DropbotControllerBase(HasTraits):
 
             self.timestamps[topic] = timestamped_message.timestamp_dt
 
-            invoke_class_method(
-                self, requested_method, timestamped_message, topic=topic
-            )
+        invoke_class_method(self, requested_method, timestamped_message, topic=topic)
+        logger.debug(f"Finished {requested_method} {describe_proxy(self.proxy)}")
 
-            logger.debug(f"Finished {requested_method} {describe_proxy(self.proxy)}")
+    def _exclusive_owner_reason(self, topic):
+        """Return the reason a board owner refuses this request, or an empty string."""
+        return ""
+
+    def _on_request_refused(self, topic, message, reason):
+        """Log a refused request."""
+        logger.warning(f"Request for '{topic}' refused: {reason}")
 
     ### Initial traits values ######
 

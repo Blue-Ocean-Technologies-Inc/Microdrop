@@ -28,6 +28,7 @@ from dropbot_controller.consts import (
     DROPBOT_NO_POWER_KEY,
     DROPBOT_STATE_KEYS,
     FREQUENCY_APPLIED,
+    SELF_TEST_REQUESTS,
     VOLTAGE_APPLIED,
     dropbot_state_updated_publisher,
 )
@@ -72,6 +73,7 @@ from .consts import (
     create_test_progress_message,
     shorts_detected_publisher,
 )
+from .self_test_mixin import MockDropbotSelfTestMixin
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -85,7 +87,7 @@ MOCK_VOLTAGE_RANGE = (30, 150)
 MOCK_FREQUENCY_RANGE = (100, 20_000)
 
 
-class MockDropbotController(RealtimeModeMixin):
+class MockDropbotController(MockDropbotSelfTestMixin, RealtimeModeMixin):
     """
     A mock DropBot controller that emulates all hardware communication.
 
@@ -132,6 +134,7 @@ class MockDropbotController(RealtimeModeMixin):
 
     def cleanup(self):
         logger.info("Cleaning up MockDropbotController resources")
+        self._join_mock_self_test()
         self.stop_stream()
 
         # A clean stop leaves no state for the next session to misread, as
@@ -173,6 +176,22 @@ class MockDropbotController(RealtimeModeMixin):
         specific_sub_topic = topics_tree[-1]
 
         requested_method = None
+
+        if topic in SELF_TEST_REQUESTS:
+            invoke_class_method(
+                self,
+                f"on_{specific_sub_topic}_request",
+                timestamped_message,
+                topic=topic,
+            )
+            return
+
+        if (
+            head_topic != "mock_dropbot"
+            and primary_sub_topic == "requests"
+            and self._refuse_during_mock_self_test(topic, timestamped_message)
+        ):
+            return
 
         if head_topic == "mock_dropbot" and primary_sub_topic == "requests":
             # Mock-specific requests are always accepted (no connection required)
@@ -334,6 +353,7 @@ class MockDropbotController(RealtimeModeMixin):
 
     def on_halt_request(self, message):
         logger.warning("Mock: Halt received, resetting channels")
+        self._stop_mock_self_test("Mock DropBot halted during the self-test run")
         self.actuated_channels = set()
         self.realtime_mode = False
         publish_message(topic=SET_REALTIME_MODE, message="False")

@@ -19,7 +19,7 @@ from pyface.qt import QtCore, QtGui, QtWidgets
 from traitsui.api import UItem, View
 
 # Local imports.
-from ..consts import OUTPUT_VIEW_BOTH, OUTPUT_VIEW_PLOTS
+from ..consts import OUTPUT_VIEW_BOTH, OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_REPORT
 from ..controllers import hub_controller
 from ..controllers.hub_controller import (
     PANE_MIN_EXTENT_PX,
@@ -195,6 +195,37 @@ def test_the_sections_fold_on_their_flags(app, controller):
     assert parameter.isVisible() and not footer.isVisible()
 
 
+def test_only_nonempty_report_status_adds_space_above_the_footer(app, controller):
+    window = _open(app, controller)
+    ui = controller.info.ui
+    (status,) = ui.get_editors("report_status")
+    (output_view,) = ui.get_editors("output_view")
+    (footer,) = ui.get_editors("show_footer")
+
+    def gap():
+        # The status row and its scroll pane receive separate layout requests.
+        for _ in range(4):
+            app.processEvents()
+
+        origin = QtCore.QPoint()
+        return (
+            footer.control.mapTo(window, origin).y()
+            - output_view.control.mapTo(window, origin).y()
+            - output_view.control.height()
+        )
+
+    idle_gap = gap()
+    assert not status.control.isVisible()
+
+    controller.model.outputs.report_status = "Saved to self-test-report.html"
+    assert gap() > idle_gap
+    assert status.control.isVisible()
+
+    controller.model.outputs.report_status = ""
+    assert gap() == idle_gap
+    assert not status.control.isVisible()
+
+
 def test_the_output_view_shows_the_report_the_plots_or_both(app, controller):
     _open(app, controller)
     model = controller.model
@@ -204,6 +235,10 @@ def test_the_output_view_shows_the_report_the_plots_or_both(app, controller):
         app.processEvents()
 
         return [size > 0 for size in splitter.sizes()]
+
+    assert model.output_view == OUTPUT_VIEW_BOTH
+
+    model.output_view = OUTPUT_VIEW_REPORT
 
     assert shown() == [True, False]
 

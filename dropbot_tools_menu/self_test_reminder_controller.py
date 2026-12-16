@@ -21,7 +21,7 @@ from datetime import date, datetime
 
 # Enthought library imports.
 from pyface.timer.api import CallbackTimer
-from traits.api import Any, Bool, HasTraits, Int, Str, observe
+from traits.api import Any, Bool, HasTraits, Str, observe
 
 # Microdrop package imports.
 from device_viewer.consts import DROPBOT_MAINTENANCE_CATEGORY_ID
@@ -53,7 +53,8 @@ from .consts import (
 )
 from .self_test_reminder import (
     SELF_TEST_FRESH,
-    is_full_run,
+    failed_test_count,
+    is_completed_full_run,
     reminder_state,
     reminder_text,
     session_resolution,
@@ -70,18 +71,13 @@ RECHECK_INTERVAL_MS = 60 * 60 * 1000
 
 
 class SelfTestReminderController(HasTraits):
-    """Follows the self-test sessions and posts or resolves the reminder."""
+    """Follows the self-test runs and posts or resolves the reminder."""
 
     #: When the last full run completed, ISO; empty when never.
     last_run = Str()
 
-    #: Whether a DropBot is connected: the card's Run button needs one.
+    #: Whether a DropBot is connected: the card's button needs one.
     connected = Bool(False)
-
-    #: Whether the running session is the full suite, and how many of its
-    #: tests reported failed channels so far.
-    _full_session = Bool(False)
-    _failed_tests = Int(0)
 
     #: The ``(state, age, connected)`` last posted; None before the first
     #: look.
@@ -108,26 +104,14 @@ class SelfTestReminderController(HasTraits):
             self._timer = None
 
     # ------------------------------------------------------------------ #
-    # Sessions (from the self-test progress and results signals)          #
+    # Runs (from the self-test finished signal)                           #
     # ------------------------------------------------------------------ #
 
-    def session_started(self, tests):
-        """A session of ``tests`` (names) started."""
-        self._full_session = is_full_run(tests)
-        self._failed_tests = 0
+    def run_finished(self, finished):
+        """A run ended with the message ``finished``: a completed full run is
+        the new last run, and clears the reminder."""
 
-    def test_result(self, failed_channels):
-        """A test of the session reported its results."""
-
-        if failed_channels:
-            self._failed_tests += 1
-
-    def session_ended(self, status):
-        """The session ended: a completed full run is the new last run, and
-        clears the reminder."""
-        full, self._full_session = self._full_session, False
-
-        if not full or status != "completed":
+        if not is_completed_full_run(finished):
             return
 
         self.last_run = datetime.now().isoformat(timespec="seconds")
@@ -138,7 +122,7 @@ class SelfTestReminderController(HasTraits):
         notification_resolve_publisher.publish(
             {
                 "condition_id": SELF_TEST_REMINDER_CONDITION_ID,
-                "resolution": session_resolution(self._failed_tests),
+                "resolution": session_resolution(failed_test_count(finished)),
             }
         )
         self._posted = (SELF_TEST_FRESH, 0, self.connected)
@@ -178,7 +162,7 @@ class SelfTestReminderController(HasTraits):
 
         if connected:
             run = PublishAction(
-                label="Run self test", topic=RUN_SELF_TESTS_REQUEST, message="{}"
+                label="Open self tests", topic=RUN_SELF_TESTS_REQUEST, message="{}"
             )
 
         notification_publisher.publish(

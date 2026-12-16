@@ -27,7 +27,7 @@ class SelfTestsAction(Action):
 
     id = f"{PKG}.self_tests"
     name = "&Self Tests..."
-    tooltip = "Run the Portable DropBot self-tests and save their report"
+    tooltip = "Run the Portable DropBot® self-tests and save their report"
 
     #: The plugin whose controller opens the panel (made in its start()).
     plugin = Instance(Plugin)

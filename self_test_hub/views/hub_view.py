@@ -25,6 +25,7 @@ from traitsui.api import (
     Label,
     ListEditor,
     ProgressEditor,
+    Spring,
     TableEditor,
     UItem,
     VGroup,
@@ -89,6 +90,8 @@ def build_self_tests_view(
     parameters_group=None,
     run_buttons=(),
     preflight_view=default_preflight_view,
+    setup_group=None,
+    setup_label="Setup",
     footer=None,
     footer_label="More",
     view_id="self_test_hub.views.hub_view",
@@ -113,6 +116,11 @@ def build_self_tests_view(
         Further buttons, after Abort.
     preflight_view : View
         The panel of the model's ``preflight``, shown while one is pending.
+    setup_group : Group or None
+        What to prepare on the device, shown after the run controls; None for
+        no section.
+    setup_label : str
+        The header of the setup section.
     footer : Group or None
         The content of the last section of the controls; None for no section.
     footer_label : str
@@ -126,6 +134,7 @@ def build_self_tests_view(
         _run_buttons(abort_tooltip, run_buttons),
         _results_options(save_report_tooltip),
         preflight_view,
+        _collapsible_section("show_setup", setup_label, setup_group),
         footer,
         footer_label,
     )
@@ -198,6 +207,7 @@ def _controls_pane(
     run_buttons,
     results_options,
     preflight_view,
+    setup_section,
     footer,
     footer_label,
 ):
@@ -214,8 +224,10 @@ def _controls_pane(
             ),
             visible_when="preflight_pending",
         ),
+        *setup_section,
         *_collapsible_section("show_results_options", "Results", results_options),
         *_collapsible_section("show_footer", footer_label, footer),
+        VGroup(Spring()),
         scrollable=True,
         style_sheet=FRAMELESS_SCROLL_STYLE,
     )
@@ -261,13 +273,27 @@ def _run_buttons(abort_tooltip, extra_buttons):
 def _run_log():
     """What the run is doing, or how the last one ended."""
     return VGroup(
-        UItem("summary", style="readonly", resizable=True),
+        _run_log_text("summary"),
         UItem(
             "progress",
             editor=ProgressEditor(min=0, max=100),
             visible_when="running",
+            resizable=False,
         ),
-        UItem("step_text", style="readonly", resizable=True),
+        _run_log_text("step_text"),
+    )
+
+
+def _run_log_text(name):
+    """Let a run message wrap across the window at its natural height."""
+    return HGroup(
+        UItem(
+            name,
+            style="readonly",
+            height=WRAP_ONLY_HEIGHT,
+            springy=True,
+            visible_when=name,
+        ),
     )
 
 
@@ -296,6 +322,7 @@ def _results_options(save_report_tooltip):
                 style="readonly",
                 height=WRAP_ONLY_HEIGHT,
                 springy=True,
+                visible_when="has_report_status",
             ),
         ),
     )

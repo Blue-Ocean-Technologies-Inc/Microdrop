@@ -115,8 +115,13 @@ class BaseSelfTestHubModel(HasTraits):
     #: The results, report and figures of the tracked run.
     outputs = Instance(BaseSelfTestRunOutputs)
 
+    #: Expose status changes to the hub view's visibility conditions.
+    has_report_status = Property(Bool, observe="outputs.report_status")
+
     #: The output view shown; a run brings the Report into view.
-    output_view = Enum(OUTPUT_VIEW_REPORT, OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_BOTH)
+    output_view = Enum(
+        OUTPUT_VIEW_BOTH, (OUTPUT_VIEW_REPORT, OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_BOTH)
+    )
 
     #: View state: the Instructions section is unfolded.
     show_instructions = Bool(False)
@@ -127,6 +132,9 @@ class BaseSelfTestHubModel(HasTraits):
     #: View state: the Run section is unfolded; a run unfolds it, so Abort
     #: is in reach.
     show_run_controls = Bool(True)
+
+    #: View state: the device's setup section is unfolded.
+    show_setup = Bool(True)
 
     #: View state: the device's footer section is unfolded.
     show_footer = Bool(True)
@@ -172,6 +180,9 @@ class BaseSelfTestHubModel(HasTraits):
 
     def _get_can_save_report(self):
         return bool(self.outputs.report_markdown) and not self.running
+
+    def _get_has_report_status(self):
+        return bool(self.outputs.report_status)
 
     # ------------------------------------------------------------------ #
     # Requests                                                             #

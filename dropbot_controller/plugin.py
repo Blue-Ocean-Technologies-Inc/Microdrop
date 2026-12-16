@@ -31,6 +31,7 @@ from .consts import (
 from .dropbot_controller_base import DropbotControllerBase
 from .interfaces.i_dropbot_control_mixin_service import IDropbotControlMixinService
 from .services.dropbot_monitor_mixin_service import DropbotMonitorMixinService
+from .services.dropbot_self_test_run_mixin_service import DropbotSelfTestRunMixinService
 from .services.dropbot_self_tests_mixin_service import DropbotSelfTestsMixinService
 from .services.dropbot_settings_change import DropbotChangeSettingsService
 from .services.dropbot_states_setting_mixin_service import (
@@ -64,6 +65,10 @@ class DropbotControllerPlugin(Plugin):
             ),
             ServiceOffer(
                 protocol=IDropbotControlMixinService,
+                factory=self._create_self_test_run_service,
+            ),
+            ServiceOffer(
+                protocol=IDropbotControlMixinService,
                 factory=self._create_set_states_service,
             ),
             ServiceOffer(
@@ -79,6 +84,10 @@ class DropbotControllerPlugin(Plugin):
                 factory=self._create_dropbot_change_settings_service,
             ),
         ]
+
+    def _create_self_test_run_service(self, *args, **kwargs):
+        """Offer the classic DropBot's self-test hub runner."""
+        return DropbotSelfTestRunMixinService
 
     def _create_monitor_service(self, *args, **kwargs):
         """Returns a dropbot monitor mixin service with core functionality."""

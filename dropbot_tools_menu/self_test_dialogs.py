@@ -45,7 +45,7 @@ class SelfTestIntroDialog(QDialog):
     def __init__(self, parent=None, image_dir=None, image_count=5, interval=1000):
         super().__init__(parent)
 
-        self.setWindowTitle("DropBot Self-Test: Prepare Device")
+        self.setWindowTitle("DropBot® Self-Test: Prepare Device")
         self.setModal(True)
 
         if image_dir is None:
@@ -74,7 +74,7 @@ class SelfTestIntroDialog(QDialog):
     def build_window(self):
         # instruction label
         instruction_label = QLabel(
-            "<b>Please insert the DropBot test board, for more info see </b>"
+            "<b>Please insert the DropBot® test board, for more info see </b>"
             '<a href="https://github.com/sci-bots/dropbot-v3/wiki/DropBot-Test-Board'
             '#loading-dropbot-test-board">'
             '<span style="text-decoration: underline; color:#2980b9;">'
