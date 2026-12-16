@@ -9,15 +9,23 @@
 # Thanks for using Microdrop open source!
 
 """The shared hub controller's requests, through a fake provider's recording
-publishers."""
+publishers, and what it does when a device leaves it unconfigured."""
+
+# Standard library imports.
+import logging
 
 # Third-party imports.
 import pytest
 
+# Enthought library imports.
+from traitsui.api import View
+
 # Local imports.
 from ..consts import SelfTestProgress
+from ..controllers import hub_controller
 from ..controllers.hub_controller import BaseSelfTestHubController
 from ..models.hub_model import BaseSelfTestHubModel
+from ..views import hub_view
 from .fake_provider import PLAIN_TEST, PLOTTED_TEST, FakeSelfTestProvider
 
 
@@ -75,3 +83,35 @@ def test_abort_stops_whatever_runs(controller):
     aborts = model.provider.abort_publisher.published
     assert [abort.run_id for abort in aborts] == [""]
     assert model.aborting
+
+
+def test_a_report_without_formats_is_not_saved(controller, monkeypatch, caplog):
+    dialogs = []
+    monkeypatch.setattr(
+        hub_controller, "file_dialog", lambda **options: dialogs.append(options)
+    )
+    controller.model.provider.report_formats = []
+
+    with caplog.at_level(logging.ERROR, logger=hub_controller.__name__):
+        # Called directly: Traits would swallow an observer's exception.
+        controller._save_report(None)
+
+    assert dialogs == []
+    assert "report_formats" in caplog.text
+
+
+def test_a_missing_panel_view_opens_the_shared_one(controller, monkeypatch, caplog):
+    shared_view = View()
+    opened = []
+    monkeypatch.setattr(hub_view, "build_self_tests_view", lambda: shared_view)
+    monkeypatch.setattr(
+        BaseSelfTestHubController,
+        "edit_traits",
+        lambda self, view, parent: opened.append(view),
+    )
+
+    with caplog.at_level(logging.WARNING, logger=hub_controller.__name__):
+        controller.open_panel()
+
+    assert len(opened) == 1 and opened[0] is shared_view
+    assert "panel_view" in caplog.text

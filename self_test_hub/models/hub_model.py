@@ -122,6 +122,12 @@ class BaseSelfTestHubModel(HasTraits):
 
     can_save_report = Property(Bool, observe="outputs.report_markdown, running")
 
+    def traits_init(self):
+        """Refuse a device that supplies no provider."""
+
+        if self.provider is None:
+            raise ValueError(f"{type(self).__name__} must set provider")
+
     # ------------------------------------------------------------------ #
     # Defaults and properties                                              #
     # ------------------------------------------------------------------ #

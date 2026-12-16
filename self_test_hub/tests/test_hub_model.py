@@ -37,6 +37,11 @@ def model():
     return BaseSelfTestHubModel(provider=FakeSelfTestProvider())
 
 
+def test_a_missing_provider_is_refused_at_construction():
+    with pytest.raises(ValueError, match="provider"):
+        BaseSelfTestHubModel()
+
+
 def _start(model, tests):
     model.request_preflight(tests)
     model.apply_preflight(BaseSelfTestPreflight())

@@ -53,6 +53,16 @@ class BaseSelfTestsMessageHandler(BaseMessageHandler):
     #: The device's finished message; no default, as for preflight_class.
     finished_class = Type(klass=BaseSelfTestFinished)
 
+    def traits_init(self):
+        """Refuse a device that left a message class unset, before any
+        listener is registered."""
+
+        for trait_name in ("preflight_class", "finished_class"):
+            if getattr(self, trait_name) is None:
+                raise ValueError(f"{type(self).__name__} must set {trait_name}")
+
+        super().traits_init()
+
     def _on_self_test_preflight_updated_triggered(self, body):
         self._apply_on_gui_thread(
             self.preflight_class, body, self.model.apply_preflight

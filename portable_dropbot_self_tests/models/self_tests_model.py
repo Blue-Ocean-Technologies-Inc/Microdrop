@@ -158,4 +158,5 @@ class SelfTestHubModel(BaseSelfTestHubModel):
         self.unsaved = list(message.unsaved)
 
     def _reset_for_run(self):
+        """Clear the outcome of the last calibration save."""
         self.calibration_status = ""

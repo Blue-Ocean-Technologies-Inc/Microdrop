@@ -9,7 +9,7 @@
 # Thanks for using Microdrop open source!
 
 """The shared message handler validates with the device's own message
-classes, and passes nothing on while they are unset."""
+classes, and cannot be made while one is unset."""
 
 # Standard library imports.
 from types import SimpleNamespace
@@ -34,6 +34,11 @@ class FakePreflight(BaseSelfTestPreflight):
 
 
 BODY = FakePreflight(lid_closed=True).model_dump_json()
+
+MESSAGE_CLASSES = {
+    "preflight_class": FakePreflight,
+    "finished_class": BaseSelfTestFinished,
+}
 
 
 @pytest.fixture
@@ -65,7 +70,7 @@ def _handler(**message_classes):
 
 
 def test_the_devices_own_fields_reach_the_model(delivered):
-    handler = _handler(preflight_class=FakePreflight)
+    handler = _handler(**MESSAGE_CLASSES)
 
     handler._on_self_test_preflight_updated_triggered(BODY)
 
@@ -73,27 +78,16 @@ def test_the_devices_own_fields_reach_the_model(delivered):
 
 
 def test_a_malformed_message_is_dropped(delivered):
-    handler = _handler(preflight_class=FakePreflight)
+    handler = _handler(**MESSAGE_CLASSES)
 
     handler._on_self_test_preflight_updated_triggered('{"running": "maybe"}')
 
     assert delivered == []
 
 
-def test_a_preflight_needs_the_devices_class(delivered):
-    handler = _handler()
+@pytest.mark.parametrize("missing", MESSAGE_CLASSES)
+def test_a_missing_message_class_is_refused_at_construction(delivered, missing):
+    message_classes = {**MESSAGE_CLASSES, missing: None}
 
-    with pytest.raises(AttributeError):
-        handler._on_self_test_preflight_updated_triggered(BODY)
-
-    assert delivered == []
-
-
-def test_a_finished_message_needs_the_devices_class(delivered):
-    handler = _handler(preflight_class=FakePreflight)
-    body = BaseSelfTestFinished(run_id="run").model_dump_json()
-
-    with pytest.raises(AttributeError):
-        handler._on_self_test_finished_triggered(body)
-
-    assert delivered == []
+    with pytest.raises(ValueError, match=missing):
+        _handler(**message_classes)

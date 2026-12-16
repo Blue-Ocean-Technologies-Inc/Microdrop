@@ -55,7 +55,8 @@ class BaseSelfTestHubController(Controller):
     panel asks the backend for its state, so a reopened panel resyncs to a
     run in progress."""
 
-    #: The hub panel ``open_panel`` shows; a device supplies it.
+    #: The hub panel ``open_panel`` shows; a device supplies it. The shared
+    #: default view stands in while it is None.
     panel_view = Instance(View)
 
     #: Polls the board state while the pre-flight check shows.
@@ -88,7 +89,18 @@ class BaseSelfTestHubController(Controller):
 
             return
 
-        self.edit_traits(view=self.panel_view, parent=parent)
+        view = self.panel_view
+
+        if view is None:
+            # Imported here: only an opened panel needs the view's editors.
+            from ..views.hub_view import build_self_tests_view
+
+            logger.warning(
+                f"{type(self).__name__} has no panel_view; opening the shared view"
+            )
+            view = build_self_tests_view()
+
+        self.edit_traits(view=view, parent=parent)
 
     def close_panel(self):
         if self.is_panel_open():
@@ -184,6 +196,12 @@ class BaseSelfTestHubController(Controller):
     @observe("model:save_report_button")
     def _save_report(self, event):
         formats = self.model.provider.report_formats
+
+        if not formats:
+            logger.error("Report not saved: the provider has no report_formats")
+
+            return
+
         _description, default_pattern = formats[0]
 
         path = file_dialog(
