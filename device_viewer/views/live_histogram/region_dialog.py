@@ -53,6 +53,7 @@ from microdrop_style.icons.icons import (
 
 # Microdrop utils imports.
 from microdrop_utils.traitsui_qt_helpers import IconButtonEditor, IconToggleEditor
+from microdrop_utils.window_placement import fit_window_on_screen
 
 # Local imports.
 from ...consts import LIVE_HISTOGRAM_REGION_DIALOG_SIZE_PX
@@ -67,9 +68,12 @@ logger = get_logger(__name__)
 
 CANVAS_MIN_SIZE_PX = (320, 240)
 
+# One label per line: a TraitsUI Label does not wrap, and one long line sets the
+# window's minimum width.
 INSTRUCTIONS = (
-    "Drag on the frame to draw the region; drag its edges or corners to "
-    "resize it, or inside it to move it. Scroll to zoom, right-drag to pan."
+    "Drag on the frame to draw the region; drag its edges or corners to resize "
+    "it, or inside it to move it.",
+    "Scroll to zoom, right-drag to pan.",
 )
 
 
@@ -112,7 +116,7 @@ region_picker_view = View(
             ),
         ),
         UItem("controller.canvas", editor=CustomEditor(_canvas_factory), springy=True),
-        Label(INSTRUCTIONS),
+        *(Label(line) for line in INSTRUCTIONS),
     ),
     title="Histogram Region",
     buttons=[OKButton, CancelButton],
@@ -150,6 +154,12 @@ class RegionPickerController(Controller):
     def traits_init(self):
         if self.histogram is not None:
             self._original_region = self.histogram.region
+
+    def position(self, info):
+        """Fit the picker to the app's screen once TraitsUI has placed it."""
+
+        super().position(info)
+        fit_window_on_screen(info.ui.control)
 
     def closed(self, info, is_ok):
         """OK keeps the picked region; Cancel and the window's close button
