@@ -34,6 +34,7 @@ from microdrop_application.helpers import get_current_experiment_directory
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+from microdrop_utils.window_placement import fit_window_on_screen
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -101,6 +102,8 @@ class BaseSelfTestHubController(Controller):
             view = build_self_tests_view()
 
         self.edit_traits(view=view, parent=parent)
+
+        fit_window_on_screen(self.info.ui.control)
 
     def close_panel(self):
         if self.is_panel_open():

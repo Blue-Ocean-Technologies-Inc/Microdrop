@@ -13,12 +13,14 @@ publishers, and what it does when a device leaves it unconfigured."""
 
 # Standard library imports.
 import logging
+from unittest.mock import MagicMock
 
 # Third-party imports.
 import pytest
 
 # Enthought library imports.
 from traitsui.api import View
+from traitsui.ui import UIInfo
 
 # Local imports.
 from ..consts import SelfTestProgress
@@ -104,15 +106,27 @@ def test_a_report_without_formats_is_not_saved(controller, monkeypatch, caplog):
 def test_a_missing_panel_view_opens_the_shared_one(controller, monkeypatch, caplog):
     shared_view = View()
     opened = []
+    fitted = []
+    window = object()
+
+    def edit_traits(self, view, parent):
+        opened.append(view)
+        self.info = MagicMock(spec=UIInfo)
+        self.info.ui = MagicMock(control=window)
+
     monkeypatch.setattr(hub_view, "build_self_tests_view", lambda: shared_view)
-    monkeypatch.setattr(
-        BaseSelfTestHubController,
-        "edit_traits",
-        lambda self, view, parent: opened.append(view),
-    )
+    monkeypatch.setattr(BaseSelfTestHubController, "edit_traits", edit_traits)
+    monkeypatch.setattr(hub_controller, "fit_window_on_screen", fitted.append)
 
     with caplog.at_level(logging.WARNING, logger=hub_controller.__name__):
         controller.open_panel()
 
     assert len(opened) == 1 and opened[0] is shared_view
     assert "panel_view" in caplog.text
+    assert fitted == [window]
+
+    # Raising the open panel does not fit it again.
+    controller.info.ui.control = MagicMock()
+    controller.open_panel()
+
+    assert len(opened) == 1 and fitted == [window]
