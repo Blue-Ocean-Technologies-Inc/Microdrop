@@ -78,8 +78,11 @@ from traitsui.api import (
     Controller,
     EnumEditor,
     Handler,
+    HGroup,
+    Label,
     RangeEditor,
     UIInfo,
+    UItem,
 )
 from traitsui.api import (
     ObjectColumn as ObjectTableColumn_,
@@ -1858,6 +1861,14 @@ class IconToggleEditor(BasicEditorFactory):
     #: mechanism toolbar: light/fan on, magnet up, pogo down). The glyph
     #: still follows the trait value.
     invert_checked = Bool(False)
+
+
+def collapse_header(trait, label):
+    """Build a chevron-and-label row for a group with ``visible_when=trait``."""
+    return HGroup(
+        UItem(trait, editor=IconToggleEditor()),
+        Label(label),
+    )
 
 
 class _IconButtonEditor(QtEditor):

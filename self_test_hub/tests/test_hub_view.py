@@ -15,7 +15,7 @@ sit where a device expects them, and no two views share an item."""
 from functools import reduce
 
 # Enthought library imports.
-from traitsui.api import Group, UItem, VGroup
+from traitsui.api import Group, HSplit, UItem, VGroup, VSplit
 
 # Local imports.
 from ..models.hub_model import BaseSelfTestHubModel
@@ -34,13 +34,25 @@ def _items(group):
             yield child
 
 
-def _names(view):
-    """The trait names of a view's items, from the view's model down, e.g.
+def _splits(group):
+    """Every split of ``group`` and its sub-groups."""
+    for child in group.content:
+        if isinstance(child, Group):
+            if child.layout == "split":
+                yield child
+
+            yield from _splits(child)
+
+
+def _names(element):
+    """The trait names of a view or group's items, from the model down, e.g.
     ``outputs.plots``; a Label has none. TraitsUI keeps an item's owner path
     in ``object``, apart from its ``name``."""
+    group = element if isinstance(element, Group) else element.content
+
     return [
         f"{item.object}.{item.name}".removeprefix("object.")
-        for item in _items(view.content)
+        for item in _items(group)
         if item.name
     ]
 
@@ -87,18 +99,64 @@ def test_the_slots_sit_between_the_shared_items():
         footer=UItem("device_footer"),
     )
 
-    names = _names(view)
-
-    assert names[:7] == [
+    assert _names(view)[:18] == [
+        "summary",
+        "progress",
+        "step_text",
         "rows",
+        "show_parameters",
         "device_parameter",
+        "show_run_controls",
         "run_selected_button",
         "run_all_button",
         "abort_button",
         "device_button",
         "preflight",
+        "show_results_options",
+        "output_view",
+        "save_report_button",
+        "outputs.report_status",
+        "show_footer",
+        "device_footer",
     ]
-    assert names[-1] == "device_footer"
+
+
+def test_every_section_fits_the_base_model():
+    model = BaseSelfTestHubModel(provider=FakeSelfTestProvider())
+    view = build_self_tests_view(
+        intro="How to run the tests",
+        parameters_group=VGroup(UItem("run_id")),
+        footer=UItem("run_id"),
+    )
+
+    names = _names(view)
+
+    assert {"show_instructions", "show_parameters", "show_footer"} <= set(names)
+    assert [name for name in names if not _has_trait(model, name)] == []
+
+
+def test_an_empty_slot_has_no_section():
+    for view in (
+        build_self_tests_view(),
+        build_self_tests_view(parameters_group=VGroup(), footer=VGroup()),
+    ):
+        names = _names(view)
+
+        assert not {"show_instructions", "show_parameters", "show_footer"} & set(names)
+
+
+def test_the_results_sit_right_of_the_tests_and_controls():
+    view = build_self_tests_view(intro="How to run the tests")
+    outer, left, results = _splits(view.content)
+    tests, controls = left.content
+
+    assert isinstance(outer, HSplit) and isinstance(left, VSplit)
+    assert outer.content == [left, results]
+    assert len({outer.id, left.id, results.id} - {""}) == 3
+    assert _names(view)[:2] == ["show_instructions", "summary"]
+    assert _names(tests) == ["rows"]
+    assert "preflight" in _names(controls) and controls.scrollable
+    assert _names(results) == ["outputs.display_markdown", "outputs.plots"]
 
 
 def test_each_view_has_its_own_items():

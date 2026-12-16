@@ -33,10 +33,15 @@ from ..models.consts import (
 )
 from .preflight_view import preflight_view
 
-pads_column = ObjectColumn(name="pads", label="Pads", editable=False)
 
-parameters_group = HGroup(
-    VGroup(
+def build_portable_self_tests_view(
+    view_id="portable_dropbot_self_tests.views.self_tests_view",
+):
+    """Build the hub with fresh Portable DropBot view slots."""
+
+    pads_column = ObjectColumn(name="pads", label="Pads", editable=False)
+
+    parameters_group = VGroup(
         Item(
             "object.parameters.voltage_points",
             label="Voltage: sweep points",
@@ -69,8 +74,6 @@ parameters_group = HGroup(
             tooltip="A channel passes when its capacitance with the all-off "
             "baseline removed is above this",
         ),
-    ),
-    VGroup(
         Item(
             "object.parameters.calibration_replicates",
             label="Feedback calibration: repeats",
@@ -105,8 +108,6 @@ parameters_group = HGroup(
             tooltip="High limit: a point with more than this % of its samples "
             "on an ADC rail is clipped and not judged",
         ),
-    ),
-    VGroup(
         Item(
             "object.parameters.heaters_heat_step",
             label="Heaters: heat step",
@@ -122,48 +123,51 @@ parameters_group = HGroup(
             "arrival, stall and fault bits. The tray, magnet and pogo pads "
             "never move. Keep hands clear.",
         ),
-    ),
-    label="Parameters",
-    show_border=True,
-    enabled_when="idle",
-)
+        show_border=True,
+        enabled_when="idle",
+    )
 
-diagnostics_button = UItem(
-    "diagnostics_button",
-    enabled_when="idle",
-    tooltip="Read the signal board's diagnostics (read-only): watchdog "
-    "liveness, kernel asserts and thread stacks, shown after the report",
-)
+    diagnostics_button = UItem(
+        "diagnostics_button",
+        enabled_when="idle",
+        tooltip="Read the signal board's diagnostics (read-only): watchdog "
+        "liveness, kernel asserts and thread stacks, shown after the report",
+    )
 
-calibration = HGroup(
-    UItem(
-        "save_calibration_button",
-        enabled_when="can_save_calibration",
-        tooltip="Save what the last run left in RAM to the signal board's "
-        "flash: the feedback-cap calibration and the electrode tare. Until "
-        "then both last until reboot.",
-    ),
-    VGroup(
-        UItem("unsaved_text", style="readonly", resizable=True),
-        UItem("calibration_status", style="readonly", resizable=True),
-    ),
-)
+    calibration = HGroup(
+        UItem(
+            "save_calibration_button",
+            enabled_when="can_save_calibration",
+            tooltip="Save what the last run left in RAM to the signal board's "
+            "flash: the feedback-cap calibration and the electrode tare. Until "
+            "then both last until reboot.",
+        ),
+        VGroup(
+            UItem("unsaved_text", style="readonly", resizable=True),
+            UItem("calibration_status", style="readonly", resizable=True),
+        ),
+    )
 
-self_tests_view = build_self_tests_view(
-    title="Portable DropBot Self Tests",
-    intro=(
-        "Load the capacitor test board, tick the tests and run. Preparation\n"
-        "(the pre-flight check): the tray goes in or out as you choose there\n"
-        "(always IN for the motor test and Run all) and the pogo pads press.\n"
-        "Run: only the pads move, per test, with the HV off before every move.\n"
-        "Cleanup: the pads go back to where they were and the HV is left off."
-    ),
-    abort_tooltip="Abort between steps: HV off, pads back to where they were",
-    save_report_tooltip="HTML report (figures embedded, raw-data JSON beside "
-    "it), or Markdown for a .md name",
-    row_columns=[pads_column],
-    parameters_group=parameters_group,
-    run_buttons=[diagnostics_button],
-    preflight_view=preflight_view,
-    footer=calibration,
-)
+    return build_self_tests_view(
+        title="Portable DropBot Self Tests",
+        intro=(
+            "Load the capacitor test board, tick the tests and run. Preparation\n"
+            "(the pre-flight check): the tray goes in or out as you choose there\n"
+            "(always IN for the motor test and Run all) and the pogo pads press.\n"
+            "Run: only the pads move, per test, with the HV off before every move.\n"
+            "Cleanup: the pads go back to where they were and the HV is left off."
+        ),
+        abort_tooltip="Abort between steps: HV off, pads back to where they were",
+        save_report_tooltip="HTML report (figures embedded, raw-data JSON beside "
+        "it), or Markdown for a .md name",
+        row_columns=[pads_column],
+        parameters_group=parameters_group,
+        run_buttons=[diagnostics_button],
+        preflight_view=preflight_view,
+        footer=calibration,
+        footer_label="Calibration",
+        view_id=view_id,
+    )
+
+
+self_tests_view = build_portable_self_tests_view()

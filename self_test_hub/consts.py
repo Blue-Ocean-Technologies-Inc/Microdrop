@@ -44,6 +44,7 @@ OUTCOME_NO_VERDICT = "n/a"
 #: The hub's output views; a run opens the Report.
 OUTPUT_VIEW_REPORT = "Report"
 OUTPUT_VIEW_PLOTS = "Plots"
+OUTPUT_VIEW_BOTH = "Both"
 
 # --------------------------------------------------------------------- #
 # Topic factories                                                        #

@@ -25,6 +25,7 @@ from traits.api import (
     List,
     Property,
     Str,
+    observe,
 )
 
 # Local imports.
@@ -32,6 +33,7 @@ from ..consts import (
     OUTCOME_NOT_RUN,
     OUTCOME_QUEUED,
     OUTCOME_RUNNING,
+    OUTPUT_VIEW_BOTH,
     OUTPUT_VIEW_PLOTS,
     OUTPUT_VIEW_REPORT,
 )
@@ -111,8 +113,24 @@ class BaseSelfTestHubModel(HasTraits):
     #: The results, report and figures of the tracked run.
     outputs = Instance(BaseSelfTestRunOutputs)
 
-    #: The output view shown; a run switches it to the Report.
-    output_view = Enum(OUTPUT_VIEW_REPORT, OUTPUT_VIEW_PLOTS)
+    #: The output view shown; a run brings the Report into view.
+    output_view = Enum(OUTPUT_VIEW_REPORT, OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_BOTH)
+
+    #: View state: the Instructions section is unfolded.
+    show_instructions = Bool(False)
+
+    #: View state: the Parameters section is unfolded.
+    show_parameters = Bool(False)
+
+    #: View state: the Run section is unfolded; a run unfolds it, so Abort
+    #: is in reach.
+    show_run_controls = Bool(True)
+
+    #: View state: the device's footer section is unfolded.
+    show_footer = Bool(True)
+
+    #: View state: the results options are unfolded.
+    show_results_options = Bool(True)
 
     #: No run and no pre-flight in progress: the table and buttons are live.
     idle = Property(Bool, observe="running, pending_tests.items")
@@ -139,6 +157,11 @@ class BaseSelfTestHubModel(HasTraits):
     def _outputs_default(self):
         return BaseSelfTestRunOutputs(provider=self.provider)
 
+    @observe("running")
+    def _unfold_run_controls(self, event):
+        if event.new:
+            self.show_run_controls = True
+
     def _get_idle(self):
         return not self.running and not self.pending_tests
 
@@ -151,6 +174,12 @@ class BaseSelfTestHubModel(HasTraits):
     # ------------------------------------------------------------------ #
     # Requests                                                             #
     # ------------------------------------------------------------------ #
+
+    def show_report(self):
+        """Bring the report into view; Both already shows it."""
+
+        if self.output_view == OUTPUT_VIEW_PLOTS:
+            self.output_view = OUTPUT_VIEW_REPORT
 
     def selected_test_names(self):
         return [row.name for row in self.rows if row.selected]
@@ -200,7 +229,7 @@ class BaseSelfTestHubModel(HasTraits):
         self.pending_tests = []
 
         self.outputs.clear()
-        self.output_view = OUTPUT_VIEW_REPORT
+        self.show_report()
         self._reset_for_run()
         self.progress = 0
         self.step_text = ""

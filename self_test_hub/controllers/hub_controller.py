@@ -23,7 +23,8 @@ import time
 from pathlib import Path
 
 # Enthought library imports.
-from pyface.api import FileDialog
+from pyface.api import GUI, FileDialog
+from pyface.qt import QtCore
 from pyface.timer.api import CallbackTimer
 from traits.api import Float, Instance, Union, observe
 from traitsui.api import Controller, View
@@ -31,6 +32,9 @@ from traitsui.api import Controller, View
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import file_dialog
 from microdrop_application.helpers import get_current_experiment_directory
+
+# Microdrop style imports.
+from microdrop_style.colors import ACCENT_COLOR, SECONDARY_COLOR
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
@@ -49,6 +53,16 @@ PREFLIGHT_REPLY_TIMEOUT_S = 5.0
 
 #: Delay (s) of the state read after abandoning an unacknowledged run.
 ABANDON_RESYNC_DELAY_S = 1.5
+
+#: The largest part of the screen's width and height a first opening takes.
+PANEL_MAX_SCREEN_FRACTION = 0.85
+
+PANE_MIN_EXTENT_PX = 72
+SPLITTER_HANDLE_WIDTH_PX = 6
+SPLITTER_STYLE = f"""
+QSplitter::handle {{ background-color: {SECONDARY_COLOR}; }}
+QSplitter::handle:hover {{ background-color: {ACCENT_COLOR}; }}
+"""
 
 
 class BaseSelfTestHubController(Controller):
@@ -103,17 +117,68 @@ class BaseSelfTestHubController(Controller):
 
         self.edit_traits(view=view, parent=parent)
 
-        fit_window_on_screen(self.info.ui.control)
-
     def close_panel(self):
         if self.is_panel_open():
             self.info.ui.dispose()
 
+    def position(self, info):
+        """Open the panel at its view's size, less on a small display."""
+        super().position(info)
+        fit_window_on_screen(info.ui.control, max_fraction=PANEL_MAX_SCREEN_FRACTION)
+
+        # TraitsUI restores a remembered geometry after this last hook, exactly
+        # as it was saved, though the display may have changed since.
+        GUI.invoke_later(self._keep_panel_on_screen, info.ui)
+
+    def _keep_panel_on_screen(self, ui):
+        if ui.control is not None:
+            fit_window_on_screen(ui.control, keep_position=True)
+
     def init(self, info):
+        self._configure_splitters(info)
+        self._tighten_sections(info)
         self._read_preflight()
         self._poll_while_preflight_pending()
 
         return True
+
+    def _configure_splitters(self, info):
+        """Enable live resizing and leave room to move each hub divider."""
+        from ..views.hub_view import SPLIT_IDS
+
+        for split_id in SPLIT_IDS:
+            editor = getattr(info, split_id, None)
+
+            if editor is None:
+                continue
+
+            splitter = editor.splitter
+            splitter.setOpaqueResize(True)
+            splitter.setChildrenCollapsible(False)
+            splitter.setHandleWidth(SPLITTER_HANDLE_WIDTH_PX)
+            splitter.setStyleSheet(SPLITTER_STYLE)
+            horizontal = splitter.orientation() == QtCore.Qt.Orientation.Horizontal
+
+            for index in range(splitter.count()):
+                pane = splitter.widget(index)
+
+                if horizontal:
+                    pane.setMinimumWidth(PANE_MIN_EXTENT_PX)
+                else:
+                    pane.setMinimumHeight(PANE_MIN_EXTENT_PX)
+
+    def _tighten_sections(self, info):
+        """Drop the margin between each section's header and its content, so
+        the content reads as part of its own section. TraitsUI has no group
+        setting for it."""
+        from ..views.hub_view import SECTION_ID_SUFFIX
+
+        for name, editor in info.trait_get().items():
+            if name.endswith(SECTION_ID_SUFFIX):
+                layout = editor.control.layout()
+                margins = layout.contentsMargins()
+                margins.setTop(0)
+                layout.setContentsMargins(margins)
 
     def closed(self, info, is_ok):
         self._stop_polling()
