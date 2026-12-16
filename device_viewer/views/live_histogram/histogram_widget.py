@@ -28,7 +28,7 @@ from traitsui.api import BasicEditorFactory
 from traitsui.qt.editor import Editor as QtEditor
 
 # Microdrop style imports.
-from microdrop_style.colors import ERROR_COLOR, INFO_COLOR
+from microdrop_style.colors import ERROR_COLOR, GREY, INFO_COLOR, WHITE
 
 # Local imports.
 from ...consts import (
@@ -55,6 +55,13 @@ GRID_ALPHA = 45
 
 #: Opacity of the "No camera feed" placeholder text.
 PLACEHOLDER_ALPHA = 150
+
+#: Fill opacity of the state badge, its text padding (horizontal, vertical),
+#: corner radius, and gap to the plot's edges (px).
+BADGE_ALPHA = 200
+BADGE_PADDING_PX = (6, 2)
+BADGE_RADIUS_PX = 4
+BADGE_INSET_PX = 6
 
 #: Grid lines, as fractions of the plot's width and height.
 GRID_FRACTIONS = (0.25, 0.5, 0.75)
@@ -107,6 +114,9 @@ class LiveHistogramWidget(QWidget):
         painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 1))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawRect(plot)
+
+        if self.model.badge_text:
+            self._paint_badge(painter, plot)
 
         painter.end()
 
@@ -228,6 +238,32 @@ class LiveHistogramWidget(QWidget):
 
             painter.fillRect(QRectF(left, plot.top(), cue_width, plot.height()), fill)
 
+    def _paint_badge(self, painter, plot):
+        """The model's ``badge_text`` on a grey pill in the plot's top right
+        corner, legible over the histogram in either theme."""
+        text = self.model.badge_text
+        metrics = painter.fontMetrics()
+        padding_x, padding_y = BADGE_PADDING_PX
+
+        width = metrics.horizontalAdvance(text) + 2 * padding_x
+        height = metrics.height() + 2 * padding_y
+        badge = QRectF(
+            plot.right() - BADGE_INSET_PX - width,
+            plot.top() + BADGE_INSET_PX,
+            width,
+            height,
+        )
+
+        fill = QColor(GREY["dark"])
+        fill.setAlpha(BADGE_ALPHA)
+
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(badge, BADGE_RADIUS_PX, BADGE_RADIUS_PX)
+
+        painter.setPen(QColor(WHITE))
+        painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
+
 
 class _LiveHistogramPlotEditor(QtEditor):
     """Host the plot; repaint it whenever what it shows changes."""
@@ -238,7 +274,10 @@ class _LiveHistogramPlotEditor(QtEditor):
     def update_editor(self):
         self._repaint()
 
-    @observe("object:[channel_counts, channel_mode, plot_style, log_y, has_frame]")
+    @observe(
+        "object:[channel_counts, channel_mode, plot_style, log_y, has_frame, "
+        "badge_text]"
+    )
     def _repaint_on_model_change(self, event):
         self._repaint()
 
