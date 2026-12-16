@@ -27,7 +27,7 @@ from dropbot_tools_menu import plugin as plugin_module
 from dropbot_tools_menu import self_test_reminder_controller
 from dropbot_tools_menu.menus import SelfTestsAction, dropbot_tools_menu_factory
 from dropbot_tools_menu.self_tests.views.preflight_view import (
-    TEST_BOARD_IMAGE_HEIGHT_PX,
+    TEST_BOARD_IMAGE_SIZE_PX,
 )
 from self_test_hub.controllers import hub_controller
 from template_status_and_controls import base_message_handler
@@ -94,8 +94,10 @@ def test_the_test_board_picture_stays_small(plugin):
         if type(widget).__name__ == "QImageView"
     ]
 
-    assert picture.isVisible() and not picture.pixmap().isNull()
-    assert picture.height() == TEST_BOARD_IMAGE_HEIGHT_PX
+    assert picture.isVisible()
+    # An image pyface cannot find is a small "?", not a null pixmap.
+    assert picture.pixmap().width() > TEST_BOARD_IMAGE_SIZE_PX
+    assert picture.height() == TEST_BOARD_IMAGE_SIZE_PX
 
 
 def test_a_finished_full_run_resolves_the_reminder(plugin, monkeypatch, tmp_path):

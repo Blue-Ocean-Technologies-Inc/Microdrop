@@ -18,36 +18,49 @@ from pathlib import Path
 from pyface.api import ImageResource
 from traitsui.api import HGroup, ImageEditor, Item, Label, UItem, VGroup, View
 
+#: As text where it is used: pyface looks in no Path, and shows "?" instead.
 TEST_BOARD_IMAGES = Path(__file__).parents[2] / "resources" / "self_test_images"
 
 #: The last image of the loading sequence: the test board in place.
 TEST_BOARD_IMAGE = "image5.png"
-TEST_BOARD_IMAGE_HEIGHT_PX = 160
+
+#: The image is square.
+TEST_BOARD_IMAGE_SIZE_PX = 160
 
 test_board = VGroup(
-    Label("Insert the DropBot test board, as shown."),
-    # The editor shows its own image; the trait only gives it an item.
-    UItem(
-        "test_board_required",
-        editor=ImageEditor(
-            image=ImageResource(TEST_BOARD_IMAGE, search_path=[TEST_BOARD_IMAGES]),
-            scale=True,
-            preserve_aspect_ratio=True,
+    HGroup(Label("Insert the DropBot test board, as shown.")),
+    # The editor shows its own image; the trait only gives it an item. Both
+    # sizes are fixed: the pane would else make room for the full image.
+    HGroup(
+        UItem(
+            "test_board_required",
+            editor=ImageEditor(
+                image=ImageResource(
+                    TEST_BOARD_IMAGE, search_path=[str(TEST_BOARD_IMAGES)]
+                ),
+                scale=True,
+                preserve_aspect_ratio=True,
+            ),
+            width=-TEST_BOARD_IMAGE_SIZE_PX,
+            height=-TEST_BOARD_IMAGE_SIZE_PX,
         ),
-        height=-TEST_BOARD_IMAGE_HEIGHT_PX,
     ),
-    Item(
-        "test_board_acknowledged",
-        label="The test board is inserted",
-        tooltip="The DropBot cannot tell the test board from a chip",
+    HGroup(
+        UItem(
+            "test_board_acknowledged",
+            tooltip="The DropBot cannot tell the test board from a chip",
+        ),
+        Label("The test board is inserted"),
     ),
     visible_when="test_board_required",
 )
 
 preflight_view = View(
     VGroup(
-        UItem("tests_text", style="readonly", resizable=True),
-        Item("chip_text", style="readonly", resizable=True, label="Chip or test board"),
+        # Rows of their own: beside a labelled item, the texts would line up
+        # with its value.
+        HGroup(UItem("tests_text", style="readonly", resizable=True, springy=True)),
+        HGroup(Item("chip_text", style="readonly", label="Chip or test board")),
         test_board,
         UItem("start_hint", style="readonly", resizable=True),
         HGroup(
