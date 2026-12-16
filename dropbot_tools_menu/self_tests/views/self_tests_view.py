@@ -20,6 +20,7 @@ from self_test_hub.views.hub_view import WRAP_ONLY_HEIGHT, build_self_tests_view
 
 # Local imports.
 from .preflight_view import preflight_view
+from .test_board_view import build_test_board_group
 
 
 def build_dropbot_self_tests_view(
@@ -48,6 +49,8 @@ def build_dropbot_self_tests_view(
         abort_tooltip="Stop after the running test: it cannot be interrupted",
         save_report_tooltip="HTML report with the figures, or Markdown for a .md name",
         preflight_view=preflight_view,
+        setup_group=build_test_board_group(),
+        setup_label="Test board",
         footer=shorts,
         footer_label="Shorted channels",
         view_id=view_id,

@@ -14,6 +14,9 @@ buttons, and Start / Cancel. Instantiable alone against a PreflightModel."""
 # Enthought library imports.
 from traitsui.api import EnumEditor, HGroup, Item, UItem, VGroup, View
 
+# Microdrop package imports.
+from self_test_hub.views.preflight_view import decision_items
+
 tray_choice = Item(
     "wants_tray_in",
     label="Run with the tray",
@@ -52,8 +55,7 @@ decision = VGroup(
     ),
     UItem("start_hint", style="readonly", resizable=True),
     HGroup(
-        UItem("start_button", enabled_when="can_start"),
-        UItem("cancel_button"),
+        *decision_items(),
     ),
 )
 

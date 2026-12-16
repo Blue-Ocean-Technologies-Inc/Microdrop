@@ -39,6 +39,9 @@ class DropbotSelfTestHubModel(BaseSelfTestHubModel):
 
     disable_shorts_button = Button("Disable shorted channels")
 
+    #: Opens the steps of inserting the test board.
+    test_board_steps_button = Button()
+
     #: The shorted channels of the last result that lists them.
     shorted_channels = List(Int)
 

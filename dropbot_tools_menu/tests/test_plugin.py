@@ -26,7 +26,7 @@ from dropbot_controller.consts import (
 from dropbot_tools_menu import plugin as plugin_module
 from dropbot_tools_menu import self_test_reminder_controller
 from dropbot_tools_menu.menus import SelfTestsAction, dropbot_tools_menu_factory
-from dropbot_tools_menu.self_tests.views.preflight_view import (
+from dropbot_tools_menu.self_tests.views.test_board_view import (
     TEST_BOARD_IMAGE_SIZE_PX,
 )
 from self_test_hub.controllers import hub_controller
@@ -82,15 +82,14 @@ def test_a_second_click_keeps_the_open_window(plugin):
     assert window.isVisible() and not window.isModal()
 
 
-def test_the_test_board_picture_stays_small(plugin):
+def test_the_test_board_picture_is_always_shown(plugin):
     plugin.open_self_tests()
-    plugin.self_tests_model.request_preflight(["test_channels"])
+    window = plugin.self_tests_controller.info.ui.control
     QtWidgets.QApplication.processEvents()
 
-    (preflight_editor,) = plugin.self_tests_controller.info.ui.get_editors("preflight")
     (picture,) = [
         widget
-        for widget in preflight_editor.control.findChildren(QtWidgets.QFrame)
+        for widget in window.findChildren(QtWidgets.QFrame)
         if type(widget).__name__ == "QImageView"
     ]
 
@@ -98,6 +97,26 @@ def test_the_test_board_picture_stays_small(plugin):
     # An image pyface cannot find is a small "?", not a null pixmap.
     assert picture.pixmap().width() > TEST_BOARD_IMAGE_SIZE_PX
     assert picture.height() == TEST_BOARD_IMAGE_SIZE_PX
+
+
+def test_the_test_board_steps_open_once_beside_the_window(plugin):
+    plugin.open_self_tests()
+    model, controller = plugin.self_tests_model, plugin.self_tests_controller
+
+    model.test_board_steps_button = True
+    dialog = controller._test_board_dialog
+    model.test_board_steps_button = True
+
+    assert controller._test_board_dialog is dialog
+    assert dialog.isVisible() and not dialog.isModal()
+    assert len(dialog.images) == 5
+
+    dialog.close()
+    assert controller._test_board_dialog is None
+
+    model.test_board_steps_button = True
+    controller.close_panel()
+    assert controller._test_board_dialog is None
 
 
 def test_a_finished_full_run_resolves_the_reminder(plugin, monkeypatch, tmp_path):

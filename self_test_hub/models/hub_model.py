@@ -131,6 +131,9 @@ class BaseSelfTestHubModel(HasTraits):
     #: is in reach.
     show_run_controls = Bool(True)
 
+    #: View state: the device's setup section is unfolded.
+    show_setup = Bool(True)
+
     #: View state: the device's footer section is unfolded.
     show_footer = Bool(True)
 

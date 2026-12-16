@@ -15,6 +15,35 @@ BasePreflightModel."""
 # Enthought library imports.
 from traitsui.api import HGroup, UItem, VGroup, View
 
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_CLOSE, ICON_PLAY, ICON_REFRESH
+
+# Microdrop utils imports.
+from microdrop_utils.traitsui_qt_helpers import IconButtonEditor
+
+
+def refresh_item(tooltip):
+    """A new Refresh glyph; ``tooltip`` says what it reads on the device."""
+    return UItem(
+        "refresh_button", editor=IconButtonEditor(glyph=ICON_REFRESH, tooltip=tooltip)
+    )
+
+
+def decision_items():
+    """New Start and Cancel glyphs for the waiting run."""
+    return [
+        UItem(
+            "start_button",
+            editor=IconButtonEditor(glyph=ICON_PLAY, tooltip="Start the tests"),
+            enabled_when="can_start",
+        ),
+        UItem(
+            "cancel_button",
+            editor=IconButtonEditor(glyph=ICON_CLOSE, tooltip="Do not run the tests"),
+        ),
+    ]
+
+
 preflight_view = View(
     VGroup(
         UItem("tests_text", style="readonly", resizable=True),
@@ -23,9 +52,8 @@ preflight_view = View(
             "start_hint", style="readonly", resizable=True, visible_when="start_hint"
         ),
         HGroup(
-            UItem("refresh_button", tooltip="Read the board state again"),
-            UItem("start_button", enabled_when="can_start"),
-            UItem("cancel_button"),
+            *decision_items(),
+            refresh_item("Read the board state again"),
         ),
         label="Pre-flight check",
         show_border=True,

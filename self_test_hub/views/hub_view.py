@@ -90,6 +90,8 @@ def build_self_tests_view(
     parameters_group=None,
     run_buttons=(),
     preflight_view=default_preflight_view,
+    setup_group=None,
+    setup_label="Setup",
     footer=None,
     footer_label="More",
     view_id="self_test_hub.views.hub_view",
@@ -114,6 +116,11 @@ def build_self_tests_view(
         Further buttons, after Abort.
     preflight_view : View
         The panel of the model's ``preflight``, shown while one is pending.
+    setup_group : Group or None
+        What to prepare on the device, shown after the run controls; None for
+        no section.
+    setup_label : str
+        The header of the setup section.
     footer : Group or None
         The content of the last section of the controls; None for no section.
     footer_label : str
@@ -127,6 +134,7 @@ def build_self_tests_view(
         _run_buttons(abort_tooltip, run_buttons),
         _results_options(save_report_tooltip),
         preflight_view,
+        _collapsible_section("show_setup", setup_label, setup_group),
         footer,
         footer_label,
     )
@@ -199,6 +207,7 @@ def _controls_pane(
     run_buttons,
     results_options,
     preflight_view,
+    setup_section,
     footer,
     footer_label,
 ):
@@ -215,6 +224,7 @@ def _controls_pane(
             ),
             visible_when="preflight_pending",
         ),
+        *setup_section,
         *_collapsible_section("show_results_options", "Results", results_options),
         *_collapsible_section("show_footer", footer_label, footer),
         VGroup(Spring()),
