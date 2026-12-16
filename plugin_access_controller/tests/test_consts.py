@@ -41,7 +41,22 @@ from plugin_access_controller.consts import (
 )
 
 # Microdrop utils imports.
+from microdrop_utils import json_state_file
 from microdrop_utils.plugin_access import get_environment_id
+
+
+def test_environment_id_survives_failed_state_write(tmp_path, monkeypatch):
+    state_dir = tmp_path / "unwritable"
+    state_dir.touch()
+    errors = []
+    monkeypatch.setattr(json_state_file.logger, "error", errors.append)
+
+    env_prefix = tmp_path / "env"
+    first = get_environment_id(env_prefix, state_dir=state_dir)
+    second = get_environment_id(env_prefix / ".." / "env", state_dir=state_dir)
+
+    assert first == second
+    assert len(errors) == 1
 
 
 def test_actor_topic_dict_and_app_globals_keys():

@@ -15,6 +15,7 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 
 # Enthought library imports.
 from traits.etsconfig.api import ETSConfig
@@ -27,6 +28,9 @@ _INSTALLATION_ID_FILENAME = "plugin_access_installations.json"
 
 #: Maximum backward clock skew tolerated before invalidating an offline grant.
 CLOCK_ROLLBACK_SKEW_SECONDS = 5 * 60
+
+_installation_ids_lock = Lock()
+_unsaved_installation_ids = {}
 
 
 def utc_now():
@@ -89,6 +93,15 @@ def get_environment_id(env_prefix=None, *, state_dir=None):
     """
     prefix_key = canonical_environment_prefix(env_prefix)
     path = installation_identity_file(state_dir=state_dir)
+
+    with _installation_ids_lock:
+        if prefix_key in _unsaved_installation_ids:
+            return _unsaved_installation_ids[prefix_key]
+
+        return _load_or_create_installation_id(prefix_key, path)
+
+
+def _load_or_create_installation_id(prefix_key, path):
     data = read_json_state(path) or {}
     installations = data.get("installations")
 
@@ -102,6 +115,9 @@ def get_environment_id(env_prefix=None, *, state_dir=None):
 
     new_id = uuid.uuid4().hex
     installations[prefix_key] = new_id
-    write_json_state(path, {"installations": installations})
+
+    # The state-file writer logs the failure. Caching avoids repeat writes.
+    if not write_json_state(path, {"installations": installations}):
+        _unsaved_installation_ids[prefix_key] = new_id
 
     return new_id
