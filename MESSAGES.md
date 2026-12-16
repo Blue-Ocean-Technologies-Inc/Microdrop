@@ -40,6 +40,10 @@ Sending: (Via publish_message)
 - DROPBOT_SETUP_SUCCESS "dropbot/signals/setup_success"
 - SELF_TESTS_PROGRESS "dropbot/signals/self_tests_progress"
 - SELF_TESTS_RESULTS "dropbot/signals/self_tests_results"
+- SELF_TEST_PREFLIGHT_UPDATED "dropbot/signals/self_test_preflight_updated" (see Classic DropBot self-test hub)
+- SELF_TEST_PROGRESS "dropbot/signals/self_test_progress"
+- SELF_TEST_RESULT "dropbot/signals/self_test_result"
+- SELF_TEST_FINISHED "dropbot/signals/self_test_finished"
 - CONNECTED "dropbot/signals/connected"
 - ** DISCONNECTED "dropbot/signals/connected"
 
@@ -49,6 +53,9 @@ Receiving: (Via handlers)
 - RETRY_CONNECTION "dropbot/requests/retry_connection"
 - !! HALT "dropbot/requests/halt"
 - ** DISCONNECTED "dropbot/signals/disconnected"
+- SELF_TEST_RUN "dropbot/requests/self_test_run"
+- SELF_TEST_ABORT "dropbot/requests/self_test_abort"
+- SELF_TEST_PREFLIGHT_READ "dropbot/requests/self_test_preflight_read"
 
 ### electrode_controller
 
@@ -376,6 +383,23 @@ for later analysis.
 - `dropbot_tools_menu/consts.py` routes `SELF_TESTS_PROGRESS` and `SELF_TESTS_RESULTS` to the plugin's own `dropbot_tools_menu_listener`; the core `microdrop_application` task no longer knows about self-tests (#674).
 - `plugin.py` forwards both topics to `self_test_dialogs_controller.SelfTestDialogsController`: progress drives the `WaitForTestDialogAction`; `on_self_tests_results` validates the payload (`SelfTestResultsSignal`, imported from `dropbot_controller.consts`) and, via `GUI.invoke_later`, builds a `ResultsDialogAction` parented to the active task window and calls `.perform(task, title=..., test_name=..., results_path=..., failed_channels=...)`.
 - `ResultsDialog` loads the file via `load_self_test_results` and picks the plot function from `PLOT_FUNCTIONS_BY_TEST_NAME[test_name]`, embedding the returned `Figure` in a live `FigureCanvasQTAgg` with a `NavigationToolbar2QT` above it, in a resizable dialog. A missing/unreadable file or unrecognised `test_name` logs and falls back to an empty figure rather than crashing.
+
+### Classic DropBot self-test hub
+
+The contract lives in `dropbot_controller/consts.py` and uses the shared schemas in `self_test_hub/consts.py`. The classic controller's `DropbotSelfTestRunMixinService` and the mock DropBot answer these topics.
+
+**Requests (hub → backend)**
+- `SELF_TEST_RUN = "dropbot/requests/self_test_run"` — `DropbotSelfTestRunRequest {run_id, tests, test_kwargs, run_all, test_board_acknowledged}`. Run the listed names from `SELF_TEST_TITLES` in order. `test_kwargs` must be empty, and `test_channels` requires test-board acknowledgement.
+- `SELF_TEST_ABORT = "dropbot/requests/self_test_abort"` — `SelfTestAbortRequest {run_id}`; an empty ID stops any active run after its current test.
+- `SELF_TEST_PREFLIGHT_READ = "dropbot/requests/self_test_preflight_read"` — empty request; answered from backend state even during a run or while disconnected.
+
+**Signals (backend → hub)**
+- `SELF_TEST_PREFLIGHT_UPDATED = "dropbot/signals/self_test_preflight_updated"` — `DropbotSelfTestPreflight {running, run_id, error, realtime_mode, chip_inserted}`. `chip_inserted` can be null when unknown.
+- `SELF_TEST_PROGRESS = "dropbot/signals/self_test_progress"` — `SelfTestProgress {run_id, phase, index, total, name, step, steps, text, error, cancelled}`. The classic backend uses `start` and `done` with a zero-based index, and `choreography` text when an abort is queued.
+- `SELF_TEST_RESULT = "dropbot/signals/self_test_result"` — `SelfTestResult {run_id, name, title, verdict, duration, utc_timestamp, error, cancelled, restore_errors, result, results_path}`. One result per started test, between its `start` and `done`. Informational and errored tests have a null verdict. The classic backend saves the raw JSON to `<experiment>/self_tests/<stamp>/` and leaves `results_path` empty if saving fails.
+- `SELF_TEST_FINISHED = "dropbot/signals/self_test_finished"` — `BaseSelfTestFinished {run_id, refused_reason, cancelled, error, restore_note, verdicts, directory}`. Published once and last for the run, after the board is released. A refusal replies with this signal alone. Halt and disconnect end the run between tests and set `error`.
+
+Each published payload has a matching `self_test_*_publisher` in the classic contract. While a run owns the board, abort, preflight, halt and connection-monitoring requests pass. Other requests are refused, with settings changes replayed in order after the run releases the board. Hub runs mute the driver's shorts notification and report shorts through `SELF_TEST_RESULT`.
 
 ### Protocol tree run logging: report data collection + external contributions
 

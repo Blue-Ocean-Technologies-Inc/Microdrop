@@ -8,6 +8,9 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
+import json
+
 # Third-party imports.
 from pydantic import BaseModel
 
@@ -251,6 +254,18 @@ SELF_TEST_ABORT = self_test_abort_topic("dropbot")
 #: Empty message; answered on SELF_TEST_PREFLIGHT_UPDATED.
 SELF_TEST_PREFLIGHT_READ = self_test_preflight_read_topic("dropbot")
 
+#: Hub requests are correlated by run ID and each run request needs a reply.
+SELF_TEST_REQUESTS = (SELF_TEST_RUN, SELF_TEST_ABORT, SELF_TEST_PREFLIGHT_READ)
+
+#: Requests allowed through while a run owns the board.
+SELF_TEST_ALLOWED_REQUESTS = (
+    SELF_TEST_ABORT,
+    SELF_TEST_PREFLIGHT_READ,
+    HALT,
+    START_DEVICE_MONITORING,
+    RETRY_CONNECTION,
+)
+
 SELF_TEST_PREFLIGHT_UPDATED = self_test_preflight_updated_topic("dropbot")
 SELF_TEST_PROGRESS = self_test_progress_topic("dropbot")
 SELF_TEST_RESULT = self_test_result_topic("dropbot")
@@ -258,6 +273,8 @@ SELF_TEST_FINISHED = self_test_finished_topic("dropbot")
 
 #: The refusal reason while no DropBot is connected.
 SELF_TEST_DISCONNECTED_ERROR = "DropBot is disconnected"
+SELF_TEST_REALTIME_REFUSAL = "turn realtime mode off first; a protocol may be running"
+SELF_TEST_JOIN_TIMEOUT_S = 15
 
 #: The tests by name, in run order, with their titles. The names are
 #: dropbot.hardware_test.ALL_TESTS, kept here so neither side imports the
@@ -301,6 +318,36 @@ class DropbotSelfTestPreflight(BaseSelfTestPreflight):
     chip_inserted: bool | None = None
     #: A run is refused while realtime mode is on: a protocol may be running.
     realtime_mode: bool = False
+
+
+def self_test_request_refusal(request):
+    """Check the catalogue and the operator's test-board acknowledgement."""
+    unknown = next(
+        (name for name in request.tests if name not in SELF_TEST_TITLES), None
+    )
+
+    if unknown is not None:
+        return f"unknown self-test {unknown!r}"
+
+    if request.test_kwargs:
+        return "DropBot self-tests do not accept test_kwargs"
+
+    if not request.test_board_acknowledged and any(
+        name in SELF_TEST_BOARD_TESTS for name in request.tests
+    ):
+        return "acknowledge that the test board is inserted first"
+
+    return ""
+
+
+def self_test_run_id_echo(message):
+    """Read the run ID even when the rest of the request is invalid."""
+    try:
+        payload = json.loads(str(message))
+    except ValueError:
+        return ""
+
+    return str(payload.get("run_id", "")) if isinstance(payload, dict) else ""
 
 
 self_test_run_publisher = ValidatedTopicPublisher(
