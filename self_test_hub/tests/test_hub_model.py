@@ -36,8 +36,11 @@ from .fake_provider import PLAIN_TEST, PLOTTED_TEST, TITLES, FakeSelfTestProvide
 
 
 @pytest.fixture
-def model():
-    return BaseSelfTestHubModel(provider=FakeSelfTestProvider())
+def model(tmp_path):
+    model = BaseSelfTestHubModel(provider=FakeSelfTestProvider())
+    model.history.root_override = tmp_path
+
+    return model
 
 
 def test_a_missing_provider_is_refused_at_construction():
@@ -91,7 +94,7 @@ def test_a_run_goes_from_start_to_finished(model):
 
     model.apply_finished(BaseSelfTestFinished(run_id=run_id))
 
-    assert model.idle and model.can_save_report
+    assert model.idle and model.outputs.report_markdown
     assert model.progress == 100
     assert model.summary.startswith("Self-test done")
     assert model.default_restore_note in model.summary

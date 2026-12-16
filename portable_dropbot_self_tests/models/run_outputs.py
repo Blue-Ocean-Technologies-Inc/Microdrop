@@ -86,6 +86,13 @@ class SelfTestRunOutputs(BaseSelfTestRunOutputs):
             target[keys[-1]] = True
             self._regenerate_report()
 
+    def report_snapshot(self):
+        snapshot = super().report_snapshot()
+        snapshot.diagnostics_markdown = self.diagnostics_markdown
+        snapshot.diagnostics_reading = self.diagnostics_reading
+
+        return snapshot
+
     def _make_plot(self, name, title):
         return SelfTestPlot(provider=self.provider, name=name, title=title)
 

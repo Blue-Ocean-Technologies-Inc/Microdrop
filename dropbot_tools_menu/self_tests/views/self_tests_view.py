@@ -47,7 +47,6 @@ def build_dropbot_self_tests_view(
             "pass or fail."
         ),
         abort_tooltip="Stop after the running test: it cannot be interrupted",
-        save_report_tooltip="HTML report with the figures, or Markdown for a .md name",
         preflight_view=preflight_view,
         setup_group=build_test_board_group(),
         setup_label="Test board",

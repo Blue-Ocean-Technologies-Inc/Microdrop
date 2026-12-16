@@ -84,7 +84,9 @@ class PortableDropbotSelfTestsPlugin(Plugin):
         from .models.self_tests_model import SelfTestHubModel
 
         self.model = SelfTestHubModel()
-        self.controller = SelfTestHubController(model=self.model)
+        self.controller = SelfTestHubController(
+            model=self.model, application=self.application
+        )
         self.message_handler = SelfTestsMessageHandler(model=self.model)
 
     def stop(self):

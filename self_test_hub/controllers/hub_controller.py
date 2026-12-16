@@ -9,7 +9,7 @@
 # Thanks for using Microdrop open source!
 
 """A hub panel's controller: buttons to the provider's request topics, the
-report save behind its dialog, and the preflight polling while the
+history actions, and the preflight polling while the
 pre-flight check shows. The replies come back through the plugin's message
 handler into the same model.
 
@@ -23,22 +23,35 @@ import time
 from pathlib import Path
 
 # Enthought library imports.
-from pyface.api import GUI, FileDialog
-from pyface.qt import QtCore, QtWidgets
+from envisage.api import IApplication
+from pyface.api import GUI, YES
+from pyface.qt import QtCore, QtGui, QtWidgets
 from pyface.timer.api import CallbackTimer
 from traits.api import Float, Instance, Union, observe
 from traitsui.api import Controller, View
 
 # Microdrop package imports.
-from microdrop_application.dialogs.pyface_wrapper import file_dialog
-from microdrop_application.helpers import get_current_experiment_directory
+from microdrop_application.dialogs.pyface_wrapper import confirm, error
 
 # Microdrop style imports.
 from microdrop_style.colors import ACCENT_COLOR, SECONDARY_COLOR
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+from microdrop_utils.environment_update_dialog import (
+    offer_environment_update,
+    report_package_still_missing,
+)
 from microdrop_utils.window_placement import fit_window_on_screen
+
+# Local imports.
+from ..consts import (
+    HISTORY_REPORT_DELAY_S,
+    HISTORY_REPORT_STEM,
+    HISTORY_TRASH_FEATURE,
+    HISTORY_TRASH_PACKAGE,
+)
+from ..models.run_history import is_run_folder, trash_run
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -77,6 +90,9 @@ class BaseSelfTestHubController(Controller):
     #: The hub panel ``open_panel`` shows; a device supplies it. The shared
     #: default view stands in while it is None.
     panel_view = Instance(View)
+
+    #: Provides installed plugin information if the environment needs send2trash.
+    application = Instance(IApplication)
 
     #: Polls the board state while the pre-flight check shows.
     preflight_timer = Instance(CallbackTimer)
@@ -141,6 +157,7 @@ class BaseSelfTestHubController(Controller):
     def init(self, info):
         self._configure_splitters(info)
         self._tighten_sections(info)
+        self.model.history.refresh()
         self._read_preflight()
         self._poll_while_preflight_pending()
 
@@ -301,33 +318,129 @@ class BaseSelfTestHubController(Controller):
         self.model.cancel_preflight()
 
     # ------------------------------------------------------------------ #
-    # Report                                                               #
+    # History                                                              #
     # ------------------------------------------------------------------ #
 
-    @observe("model:save_report_button")
-    def _save_report(self, event):
+    @observe("model:history:report_pending")
+    def _queue_history_report(self, event):
+        folder, outputs = event.new
         formats = self.model.provider.report_formats
 
         if not formats:
-            logger.error("Report not saved: the provider has no report_formats")
-            self.model.outputs.report_status = "Not saved: no report format available"
+            outputs.report_status = "History report FAILED: no report format available"
+            logger.error(outputs.report_status)
 
             return
 
-        _description, default_pattern = formats[0]
+        suffix = Path(formats[0][1]).suffix
+        try:
+            snapshot = outputs.report_snapshot()
 
-        path = file_dialog(
-            parent=self._parent_control(),
-            action="save",
-            default_path=str(_default_report_path(Path(default_pattern).suffix)),
-            wildcard="".join(
-                FileDialog.create_wildcard(description, pattern)
-                for description, pattern in formats
-            ),
+        except Exception as exc:
+            logger.error(f"Could not prepare self-test report for {folder}: {exc}")
+            outputs.report_status = f"History report FAILED: {exc}"
+
+            return
+
+        run_id = self.model.run_id
+
+        # Let Qt paint the finished run before running the pyplot writer.
+        def write_report():
+            try:
+                if not is_run_folder(folder.parent, folder):
+                    return
+
+                snapshot.save_report(folder / f"{HISTORY_REPORT_STEM}{suffix}")
+
+            except (OSError, RuntimeError) as exc:
+                logger.error(f"Could not access self-test folder {folder}: {exc}")
+                snapshot.report_status = f"History report FAILED: {exc}"
+
+            if self.model.run_id == run_id:
+                outputs.report_status = snapshot.report_status
+
+        CallbackTimer.single_shot(
+            interval=HISTORY_REPORT_DELAY_S, callback=write_report
         )
 
-        if path:
-            self.model.outputs.save_report(path)
+    @observe("model:history:open_button")
+    def _open_history_folder(self, event):
+        if not self.model.idle:
+            return
+
+        try:
+            root = self.model.history.root()
+            root.mkdir(parents=True, exist_ok=True)
+
+            if not QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(root))):
+                raise OSError(f"Could not open {root}")
+
+        except OSError as exc:
+            logger.error(f"Could not open the self-test history folder: {exc}")
+            error(self._parent_control(), str(exc), title="Self-test history")
+
+    @observe("model:history:delete_button")
+    def _delete_history(self, event):
+        history = self.model.history
+        folders = [row.folder for row in history.selected]
+
+        if not self.model.idle or not folders:
+            return
+
+        count = len(folders)
+        noun = "run" if count == 1 else "runs"
+
+        if (
+            confirm(
+                self._parent_control(),
+                f"Move {count} self-test {noun} to the trash?",
+                title=HISTORY_TRASH_FEATURE,
+            )
+            == YES
+            and self.model.idle
+        ):
+            self._trash_history(folders)
+
+    def _trash_history(self, folders, retry=True):
+        try:
+            from send2trash import send2trash
+
+        except ImportError:
+            if not retry:
+                report_package_still_missing(HISTORY_TRASH_PACKAGE)
+
+            elif (
+                offer_environment_update(
+                    HISTORY_TRASH_FEATURE,
+                    HISTORY_TRASH_PACKAGE,
+                    application=self.application,
+                )
+                and self.model.idle
+            ):
+                self._trash_history(folders, retry=False)
+
+            return
+
+        history = self.model.history
+        failures = []
+
+        for folder in folders:
+            try:
+                trash_run(history.root(), folder, send2trash)
+
+            except (OSError, ValueError, RuntimeError) as exc:
+                logger.error(f"Could not trash self-test folder {folder}: {exc}")
+                failures.append(f"{folder.name} — {exc}")
+
+        history.refresh()
+
+        if failures:
+            error(
+                self._parent_control(),
+                f"Could not delete {len(failures)} of {len(folders)} selected runs.",
+                detail="\n".join(failures),
+                title=HISTORY_TRASH_FEATURE,
+            )
 
     # ------------------------------------------------------------------ #
     # Helpers                                                              #
@@ -374,17 +487,3 @@ class BaseSelfTestHubController(Controller):
 
     def _parent_control(self):
         return self.info.ui.control if self.info is not None and self.info.ui else None
-
-
-def _default_report_path(suffix):
-    """A time-stamped report name in the current experiment folder, or the
-    home folder when that cannot be looked up (no Redis)."""
-    name = f"{time.strftime('self_test_report_%Y%m%d_%H%M%S')}{suffix}"
-
-    try:
-        return get_current_experiment_directory() / name
-
-    except Exception:
-        logger.debug("No experiment directory; offering the home folder", exc_info=True)
-
-        return Path.home() / name

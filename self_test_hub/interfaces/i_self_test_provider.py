@@ -34,12 +34,17 @@ class ISelfTestProvider(Interface):
     #: Topic of the preflight read (an empty message).
     preflight_read_topic = Str()
 
-    #: (description, pattern) choices of the save dialog, e.g.
-    #: ("Markdown", "*.md"); the first is the default.
+    #: Directory name under the user data folder's Self-Tests directory.
+    history_device_folder = Str()
+
+    #: (description, pattern) formats; the first is used for automatic saves.
     report_formats = List(Tuple(Str, Str))
 
     #: Names of the tests that have a figure, in tab order.
     plottable_tests = List(Str)
+
+    def history_device_id(self, results):
+        """Optionally identify the device from shaped results, or return empty."""
 
     def make_rows(self):
         """New table rows (BaseSelfTestRow), one per test, in run order."""

@@ -45,8 +45,11 @@ SHORTS_TEST = "test_shorts"
 
 
 @pytest.fixture
-def model():
-    return DropbotSelfTestHubModel()
+def model(tmp_path):
+    model = DropbotSelfTestHubModel()
+    model.history.root_override = tmp_path
+
+    return model
 
 
 @pytest.fixture
@@ -198,3 +201,25 @@ def test_shorts_are_disabled_between_runs_only(controller, model, monkeypatch):
 
     model.forget_shorts()
     assert not model.can_disable_shorts and model.shorts_text == "Not tested yet"
+
+
+def test_viewing_an_old_run_leaves_shorts_and_test_rows_live(model):
+    run_id = _run(model, SHORTS_TEST)
+    model.apply_result(result_message(run_id, SHORTS_TEST))
+    model.apply_finished(BaseSelfTestFinished(run_id=run_id))
+    old = model.history.selected[0]
+
+    run_id = _run(model, SHORTS_TEST)
+    clear = result_message(run_id, SHORTS_TEST)
+    clear.result["shorts"] = []
+    clear.verdict = True
+    model.apply_result(clear)
+    model.apply_finished(BaseSelfTestFinished(run_id=run_id))
+    row = next(row for row in model.rows if row.name == SHORTS_TEST)
+    live_outcome = row.outcome
+    model.history.selected = [old]
+
+    assert model.shown_outputs.results[SHORTS_TEST]["shorts"] == SHORTED_CHANNELS
+    assert model.outputs.results[SHORTS_TEST]["shorts"] == []
+    assert not model.shorted_channels and not model.can_disable_shorts
+    assert row.outcome == live_outcome

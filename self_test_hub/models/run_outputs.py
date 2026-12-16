@@ -12,6 +12,7 @@
 regenerated from them, its saved copy, and the figures."""
 
 # Standard library imports.
+from copy import deepcopy
 from pathlib import Path
 
 # Enthought library imports.
@@ -69,6 +70,19 @@ class BaseSelfTestRunOutputs(HasTraits):
 
         self._regenerate_report()
         self._show_plot(result.name, result.title, received)
+
+    def load_results(self, messages):
+        """Rebuild stored output without applying messages to the live model."""
+        for message in messages:
+            received = self.provider.received_result(message)
+            self.results[message.name] = received
+            self._show_plot(message.name, message.title, received)
+
+        self._regenerate_report()
+
+    def report_snapshot(self):
+        """Capture just the inputs used by the deferred report writer."""
+        return type(self)(provider=self.provider, results=deepcopy(self.results))
 
     def save_report(self, path):
         """Write the report to ``path``, in the format the provider gives

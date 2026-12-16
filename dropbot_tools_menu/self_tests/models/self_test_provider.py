@@ -38,6 +38,7 @@ from microdrop_utils.json_helpers import restore_nan_from_json_nulls
 from .consts import (
     CALIBRATION_TEST,
     CHANNELS_TEST,
+    HISTORY_DEVICE_FOLDER,
     HTML_REPORT_SUFFIX,
     MARKDOWN_REPORT_SUFFIX,
     PLOT_DATA_KEYS,
@@ -72,6 +73,8 @@ class DropbotSelfTestProvider(HasTraits):
     #: Asks the DropBot backend for a DropbotSelfTestPreflight.
     preflight_read_topic = Str(SELF_TEST_PREFLIGHT_READ)
 
+    history_device_folder = Str(HISTORY_DEVICE_FOLDER)
+
     #: The driver's HTML report, the default, or the report the hub shows.
     report_formats = List(
         Tuple(Str, Str),
@@ -99,6 +102,12 @@ class DropbotSelfTestProvider(HasTraits):
             )
             for name, title in SELF_TEST_TITLES.items()
         ]
+
+    def history_device_id(self, results):
+        board = results.get("system_info", {}).get("control board")
+        uuid = board.get("uuid") if isinstance(board, dict) else None
+
+        return str(uuid) if uuid else ""
 
     def plot_view_labels(self, name):
         return {}
@@ -214,7 +223,7 @@ def _save_html_report(results, target):
         name: result for name, result in results.items() if not result.get("error")
     }
 
-    # The save dialog asked about overwriting the chosen name only.
+    # Only the requested path may be overwritten.
     if target != chosen and target.exists():
         raise FileExistsError(f"{target} already exists")
 

@@ -33,6 +33,9 @@ from dropbot_tools_menu.self_tests.views.test_board_view import (
 from self_test_hub.controllers import hub_controller
 from template_status_and_controls import base_message_handler
 
+# Local imports.
+from .simulated_results import result_message
+
 
 @pytest.fixture
 def plugin(monkeypatch, tmp_path):
@@ -55,6 +58,7 @@ def plugin(monkeypatch, tmp_path):
 
     plugin = plugin_module.DropbotToolsMenuPlugin()
     plugin.start()
+    plugin.self_tests_model.history.root_override = tmp_path / "history"
 
     yield plugin
 
@@ -179,3 +183,33 @@ def test_a_stopped_plugin_ignores_a_late_request(plugin):
     plugin.open_self_tests()
 
     assert plugin.self_tests_controller is None
+
+
+def test_closing_the_window_mid_run_keeps_the_listener_and_history(plugin, monkeypatch):
+    callbacks = []
+    monkeypatch.setattr(
+        hub_controller.CallbackTimer,
+        "single_shot",
+        lambda **kw: callbacks.append(kw["callback"]),
+    )
+    plugin.open_self_tests()
+    controller = plugin.self_tests_controller
+    model = plugin.self_tests_model
+    handler = plugin.self_tests_message_handler
+    model.request_preflight(["test_shorts"])
+    run_id = model.start_run()["run_id"]
+    controller.close_panel()
+
+    handler._on_self_test_result_triggered(
+        result_message(run_id, "test_shorts").model_dump_json()
+    )
+    handler._on_self_test_finished_triggered(
+        DropbotSelfTestFinished(run_id=run_id).model_dump_json()
+    )
+
+    QtWidgets.QApplication.processEvents()
+    QtWidgets.QApplication.processEvents()
+
+    assert not controller.is_panel_open()
+    assert model.idle and len(model.history.rows) == 1
+    assert len(callbacks) == 1

@@ -16,7 +16,9 @@ Run with ``python -m examples.demos.self_test_hub_demo``; add ``--dropbot`` or
 
 # Standard library imports.
 import argparse
+from datetime import timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 # Third-party imports.
 from matplotlib.figure import Figure
@@ -27,8 +29,8 @@ from pyface.timer.api import CallbackTimer
 from traits.api import Instance, Int, List, Str, observe
 
 # Microdrop package imports.
-from microdrop_application.dialogs.pyface_wrapper import file_dialog
 from self_test_hub.consts import (
+    HISTORY_SCHEMA_VERSION,
     OUTCOME_ERROR,
     OUTCOME_FAIL,
     OUTCOME_PASS,
@@ -38,6 +40,7 @@ from self_test_hub.consts import (
 )
 from self_test_hub.controllers.hub_controller import BaseSelfTestHubController
 from self_test_hub.models.hub_model import BaseSelfTestHubModel
+from self_test_hub.models.run_history import StoredRun, local_now, save_run
 from self_test_hub.models.self_test_row import BaseSelfTestRow
 from self_test_hub.tests.fake_provider import FakeSelfTestProvider
 from self_test_hub.views.hub_view import build_self_tests_view
@@ -177,7 +180,8 @@ class DemoController(BaseSelfTestHubController):
         )
 
     def _advance_run(self):
-        self._show_result(self.tests[self.test_index])
+        result = self._sample_result(self.model.run_id, self.tests[self.test_index])
+        self.model.apply_result(result)
         self.test_index += 1
         self.model.progress = round(100 * self.test_index / len(self.tests))
 
@@ -204,7 +208,7 @@ class DemoController(BaseSelfTestHubController):
             )
         )
 
-    def _show_result(self, name):
+    def _sample_result(self, run_id, name):
         index, row = next(
             (index, row)
             for index, row in enumerate(self.model.rows)
@@ -217,7 +221,7 @@ class DemoController(BaseSelfTestHubController):
         duration = 0.8 + (index * 7 % 13) * 0.9
         data = {"detail": detail, "duration": duration}
         result = SelfTestResult(
-            run_id=self.model.run_id,
+            run_id=run_id,
             name=name,
             title=row.title,
             verdict=None if error else verdict,
@@ -225,54 +229,50 @@ class DemoController(BaseSelfTestHubController):
             error=error,
             result=data,
         )
-        self.model.apply_result(result)
+        return result
 
     def seed_results(self):
-        self.model.run_id = "example-run"
+        names = self.model.all_test_names()
 
-        for index, row in enumerate(self.model.rows):
-            row.selected = index < 3
+        for days, count, cancelled in ((5, 3, False), (2, 5, True), (1, 7, False)):
+            run_id = f"sample-{days}"
+            messages = [self._sample_result(run_id, name) for name in names[:count]]
+            started = local_now() - timedelta(days=days)
+            run = StoredRun(
+                schema_version=HISTORY_SCHEMA_VERSION,
+                run_id=run_id,
+                started=started,
+                finished=started + timedelta(seconds=54),
+                requested_tests=names[:count],
+                run_all=False,
+                test_kwargs={},
+                cancelled=cancelled,
+                error="",
+                restore_note="simulation complete",
+                summary="Simulated self-test run",
+                partial=False,
+                results=messages,
+                device=self.model.provider.history_device_id(
+                    {message.name: message.result for message in messages}
+                ),
+            )
+            save_run(self.model.history.root(), run)
 
-            if index < 6 or row.name == VOLTAGE_TEST:
-                self._show_result(row.name)
+        self.model.show_history = True
+        self.model.history.refresh()
 
-        self._finish_run()
-        self.model.outputs.report_status = "Sample report"
-
-    @observe("model:save_report_button")
-    def _save_report(self, event):
-        path = file_dialog(
-            parent=self._parent_control(),
-            action="save",
-            default_path=str(Path.home() / "self_test_demo.md"),
-            wildcard="Markdown (*.md)",
-        )
-
-        if path:
-            self.model.outputs.save_report(path)
+        if self.model.history.rows:
+            self.model.history.selected = [self.model.history.rows[0]]
 
 
 class DropbotDemoController(DemoController):
     """Feed the DropBot window results shaped like the driver's."""
 
-    def _show_result(self, name):
+    def _sample_result(self, run_id, name):
         # Imported here: the other demos run without the DropBot packages.
         from dropbot_tools_menu.tests.simulated_results import result_message
 
-        self.model.apply_result(result_message(self.model.run_id, name))
-
-    def seed_results(self):
-        self.model.run_id = "example-run"
-
-        for row in self.model.rows:
-            self._show_result(row.name)
-
-        self._finish_run()
-
-    @observe("model:save_report_button")
-    def _save_report(self, event):
-        """Save through the hub's own dialog, with the driver's formats."""
-        super(DemoController, self)._save_report(event)
+        return result_message(run_id, name)
 
 
 def _dropbot_demo(view_id):
@@ -351,10 +351,12 @@ def main():
         )
 
     controller = controller_class(model=model, panel_view=view)
-    controller.seed_results()
-    controller.open_panel()
+    with TemporaryDirectory(prefix="microdrop-self-test-demo-") as folder:
+        model.history.root_override = Path(folder)
+        controller.seed_results()
+        controller.open_panel()
 
-    return app.exec()
+        return app.exec()
 
 
 if __name__ == "__main__":

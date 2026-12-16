@@ -31,3 +31,5 @@ SHORTS_RESULT_KEY = "shorts"
 #: The report formats by file suffix; the HTML one embeds the figures.
 HTML_REPORT_SUFFIX = ".html"
 MARKDOWN_REPORT_SUFFIX = ".md"
+
+HISTORY_DEVICE_FOLDER = "DropBot"

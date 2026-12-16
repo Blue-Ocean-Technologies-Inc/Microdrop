@@ -67,3 +67,5 @@ PREFLIGHT_DISCONNECTED_ERROR = "Portable Dropbot is disconnected"
 
 #: Report files saved as Markdown; any other suffix gets the HTML report.
 MARKDOWN_REPORT_SUFFIXES = (".md", ".markdown", ".txt")
+
+HISTORY_DEVICE_FOLDER = "Portable DropBot"

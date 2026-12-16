@@ -65,6 +65,8 @@ class FakeSelfTestProvider(HasTraits):
 
     preflight_read_topic = Str(self_test_preflight_read_topic(FAKE_DEVICE))
 
+    history_device_folder = Str(FAKE_DEVICE)
+
     report_formats = List(Tuple(Str, Str), [("Markdown", "*.md")])
 
     plottable_tests = List(Str, [PLOTTED_TEST])
@@ -80,6 +82,9 @@ class FakeSelfTestProvider(HasTraits):
             topic=self_test_abort_topic(FAKE_DEVICE),
             validator_class=SelfTestAbortRequest,
         )
+
+    def history_device_id(self, results):
+        return ""
 
     def make_rows(self):
         return [BaseSelfTestRow(name=name, title=TITLES[name]) for name in TITLES]
