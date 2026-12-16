@@ -199,6 +199,7 @@ class BaseSelfTestHubController(Controller):
 
         if not formats:
             logger.error("Report not saved: the provider has no report_formats")
+            self.model.outputs.report_status = "Not saved: no report format available"
 
             return
 

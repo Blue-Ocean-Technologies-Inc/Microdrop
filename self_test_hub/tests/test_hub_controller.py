@@ -98,6 +98,7 @@ def test_a_report_without_formats_is_not_saved(controller, monkeypatch, caplog):
 
     assert dialogs == []
     assert "report_formats" in caplog.text
+    assert controller.model.outputs.report_status.startswith("Not saved")
 
 
 def test_a_missing_panel_view_opens_the_shared_one(controller, monkeypatch, caplog):

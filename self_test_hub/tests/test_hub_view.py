@@ -35,10 +35,14 @@ def _items(group):
 
 
 def _names(view):
-    """The trait names of a view's items; a Label has none."""
-    names = [item.name for item in _items(view.content)]
-
-    return [name.removeprefix("object.") for name in names if name]
+    """The trait names of a view's items, from the view's model down, e.g.
+    ``outputs.plots``; a Label has none. TraitsUI keeps an item's owner path
+    in ``object``, apart from its ``name``."""
+    return [
+        f"{item.object}.{item.name}".removeprefix("object.")
+        for item in _items(view.content)
+        if item.name
+    ]
 
 
 def _has_trait(model, name):
@@ -53,7 +57,19 @@ def test_the_view_without_slots_fits_the_base_model():
 
     names = _names(build_self_tests_view())
 
+    assert "outputs.display_markdown" in names
     assert [name for name in names if not _has_trait(model, name)] == []
+
+
+def test_a_misspelled_nested_item_does_not_fit_the_base_model():
+    model = BaseSelfTestHubModel(provider=FakeSelfTestProvider())
+    view = build_self_tests_view(footer=UItem("object.outputs.report_statsu"))
+
+    names = _names(view)
+
+    assert [name for name in names if not _has_trait(model, name)] == [
+        "outputs.report_statsu"
+    ]
 
 
 def test_the_default_preflight_view_fits_the_base_preflight():

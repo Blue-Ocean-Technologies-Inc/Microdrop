@@ -124,6 +124,7 @@ class BaseSelfTestHubModel(HasTraits):
 
     def traits_init(self):
         """Refuse a device that supplies no provider."""
+        super().traits_init()
 
         if self.provider is None:
             raise ValueError(f"{type(self).__name__} must set provider")
