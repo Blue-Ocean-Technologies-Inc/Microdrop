@@ -66,7 +66,7 @@ def test_the_menu_has_one_self_test_entry(plugin):
 
     assert names == [
         "Self &Tests...",
-        "&Search for Dropbot Connection",
+        "&Search for DropBot Connection",
         "&Reboot Dropbot",
     ]
 

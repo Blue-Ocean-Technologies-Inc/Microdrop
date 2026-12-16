@@ -42,7 +42,7 @@ class LoadTestBoardDialog(SelfTestIntroDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Insert the DropBot Test Board")
+        self.setWindowTitle("Insert the DropBot® Test Board")
         self.setModal(False)
 
         buttons = self.findChild(QtWidgets.QDialogButtonBox)
@@ -55,7 +55,7 @@ def build_test_board_group():
     return VGroup(
         HGroup(
             Label(
-                "The Test board scan needs the DropBot test board: "
+                "The scan needs the DropBot® test board: "
                 f'<a href="{TEST_BOARD_DOCS_URL}">documentation</a>'
             ),
             UItem(

@@ -36,7 +36,7 @@ _CHECK = (
 )
 _CONNECT_FIRST = (
     " Connect a DropBot first, then open the self tests from here or from "
-    "Tools › Dropbot › Self Tests..."
+    "Tools › DropBot® › Self Tests..."
 )
 
 

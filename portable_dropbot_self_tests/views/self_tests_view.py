@@ -149,7 +149,7 @@ def build_portable_self_tests_view(
     )
 
     return build_self_tests_view(
-        title="Portable DropBot Self Tests",
+        title="Portable DropBot® Self Tests",
         intro=(
             "Load the capacitor test board, tick the tests and run. Preparation\n"
             "(the pre-flight check): the tray goes in or out as you choose there\n"

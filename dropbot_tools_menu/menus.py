@@ -36,7 +36,7 @@ class SelfTestsAction(Action):
 
     id = f"{PKG}.self_tests"
     name = "Self &Tests..."
-    tooltip = "Run the DropBot self-tests and save their report"
+    tooltip = "Run the DropBot® self-tests and save their report"
 
     #: The plugin whose controller opens the window (made in its start()).
     plugin = Instance(Plugin)
@@ -69,11 +69,11 @@ def dropbot_tools_menu_factory(plugin=None):
     """The Tools > Dropbot menu: the self-test window, a new search for the
     DropBot, and a reboot."""
     dropbot_search = DramatiqMessagePublishAction(
-        name="&Search for Dropbot Connection", topic=START_DEVICE_MONITORING
+        name="&Search for DropBot Connection", topic=START_DEVICE_MONITORING
     )
 
     return SMenu(
         items=[SelfTestsAction(plugin=plugin), dropbot_search, DropbotRebootAction()],
         id="dropbot_tools",
-        name="Drop&bot",
+        name="Drop&Bot®",
     )

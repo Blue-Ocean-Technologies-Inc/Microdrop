@@ -38,7 +38,7 @@ def build_dropbot_self_tests_view(
     )
 
     return build_self_tests_view(
-        title="DropBot Self Tests",
+        title="DropBot® Self Tests",
         intro=(
             "Tick the tests and click Run selected, or click Run all. The "
             "pre-flight check then says what the tests need: realtime mode off, "
