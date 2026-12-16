@@ -55,7 +55,7 @@ def build_test_board_group():
     return VGroup(
         HGroup(
             Label(
-                "The scan needs the DropBot® test board: "
+                "How to insert it into the DropBot®: "
                 f'<a href="{TEST_BOARD_DOCS_URL}">documentation</a>'
             ),
             UItem(
