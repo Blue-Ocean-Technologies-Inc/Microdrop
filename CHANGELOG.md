@@ -1,3 +1,54 @@
+## [v1.65.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.65.0) (2026-12-16)
+
+### Feat
+
+- **self_test_hub**: keep a history of the self-test runs ([`8608854`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/860885430c7a071cfcea38e293908e3351dd2499))
+- **self_test_hub**: show the report and the plots by default ([`b6a561b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b6a561bebdd660b75f39f4503c14c200052cda4b))
+- **dropbot_tools_menu**: show every test board step inline ([`4c254be`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/4c254be49850f23f9336b80aa55631760e8fad8d))
+- **dropbot_tools_menu**: keep the test board help in the window ([`6d73948`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6d739481eef4f1af05aa2f1ae0f855c6057068b2))
+- **dropbot_tools_menu**: demo the self-test window ([`6481f61`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6481f61b23a8249c52aa1ea861eff39370320ceb))
+- **dropbot_tools_menu**: add the self-test window ([`5d340e5`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/5d340e5b41fd5ba35916ef8b9e76a59bdd93bd05))
+- **dropbot_controller**: run self-tests for the hub ([`6fc1ff9`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6fc1ff9768840c1daaf65646523f47393fe88ab4))
+- **dropbot_controller**: declare the self-test run contract ([`57d7093`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/57d7093869b4b36b54bee8fb4caab9551f81df68))
+- **self_test_hub**: select or deselect every test at once ([`5270883`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/5270883bcb60d760992f0553136fbfcb6ed72cbf))
+- **self_test_hub**: add a standalone demo of the self-test window ([`4deaa82`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/4deaa82ab7fbdc95529c6f91bb1a02f043136277))
+- **self_test_hub**: resizable panes and collapsible sections ([`21b6370`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/21b63708fcc75c7572bafb05518c1745716197c2))
+
+### Fix
+
+- **self_test_hub**: call the history's device column Board ID ([`d4880b7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/d4880b75a7a5a41b38a31c11c5544e191ea7c76f))
+- **self_test_hub**: save complete runs and create reports on demand ([`28fc130`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/28fc1300a2950865765be7fc63244cb0768d88cf))
+- **self_test_hub**: correct a saved run when its end arrives late ([`4ebdb48`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/4ebdb48c085cf02dafc5e8e076e83b3c74e93173))
+- **self_test_hub**: make the history table easier to read ([`9a05072`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/9a0507287c20e94227e083e34f231e9fbb20ba98))
+- **dropbot_tools_menu**: say test board once in its section ([`034da22`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/034da226a67179d1afed0d600143dec129782dca))
+- **dropbot_tools_menu**: mark DropBot as a registered trademark ([`849e780`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/849e7808f808308772c74049ca607febfe32db14))
+- **dropbot_tools_menu**: give Self Tests its own menu key ([`90f691b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/90f691b70bc9e0791c723fb741293166e48ad17a))
+- **self_test_hub**: even out the window's spacing ([`5721508`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/57215086c96b9656a6705a7f4050e9f4756f57dc))
+- **dropbot_tools_menu**: show the test board picture ([`7f7ec8c`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/7f7ec8c7650d0082690338245e043b370c2fa503))
+- **dropbot_tools_menu**: disable shorted channels on the DropBot ([`6a8f6d9`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6a8f6d9c3a5349cf93dbb1f3cb93ad6553e31cbc))
+- **dropbot_controller**: flip realtime back when a run refuses it ([`06c450c`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/06c450c3950c15e79a77b2380e53b7054fefc33c))
+- **mock_dropbot_controller**: simulate consistent self-test results ([`72fea6a`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/72fea6a934c14f4c36ef00181a64b8264b7246da))
+- **dropbot_controller**: give self-test runs the board alone ([`d4b8349`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/d4b83496d854d3ef6d47a6ac9072a6acd98a5e9d))
+- **self_test_hub**: accept a device view without hub sections ([`52e3d57`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/52e3d575e79cb7f4cb8bfbfddf5bd9937e1fdab6))
+- **self_test_hub**: keep the self-test window on screen ([`5377f0f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/5377f0f1ae538ae0735e0b880f31f415aa28db08))
+- **self_test_hub**: fail clearly when a device leaves the hub unconfigured ([`0f133e3`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/0f133e387b18a10ac16086335869d4e0294e7ed9))
+
+### Refactor
+
+- **self_test_hub**: build the self-test window from a shared view ([`6f5bcc7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6f5bcc72922b5fe5882af5a2bf5c49c3af2b1b76))
+- **self_test_hub**: let the provider shape a test's result ([`932045d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/932045db6abf88073fad57869fca2dda49b1322b))
+- **self_test_hub**: share the controller and message handler ([`f7c2252`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/f7c225281800d34f96e24cb7dfdcf5319a440401))
+- **self_test_hub**: share the hub model ([`b442222`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b442222200f82e2bc51a04d6b22c207445c4acb9))
+- **self_test_hub**: share the run outputs model ([`e5b43ee`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/e5b43ee1d13c594745798efb30dea7c888ac56f5))
+- **self_test_hub**: add the provider interface and share the plot model ([`0ff716d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/0ff716d9d4e0fd21bc0bbf9a192140fcb39c114a))
+- **self_test_hub**: share the row, parameter and preflight models ([`b07f411`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b07f41143361675d1bab9c835a1e9c2a3064ee71))
+- **self_test_hub**: add the shared self-test contract ([`1b13fbe`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/1b13fbe0466c7e5304141278b23cac7d821d629f))
+
+### Test
+
+- **self_test_hub**: make the hub tests pass and check nested view bindings ([`0a1cd1f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/0a1cd1f5f44a85f187735fc1d951be2f77f1edea))
+- **self_test_hub**: cover the shared hub with a fake provider ([`7ff368a`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/7ff368a934bf1abbb99dcb49e0f5c085cb374bb9))
+
 ## [v1.64.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.64.0) (2026-12-16)
 
 ### Feat
