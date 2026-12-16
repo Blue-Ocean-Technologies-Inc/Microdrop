@@ -309,7 +309,9 @@ def _history_controls():
                     HistoryColumn(name="outcome", label="Result", width=75),
                     HistoryColumn(name="tests", label="Tests", width=110),
                     HistoryColumn(name="duration", label="Duration", width=70),
-                    HistoryColumn(name="device", label="Device", resize_mode="stretch"),
+                    HistoryColumn(
+                        name="device", label="Board ID", resize_mode="stretch"
+                    ),
                 ],
                 selected="object.history.selected",
                 selection_mode="rows",

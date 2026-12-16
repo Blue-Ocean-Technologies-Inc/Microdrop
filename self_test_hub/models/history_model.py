@@ -82,7 +82,7 @@ class HistoryRow(HasTraits):
         ]
 
         if run.device:
-            details.insert(0, f"Device: {run.device}")
+            details.insert(0, f"Board ID: {run.device}")
 
         if run.partial:
             details.insert(0, "Partial run")
