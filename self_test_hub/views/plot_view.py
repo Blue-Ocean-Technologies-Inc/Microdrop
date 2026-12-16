@@ -17,8 +17,8 @@ from traitsui.api import EnumEditor, UItem, VGroup, View
 # Microdrop utils imports.
 from microdrop_utils.matplotlib_editors import MatplotlibFigureEditor
 
-#: Canvas height (px) of a figure tab.
-PLOT_CANVAS_HEIGHT_PX = 340
+#: Minimum canvas height (px) of a figure tab; it grows with its pane.
+PLOT_CANVAS_MIN_HEIGHT_PX = 160
 
 plot_view = View(
     VGroup(
@@ -33,8 +33,9 @@ plot_view = View(
             "figure",
             resizable=True,
             editor=MatplotlibFigureEditor(
-                min_height=PLOT_CANVAS_HEIGHT_PX, follow_dark_theme=True
+                min_height=PLOT_CANVAS_MIN_HEIGHT_PX, follow_dark_theme=True
             ),
+            springy=True,
             visible_when="figure is not None",
         ),
         UItem(

@@ -1,0 +1,313 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Preview the self-test hub with simulated test results and progress.
+
+Run with ``python -m examples.demos.self_test_hub_demo``.
+"""
+
+# Standard library imports.
+import argparse
+from pathlib import Path
+
+# Third-party imports.
+from matplotlib.figure import Figure
+
+# Enthought library imports.
+from pyface.qt.QtWidgets import QApplication
+from pyface.timer.api import CallbackTimer
+from traits.api import Instance, Int, List, Str, observe
+
+# Microdrop package imports.
+from microdrop_application.dialogs.pyface_wrapper import file_dialog
+from self_test_hub.consts import (
+    OUTCOME_ERROR,
+    OUTCOME_FAIL,
+    OUTCOME_PASS,
+    BaseSelfTestFinished,
+    SelfTestProgress,
+    SelfTestResult,
+)
+from self_test_hub.controllers.hub_controller import BaseSelfTestHubController
+from self_test_hub.models.hub_model import BaseSelfTestHubModel
+from self_test_hub.models.self_test_row import BaseSelfTestRow
+from self_test_hub.tests.fake_provider import FakeSelfTestProvider
+from self_test_hub.views.hub_view import build_self_tests_view
+
+# Microdrop style imports.
+from microdrop_style.helpers import style_app
+
+VOLTAGE_TEST = "test_voltage"
+CASE_DATA = (
+    (VOLTAGE_TEST, "Output voltage sweep", "All six points within ±3 V."),
+    ("test_supply", "Power supply", "Supply held at 12.1 V under load."),
+    ("test_shorts", "Electrode shorts", "A short was flagged on channel 18."),
+    ("test_channels", "Channel capacitance", "All channels responded to switching."),
+    ("test_feedback", "Feedback calibration", "The reference reading timed out."),
+    ("test_temperature", "Board temperature", "Board temperature was 27.4 °C."),
+    ("test_heaters", "Heater sensors", "Both sensors were within 0.5 °C."),
+    ("test_motors", "Motor position feedback", "Both axes returned to home."),
+    ("test_interlock", "Safety interlock", "Output disabled when contact opened."),
+)
+TARGET_VOLTAGES = (40, 60, 80, 100, 125, 150)
+MEASURED_VOLTAGES = (40.3, 59.8, 79.7, 100.5, 124.0, 149.1)
+
+
+class DemoProvider(FakeSelfTestProvider):
+    """Supply sample rows, a Markdown report and a voltage sweep."""
+
+    #: A device catalogue to use in place of the sample rows.
+    catalogue = List(Instance(BaseSelfTestRow))
+
+    def make_rows(self):
+        return list(self.catalogue) or [
+            BaseSelfTestRow(name=name, title=title)
+            for name, title, _detail in CASE_DATA
+        ]
+
+    def _plottable_tests_default(self):
+        return [VOLTAGE_TEST]
+
+    def draw_figure(self, name, result, view):
+        figure = Figure(layout="constrained")
+        axes = figure.add_subplot()
+        axes.plot(TARGET_VOLTAGES, TARGET_VOLTAGES, "--", label="Target")
+        axes.plot(TARGET_VOLTAGES, MEASURED_VOLTAGES, "o-", label="Measured")
+        axes.set(xlabel="Target (V)", ylabel="Output (V)", title="Output voltage sweep")
+        axes.legend()
+
+        return figure
+
+    def received_result(self, message):
+        received = super().received_result(message)
+        received["outcome"] = (
+            OUTCOME_ERROR
+            if message.error
+            else (OUTCOME_PASS if message.verdict else OUTCOME_FAIL)
+        )
+
+        return received
+
+    def format_report(self, results):
+        lines = [
+            "# Self-test report",
+            "",
+            "Simulated bench run on a reference test board.",
+            "The output was disabled and the board returned to idle after the run.",
+            "",
+            "| Test | Outcome | Duration |",
+            "| --- | --- | ---: |",
+        ]
+        for result in results.values():
+            lines.append(
+                f"| {result['title']} | {result['outcome']} | "
+                f"{result['duration']:.1f} s |"
+            )
+
+        lines.extend(["", "## Measurements"])
+
+        for name, result in results.items():
+            lines.extend(["", f"### {result['title']}", "", result["detail"]])
+
+            if name == VOLTAGE_TEST:
+                lines.extend(
+                    [
+                        "",
+                        "| Target (V) | Measured (V) |",
+                        "| ---: | ---: |",
+                        *(
+                            f"| {target} | {measured:.1f} |"
+                            for target, measured in zip(
+                                TARGET_VOLTAGES, MEASURED_VOLTAGES, strict=True
+                            )
+                        ),
+                    ]
+                )
+
+        return "\n".join(lines)
+
+
+class DemoController(BaseSelfTestHubController):
+    """Feed simulated events to the hub in place of publishing requests."""
+
+    #: The tests in the current simulation, in run order.
+    tests = List(Str)
+
+    #: The index of the test awaiting its result.
+    test_index = Int()
+
+    #: Advance the simulation by one test per tick.
+    run_timer = Instance(CallbackTimer)
+
+    def _read_preflight(self):
+        """Keep the simulated preflight local to the model."""
+
+    @observe("model:preflight:start_button")
+    def _start(self, event):
+        if self.model.preflight.can_start:
+            self._begin_run(self.model.start_run())
+
+    def _begin_run(self, request):
+        if request is None:
+            return
+
+        self.tests = request["tests"]
+        self.test_index = 0
+        self._show_current_test()
+        self.run_timer = CallbackTimer(interval=0.65, callback=self._advance_run)
+        self.run_timer.start()
+
+    def _show_current_test(self):
+        self.model.apply_progress(
+            SelfTestProgress(
+                run_id=self.model.run_id,
+                phase="start",
+                index=self.test_index,
+                total=len(self.tests),
+                name=self.tests[self.test_index],
+            )
+        )
+
+    def _advance_run(self):
+        self._show_result(self.tests[self.test_index])
+        self.test_index += 1
+        self.model.progress = round(100 * self.test_index / len(self.tests))
+
+        if self.test_index == len(self.tests):
+            self._finish_run()
+        else:
+            self._show_current_test()
+
+    @observe("model:abort_button")
+    def _abort(self, event):
+        if self.model.running:
+            self._finish_run(cancelled=True)
+
+    def _finish_run(self, cancelled=False):
+        if self.run_timer is not None:
+            self.run_timer.stop()
+            self.run_timer = None
+
+        self.model.apply_finished(
+            BaseSelfTestFinished(
+                run_id=self.model.run_id,
+                cancelled=cancelled,
+                restore_note="simulation complete",
+            )
+        )
+
+    def _show_result(self, name):
+        index, row = next(
+            (index, row)
+            for index, row in enumerate(self.model.rows)
+            if row.name == name
+        )
+        case = next((case for case in CASE_DATA if case[0] == name), None)
+        detail = case[2] if case else "The simulated board returned a valid response."
+        verdict = index != 2
+        error = "Reference reading timed out" if index == 4 else ""
+        duration = 0.8 + (index * 7 % 13) * 0.9
+        data = {"detail": detail, "duration": duration}
+        result = SelfTestResult(
+            run_id=self.model.run_id,
+            name=name,
+            title=row.title,
+            verdict=None if error else verdict,
+            duration=duration,
+            error=error,
+            result=data,
+        )
+        self.model.apply_result(result)
+
+    def seed_results(self):
+        self.model.run_id = "example-run"
+
+        for index, row in enumerate(self.model.rows):
+            row.selected = index < 3
+
+            if index < 6 or row.name == VOLTAGE_TEST:
+                self._show_result(row.name)
+
+        self._finish_run()
+        self.model.outputs.report_status = "Sample report"
+
+    @observe("model:save_report_button")
+    def _save_report(self, event):
+        path = file_dialog(
+            parent=self._parent_control(),
+            action="save",
+            default_path=str(Path.home() / "self_test_demo.md"),
+            wildcard="Markdown (*.md)",
+        )
+
+        if path:
+            self.model.outputs.save_report(path)
+
+
+def _portable_demo(view_id):
+    from portable_dropbot_self_tests.models.self_test_provider import (
+        PortableSelfTestProvider,
+    )
+    from portable_dropbot_self_tests.models.self_tests_model import SelfTestHubModel
+    from portable_dropbot_self_tests.views.self_tests_view import (
+        build_portable_self_tests_view,
+    )
+
+    class DemoPortableModel(SelfTestHubModel):
+        def _take_device_state(self, message):
+            """Keep the sample calibration state independent of the run."""
+
+    provider = DemoProvider(catalogue=PortableSelfTestProvider().make_rows())
+    model = DemoPortableModel(provider=provider, unsaved=["calibration"])
+    model.preflight.trait_set(
+        tray_in=True, pads_pressed=True, chip_on_pad_mask=1, board_detected=True
+    )
+    view = build_portable_self_tests_view(view_id=f"{view_id}.portable")
+
+    return model, view
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--portable", action="store_true", help="Use the portable hub.")
+    args = parser.parse_args()
+    view_id = "examples.demos.self_test_hub_demo"
+
+    app = QApplication.instance() or QApplication([])
+    style_app(app)
+
+    if args.portable:
+        try:
+            model, view = _portable_demo(view_id)
+        except ImportError as exc:
+            print(f"Portable demo requires the dropbot_portable driver ({exc}).")
+
+            return 1
+
+    else:
+        model = BaseSelfTestHubModel(provider=DemoProvider())
+        view = build_self_tests_view(
+            title="Self Tests Demo",
+            intro=(
+                "Select one or more tests and click Run selected, or click Run all. "
+                "Verify the pre-flight check and click Start to simulate the run."
+            ),
+            view_id=view_id,
+        )
+
+    controller = DemoController(model=model, panel_view=view)
+    controller.seed_results()
+    controller.open_panel()
+
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

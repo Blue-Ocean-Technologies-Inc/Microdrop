@@ -21,6 +21,9 @@ from ..consts import (
     OUTCOME_PASS,
     OUTCOME_QUEUED,
     OUTCOME_RUNNING,
+    OUTPUT_VIEW_BOTH,
+    OUTPUT_VIEW_PLOTS,
+    OUTPUT_VIEW_REPORT,
     BaseSelfTestFinished,
     BaseSelfTestPreflight,
     BaseSelfTestRunRequest,
@@ -92,6 +95,33 @@ def test_a_run_goes_from_start_to_finished(model):
     assert model.progress == 100
     assert model.summary.startswith("Self-test done")
     assert model.default_restore_note in model.summary
+
+
+@pytest.mark.parametrize(
+    ("chosen", "shown"),
+    [
+        (OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_REPORT),
+        (OUTPUT_VIEW_BOTH, OUTPUT_VIEW_BOTH),
+    ],
+)
+def test_a_run_brings_the_report_and_abort_into_view(model, chosen, shown):
+    model.output_view = chosen
+    model.show_run_controls = False
+
+    _start(model, [PLAIN_TEST])
+
+    assert model.output_view == shown
+    assert model.show_run_controls
+
+
+def test_all_tests_are_selected_or_deselected_at_once(model):
+    model.rows[0].selected = False
+
+    model.select_all_button = True
+    assert model.selected_test_names() == model.all_test_names()
+
+    model.deselect_all_button = True
+    assert model.selected_test_names() == []
 
 
 def test_a_failed_test_fails_the_run(model):

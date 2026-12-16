@@ -16,7 +16,6 @@ diagnostics."""
 from traits.api import Bool, Button, Instance, List, Property, Str
 
 # Microdrop package imports.
-from self_test_hub.consts import OUTPUT_VIEW_REPORT
 from self_test_hub.models.hub_model import BaseSelfTestHubModel
 
 # Local imports.
@@ -95,7 +94,7 @@ class SelfTestHubModel(BaseSelfTestHubModel):
 
     def request_diagnostics(self):
         """Show the Report with a diagnostics read in flight."""
-        self.output_view = OUTPUT_VIEW_REPORT
+        self.show_report()
         self.outputs.show_diagnostics(None)
 
     def save_calibration_request(self):
