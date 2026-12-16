@@ -1,3 +1,9 @@
+## [v1.62.1](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.62.1) (2026-12-16)
+
+### Fix
+
+- **device_viewer**: keep region picker on screen ([`6071f60`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6071f604c0b62115dcf95a4eea975088441bffdb))
+
 ## [v1.62.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.62.0) (2026-12-14)
 
 ### Feat
