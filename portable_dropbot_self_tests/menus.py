@@ -19,7 +19,6 @@ from traits.api import Instance
 
 # Local imports.
 from .consts import PKG
-from .views.self_tests_view import self_tests_view
 
 
 class SelfTestsAction(Action):
@@ -34,20 +33,10 @@ class SelfTestsAction(Action):
     plugin = Instance(Plugin)
 
     def perform(self, event):
-        controller = self.plugin.controller
-
-        if controller.is_panel_open():
-            # TraitsUI's UI has no raise / activate call, nor has pyface for a
-            # TraitsUI window: the Qt widget is the only handle.
-            controller.info.ui.control.raise_()
-            controller.info.ui.control.activateWindow()
-
-            return
-
         task = getattr(event, "task", None)
         parent = task.window.control if task is not None else None
 
-        controller.edit_traits(view=self_tests_view, parent=parent)
+        self.plugin.controller.open_panel(parent)
 
 
 def self_tests_group_factory(plugin):

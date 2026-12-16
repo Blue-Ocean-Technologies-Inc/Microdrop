@@ -41,12 +41,18 @@ class RecordingPublisher:
 
 @pytest.fixture
 def publishers(monkeypatch):
-    from ..consts import SelfTestRunRequest
+    """Record what goes to the contract's publishers, which the provider
+    hands to the controller."""
+    from ..consts import (
+        SelfTestRunRequest,
+        self_test_abort_publisher,
+        self_test_run_publisher,
+    )
 
     run = RecordingPublisher(SelfTestRunRequest)
     abort = RecordingPublisher(SelfTestAbortRequest)
-    monkeypatch.setattr(self_tests_controller, "self_test_run_publisher", run)
-    monkeypatch.setattr(self_tests_controller, "self_test_abort_publisher", abort)
+    monkeypatch.setattr(self_test_run_publisher, "publish", run.publish)
+    monkeypatch.setattr(self_test_abort_publisher, "publish", abort.publish)
 
     return run, abort
 
