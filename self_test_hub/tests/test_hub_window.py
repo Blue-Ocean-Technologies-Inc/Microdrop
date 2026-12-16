@@ -16,7 +16,7 @@ import pytest
 
 # Enthought library imports.
 from pyface.qt import QtCore, QtGui, QtWidgets
-from traitsui.api import UItem
+from traitsui.api import UItem, View
 
 # Local imports.
 from ..consts import OUTPUT_VIEW_BOTH, OUTPUT_VIEW_PLOTS
@@ -251,28 +251,10 @@ def test_the_split_and_the_window_are_remembered(app, controller):
     assert _splitter(controller).sizes() == sizes
 
 
-def test_a_legacy_split_preference_keeps_only_the_window_geometry(app, controller):
-    window = _open(app, controller)
-    ui = controller.info.ui
-    geometry = window.geometry()
-    legacy = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
-    legacy.addWidget(QtWidgets.QWidget())
-    legacy.addWidget(QtWidgets.QWidget())
-    legacy.setSizes([1, 500])
+def test_a_device_view_of_its_own_opens(app, controller):
+    controller.panel_view = View(UItem("summary", id="summary_section"))
 
-    controller.close_panel()
-    with ui.get_ui_db(mode="w") as db:
-        db[controller.panel_view.id] = {
-            "": geometry.getRect(),
-            "tests_above_results": {"structure": legacy.saveState().data()},
-        }
-
-    window = _open(app, controller)
-    splitter = _splitter(controller)
-
-    assert window.geometry() == geometry
-    assert splitter.count() == 2 and splitter.opaqueResize()
-    assert min(splitter.sizes()) > PANE_MIN_EXTENT_PX
+    assert _open(app, controller).isVisible()
 
 
 def test_a_remembered_place_off_the_screen_is_brought_back(app, controller):

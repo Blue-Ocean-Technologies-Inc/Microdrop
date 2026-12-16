@@ -57,7 +57,11 @@ ABANDON_RESYNC_DELAY_S = 1.5
 #: The largest part of the screen's width and height a first opening takes.
 PANEL_MAX_SCREEN_FRACTION = 0.85
 
+#: The least height or width (px) a divider leaves a pane.
 PANE_MIN_EXTENT_PX = 72
+
+#: Divider thickness (px). TraitsUI restores it with a saved position, so a
+#: new value needs new split ids.
 SPLITTER_HANDLE_WIDTH_PX = 6
 SPLITTER_STYLE = f"""
 QSplitter::handle {{ background-color: {SECONDARY_COLOR}; }}
@@ -174,11 +178,18 @@ class BaseSelfTestHubController(Controller):
         from ..views.hub_view import SECTION_ID_SUFFIX
 
         for name, editor in info.trait_get().items():
-            if name.endswith(SECTION_ID_SUFFIX):
-                layout = editor.control.layout()
-                margins = layout.contentsMargins()
-                margins.setTop(0)
-                layout.setContentsMargins(margins)
+            if not name.endswith(SECTION_ID_SUFFIX):
+                continue
+
+            layout = editor.control.layout()
+
+            # A device's own view may give such an id to a bare widget.
+            if layout is None:
+                continue
+
+            margins = layout.contentsMargins()
+            margins.setTop(0)
+            layout.setContentsMargins(margins)
 
     def closed(self, info, is_ok):
         self._stop_polling()
