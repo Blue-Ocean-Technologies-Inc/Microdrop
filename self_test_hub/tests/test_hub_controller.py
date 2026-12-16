@@ -87,22 +87,6 @@ def test_abort_stops_whatever_runs(controller):
     assert model.aborting
 
 
-def test_a_report_without_formats_is_not_saved(controller, monkeypatch, caplog):
-    dialogs = []
-    monkeypatch.setattr(
-        hub_controller, "file_dialog", lambda **options: dialogs.append(options)
-    )
-    controller.model.provider.report_formats = []
-
-    with caplog.at_level(logging.ERROR, logger=hub_controller.__name__):
-        # Called directly: Traits would swallow an observer's exception.
-        controller._save_report(None)
-
-    assert dialogs == []
-    assert "report_formats" in caplog.text
-    assert controller.model.outputs.report_status.startswith("Not saved")
-
-
 def test_a_missing_panel_view_opens_the_shared_one(controller, monkeypatch, caplog):
     shared_view = View()
     opened = []

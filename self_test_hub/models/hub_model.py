@@ -36,9 +36,12 @@ from ..consts import (
     OUTPUT_VIEW_BOTH,
     OUTPUT_VIEW_PLOTS,
     OUTPUT_VIEW_REPORT,
+    BaseSelfTestFinished,
 )
 from ..interfaces.i_self_test_provider import ISelfTestProvider
+from .history_model import SelfTestHistory
 from .preflight_model import BasePreflightModel
+from .run_history import comparison_markdown, load_run, run_date
 from .run_outputs import BaseSelfTestRunOutputs
 from .self_test_parameters import BaseSelfTestParameters
 from .self_test_row import BaseSelfTestRow
@@ -71,7 +74,6 @@ class BaseSelfTestHubModel(HasTraits):
     run_selected_button = Button("Run selected")
     run_all_button = Button("Run all")
     abort_button = Button("Abort self-test")
-    save_report_button = Button("Save report")
 
     #: Tests waiting on the pre-flight check; empty when none is pending.
     pending_tests = List(Str)
@@ -148,7 +150,15 @@ class BaseSelfTestHubModel(HasTraits):
     #: The pre-flight check is showing.
     preflight_pending = Property(Bool, observe="pending_tests.items")
 
-    can_save_report = Property(Bool, observe="outputs.report_markdown, running")
+    #: Saved run folders and their selection, independent of device state.
+    history = Instance(SelfTestHistory)
+
+    #: Report and plots currently shown, live when there is no history selection.
+    shown_outputs = Instance(BaseSelfTestRunOutputs)
+
+    showing_run = Str()
+    showing_comparison = Bool()
+    show_history = Bool(False)
 
     def traits_init(self):
         """Refuse a device that supplies no provider."""
@@ -167,6 +177,68 @@ class BaseSelfTestHubModel(HasTraits):
     def _outputs_default(self):
         return BaseSelfTestRunOutputs(provider=self.provider)
 
+    def _history_default(self):
+        return SelfTestHistory(device_folder=self.provider.history_device_folder)
+
+    def _shown_outputs_default(self):
+        return self.outputs
+
+    @observe("history:selected.items")
+    def _show_selected_runs(self, event):
+        if not self.idle:
+            return
+
+        self._reset_shown_outputs()
+        selected = self.history.selected
+
+        if not selected:
+            return
+
+        try:
+            runs = [load_run(row.folder) for row in selected]
+            preview = type(self.outputs)(provider=self.provider)
+
+            if len(runs) == 1:
+                run = runs[0]
+                partial = " (partial)" if run.partial else ""
+
+                if run.run_id == self.run_id:
+                    # The live outputs: a later calibration save updates them.
+                    preview = self.outputs
+
+                else:
+                    preview.load_results(run.results)
+                    preview.restore_archive_state(run.device_state)
+
+                self.showing_run = f"Showing the run of {run_date(run)}{partial}"
+
+            else:
+                titles = {row.name: row.title for row in self.rows}
+                preview.report_markdown = comparison_markdown(runs, titles)
+                self.showing_run = f"Comparing {len(runs)} runs"
+                self.showing_comparison = True
+
+            self.shown_outputs = preview
+
+        except Exception as exc:
+            logger.warning(f"Could not open self-test history selection: {exc}")
+            self.shown_outputs = type(self.outputs)(provider=self.provider)
+            self.showing_run = f"Could not open the selected run: {exc}"
+
+    @observe("outputs:amended")
+    def _archive_amended_outputs(self, event):
+        if not self.running:
+            self.history.amend(self.outputs)
+
+    def _reset_shown_outputs(self):
+        self.shown_outputs = self.outputs
+        self.showing_run = ""
+        self.showing_comparison = False
+
+    def _show_live_run(self):
+        self.history.selected = []
+        self._reset_shown_outputs()
+
     @observe("running")
     def _unfold_run_controls(self, event):
         if event.new:
@@ -177,9 +249,6 @@ class BaseSelfTestHubModel(HasTraits):
 
     def _get_preflight_pending(self):
         return bool(self.pending_tests)
-
-    def _get_can_save_report(self):
-        return bool(self.outputs.report_markdown) and not self.running
 
     def _get_has_report_status(self):
         return bool(self.outputs.report_status)
@@ -247,6 +316,8 @@ class BaseSelfTestHubModel(HasTraits):
             **self.preflight.run_request_fields(),
         }
 
+        self._show_live_run()
+        self.history.begin(request)
         self.run_id = request["run_id"]
         self.running = True
         self.run_acknowledged = False
@@ -318,6 +389,7 @@ class BaseSelfTestHubModel(HasTraits):
         if self._row(result.name) is not None:
             self._row(result.name).show_result(result)
 
+        self.history.add_result(result)
         self.outputs.add_result(result)
 
     def apply_finished(self, finished):
@@ -334,6 +406,7 @@ class BaseSelfTestHubModel(HasTraits):
         if finished.refused_reason:
             self.summary = f"Self-test not started: {finished.refused_reason}"
             self.step_text = ""
+            self.history.complete(finished, self.summary, self.outputs)
 
             return
 
@@ -357,6 +430,7 @@ class BaseSelfTestHubModel(HasTraits):
         self.summary = f"{head} -- {outcomes} ({restore})" if outcomes else head
         self.step_text = f"Finished: {restore}"
         logger.info(f"Self-test run {finished.run_id}: {self.summary}")
+        self.history.complete(finished, self.summary, self.outputs)
 
     def apply_preflight(self, reply):
         """Take the device's preflight reply: the checklist, the device's
@@ -379,10 +453,8 @@ class BaseSelfTestHubModel(HasTraits):
             self.aborting = False
             self.summary = "Self-test ended without its final report (see the log)"
             self._mark_unfinished_rows()
-
-    # ------------------------------------------------------------------ #
-    # Device hooks                                                         #
-    # ------------------------------------------------------------------ #
+            lost = BaseSelfTestFinished(run_id=self.run_id, error="No final report")
+            self.history.complete(lost, self.summary, self.outputs)
 
     def _take_device_state(self, message):
         """Take the hub state a device adds to its preflight and finished
@@ -391,16 +463,20 @@ class BaseSelfTestHubModel(HasTraits):
     def _reset_for_run(self):
         """Clear what a device shows of the last run; nothing by default."""
 
-    # ------------------------------------------------------------------ #
-    # Helpers                                                              #
-    # ------------------------------------------------------------------ #
-
     def _row(self, name):
         return next((row for row in self.rows if row.name == name), None)
 
     def _adopt_run(self, run_id):
         """Track a run this model did not start, or lost track of."""
         logger.info(f"Self-test hub resynced to the backend's run {run_id}")
+        self._show_live_run()
+
+        if self.run_id != run_id:
+            self.history.begin()
+            self.outputs.clear()
+            self._reset_for_run()
+            self._mark_unfinished_rows()
+
         self.run_id = run_id
         self.running = True
         self.aborting = False

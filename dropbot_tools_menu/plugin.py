@@ -123,7 +123,7 @@ class DropbotToolsMenuPlugin(Plugin):
 
         self.self_tests_model = DropbotSelfTestHubModel()
         self.self_tests_controller = DropbotSelfTestHubController(
-            model=self.self_tests_model
+            model=self.self_tests_model, application=self.application
         )
         self.self_tests_message_handler = DropbotSelfTestsMessageHandler(
             model=self.self_tests_model

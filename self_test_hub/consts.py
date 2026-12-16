@@ -178,3 +178,17 @@ class BaseSelfTestFinished(BaseModel):
     verdicts: dict[str, bool | None] = {}
     #: The backend folder holding this run's JSON files (reference only).
     directory: str = ""
+
+
+#: Frontend self-test history storage.
+HISTORY_DIRECTORY = "Self-Tests"
+HISTORY_FILENAME = "run.json"
+HISTORY_SCHEMA_VERSION = 1
+HISTORY_FOLDER_FORMAT = "%Y_%m_%d-%H_%M_%S"
+HISTORY_DATE_FORMAT = "%Y-%m-%d %H:%M"
+HISTORY_REPORT_STEM = "report"
+HISTORY_TRASH_PACKAGE = "send2trash"
+HISTORY_TRASH_FEATURE = "Delete self-test runs"
+HISTORY_TABLE_HEIGHT_PX = 170
+#: Enough of a device's id to tell two apart; the tooltip has all of it.
+HISTORY_DEVICE_ID_LENGTH = 8

@@ -35,7 +35,13 @@ from traitsui.api import (
 
 # Microdrop style imports.
 from microdrop_style.colors import ERROR_COLOR
-from microdrop_style.icons.icons import ICON_DESELECT, ICON_SAVE, ICON_SELECT_All
+from microdrop_style.icons.icons import (
+    ICON_DELETE,
+    ICON_DESCRIPTION,
+    ICON_DESELECT,
+    ICON_FOLDER_OPEN,
+    ICON_SELECT_All,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.markdown_browser_editor import MarkdownBrowserEditor
@@ -47,7 +53,12 @@ from microdrop_utils.traitsui_qt_helpers import (
 )
 
 # Local imports.
-from ..consts import OUTPUT_VIEW_BOTH, OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_REPORT
+from ..consts import (
+    HISTORY_TABLE_HEIGHT_PX,
+    OUTPUT_VIEW_BOTH,
+    OUTPUT_VIEW_PLOTS,
+    OUTPUT_VIEW_REPORT,
+)
 from .plot_view import plot_view
 from .preflight_view import preflight_view as default_preflight_view
 
@@ -85,7 +96,6 @@ def build_self_tests_view(
     title="Self Tests",
     intro="",
     abort_tooltip="Stop the running test at its next step",
-    save_report_tooltip="Save the report of the last run",
     row_columns=(),
     parameters_group=None,
     run_buttons=(),
@@ -106,8 +116,8 @@ def build_self_tests_view(
         The window title.
     intro : str
         The text of the Instructions section; empty for no section.
-    abort_tooltip, save_report_tooltip : str
-        What Abort and Save report do on this device.
+    abort_tooltip : str
+        What Abort does on this device.
     row_columns : sequence of table columns
         Shown after the test's title; they name traits of the device's rows.
     parameters_group : Group or None
@@ -132,7 +142,7 @@ def build_self_tests_view(
     controls = _controls_pane(
         parameters_group,
         _run_buttons(abort_tooltip, run_buttons),
-        _results_options(save_report_tooltip),
+        _results_options(),
         preflight_view,
         _collapsible_section("show_setup", setup_label, setup_group),
         footer,
@@ -149,7 +159,7 @@ def build_self_tests_view(
                     controls,
                     id=TESTS_CONTROLS_SPLIT_ID,
                 ),
-                _results_pane(),
+                VGroup(_run_log_text("showing_run"), _results_pane()),
                 id=RESULTS_SPLIT_ID,
             ),
         ),
@@ -194,6 +204,7 @@ def _tests_pane(row_columns):
         ),
         UItem(
             "rows",
+            id="tests_table",
             editor=_tests_table(row_columns),
             enabled_when="idle",
             resizable=True,
@@ -226,6 +237,7 @@ def _controls_pane(
         ),
         *setup_section,
         *_collapsible_section("show_results_options", "Results", results_options),
+        *_collapsible_section("show_history", "History", _history_controls()),
         *_collapsible_section("show_footer", footer_label, footer),
         VGroup(Spring()),
         scrollable=True,
@@ -254,6 +266,64 @@ def _tests_table(row_columns):
         deletable=False,
         show_toolbar=False,
         auto_size=True,
+    )
+
+
+class HistoryColumn(ObjectColumn):
+    def get_tooltip(self, object):
+        return object.tooltip
+
+
+def _history_controls():
+    return VGroup(
+        HGroup(
+            UItem(
+                "object.history.delete_button",
+                editor=IconButtonEditor(
+                    glyph=ICON_DELETE, tooltip="Delete selected runs"
+                ),
+                enabled_when="idle and object.history.has_selection",
+            ),
+            UItem(
+                "object.history.report_button",
+                editor=IconButtonEditor(
+                    glyph=ICON_DESCRIPTION,
+                    tooltip="Create and open the selected run's HTML report",
+                ),
+                enabled_when="idle and object.history.has_single_selection",
+            ),
+            UItem(
+                "object.history.open_button",
+                editor=IconButtonEditor(
+                    glyph=ICON_FOLDER_OPEN, tooltip="Open history folder"
+                ),
+                enabled_when="idle",
+            ),
+        ),
+        UItem(
+            "object.history.rows",
+            id="history_table",
+            editor=TableEditor(
+                columns=[
+                    HistoryColumn(name="date", label="Date", width=150),
+                    HistoryColumn(name="outcome", label="Result", width=75),
+                    HistoryColumn(name="tests", label="Tests", width=110),
+                    HistoryColumn(name="duration", label="Duration", width=70),
+                    HistoryColumn(
+                        name="device", label="Board ID", resize_mode="stretch"
+                    ),
+                ],
+                selected="object.history.selected",
+                selection_mode="rows",
+                editable=False,
+                sortable=False,
+                deletable=False,
+                show_toolbar=False,
+            ),
+            height=-HISTORY_TABLE_HEIGHT_PX,
+            resizable=False,
+            enabled_when="idle",
+        ),
     )
 
 
@@ -297,8 +367,8 @@ def _run_log_text(name):
     )
 
 
-def _results_options(save_report_tooltip):
-    """The Report / Plots / Both switch and the report save, its status below."""
+def _results_options():
+    """Show output options and save status."""
     return VGroup(
         HGroup(
             UItem(
@@ -308,11 +378,6 @@ def _results_options(save_report_tooltip):
                     values=[OUTPUT_VIEW_REPORT, OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_BOTH],
                     cols=3,
                 ),
-            ),
-            UItem(
-                "save_report_button",
-                editor=IconButtonEditor(glyph=ICON_SAVE, tooltip=save_report_tooltip),
-                enabled_when="can_save_report",
             ),
         ),
         # In a row of its own, a springy label takes the width, not the height.
@@ -333,28 +398,31 @@ def _results_pane():
     return VSplit(
         VGroup(
             UItem(
-                "object.outputs.display_markdown",
+                "object.shown_outputs.display_markdown",
+                id="shown_report",
                 editor=MarkdownBrowserEditor(min_height=0),
                 resizable=True,
                 springy=True,
             ),
-            visible_when=f"output_view != {OUTPUT_VIEW_PLOTS!r}",
+            visible_when=f"showing_comparison or output_view != {OUTPUT_VIEW_PLOTS!r}",
         ),
         VGroup(
             UItem(
-                "object.outputs.plots",
+                "object.shown_outputs.plots",
                 resizable=True,
                 springy=True,
                 style="custom",
                 editor=ListEditor(
                     use_notebook=True,
                     page_name=".title",
-                    selected="selected_plot",
+                    selected="object.shown_outputs.selected_plot",
                     view=plot_view,
                     deletable=False,
                 ),
             ),
-            visible_when=f"output_view != {OUTPUT_VIEW_REPORT!r}",
+            visible_when=(
+                f"not showing_comparison and output_view != {OUTPUT_VIEW_REPORT!r}"
+            ),
             scrollable=True,
             style_sheet=FRAMELESS_SCROLL_STYLE,
         ),

@@ -158,8 +158,6 @@ def build_portable_self_tests_view(
             "Cleanup: the pads go back to where they were and the HV is left off."
         ),
         abort_tooltip="Abort between steps: HV off, pads back to where they were",
-        save_report_tooltip="HTML report (figures embedded, raw-data JSON beside "
-        "it), or Markdown for a .md name",
         row_columns=[pads_column],
         parameters_group=parameters_group,
         run_buttons=[diagnostics_button],

@@ -11,11 +11,15 @@
 """The hub model's run tracking: run_id filtering, the run lifecycle, the
 preflight resync and the backend-owned unsaved calibration."""
 
+# Standard library imports.
+from shutil import rmtree
+
 # Third-party imports.
 import pytest
 
 # Microdrop package imports.
 from self_test_hub.consts import (
+    HISTORY_FILENAME,
     OUTCOME_FAIL,
     OUTCOME_NOT_RUN,
     OUTCOME_PASS,
@@ -24,6 +28,7 @@ from self_test_hub.consts import (
     OUTPUT_VIEW_PLOTS,
     OUTPUT_VIEW_REPORT,
 )
+from self_test_hub.models.run_history import load_run
 
 # Local imports.
 from ..consts import (
@@ -53,8 +58,11 @@ SHORTS_TEST = "test_shorts"
 
 
 @pytest.fixture
-def model():
-    return SelfTestHubModel()
+def model(tmp_path):
+    model = SelfTestHubModel()
+    model.history.root_override = tmp_path
+
+    return model
 
 
 def _start(model, tests, board_detected=True):
@@ -189,7 +197,7 @@ def test_a_run_goes_through_progress_result_and_finished(model):
     assert not model.running
     assert model.summary.startswith("Self-test FAILED")
     assert model._row(VOLTAGE_TEST).outcome == OUTCOME_NOT_RUN
-    assert model.can_save_calibration and model.can_save_report
+    assert model.can_save_calibration and model.outputs.report_markdown
 
 
 def test_progress_text_spans_the_whole_run(model):
@@ -436,3 +444,88 @@ def test_a_new_run_clears_the_diagnostics(model):
     _start(model, [SHORTS_TEST])
 
     assert model.outputs.display_markdown == ""
+
+
+def test_viewing_an_old_run_leaves_calibration_save_and_diagnostics_live(model):
+    run_id = _start(model, [CHANNELS_TEST])["run_id"]
+    old_result = _result(run_id, name=CHANNELS_TEST)
+    old_result.result["tare_capture"] = {"saved": False}
+    model.apply_result(old_result)
+    model.apply_finished(SelfTestFinished(run_id=run_id))
+    old = model.history.selected[0]
+
+    run_id = _start(model, [CHANNELS_TEST])["run_id"]
+    live_result = _result(run_id, name=CHANNELS_TEST)
+    live_result.result["tare_capture"] = {"saved": False}
+    model.apply_result(live_result)
+    model.apply_finished(SelfTestFinished(run_id=run_id, unsaved=[UNSAVED_TARE]))
+    model.history.selected = [old]
+    preview = model.shown_outputs
+
+    assert model.can_save_calibration
+    model.apply_calibration_saved(SelfTestCalibrationSaved(tare_ok=True))
+    model.apply_diag_info(SelfTestDiagInfo(text="Live board diagnostics"))
+
+    assert preview is model.shown_outputs
+    assert not preview.results[CHANNELS_TEST]["tare_capture"]["saved"]
+    assert model.outputs.results[CHANNELS_TEST]["tare_capture"]["saved"]
+    assert "Live board diagnostics" not in preview.display_markdown
+    assert "Live board diagnostics" in model.outputs.display_markdown
+    assert not model.can_save_calibration
+
+
+def test_diagnostics_and_calibration_save_survive_reopening(model):
+    run_id = _start(model, [CHANNELS_TEST])["run_id"]
+    result = _result(run_id, name=CHANNELS_TEST)
+    result.result["tare_capture"] = {"saved": False}
+    model.apply_result(result)
+    model.apply_finished(SelfTestFinished(run_id=run_id, unsaved=[UNSAVED_TARE]))
+    (row,) = model.history.selected
+    path = row.folder / HISTORY_FILENAME
+    original = path.read_bytes()
+
+    model.request_diagnostics()
+
+    assert not model.history.selected
+    assert model.shown_outputs is model.outputs
+    assert path.read_bytes() == original
+
+    model.apply_diag_info(SelfTestDiagInfo(text="Archived board diagnostics"))
+    model.history.selected = [row]
+    model.apply_calibration_saved(SelfTestCalibrationSaved(tare_ok=True))
+    amended = path.read_bytes()
+
+    assert model.history.rows[0] is row
+    assert model.history.selected[0] is row
+    assert load_run(row.folder).results[0].result["tare_capture"] == {"saved": False}
+
+    reopened = SelfTestHubModel()
+    reopened.history.root_override = model.history.root()
+    reopened.history.refresh()
+    reopened.history.selected = list(reopened.history.rows)
+
+    assert "Archived board diagnostics" in reopened.shown_outputs.display_markdown
+    assert reopened.shown_outputs.results[CHANNELS_TEST]["tare_capture"]["saved"]
+    assert path.read_bytes() == amended
+
+
+def test_amending_a_deleted_run_does_not_recreate_it(model):
+    run_id = _start(model, [SHORTS_TEST])["run_id"]
+    model.apply_result(_result(run_id))
+    model.apply_finished(SelfTestFinished(run_id=run_id))
+    (row,) = model.history.rows
+    rmtree(row.folder)
+
+    model.request_diagnostics()
+    model.apply_diag_info(SelfTestDiagInfo(text="After deletion"))
+
+    assert "After deletion" in model.outputs.display_markdown
+    assert list(model.history.root().iterdir()) == []
+
+
+def test_diagnostics_without_a_captured_run_only_update_the_display(model):
+    model.request_diagnostics()
+    model.apply_diag_info(SelfTestDiagInfo(text="No captured run"))
+
+    assert "No captured run" in model.outputs.display_markdown
+    assert list(model.history.root().iterdir()) == []

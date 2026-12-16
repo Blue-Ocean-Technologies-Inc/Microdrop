@@ -34,6 +34,7 @@ from .consts import (
     CALIBRATION_TEST,
     CHANNELS_TEST,
     DEFAULT_PLOT_VIEW,
+    HISTORY_DEVICE_FOLDER,
     INFO_TESTS,
     MARKDOWN_REPORT_SUFFIXES,
     PADS_LABELS,
@@ -58,6 +59,8 @@ class PortableSelfTestProvider(HasTraits):
 
     #: Asks the portable backend for a SelfTestPreflight.
     preflight_read_topic = Str(SELF_TEST_PREFLIGHT_READ)
+
+    history_device_folder = Str(HISTORY_DEVICE_FOLDER)
 
     #: The vendor's two reports; HTML, the default, has the raw data beside it.
     report_formats = List(
@@ -93,6 +96,12 @@ class PortableSelfTestProvider(HasTraits):
             )
             for name in self_test.ALL_TESTS + self_test.HEALTH_TESTS
         ]
+
+    def history_device_id(self, results):
+        board = results.get("system_info", {}).get("signal board")
+        uuid = board.get("uuid") if isinstance(board, dict) else None
+
+        return str(uuid) if uuid else ""
 
     def plot_view_labels(self, name):
         return PLOT_VIEW_LABELS.get(name, {})

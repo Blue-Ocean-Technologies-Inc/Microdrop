@@ -19,7 +19,13 @@ from pyface.qt import QtCore, QtGui, QtWidgets
 from traitsui.api import UItem, View
 
 # Local imports.
-from ..consts import OUTPUT_VIEW_BOTH, OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_REPORT
+from ..consts import (
+    OUTPUT_VIEW_BOTH,
+    OUTPUT_VIEW_PLOTS,
+    OUTPUT_VIEW_REPORT,
+    BaseSelfTestFinished,
+    SelfTestResult,
+)
 from ..controllers import hub_controller
 from ..controllers.hub_controller import (
     PANE_MIN_EXTENT_PX,
@@ -34,7 +40,7 @@ from ..views.hub_view import (
     TESTS_CONTROLS_SPLIT_ID,
     build_self_tests_view,
 )
-from .fake_provider import FakeSelfTestProvider
+from .fake_provider import PLAIN_TEST, FakeSelfTestProvider
 
 
 @pytest.fixture
@@ -55,6 +61,8 @@ def controller(app, monkeypatch, tmp_path):
         ),
     )
 
+    controller.model.history.root_override = tmp_path / "history"
+
     yield controller
 
     controller.close_panel()
@@ -73,7 +81,7 @@ def _splitter(controller, split_id=TESTS_CONTROLS_SPLIT_ID):
 
 
 def _table(controller):
-    (editor,) = controller.info.ui.get_editors("rows")
+    editor = controller.info.tests_table
 
     return editor.control
 
@@ -303,3 +311,50 @@ def test_a_remembered_place_off_the_screen_is_brought_back(app, controller):
 
     assert window.screen().availableGeometry().contains(window.frameGeometry())
     assert window.size() == size
+
+
+def test_history_selects_and_displays_the_finished_run_and_comparison(app, controller):
+    _open(app, controller)
+    model = controller.model
+    model.show_history = True
+
+    for title in ("Earlier test", "Latest test"):
+        model.request_preflight([PLAIN_TEST])
+        model.start_run()
+        model.apply_result(
+            SelfTestResult(run_id=model.run_id, name=PLAIN_TEST, title=title)
+        )
+        model.apply_finished(BaseSelfTestFinished(run_id=model.run_id))
+
+    app.processEvents()
+    history = controller.info.history_table.table_view
+    browser = controller.info.shown_report.control
+    assert [index.row() for index in history.selectionModel().selectedRows()] == [0]
+    assert "Latest test" in browser.toPlainText()
+
+    select_row = QtCore.QItemSelectionModel.SelectionFlag
+    selection = history.selectionModel()
+    earlier = history.model().index(1, 0)
+    selection.select(earlier, select_row.ClearAndSelect | select_row.Rows)
+    app.processEvents()
+
+    assert "Earlier test" in browser.toPlainText()
+
+    latest = history.model().index(0, 0)
+    selection.select(latest, select_row.Select | select_row.Rows)
+    model.output_view = OUTPUT_VIEW_PLOTS
+    app.processEvents()
+
+    assert model.showing_comparison
+    assert browser.isVisible()
+    assert "Done" in browser.toPlainText()
+    assert _splitter(controller, REPORT_PLOTS_SPLIT_ID).sizes()[1] == 0
+
+    model.request_preflight([PLAIN_TEST])
+    app.processEvents()
+    assert not history.isEnabled()
+
+    model.start_run()
+    app.processEvents()
+    assert not model.history.selected
+    assert not browser.toPlainText().strip()

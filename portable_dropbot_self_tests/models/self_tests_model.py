@@ -94,6 +94,7 @@ class SelfTestHubModel(BaseSelfTestHubModel):
 
     def request_diagnostics(self):
         """Show the Report with a diagnostics read in flight."""
+        self._show_live_run()
         self.show_report()
         self.outputs.show_diagnostics(None)
 

@@ -69,7 +69,7 @@ def test_the_view_without_slots_fits_the_base_model():
 
     names = _names(build_self_tests_view())
 
-    assert "outputs.display_markdown" in names
+    assert "shown_outputs.display_markdown" in names
     assert [name for name in names if not _has_trait(model, name)] == []
 
 
@@ -99,7 +99,7 @@ def test_the_slots_sit_between_the_shared_items():
         footer=UItem("device_footer"),
     )
 
-    assert _names(view)[:20] == [
+    assert _names(view)[:24] == [
         "summary",
         "progress",
         "step_text",
@@ -116,8 +116,12 @@ def test_the_slots_sit_between_the_shared_items():
         "preflight",
         "show_results_options",
         "output_view",
-        "save_report_button",
         "outputs.report_status",
+        "show_history",
+        "history.delete_button",
+        "history.report_button",
+        "history.open_button",
+        "history.rows",
         "show_footer",
         "device_footer",
     ]
@@ -153,12 +157,12 @@ def test_the_results_sit_right_of_the_tests_and_controls():
     tests, controls = left.content
 
     assert isinstance(outer, HSplit) and isinstance(left, VSplit)
-    assert outer.content == [left, results]
+    assert outer.content[0] is left and results in outer.content[1].content
     assert len({outer.id, left.id, results.id} - {""}) == 3
     assert _names(view)[:2] == ["show_instructions", "summary"]
     assert _names(tests) == ["select_all_button", "deselect_all_button", "rows"]
     assert "preflight" in _names(controls) and controls.scrollable
-    assert _names(results) == ["outputs.display_markdown", "outputs.plots"]
+    assert _names(results) == ["shown_outputs.display_markdown", "shown_outputs.plots"]
 
 
 def test_each_view_has_its_own_items():
