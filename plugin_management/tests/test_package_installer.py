@@ -175,8 +175,41 @@ def test_run_keeps_install_error_for_non_private_host_401_403(tmp_path, monkeypa
             package_installer._run(["install"], cwd=tmp_path)
 
         assert not isinstance(excinfo.value, ChannelAccessError)
+        assert str(excinfo.value).startswith("pixi install failed (HTTP 403): ")
         assert "403 Forbidden" in str(excinfo.value)
         assert "Manage Plugins > Install" not in str(excinfo.value)
+
+
+def test_run_install_failure_carries_redacted_solver_output(tmp_path, monkeypatch):
+    auth_file = tmp_path / "secret_auth_dir" / "auth.json"
+    auth_file.parent.mkdir()
+    auth_file.write_text(
+        json.dumps({"prefix.dev": {"BearerToken": "tok_top_secret"}}),
+        encoding="utf-8",
+    )
+    stderr = (
+        "Cannot solve the request because of: foo >=2 cannot be installed "
+        "(Authorization: Bearer tok_top_secret, https://u:p@prefix.dev/lab)"
+    )
+
+    monkeypatch.setattr(package_installer, "pixi_executable", lambda: "pixi")
+    monkeypatch.setattr(
+        package_installer.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(returncode=1, stdout="", stderr=stderr),
+    )
+
+    with pytest.raises(InstallError) as excinfo:
+        package_installer._run(
+            ["install"], cwd=tmp_path, env={"RATTLER_AUTH_FILE": str(auth_file)}
+        )
+
+    message = str(excinfo.value)
+
+    assert message.startswith("pixi install failed (exit 1): ")
+    assert "foo >=2 cannot be installed" in message
+    assert "tok_top_secret" not in message
+    assert "u:p@" not in message
 
 
 def test_run_access_error_names_the_refusing_private_channel(tmp_path, monkeypatch):
@@ -1132,9 +1165,7 @@ def test_ensure_channel_registered_records_added_channel(tmp_path, monkeypatch):
     assert channels.plugin_channels_preferences().channels_added_to_manifest == [LAB]
 
 
-def test_run_redacts_secrets_and_temp_auth_path_before_logging(
-    tmp_path, monkeypatch, caplog
-):
+def test_run_does_not_log_pixi_output(tmp_path, monkeypatch, caplog):
     auth_dir = tmp_path / "secret_auth_dir"
     auth_dir.mkdir()
     auth_file = auth_dir / "auth.json"
@@ -1168,7 +1199,8 @@ def test_run_redacts_secrets_and_temp_auth_path_before_logging(
     assert str(auth_file) not in caplog.text
     assert "secret_auth_dir" not in caplog.text
     assert "u:p@" not in caplog.text
-    assert "***" in caplog.text
+    assert "pixi search refused access (HTTP 401)" in caplog.text
+    assert "repodata.json" not in caplog.text
 
 
 def test_channel_removal_preserves_browse_tab_added_during_pixi_call(

@@ -117,7 +117,8 @@ def test_login_failure_never_exposes_the_token(fake_pixi, caplog):
             channel_auth.sign_in_to_channel(LAB, "s3cret")
 
     assert "s3cret" not in str(excinfo.value)
-    assert channel_auth.REDACTED in str(excinfo.value)
+    assert str(excinfo.value) == "pixi auth login for prefix.dev failed (exit 1)"
+    assert "bad token" not in caplog.text
     assert "s3cret" not in caplog.text
 
 
@@ -140,8 +141,10 @@ def test_browser_sign_in_runs_the_oauth_auth_code_flow_with_a_timeout(fake_popen
 def test_browser_sign_in_failure_raises(fake_popen):
     fake_popen.proc = _FakePopen(returncode=1, stderr="denied")
 
-    with pytest.raises(InstallError, match="denied"):
+    with pytest.raises(InstallError, match=r"pixi auth login .*\(exit 1\)") as excinfo:
         channel_auth.sign_in_to_channel_with_browser(LAB)
+
+    assert "denied" not in str(excinfo.value)
 
 
 def test_browser_sign_in_timeout_kills_and_raises(fake_popen):
@@ -199,7 +202,8 @@ def test_sign_out_failure_is_only_a_warning(fake_pixi, caplog):
         channel_auth.sign_out_of_channel(LAB)
 
     assert fake_pixi.calls[0][0][1:] == ["auth", "logout", "prefix.dev"]
-    assert "no entry" in caplog.text
+    assert "pixi auth logout for prefix.dev failed (exit 1)" in caplog.text
+    assert "no entry" not in caplog.text
 
 
 def test_verify_and_sign_in_checks_in_temp_file_before_saving(fake_pixi):

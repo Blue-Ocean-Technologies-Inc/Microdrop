@@ -37,6 +37,7 @@ from plugin_management.consts import (
 # Microdrop utils imports.
 from microdrop_utils.plugin_sources import (
     ProvenanceError,
+    channel_url_carries_credentials,
 )
 from microdrop_utils.plugin_sources import (
     installed_package_channels as _shared_installed_package_channels,
@@ -92,15 +93,11 @@ def pixi_executable():
     raise InstallError("pixi was found neither on PATH nor in ~/.pixi/bin")
 
 
-def _access_error_message(output, status, channel_url=None):
+def _access_error_message(status, channel_url):
     """User-facing message for a refused private-channel request, naming the
     channel and how to sign in again."""
-    host = (
-        channels.channel_host(channel_url)
-        if channel_url
-        else channels.channel_access_host(output)
-    )
-    name = channels.channel_name(channel_url) if channel_url else ""
+    host = channels.channel_host(channel_url)
+    name = channels.channel_name(channel_url)
 
     if host and name:
         return (
@@ -135,10 +132,11 @@ def _matching_private_channel(output, extra_channel_url=None):
     candidates = [
         url
         for url in known_channel_urls()
-        if channels.normalize_channel_url(url) != public
+        if not channel_url_carries_credentials(url)
+        and channels.normalize_channel_url(url) != public
     ]
 
-    if extra_channel_url:
+    if extra_channel_url and not channel_url_carries_credentials(extra_channel_url):
         normalized_extra = channels.normalize_channel_url(extra_channel_url)
 
         if normalized_extra != public and normalized_extra not in candidates:
@@ -170,7 +168,12 @@ def _matching_private_channel(output, extra_channel_url=None):
 
 def _not_found_message(channel_url):
     """User-facing message for a channel address that answered 404."""
-    return f"No channel found at {channel_url}. {CHANNEL_ADDRESS_HINT}"
+    if channel_url_carries_credentials(channel_url):
+        return f"No channel found at the supplied address. {CHANNEL_ADDRESS_HINT}"
+
+    url = channels.normalize_channel_url(channel_url)
+
+    return f"No channel found at {url}. {CHANNEL_ADDRESS_HINT}"
 
 
 #: Placeholder replacing redacted secrets and temporary auth paths in pixi output.
@@ -238,6 +241,10 @@ def _redact_output(text, env=None):
     return text
 
 
+class _ChannelAlreadyRegistered(InstallError):
+    """Pixi reported that the channel is already in the manifest."""
+
+
 def _run(args, *, cwd=None, env=None, channel_url=None):
     try:
         proc = subprocess.run(
@@ -248,11 +255,11 @@ def _run(args, *, cwd=None, env=None, channel_url=None):
             text=True,
         )
 
-    except OSError as e:
-        raise InstallError(f"`pixi {' '.join(args)}` could not run: {e}") from e
+    except OSError:
+        raise InstallError(f"pixi {args[0]} could not run") from None
 
     if proc.returncode != 0:
-        output = _redact_output(proc.stderr.strip() or proc.stdout.strip(), env=env)
+        output = proc.stderr.strip() or proc.stdout.strip()
         status = channels.channel_access_status(output)
 
         if status in (401, 403):
@@ -261,17 +268,26 @@ def _run(args, *, cwd=None, env=None, channel_url=None):
             )
 
             if matched_channel is not None:
-                logger.warning(
-                    f"`pixi {' '.join(args)}` refused access (HTTP {status}): {output}"
-                )
+                logger.warning(f"pixi {args[0]} refused access (HTTP {status})")
 
                 raise ChannelAccessError(
-                    _access_error_message(output, status, matched_channel), status
+                    _access_error_message(status, matched_channel), status
                 )
 
-        raise InstallError(
-            f"`pixi {' '.join(args)}` failed (exit {proc.returncode}): {output}"
-        )
+        if status == 404 and args[0] == "search" and channel_url:
+            raise ChannelNotFoundError(_not_found_message(channel_url))
+
+        if args[:3] == ["workspace", "channel", "add"] and "already" in output.lower():
+            raise _ChannelAlreadyRegistered(
+                f"pixi workspace channel add failed (exit {proc.returncode})"
+            )
+
+        detail = f"HTTP {status}" if status else f"exit {proc.returncode}"
+        redacted = _redact_output(output, env=env)
+
+        # The solver's own explanation is the only actionable detail of a
+        # failed install, so it reaches the dialog once scrubbed of secrets.
+        raise InstallError(f"pixi {args[0]} failed ({detail}): {redacted}")
 
     return proc
 
@@ -423,10 +439,7 @@ def _ensure_channel_registered(channel_url, cwd):
 
     try:
         _run(channel_add_arguments(channel_url), cwd=cwd)
-    except InstallError as e:
-        if "already" not in str(e).lower():
-            raise
-
+    except _ChannelAlreadyRegistered:
         return
 
     _record_channel_added_to_manifest(normalized)
@@ -586,8 +599,8 @@ def _parse_search_json(stdout: str) -> list[dict]:
         raise InstallError("no JSON object in pixi search output")
     try:
         data = json.loads(stdout[start:])
-    except ValueError as e:
-        raise InstallError(f"could not parse pixi search JSON: {e}") from e
+    except ValueError:
+        raise InstallError("could not parse pixi search JSON") from None
     packages = []
     for subdir_packages in data.values():
         if isinstance(subdir_packages, list):
@@ -603,20 +616,12 @@ def search_channel(
     list. Raises ChannelAccessError when the channel answered 401/403,
     ChannelNotFoundError when it answered 404, InstallError on any other
     subprocess or parse failure."""
-    try:
-        proc = _run(
-            ["search", "*", "-c", channel_url, "--json"],
-            cwd=cwd,
-            env=env,
-            channel_url=channel_url,
-        )
-    except ChannelAccessError:
-        raise
-    except InstallError as e:
-        if channels.channel_access_status(str(e)) == 404:
-            raise ChannelNotFoundError(_not_found_message(channel_url)) from e
-
-        raise
+    proc = _run(
+        ["search", "*", "-c", channel_url, "--json"],
+        cwd=cwd,
+        env=env,
+        channel_url=channel_url,
+    )
 
     packages = _parse_search_json(proc.stdout)
     channels.channel_index_file(channel_url).write_text(
