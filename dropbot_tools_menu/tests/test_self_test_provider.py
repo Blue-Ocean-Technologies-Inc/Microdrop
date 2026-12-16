@@ -194,6 +194,7 @@ def test_the_driver_writes_the_html_report(provider, results, tmp_path):
 
     page = target.read_text(encoding="utf-8")
 
+    assert pyplot.get_fignums() == []
     assert page.count("data:image/png;base64") == len(provider.plottable_tests)
     assert "Test channels results" in page
 

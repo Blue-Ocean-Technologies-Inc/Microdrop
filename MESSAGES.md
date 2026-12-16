@@ -82,7 +82,7 @@ Sending: (Via publish_message)
 - SELF_TEST_RUN "dropbot/requests/self_test_run" (`DropbotSelfTestRunRequest`, via `self_test_run_publisher`)
 - SELF_TEST_ABORT "dropbot/requests/self_test_abort" (`SelfTestAbortRequest`, via `self_test_abort_publisher`)
 - SELF_TEST_PREFLIGHT_READ "dropbot/requests/self_test_preflight_read"
-- DISABLED_CHANNELS_CHANGED "hardware/signals/disabled_channels_changed" (the window's "Disable shorted channels" button, via `disabled_channels_changed_publisher`)
+- ELECTRODES_DISABLE_REQUEST "hardware/requests/electrodes_disable" (the window's "Disable shorted channels" button, via `electrode_disable_request_publisher`; the DropBot backend sets the mask, then answers with DISABLED_CHANNELS_CHANGED)
 - REBOOT "dropbot/requests/reboot"
 - START_DEVICE_MONITORING "dropbot/requests/start_device_monitoring" 
 

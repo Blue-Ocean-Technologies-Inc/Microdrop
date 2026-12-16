@@ -202,6 +202,7 @@ def _fenced(table):
 
 def _save_html_report(results, target):
     from dropbot import self_test
+    from matplotlib import pyplot
 
     # The driver takes any other suffix for the name of a folder to fill.
     chosen = target
@@ -217,7 +218,15 @@ def _save_html_report(results, target):
     if target != chosen and target.exists():
         raise FileExistsError(f"{target} already exists")
 
-    self_test.generate_report(reported, str(target), force=True)
+    open_figures = set(pyplot.get_fignums())
+
+    try:
+        self_test.generate_report(reported, str(target), force=True)
+
+    finally:
+        # The driver leaves its pyplot figures open.
+        for number in set(pyplot.get_fignums()) - open_figures:
+            pyplot.close(number)
 
     omitted = [
         SELF_TEST_TITLES.get(name, name) for name in results if name not in reported

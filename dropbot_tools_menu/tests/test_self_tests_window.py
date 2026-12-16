@@ -180,7 +180,7 @@ def test_the_shorts_line_follows_the_last_result_that_lists_them(model):
 def test_shorts_are_disabled_between_runs_only(controller, model, monkeypatch):
     published = []
     monkeypatch.setattr(
-        self_tests_controller.disabled_channels_changed_publisher,
+        self_tests_controller.electrode_disable_request_publisher,
         "publish",
         lambda disabled_channels: published.append(disabled_channels),
     )
@@ -194,4 +194,7 @@ def test_shorts_are_disabled_between_runs_only(controller, model, monkeypatch):
     assert model.can_disable_shorts
 
     model.disable_shorts_button = True
-    assert published == [SHORTED_CHANNELS]
+    assert published == [set(SHORTED_CHANNELS)]
+
+    model.forget_shorts()
+    assert not model.can_disable_shorts and model.shorts_text == "Not tested yet"

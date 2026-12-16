@@ -18,7 +18,7 @@ from datetime import date
 import pytest
 
 # Microdrop package imports.
-from dropbot_controller.consts import SELF_TEST_TITLES
+from dropbot_controller.consts import SELF_TEST_TITLES, DropbotSelfTestFinished
 from dropbot_tools_menu.consts import SELF_TEST_STALE_DAYS
 from dropbot_tools_menu.self_test_reminder import (
     NEVER_RUN_PRIORITY,
@@ -33,7 +33,6 @@ from dropbot_tools_menu.self_test_reminder import (
     reminder_text,
     session_resolution,
 )
-from self_test_hub.consts import BaseSelfTestFinished
 
 #: The verdicts of a full run: most tests only report values.
 FULL_VERDICTS = {**dict.fromkeys(SELF_TEST_TITLES), "test_shorts": True}
@@ -76,7 +75,7 @@ def test_only_the_full_suite_counts_as_a_run():
 
 
 def test_a_run_of_every_test_is_a_completed_full_run():
-    finished = BaseSelfTestFinished(run_id="run", verdicts=FULL_VERDICTS)
+    finished = DropbotSelfTestFinished(run_id="run", verdicts=FULL_VERDICTS)
 
     assert is_completed_full_run(finished)
 
@@ -87,11 +86,12 @@ def test_a_run_of_every_test_is_a_completed_full_run():
         {"refused_reason": "realtime mode is on"},
         {"cancelled": True},
         {"error": "disconnected"},
+        {"errored": ["test_voltage"]},
         {"verdicts": {"test_shorts": True, "test_channels": True}},
     ],
 )
 def test_a_run_cut_short_or_partial_is_no_full_run(fields):
-    finished = BaseSelfTestFinished(
+    finished = DropbotSelfTestFinished(
         **{"run_id": "run", "verdicts": FULL_VERDICTS, **fields}
     )
 
@@ -101,7 +101,9 @@ def test_a_run_cut_short_or_partial_is_no_full_run(fields):
 def test_only_a_false_verdict_is_a_failed_test():
     verdicts = {**FULL_VERDICTS, "test_channels": False}
 
-    assert failed_test_count(BaseSelfTestFinished(run_id="run", verdicts=verdicts)) == 1
+    assert (
+        failed_test_count(DropbotSelfTestFinished(run_id="run", verdicts=verdicts)) == 1
+    )
 
 
 def test_a_run_resolves_with_its_outcome():

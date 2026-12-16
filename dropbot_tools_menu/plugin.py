@@ -191,6 +191,7 @@ class DropbotToolsMenuPlugin(Plugin):
         elif topic == DROPBOT_DISCONNECTED:
             logger.debug(f"Received {topic} signal")
             self.dropbot_connected = False
+            GUI.invoke_later(self._forget_shorts)
             logger.info(f"Dropbot connected: {self.dropbot_connected}")
         elif topic == DROPBOT_CONNECTED:
             logger.debug(f"Received {topic} signal")
@@ -199,6 +200,11 @@ class DropbotToolsMenuPlugin(Plugin):
         elif topic == RUN_SELF_TESTS_REQUEST:
             RunSelfTestsRequest.model_validate_json(message or "{}")
             GUI.invoke_later(self._open_requested_self_tests)
+
+    def _forget_shorts(self):
+        # The plugin may have stopped since the signal.
+        if self.self_tests_model is not None:
+            self.self_tests_model.forget_shorts()
 
     def _open_requested_self_tests(self):
         self.open_self_tests(self.application.active_window)

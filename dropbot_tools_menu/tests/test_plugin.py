@@ -18,14 +18,17 @@ import pytest
 from pyface.qt import QtWidgets
 
 # Microdrop package imports.
-from dropbot_controller.consts import SELF_TEST_TITLES
+from dropbot_controller.consts import (
+    DROPBOT_DISCONNECTED,
+    SELF_TEST_TITLES,
+    DropbotSelfTestFinished,
+)
 from dropbot_tools_menu import plugin as plugin_module
 from dropbot_tools_menu import self_test_reminder_controller
 from dropbot_tools_menu.menus import SelfTestsAction, dropbot_tools_menu_factory
 from dropbot_tools_menu.self_tests.views.preflight_view import (
     TEST_BOARD_IMAGE_HEIGHT_PX,
 )
-from self_test_hub.consts import BaseSelfTestFinished
 from self_test_hub.controllers import hub_controller
 from template_status_and_controls import base_message_handler
 
@@ -108,14 +111,27 @@ def test_a_finished_full_run_resolves_the_reminder(plugin, monkeypatch, tmp_path
     handler = plugin.self_tests_message_handler
     verdicts = {**dict.fromkeys(SELF_TEST_TITLES), "test_shorts": False}
 
-    handler._finish_run(BaseSelfTestFinished(run_id="one", cancelled=True))
+    handler._finish_run(DropbotSelfTestFinished(run_id="one", cancelled=True))
     assert resolved == [] and not plugin.self_test_reminder.last_run
 
-    handler._finish_run(BaseSelfTestFinished(run_id="two", verdicts=verdicts))
+    handler._finish_run(DropbotSelfTestFinished(run_id="two", verdicts=verdicts))
     assert [message["resolution"] for message in resolved] == [
         "Self test finished · 1 failed"
     ]
     assert plugin.self_test_reminder.last_run
+
+
+def test_a_disconnect_forgets_the_shorts_found(plugin):
+    plugin.self_tests_model.trait_set(shorted_channels=[18], shorts_tested=True)
+
+    plugin._listener_actor_routine("", DROPBOT_DISCONNECTED)
+
+    # GUI.invoke_later takes two passes: its post, then its timer.
+    for _ in range(2):
+        QtWidgets.QApplication.processEvents()
+
+    assert plugin.self_tests_model.shorted_channels == []
+    assert not plugin.self_tests_model.shorts_tested
 
 
 def test_a_stopped_plugin_ignores_a_late_request(plugin):

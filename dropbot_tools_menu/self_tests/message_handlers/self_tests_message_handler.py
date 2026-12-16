@@ -14,8 +14,10 @@
 from traits.api import Event, Instance, Str, Type
 
 # Microdrop package imports.
-from dropbot_controller.consts import DropbotSelfTestPreflight
-from self_test_hub.consts import BaseSelfTestFinished
+from dropbot_controller.consts import (
+    DropbotSelfTestFinished,
+    DropbotSelfTestPreflight,
+)
 from self_test_hub.message_handlers.hub_message_handler import (
     BaseSelfTestsMessageHandler,
 )
@@ -35,7 +37,8 @@ class DropbotSelfTestsMessageHandler(BaseSelfTestsMessageHandler):
     #: Carries the chip and the realtime mode.
     preflight_class = Type(DropbotSelfTestPreflight)
 
-    finished_class = Type(BaseSelfTestFinished)
+    #: Names the tests that raised instead of answering.
+    finished_class = Type(DropbotSelfTestFinished)
 
     #: Fires on the GUI thread with the finished message of every run, also
     #: one that another frontend started and the model ignores.

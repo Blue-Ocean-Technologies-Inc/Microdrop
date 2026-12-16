@@ -15,7 +15,7 @@ actions, plus disabling the shorted channels."""
 from traits.api import observe
 
 # Microdrop package imports.
-from electrode_controller.consts import disabled_channels_changed_publisher
+from electrode_controller.consts import electrode_disable_request_publisher
 from self_test_hub.controllers.hub_controller import BaseSelfTestHubController
 
 
@@ -31,8 +31,9 @@ class DropbotSelfTestHubController(BaseSelfTestHubController):
 
     @observe("model:disable_shorts_button")
     def _disable_shorts(self, event):
-        """Disable the shorted channels as the shorts dialog does: they
-        become the hardware-disabled channels, in place of earlier ones."""
-        disabled_channels_changed_publisher.publish(
-            disabled_channels=list(self.model.shorted_channels)
+        """Ask the DropBot to disable the shorted channels: they become its
+        disabled channels, in place of earlier ones. The backend reports the
+        change to the device viewer once the DropBot has taken it."""
+        electrode_disable_request_publisher.publish(
+            disabled_channels=set(self.model.shorted_channels)
         )

@@ -25,7 +25,8 @@ from .self_test_provider import DropbotSelfTestProvider
 
 class DropbotSelfTestHubModel(BaseSelfTestHubModel):
     """The hub state with what only the DropBot has: shorted channels that
-    can be disabled. They are kept across runs until a test looks again."""
+    can be disabled. They are kept across runs until a test looks again or
+    the DropBot disconnects."""
 
     #: The pre-run checklist, with the chip, realtime mode and test board.
     preflight = Instance(DropbotPreflightModel, ())
@@ -59,6 +60,11 @@ class DropbotSelfTestHubModel(BaseSelfTestHubModel):
 
     def _get_can_disable_shorts(self):
         return bool(self.shorted_channels) and not self.running
+
+    def forget_shorts(self):
+        """Drop the shorts found: the next DropBot may be another one."""
+        self.shorted_channels = []
+        self.shorts_tested = False
 
     def apply_result(self, result):
         """Keep a SelfTestResult of the tracked run, and the shorts it
