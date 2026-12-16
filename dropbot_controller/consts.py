@@ -23,6 +23,21 @@ from dropbot_controller.models.shorts import ShortsDetectedPublisher
 from dropbot_controller.models.shorts import (
     ShortsDetectedSignal as ShortsDetectedSignal,
 )
+from self_test_hub.consts import (
+    BaseSelfTestFinished,
+    BaseSelfTestPreflight,
+    BaseSelfTestRunRequest,
+    SelfTestAbortRequest,
+    SelfTestProgress,
+    SelfTestResult,
+    self_test_abort_topic,
+    self_test_finished_topic,
+    self_test_preflight_read_topic,
+    self_test_preflight_updated_topic,
+    self_test_progress_topic,
+    self_test_result_topic,
+    self_test_run_topic,
+)
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
@@ -215,4 +230,94 @@ class DropbotStateUpdatedMessage(BaseModel):
 
 dropbot_state_updated_publisher = ValidatedTopicPublisher(
     topic=DROPBOT_STATE_UPDATED, validator_class=DropbotStateUpdatedMessage
+)
+
+
+# ---------------------------------------------------------------------- #
+# Self tests (the shared self_test_hub contract)                          #
+# ---------------------------------------------------------------------- #
+#
+# Every run request gets EXACTLY ONE finished message, always the run's
+# last; a refused run gets only that, with refused_reason set. Each test of
+# an accepted run publishes a start progress, then one result. Every message
+# carries the request's run_id.
+#
+# While a run is in progress the backend refuses the other device requests,
+# except abort, preflight read, halt and the connection requests. An abort
+# takes effect between tests: dropbot's tests cannot be interrupted.
+
+SELF_TEST_RUN = self_test_run_topic("dropbot")
+SELF_TEST_ABORT = self_test_abort_topic("dropbot")
+#: Empty message; answered on SELF_TEST_PREFLIGHT_UPDATED.
+SELF_TEST_PREFLIGHT_READ = self_test_preflight_read_topic("dropbot")
+
+SELF_TEST_PREFLIGHT_UPDATED = self_test_preflight_updated_topic("dropbot")
+SELF_TEST_PROGRESS = self_test_progress_topic("dropbot")
+SELF_TEST_RESULT = self_test_result_topic("dropbot")
+SELF_TEST_FINISHED = self_test_finished_topic("dropbot")
+
+#: The refusal reason while no DropBot is connected.
+SELF_TEST_DISCONNECTED_ERROR = "DropBot is disconnected"
+
+#: The tests by name, in run order, with their titles. The names are
+#: dropbot.hardware_test.ALL_TESTS, kept here so neither side imports the
+#: driver to list them.
+SELF_TEST_TITLES = {
+    "system_info": "System information",
+    "test_system_metrics": "System metrics",
+    "test_i2c": "I2C scan",
+    "test_voltage": "High voltage",
+    "test_shorts": "Shorted channels",
+    "test_on_board_feedback_calibration": "On-board feedback calibration",
+    "test_channels": "Test board scan",
+}
+
+#: Tests that measure the test board, so it must be inserted.
+SELF_TEST_BOARD_TESTS = ("test_channels",)
+
+#: Tests that only report values: dropbot defines no pass limit for them.
+SELF_TEST_INFORMATIONAL_TESTS = (
+    "system_info",
+    "test_system_metrics",
+    "test_i2c",
+    "test_voltage",
+    "test_on_board_feedback_calibration",
+)
+
+
+class DropbotSelfTestRunRequest(BaseSelfTestRunRequest):
+    """Run the listed tests in this order; ``test_kwargs`` must be empty."""
+
+    #: The operator confirmed the test board is inserted. A run with any of
+    #: SELF_TEST_BOARD_TESTS is refused without it.
+    test_board_acknowledged: bool = False
+
+
+class DropbotSelfTestPreflight(BaseSelfTestPreflight):
+    """What the pre-run checklist shows; read from the backend's state,
+    never from the board, so it also answers during a run."""
+
+    #: None while it is not known.
+    chip_inserted: bool | None = None
+    #: A run is refused while realtime mode is on: a protocol may be running.
+    realtime_mode: bool = False
+
+
+self_test_run_publisher = ValidatedTopicPublisher(
+    topic=SELF_TEST_RUN, validator_class=DropbotSelfTestRunRequest
+)
+self_test_abort_publisher = ValidatedTopicPublisher(
+    topic=SELF_TEST_ABORT, validator_class=SelfTestAbortRequest
+)
+self_test_preflight_publisher = ValidatedTopicPublisher(
+    topic=SELF_TEST_PREFLIGHT_UPDATED, validator_class=DropbotSelfTestPreflight
+)
+self_test_progress_publisher = ValidatedTopicPublisher(
+    topic=SELF_TEST_PROGRESS, validator_class=SelfTestProgress
+)
+self_test_result_publisher = ValidatedTopicPublisher(
+    topic=SELF_TEST_RESULT, validator_class=SelfTestResult
+)
+self_test_finished_publisher = ValidatedTopicPublisher(
+    topic=SELF_TEST_FINISHED, validator_class=BaseSelfTestFinished
 )
