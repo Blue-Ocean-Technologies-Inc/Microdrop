@@ -334,6 +334,7 @@ class BaseSelfTestHubController(Controller):
             return
 
         suffix = Path(formats[0][1]).suffix
+
         try:
             snapshot = outputs.report_snapshot()
 

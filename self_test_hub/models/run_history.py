@@ -65,7 +65,7 @@ class StoredRun(BaseModel):
         if self.cancelled:
             return "Stopped"
 
-        outcomes = {test_outcome(message) for message in self.results}
+        outcomes = {outcome_word(message) for message in self.results}
 
         for outcome in ("Error", "Failed", "Passed"):
             if outcome in outcomes:
@@ -82,9 +82,16 @@ def local_now():
     return datetime.now().astimezone()
 
 
-def save_run(root, run):
-    """Reserve a unique folder and publish its JSON with an atomic replace."""
+def save_run(root, run, saved_folder=None):
+    """Write the run's JSON with an atomic replace: into ``saved_folder``
+    when an earlier save of the run is still there, else a new folder."""
     payload = run.model_dump_json().encode("utf-8")
+
+    if saved_folder is not None and is_run_folder(root, saved_folder):
+        _write_json(saved_folder, payload)
+
+        return saved_folder
+
     root.mkdir(parents=True, exist_ok=True)
     stem = run.started.astimezone().strftime(HISTORY_FOLDER_FORMAT)
     folder = root / stem
@@ -99,20 +106,11 @@ def save_run(root, run):
             suffix += 1
             folder = root / f"{stem}-{suffix}"
 
-    temporary = None
-
     try:
-        with NamedTemporaryFile(dir=folder, delete=False) as stream:
-            temporary = Path(stream.name)
-            stream.write(payload)
-
-        temporary.replace(folder / HISTORY_FILENAME)
+        _write_json(folder, payload)
 
     except OSError:
         try:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
-
             folder.rmdir()
 
         except OSError as exc:
@@ -121,6 +119,28 @@ def save_run(root, run):
         raise
 
     return folder
+
+
+def _write_json(folder, payload):
+    with NamedTemporaryFile(dir=folder, delete=False) as stream:
+        temporary = Path(stream.name)
+
+        try:
+            stream.write(payload)
+
+        except OSError:
+            stream.close()
+            temporary.unlink(missing_ok=True)
+
+            raise
+
+    try:
+        temporary.replace(folder / HISTORY_FILENAME)
+
+    except OSError:
+        temporary.unlink(missing_ok=True)
+
+        raise
 
 
 def load_run(folder):
@@ -150,7 +170,7 @@ def trash_run(root, folder, send_to_trash):
     send_to_trash(str(folder))
 
 
-def test_outcome(message):
+def outcome_word(message):
     """One word for a test; Done says it ran and gives no verdict."""
     if message.error:
         return "Error"
@@ -207,7 +227,7 @@ def _comparison_cell(message):
     if message is None:
         return "Not run"
 
-    outcome = test_outcome(message)
+    outcome = outcome_word(message)
     duration = message.duration
 
     # A no-break space keeps the unit on the number's line.

@@ -221,7 +221,7 @@ class BaseSelfTestHubModel(HasTraits):
 
         except Exception as exc:
             logger.warning(f"Could not open self-test history selection: {exc}")
-            self.outputs.report_status = f"History open FAILED: {exc}"
+            self.showing_run = f"Could not open the selected run: {exc}"
 
     def _reset_shown_outputs(self):
         self.shown_outputs = self.outputs

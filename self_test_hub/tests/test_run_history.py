@@ -110,6 +110,23 @@ def test_a_run_without_its_final_message_is_saved(model):
     assert model.idle and row.outcome == "Error"
 
 
+def test_a_run_declared_lost_is_corrected_in_place(model):
+    _start(model)
+    _receive(model)
+    model.apply_preflight(BaseSelfTestPreflight(running=False))
+    (lost,) = model.history.rows
+
+    # The run goes on after all: a reply had overtaken its messages.
+    model.apply_preflight(BaseSelfTestPreflight(running=True, run_id=model.run_id))
+    _receive(model, PLOTTED_TEST, title="Plotted")
+    _finish(model)
+    (row,) = model.history.rows
+    run = load_run(row.folder)
+
+    assert row.folder == lost.folder and row.outcome == "Passed"
+    assert [message.name for message in run.results] == [PLAIN_TEST, PLOTTED_TEST]
+
+
 def test_corrupt_foreign_and_newer_folders_are_skipped(model, caplog):
     _start(model)
     _receive(model)

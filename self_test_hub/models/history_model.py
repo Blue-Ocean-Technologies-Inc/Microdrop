@@ -34,9 +34,9 @@ from .run_history import (
     StoredRun,
     load_run,
     local_now,
+    outcome_word,
     run_date,
     save_run,
-    test_outcome,
 )
 
 # Logger import.
@@ -46,7 +46,11 @@ logger = get_logger(__name__)
 
 
 class HistoryRow(HasTraits):
+    """A saved run as the History table shows it."""
+
+    #: The run's own folder.
     folder = Instance(Path)
+
     started = Instance(datetime)
     date = Str()
     outcome = Str()
@@ -57,7 +61,7 @@ class HistoryRow(HasTraits):
 
     @classmethod
     def from_run(cls, folder, run):
-        outcomes = [test_outcome(message) for message in run.results]
+        outcomes = [outcome_word(message) for message in run.results]
         verdicts = outcomes.count("Passed") + outcomes.count("Failed")
         counts = []
 
@@ -97,10 +101,18 @@ class HistoryRow(HasTraits):
 
 
 class SelfTestHistory(HasTraits):
+    """The saved runs of one device, and the capture of the current run."""
+
     #: Optional root override, including the device directory.
     root_override = Instance(Path)
+
+    #: The device's folder under the Self-Tests folder.
     device_folder = Str()
+
+    #: The saved runs, newest first.
     rows = List(Instance(HistoryRow))
+
+    #: The runs to show, compare or delete.
     selected = List(Instance(HistoryRow))
     has_selection = Property(Bool, observe="selected.items")
     delete_button = Button()
@@ -111,10 +123,16 @@ class SelfTestHistory(HasTraits):
 
     #: Cache only table metadata so rescans avoid parsing unchanged results.
     _cached_rows = Dict()
+
+    #: The captured run. Kept after its save, as its finished message may
+    #: still follow a preflight reply that declared it lost.
     _started = Instance(datetime)
     _request = Dict()
     _partial = Bool()
     _messages = List(Dict)
+
+    #: Where the captured run was saved; None until then.
+    _saved_folder = Instance(Path)
 
     def _get_has_selection(self):
         return bool(self.selected)
@@ -187,14 +205,15 @@ class SelfTestHistory(HasTraits):
         self._request = request or {}
         self._partial = request is None
         self._messages = []
+        self._saved_folder = None
 
     def add_result(self, message):
         if self._started is not None:
             self._messages.append(message.model_dump())
 
     def complete(self, finished, summary, outputs):
+        """Save the captured run, or correct its earlier save."""
         started = self._started
-        self._started = None
 
         if started is None or not self._messages or finished.refused_reason:
             return
@@ -217,7 +236,7 @@ class SelfTestHistory(HasTraits):
                 results=self._messages,
                 device=identify(outputs.results) if identify is not None else "",
             )
-            folder = save_run(self.root(), run)
+            folder = save_run(self.root(), run, self._saved_folder)
 
         except Exception as exc:
             logger.error(f"Could not save self-test run {finished.run_id}: {exc}")
@@ -225,5 +244,6 @@ class SelfTestHistory(HasTraits):
 
             return
 
+        self._saved_folder = folder
         self.refresh(select=folder)
         self.report_pending = (folder, outputs)
