@@ -94,6 +94,14 @@ class PreflightModel(BasePreflightModel):
             "pads go back to where they were and the HV is left off."
         )
 
+    def run_request_fields(self):
+        """The operator's go-ahead without a test board, and where the run
+        wants the tray."""
+        return {
+            "chip_absent_acknowledged": self.chip_absent_acknowledged,
+            "tray_in": self.wants_tray_in,
+        }
+
     def _take_device_state(self, reply):
         """Take the board state of a SelfTestPreflight reply."""
         self.tray_in = reply.tray_in

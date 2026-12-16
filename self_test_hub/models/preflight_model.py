@@ -39,6 +39,13 @@ class BasePreflightModel(HasTraits):
     #: Fires on every reply, busy ones included, so a poll can follow it.
     replied = Event()
 
+    #: Start is allowed. A device with conditions overrides it with a
+    #: Property.
+    can_start = Bool(True)
+
+    #: What Start is waiting for.
+    start_hint = Str()
+
     refresh_button = Button("Refresh")
     start_button = Button("Start")
     cancel_button = Button("Cancel")
@@ -48,6 +55,11 @@ class BasePreflightModel(HasTraits):
         marks a Run all."""
         titles = ", ".join(row.title for row in rows)
         self.tests_text = f"Run {len(rows)} test(s): {titles}."
+
+    def run_request_fields(self):
+        """The fields the operator's pre-flight choices add to the device's
+        run request; none by default."""
+        return {}
 
     def apply_reply(self, reply):
         """Take the board state of a preflight reply. A busy board is a
