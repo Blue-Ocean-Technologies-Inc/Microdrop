@@ -1,3 +1,13 @@
+## [v1.63.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.63.0) (2026-12-16)
+
+### Feat
+
+- **live-histogram**: collapsible side panel for options and stats ([`9884b47`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/9884b47d272be3cf292bf5b9f7ff8fc4b84bf988))
+
+### Fix
+
+- **live-histogram**: badge paused/idle/region state on the plot ([`fa4bd37`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/fa4bd3778e08d20401baaf452cae41363479b082))
+
 ## [v1.62.1](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.62.1) (2026-12-16)
 
 ### Fix
