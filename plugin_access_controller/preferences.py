@@ -35,7 +35,7 @@ class PluginAccessPreferences(PreferencesHelper):
 
     preferences_path = PREFERENCES_PATH
 
-    #: Offline grace window in days after the last successful validation.
+    #: Offline grace in days. Zero requires a successful online check.
     offline_grace_days = Int(DEFAULT_OFFLINE_GRACE_DAYS)
 
 

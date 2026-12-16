@@ -455,6 +455,9 @@ class PluginAccessController(HasTraits):
             msg.signed_out,
         )
 
+        if status_msg is None:
+            return
+
         if msg.signed_out:
             self.publish_status(status_msg)
         else:

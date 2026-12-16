@@ -129,7 +129,7 @@ class PluginAccessFrontendController(HasTraits):
 
     def _apply_status_on_gui(self, msg):
         prev_states = {
-            url: (status.visibility, status.eligibility)
+            url: (status.visibility, status.eligibility, status.lock_kind)
             for url, status in self.model.channels.items()
         }
 
@@ -140,7 +140,7 @@ class PluginAccessFrontendController(HasTraits):
             return
 
         new_states = {
-            url: (status.visibility, status.eligibility)
+            url: (status.visibility, status.eligibility, status.lock_kind)
             for url, status in self.model.channels.items()
         }
         needs_startup = (

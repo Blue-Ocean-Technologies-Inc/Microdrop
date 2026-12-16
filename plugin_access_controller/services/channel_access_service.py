@@ -34,6 +34,7 @@ from microdrop_utils.plugin_sources import (
 # Local imports.
 from ..consts import (
     VALIDATION_PERSIST_INTERVAL_S,
+    ZERO_GRACE_GRANT_S,
     AccessStatusMessage,
     ChannelEligibility,
     ChannelStatus,
@@ -146,7 +147,7 @@ class ChannelAccessService(HasTraits):
         with self._lock:
             return self.host_generations.get(clean_host, 0)
 
-    def _within_grace(self, previous, expected_gen, now):
+    def _within_grace(self, previous, expected_gen, now, *, allow_online=False):
         """True when ``previous`` has an unexpired grant for ``expected_gen``."""
         if previous is None or previous.generation != expected_gen:
             return False
@@ -157,6 +158,16 @@ class ChannelAccessService(HasTraits):
             return False
 
         grace_s = max(0, int(self.grace_seconds_provider()))
+
+        if grace_s == 0:
+            if (
+                not allow_online
+                or previous.eligibility is not ChannelEligibility.ALLOWED
+            ):
+                return False
+
+            grace_s = ZERO_GRACE_GRANT_S
+
         hard_deadline = validated + timedelta(seconds=grace_s)
         stored_deadline = parse_utc(previous.valid_until_utc)
         effective_deadline = (
@@ -183,11 +194,14 @@ class ChannelAccessService(HasTraits):
         clean_host = (host or "").strip().lower()
 
         if not clean_host:
-            return self.build_status_message()
+            return None
 
         with self._lock:
-            current_gen = self.host_generations.get(clean_host, 0)
-            next_gen = max(current_gen + 1, int(generation))
+            next_gen = int(generation)
+
+            if next_gen <= self.host_generations.get(clean_host, -1):
+                return None
+
             self.host_generations[clean_host] = next_gen
 
             if signed_out:
@@ -267,6 +281,7 @@ class ChannelAccessService(HasTraits):
                 current is None
                 or current.visibility is not new_status.visibility
                 or current.eligibility is not new_status.eligibility
+                or current.lock_kind != new_status.lock_kind
                 or self._revives_lapsed_grant(current, new_status, gen)
             )
             self.channels[normalized] = new_status
@@ -290,7 +305,7 @@ class ChannelAccessService(HasTraits):
         """True when an authorised probe renews a grant whose grace had lapsed,
         which published snapshots already reported as locked."""
         return self._renews_private_grant(current, new_status) and not (
-            self._within_grace(current, gen, self.clock())
+            self._within_grace(current, gen, self.clock(), allow_online=True)
         )
 
     @staticmethod
@@ -383,7 +398,10 @@ class ChannelAccessService(HasTraits):
 
         if auth is AuthCheckOutcome.AUTHORIZED:
             grace_s = max(0, int(self.grace_seconds_provider()))
-            valid_until = format_utc(now + timedelta(seconds=grace_s))
+            validated = self.clock()
+            valid_until = format_utc(
+                validated + timedelta(seconds=grace_s or ZERO_GRACE_GRANT_S)
+            )
 
             return ChannelStatus(
                 channel_url=normalized,
@@ -391,7 +409,7 @@ class ChannelAccessService(HasTraits):
                 eligibility=ChannelEligibility.ALLOWED,
                 reason="",
                 generation=gen,
-                last_validated_utc=format_utc(now),
+                last_validated_utc=format_utc(validated),
                 valid_until_utc=valid_until,
             )
 
@@ -423,6 +441,7 @@ class ChannelAccessService(HasTraits):
                         status,
                         self.host_generations.get(channel_host(url), 0),
                         now,
+                        allow_online=True,
                     )
                 ):
                     snapshot[url] = status.model_copy(
@@ -449,11 +468,28 @@ class ChannelAccessService(HasTraits):
         if not self.environment_id:
             return False
 
+        channels = self.channels
+
+        if self.grace_seconds_provider() <= 0:
+            # An online-only grant must be verified again after a restart.
+            channels = {
+                url: locked_status(
+                    url,
+                    status.visibility,
+                    status.generation,
+                    "Online access check required.",
+                )
+                if status.visibility is ChannelVisibility.PRIVATE
+                and status.eligibility in GRANTED
+                else status
+                for url, status in channels.items()
+            }
+
         saved = self.store.save(
             self.environment_id,
             self.revision,
             self.host_generations,
-            self.channels,
+            channels,
             signed_out_hosts=self._signed_out_hosts,
         )
 

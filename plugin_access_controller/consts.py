@@ -87,6 +87,11 @@ CREDENTIAL_SUBPROCESS_TIMEOUT_S = 20.0
 #: Online re-check cadence (seconds): every 15 minutes.
 RECHECK_INTERVAL_S = 15 * 60
 
+#: Validity (seconds) of an online grant under a zero-day offline grace. Two
+#: re-check intervals, because each re-check lands a fixed period plus probe
+#: latency after the last one and a single interval would lapse just before it.
+ZERO_GRACE_GRANT_S = 2 * RECHECK_INTERVAL_S
+
 #: Default offline grace window (days) after the last successful validation.
 DEFAULT_OFFLINE_GRACE_DAYS = 7
 

@@ -12,6 +12,7 @@
 
 # Standard library imports.
 from datetime import datetime
+from time import time_ns
 
 # Enthought library imports.
 from traits.api import Any, Bool, Dict, Event, HasTraits, Instance, Int, List, Str
@@ -141,9 +142,9 @@ class PluginAccessModel(HasTraits):
         return get_environment_id()
 
     def next_host_generation(self, host):
-        """Increment and return the local generation counter for ``host``."""
+        """Return a generation ordered across frontend sessions by wall time."""
         clean_host = (host or "").strip().lower()
-        next_gen = self.host_generations.get(clean_host, 0) + 1
+        next_gen = max(time_ns(), self.host_generations.get(clean_host, 0) + 1)
         self.host_generations[clean_host] = next_gen
 
         return next_gen

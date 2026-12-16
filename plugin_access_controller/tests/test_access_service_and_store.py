@@ -14,7 +14,11 @@
 from datetime import datetime, timedelta, timezone
 
 # Microdrop package imports.
-from plugin_access_controller.consts import ChannelEligibility, ChannelVisibility
+from plugin_access_controller.consts import (
+    RECHECK_INTERVAL_S,
+    ChannelEligibility,
+    ChannelVisibility,
+)
 from plugin_access_controller.services.access_store import AccessStore
 from plugin_access_controller.services.channel_access_service import (
     ChannelAccessService,
@@ -117,6 +121,53 @@ def test_private_channel_seven_day_grace_and_expiry(tmp_path):
     expired = service.probe_channel(PRIVATE_CHANNEL)
 
     assert expired.eligibility is ChannelEligibility.LOCKED
+
+
+def test_zero_grace_allows_online_access_until_recheck(tmp_path):
+    clock = _FakeClock()
+    probe = _FakeProbe()
+    service = _make_service(tmp_path, clock, probe, grace_days=0)
+    service.probe_channel(PRIVATE_CHANNEL)
+
+    # A recheck lands a full interval plus probe latency after the grant.
+    clock.advance(seconds=RECHECK_INTERVAL_S + 60)
+
+    live = service.build_status_message().channels[PRIVATE_CHANNEL]
+    assert live.eligibility is ChannelEligibility.ALLOWED
+
+    restarted = _make_service(tmp_path, clock, probe, grace_days=0)
+    assert restarted.channels[PRIVATE_CHANNEL].eligibility is ChannelEligibility.LOCKED
+
+    probe._auth = AuthCheckOutcome.TRANSIENT_ERROR
+    offline = service.probe_channel(PRIVATE_CHANNEL)
+    assert offline.eligibility is ChannelEligibility.LOCKED
+
+
+def test_zero_grace_grant_lapses_after_two_recheck_intervals(tmp_path):
+    clock = _FakeClock()
+    service = _make_service(tmp_path, clock, _FakeProbe(), grace_days=0)
+    service.probe_channel(PRIVATE_CHANNEL)
+
+    clock.advance(seconds=2 * RECHECK_INTERVAL_S + 1)
+
+    lapsed = service.build_status_message().channels[PRIVATE_CHANNEL]
+    assert lapsed.eligibility is ChannelEligibility.LOCKED
+
+
+def test_stale_sign_out_does_not_override_newer_sign_in(tmp_path):
+    service = _make_service(tmp_path, _FakeClock(), _FakeProbe())
+    service.probe_channel(PRIVATE_CHANNEL)
+    service.record_credentials_changed("prefix.dev", generation=11, signed_out=False)
+
+    for stale_generation in (10, 11):
+        service.record_credentials_changed(
+            "prefix.dev", generation=stale_generation, signed_out=True
+        )
+
+    snapshot = service.build_status_message()
+    assert "prefix.dev" not in snapshot.signed_out_hosts
+    assert snapshot.channels[PRIVATE_CHANNEL].eligibility is ChannelEligibility.ALLOWED
+    assert service.host_generation("prefix.dev") == 11
 
 
 def test_sign_out_and_denial_end_grace_immediately(tmp_path):
@@ -427,7 +478,12 @@ def test_missing_private_channel_is_marked_not_found(tmp_path):
     service = _make_service(tmp_path, _FakeClock(), probe)
 
     assert service.probe_channel(PRIVATE_CHANNEL).lock_kind == "not_found"
+    revision = service.revision
 
     probe._auth = AuthCheckOutcome.DENIED
 
     assert service.probe_channel(PRIVATE_CHANNEL).lock_kind == ""
+    assert service.revision == revision + 1
+
+    _, _, channels, _ = service.store.load(service.environment_id)
+    assert channels[PRIVATE_CHANNEL].lock_kind == ""

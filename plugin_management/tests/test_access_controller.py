@@ -23,6 +23,7 @@ from plugin_access_controller.consts import (
     ChannelStatus,
     ChannelVisibility,
 )
+from plugin_management import access_model
 from plugin_management.access_controller import (
     PluginAccessFrontendController,
     parse_protocol_running_flag,
@@ -159,7 +160,8 @@ def test_foreign_status_ignored_and_protocol_deferral_reconciles():
     assert notices[-1][0] == "locked"
 
 
-def test_announce_credentials_changed_contains_no_secrets():
+def test_announce_credentials_changed_contains_no_secrets(monkeypatch):
+    monkeypatch.setattr(access_model, "time_ns", lambda: 100, raising=False)
     published = []
     model = PluginAccessModel(environment_id="env-local")
     controller = PluginAccessFrontendController(
@@ -173,9 +175,9 @@ def test_announce_credentials_changed_contains_no_secrets():
     assert len(published) == 2
     assert published[0]["host"] == "prefix.dev"
     assert published[0]["signed_out"] is True
-    assert published[0]["generation"] == 1
+    assert published[0]["generation"] == 100
     assert published[1]["signed_out"] is False
-    assert published[1]["generation"] == 2
+    assert published[1]["generation"] == 101
     assert set(published[0].keys()) == {
         "environment_id",
         "origin",
@@ -183,6 +185,17 @@ def test_announce_credentials_changed_contains_no_secrets():
         "generation",
         "signed_out",
     }
+
+
+def test_frontend_restart_produces_a_newer_credential_generation(monkeypatch):
+    original = PluginAccessModel(environment_id="env-local")
+    monkeypatch.setattr(access_model, "time_ns", lambda: 100, raising=False)
+    before_restart = original.next_host_generation("prefix.dev")
+
+    restarted = PluginAccessModel(environment_id="env-local")
+    monkeypatch.setattr(access_model, "time_ns", lambda: 200, raising=False)
+
+    assert restarted.next_host_generation("prefix.dev") > before_restart
 
 
 def test_late_browser_sign_in_announces_even_after_dialog_closed():
@@ -401,6 +414,20 @@ def test_unchanged_status_snapshot_queues_no_reconcile_job():
         PLUGIN_ACCESS_STATUS,
     )
     assert len(runner.calls) == 1
+
+
+def test_lock_kind_change_queues_a_reconcile_job():
+    model = PluginAccessModel(environment_id="env-local")
+    runner = _FakeRunner([])
+    controller = PluginAccessFrontendController(model=model, job_runner=runner)
+    first = _status_msg("env-local", 1, ChannelEligibility.LOCKED)
+    changed = _status_msg("env-local", 2, ChannelEligibility.LOCKED)
+    changed.channels[PRIVATE_CHANNEL].lock_kind = "not_found"
+
+    controller._apply_status_on_gui(first)
+    controller._apply_status_on_gui(changed)
+
+    assert len(runner.calls) == 2
 
 
 def test_older_snapshot_of_the_same_revision_is_ignored():
