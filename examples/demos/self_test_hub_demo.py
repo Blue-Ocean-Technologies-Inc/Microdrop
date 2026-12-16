@@ -10,7 +10,8 @@
 
 """Preview the self-test hub with simulated test results and progress.
 
-Run with ``python -m examples.demos.self_test_hub_demo``.
+Run with ``python -m examples.demos.self_test_hub_demo``; add ``--dropbot`` or
+``--portable`` for that device's window.
 """
 
 # Standard library imports.
@@ -251,6 +252,44 @@ class DemoController(BaseSelfTestHubController):
             self.model.outputs.save_report(path)
 
 
+class DropbotDemoController(DemoController):
+    """Feed the DropBot window results shaped like the driver's."""
+
+    def _show_result(self, name):
+        # Imported here: the other demos run without the DropBot packages.
+        from dropbot_tools_menu.tests.simulated_results import result_message
+
+        self.model.apply_result(result_message(self.model.run_id, name))
+
+    def seed_results(self):
+        self.model.run_id = "example-run"
+
+        for row in self.model.rows:
+            self._show_result(row.name)
+
+        self._finish_run()
+
+    @observe("model:save_report_button")
+    def _save_report(self, event):
+        """Save through the hub's own dialog, with the driver's formats."""
+        super(DemoController, self)._save_report(event)
+
+
+def _dropbot_demo(view_id):
+    from dropbot_tools_menu.self_tests.models.self_tests_model import (
+        DropbotSelfTestHubModel,
+    )
+    from dropbot_tools_menu.self_tests.views.self_tests_view import (
+        build_dropbot_self_tests_view,
+    )
+
+    model = DropbotSelfTestHubModel()
+    model.preflight.chip_inserted = True
+    view = build_dropbot_self_tests_view(view_id=f"{view_id}.dropbot")
+
+    return model, view
+
+
 def _portable_demo(view_id):
     from portable_dropbot_self_tests.models.self_test_provider import (
         PortableSelfTestProvider,
@@ -276,14 +315,23 @@ def _portable_demo(view_id):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--portable", action="store_true", help="Use the portable hub.")
+    device = parser.add_mutually_exclusive_group()
+    device.add_argument("--portable", action="store_true", help="Use the portable hub.")
+    device.add_argument(
+        "--dropbot", action="store_true", help="Use the DropBot window."
+    )
     args = parser.parse_args()
     view_id = "examples.demos.self_test_hub_demo"
 
     app = QApplication.instance() or QApplication([])
     style_app(app)
+    controller_class = DemoController
 
-    if args.portable:
+    if args.dropbot:
+        model, view = _dropbot_demo(view_id)
+        controller_class = DropbotDemoController
+
+    elif args.portable:
         try:
             model, view = _portable_demo(view_id)
         except ImportError as exc:
@@ -302,7 +350,7 @@ def main():
             view_id=view_id,
         )
 
-    controller = DemoController(model=model, panel_view=view)
+    controller = controller_class(model=model, panel_view=view)
     controller.seed_results()
     controller.open_panel()
 
