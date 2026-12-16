@@ -42,6 +42,9 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
+#: Found by both tests that look for shorts.
+MOCK_SHORTED_CHANNEL = 18
+
 
 def _mock_results(channel_count):
     target = [35, 60, 85, 110, 135]
@@ -55,7 +58,15 @@ def _mock_results(channel_count):
                     "package_name": "dropbot",
                     "display_name": "Mock DropBot",
                 },
-                "config": {"i2c_address": 40, "max_voltage": 150},
+                "config": {
+                    "C16": 1.5e-7,
+                    "R7": 2.0e5,
+                    "pot_max": 1.0e5,
+                    "min_frequency": 100.0,
+                    "max_frequency": 10000.0,
+                    "max_voltage": 150.0,
+                    "i2c_address": 40,
+                },
             },
             "soft_i2c_scan": [32, 40],
             "number_of_channels": channel_count,
@@ -86,7 +97,7 @@ def _mock_results(channel_count):
             "input_voltage": 12.1,
             "delay": 0.1,
         },
-        "test_shorts": {"shorts": [18]},
+        "test_shorts": {"shorts": [MOCK_SHORTED_CHANNEL]},
         "test_on_board_feedback_calibration": {
             "c_measured": [
                 [c, c * 1.01, c * 0.99] for c in (2e-12, 10e-12, 100e-12, 470e-12)
@@ -94,8 +105,12 @@ def _mock_results(channel_count):
         },
         "test_channels": {
             "test_channels": channels,
-            "shorts": [],
-            "c": [[(9.5 + channel % 5 / 10) * 1e-12] for channel in channels],
+            "shorts": [MOCK_SHORTED_CHANNEL],
+            # The driver skips a shorted channel, which leaves its zero.
+            "c": [
+                [0.0 if ch == MOCK_SHORTED_CHANNEL else (9.5 + ch % 5 / 10) * 1e-12]
+                for ch in channels
+            ],
         },
     }
 
@@ -232,7 +247,7 @@ class MockDropbotSelfTestMixin(HasTraits):
 
         try:
             results = _mock_results(self.num_channels)
-            verdicts = {"test_shorts": False, "test_channels": True}
+            verdicts = {"test_shorts": False, "test_channels": False}
 
             for index, name in enumerate(request.tests):
                 if cancel.is_set() or not self.connected:
