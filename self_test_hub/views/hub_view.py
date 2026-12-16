@@ -25,6 +25,7 @@ from traitsui.api import (
     Label,
     ListEditor,
     ProgressEditor,
+    Spring,
     TableEditor,
     UItem,
     VGroup,
@@ -216,6 +217,7 @@ def _controls_pane(
         ),
         *_collapsible_section("show_results_options", "Results", results_options),
         *_collapsible_section("show_footer", footer_label, footer),
+        VGroup(Spring()),
         scrollable=True,
         style_sheet=FRAMELESS_SCROLL_STYLE,
     )
@@ -261,13 +263,27 @@ def _run_buttons(abort_tooltip, extra_buttons):
 def _run_log():
     """What the run is doing, or how the last one ended."""
     return VGroup(
-        UItem("summary", style="readonly", resizable=True),
+        _run_log_text("summary"),
         UItem(
             "progress",
             editor=ProgressEditor(min=0, max=100),
             visible_when="running",
+            resizable=False,
         ),
-        UItem("step_text", style="readonly", resizable=True),
+        _run_log_text("step_text"),
+    )
+
+
+def _run_log_text(name):
+    """Let a run message wrap across the window at its natural height."""
+    return HGroup(
+        UItem(
+            name,
+            style="readonly",
+            height=WRAP_ONLY_HEIGHT,
+            springy=True,
+            visible_when=name,
+        ),
     )
 
 
@@ -296,6 +312,7 @@ def _results_options(save_report_tooltip):
                 style="readonly",
                 height=WRAP_ONLY_HEIGHT,
                 springy=True,
+                visible_when="has_report_status",
             ),
         ),
     )

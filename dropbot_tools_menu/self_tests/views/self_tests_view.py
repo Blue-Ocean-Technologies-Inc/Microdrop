@@ -16,7 +16,7 @@ DropbotSelfTestHubModel (``model.edit_traits(view=self_tests_view)``)."""
 from traitsui.api import HGroup, UItem
 
 # Microdrop package imports.
-from self_test_hub.views.hub_view import build_self_tests_view
+from self_test_hub.views.hub_view import WRAP_ONLY_HEIGHT, build_self_tests_view
 
 # Local imports.
 from .preflight_view import preflight_view
@@ -33,16 +33,16 @@ def build_dropbot_self_tests_view(
             tooltip="Stop the shorted channels from being actuated. They "
             "replace the channels the hardware disabled before.",
         ),
-        UItem("shorts_text", style="readonly", resizable=True),
+        UItem("shorts_text", style="readonly", height=WRAP_ONLY_HEIGHT, springy=True),
     )
 
     return build_self_tests_view(
         title="DropBot Self Tests",
         intro=(
-            "Tick the tests and click Run selected, or click Run all. The\n"
-            "pre-flight check then says what the tests need: realtime mode off,\n"
-            "and the test board inserted for the test board scan. Most tests\n"
-            "only report values; the shorted channels and the test board scan\n"
+            "Tick the tests and click Run selected, or click Run all. The "
+            "pre-flight check then says what the tests need: realtime mode off, "
+            "and the test board inserted for the test board scan. Most tests "
+            "only report values; the shorted channels and the test board scan "
             "pass or fail."
         ),
         abort_tooltip="Stop after the running test: it cannot be interrupted",

@@ -24,7 +24,7 @@ from pathlib import Path
 
 # Enthought library imports.
 from pyface.api import GUI, FileDialog
-from pyface.qt import QtCore
+from pyface.qt import QtCore, QtWidgets
 from pyface.timer.api import CallbackTimer
 from traits.api import Float, Instance, Union, observe
 from traitsui.api import Controller, View
@@ -148,7 +148,7 @@ class BaseSelfTestHubController(Controller):
 
     def _configure_splitters(self, info):
         """Enable live resizing and leave room to move each hub divider."""
-        from ..views.hub_view import SPLIT_IDS
+        from ..views.hub_view import SPLIT_IDS, TESTS_CONTROLS_SPLIT_ID
 
         for split_id in SPLIT_IDS:
             editor = getattr(info, split_id, None)
@@ -171,11 +171,34 @@ class BaseSelfTestHubController(Controller):
                 else:
                     pane.setMinimumHeight(PANE_MIN_EXTENT_PX)
 
+            if split_id == TESTS_CONTROLS_SPLIT_ID:
+                splitter.setStretchFactor(0, 1)
+                splitter.setStretchFactor(1, 0)
+
     def _tighten_sections(self, info):
-        """Drop the margin between each section's header and its content, so
-        the content reads as part of its own section. TraitsUI has no group
-        setting for it."""
-        from ..views.hub_view import SECTION_ID_SUFFIX
+        """Align the pane contents and wrap the static Instructions label."""
+        from ..views.hub_view import (
+            RESULTS_SPLIT_ID,
+            SECTION_ID_SUFFIX,
+            TESTS_CONTROLS_SPLIT_ID,
+        )
+
+        results_split = getattr(info, RESULTS_SPLIT_ID, None)
+        split = getattr(info, TESTS_CONTROLS_SPLIT_ID, None)
+
+        if results_split is not None:
+            panel = results_split.splitter.parentWidget().layout()
+            inset = panel.spacing()
+            panel.setContentsMargins(inset, inset, inset, inset)
+
+        if split is not None:
+            controls = split.splitter.widget(1).widget().layout()
+            margins = controls.contentsMargins()
+            margins.setLeft(0)
+            controls.setContentsMargins(margins)
+
+            glyphs = info.select_all_button.control.parentWidget().layout()
+            glyphs.setContentsMargins(0, 0, 0, 0)
 
         for name, editor in info.trait_get().items():
             if not name.endswith(SECTION_ID_SUFFIX):
@@ -188,8 +211,17 @@ class BaseSelfTestHubController(Controller):
                 continue
 
             margins = layout.contentsMargins()
+            margins.setLeft(0)
             margins.setTop(0)
             layout.setContentsMargins(margins)
+
+            if name == f"show_instructions{SECTION_ID_SUFFIX}":
+                instructions = editor.control.findChild(QtWidgets.QLabel)
+
+                if instructions is not None:
+                    instructions.setWordWrap(True)
+                    # The default left alignment constrains the label to its size hint.
+                    layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
 
     def closed(self, info, is_ok):
         self._stop_polling()
