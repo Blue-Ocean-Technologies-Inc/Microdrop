@@ -119,7 +119,9 @@ class BaseSelfTestHubModel(HasTraits):
     has_report_status = Property(Bool, observe="outputs.report_status")
 
     #: The output view shown; a run brings the Report into view.
-    output_view = Enum(OUTPUT_VIEW_REPORT, OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_BOTH)
+    output_view = Enum(
+        OUTPUT_VIEW_BOTH, (OUTPUT_VIEW_REPORT, OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_BOTH)
+    )
 
     #: View state: the Instructions section is unfolded.
     show_instructions = Bool(False)

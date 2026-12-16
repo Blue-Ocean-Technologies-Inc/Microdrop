@@ -19,7 +19,7 @@ from pyface.qt import QtCore, QtGui, QtWidgets
 from traitsui.api import UItem, View
 
 # Local imports.
-from ..consts import OUTPUT_VIEW_BOTH, OUTPUT_VIEW_PLOTS
+from ..consts import OUTPUT_VIEW_BOTH, OUTPUT_VIEW_PLOTS, OUTPUT_VIEW_REPORT
 from ..controllers import hub_controller
 from ..controllers.hub_controller import (
     PANE_MIN_EXTENT_PX,
@@ -235,6 +235,10 @@ def test_the_output_view_shows_the_report_the_plots_or_both(app, controller):
         app.processEvents()
 
         return [size > 0 for size in splitter.sizes()]
+
+    assert model.output_view == OUTPUT_VIEW_BOTH
+
+    model.output_view = OUTPUT_VIEW_REPORT
 
     assert shown() == [True, False]
 
