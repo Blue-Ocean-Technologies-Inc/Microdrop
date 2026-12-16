@@ -283,7 +283,15 @@ class BrowseChannelsController(
         self._load(tab, message="Loading plugins…")
 
     def _run_tab_request(
-        self, tab, work, *, message, on_success, on_error, droppable=True
+        self,
+        tab,
+        work,
+        *,
+        message,
+        on_success,
+        on_error,
+        droppable=True,
+        on_success_even_if_closed=None,
     ):
         self._requests.run(
             tab,
@@ -292,6 +300,7 @@ class BrowseChannelsController(
             on_success=on_success,
             on_error=on_error,
             droppable=droppable,
+            on_success_even_if_closed=on_success_even_if_closed,
         )
 
     def _load(self, tab, *, message):

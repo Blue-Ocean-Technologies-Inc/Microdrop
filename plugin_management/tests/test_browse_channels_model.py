@@ -333,6 +333,51 @@ def test_token_sign_in_disables_refresh_and_is_never_dropped(
     assert [p.name for p in tab.packages] == ["lab-plugin"]
 
 
+@pytest.mark.parametrize("close_dialog", [True, False], ids=["closed", "removed"])
+def test_token_sign_in_announces_after_browse_closes(
+    channels_file, monkeypatch, close_dialog
+):
+    model = _model(channels_file)
+    tab = model.add_channel(LAB)
+    announced = []
+    controller = browse_controller.BrowseChannelsController(
+        model=model,
+        on_credentials_changed=lambda host, *, signed_out: announced.append(
+            (host, signed_out)
+        ),
+    )
+    dispatched = []
+    monkeypatch.setattr(
+        tab_requests.threading,
+        "Thread",
+        lambda *, target, **kwargs: SimpleNamespace(start=target),
+    )
+    monkeypatch.setattr(
+        tab_requests.GUI,
+        "invoke_later",
+        lambda fn, *args: dispatched.append((fn, args)),
+    )
+    monkeypatch.setattr(tab, "do_sign_in", lambda _token: ([{"name": "pkg"}], False))
+    tab.token = "secret-token"
+
+    controller._sign_in(tab)
+
+    if close_dialog:
+        controller.closed(info=None, is_ok=False)
+    else:
+        model.tabs.remove(tab)
+
+    assert announced == []
+
+    finish, args = dispatched.pop()
+    finish(*args)
+
+    assert announced == [("prefix.dev", False)]
+    assert tab.signing_in
+    assert not tab.authenticated
+    assert not tab.loaded
+
+
 def test_saving_tabs_preserves_channels_added_to_manifest(channels_file):
     model = _model(channels_file)
 
