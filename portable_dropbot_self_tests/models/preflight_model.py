@@ -31,6 +31,7 @@ class PreflightModel(BasePreflightModel):
     run wants it and either a detected test board or the operator's
     explicit go-ahead without one."""
 
+    #: How the portable backend's refusal starts while disconnected.
     disconnected_error = PREFLIGHT_DISCONNECTED_ERROR
 
     #: The pending run needs the tray IN (Run all, or a tray-in test).

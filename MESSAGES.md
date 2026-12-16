@@ -824,10 +824,10 @@ the camera lives in the frontend process.
 
 ### Portable DropBot self-tests
 
-The self-test hub (`portable_dropbot_self_tests`, Tools > Self Tests...) runs the vendor's `dropbot_portable.self_test` catalogue on the portable backend (`portable_dropbot_controller`'s self-test mixin service). The whole contract (topics, Pydantic models, publishers) lives in `portable_dropbot_self_tests/consts.py`, which the backend imports (consts-only).
+The self-test hub (`portable_dropbot_self_tests`, Tools > Self Tests...) runs the vendor's `dropbot_portable.self_test` catalogue on the portable backend (`portable_dropbot_controller`'s self-test mixin service). The contract (topics, Pydantic models, publishers) is `portable_dropbot_self_tests/consts.py`, which the backend imports (consts-only). The generic payload models live in `self_test_hub/consts.py`, shared by every device's hub: the portable subclasses `BaseSelfTestRunRequest`, `BaseSelfTestPreflight` and `BaseSelfTestFinished` with its own fields and uses `SelfTestAbortRequest`, `SelfTestProgress` and `SelfTestResult` as they are. Validate with the portable's classes: Pydantic drops the fields a base class does not know.
 
 **Requests (frontend hub panel -> backend; handlers `on_<segment>_request`)**
-- `SELF_TEST_RUN = "portable_dropbot/requests/self_test_run"` — `SelfTestRunRequest {run_id, tests, test_kwargs, chip_absent_acknowledged}` via `self_test_run_publisher`; handler `on_self_test_run_request`.
+- `SELF_TEST_RUN = "portable_dropbot/requests/self_test_run"` — `SelfTestRunRequest {run_id, tests, test_kwargs, run_all, chip_absent_acknowledged, tray_in}` via `self_test_run_publisher`; handler `on_self_test_run_request`. `run_all` marks a Run all, which always runs with the tray IN; `tray_in` is the tray position the operator chose (default `true`), overridden to IN when `tray_in_required` says so.
 - `SELF_TEST_ABORT = "portable_dropbot/requests/self_test_abort"` — `SelfTestAbortRequest {run_id}` (empty aborts any run) via `self_test_abort_publisher`; stops at the next step, the restore still runs.
 - `SELF_TEST_PREFLIGHT_READ = "portable_dropbot/requests/self_test_preflight_read"` — empty message; answered on `SELF_TEST_PREFLIGHT_UPDATED`.
 - `SELF_TEST_SAVE_CALIBRATION = "portable_dropbot/requests/self_test_save_calibration"` — `SelfTestSaveCalibrationRequest {calibration, tare}` via `self_test_save_calibration_publisher`; answered on `SELF_TEST_CALIBRATION_SAVED`.

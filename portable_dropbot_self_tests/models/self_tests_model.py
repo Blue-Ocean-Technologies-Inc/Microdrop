@@ -16,16 +16,12 @@ diagnostics."""
 from traits.api import Bool, Button, Instance, List, Property, Str
 
 # Microdrop package imports.
+from self_test_hub.consts import OUTPUT_VIEW_REPORT
 from self_test_hub.models.hub_model import BaseSelfTestHubModel
 
 # Local imports.
 from ..consts import UNSAVED_CALIBRATION, UNSAVED_TARE
-from .consts import (
-    CALIBRATION_TEST,
-    CHANNELS_TEST,
-    OUTPUT_VIEW_REPORT,
-    UNSAVED_PART_LABELS,
-)
+from .consts import CALIBRATION_TEST, CHANNELS_TEST, UNSAVED_PART_LABELS
 from .preflight_model import PreflightModel
 from .run_outputs import SelfTestRunOutputs
 from .self_test_parameters import SelfTestParameters

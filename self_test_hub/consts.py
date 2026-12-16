@@ -130,9 +130,9 @@ class SelfTestProgress(BaseModel):
     run, not one test."""
 
     run_id: str
-    #: "choreography" = a between-test step, e.g. HV-off / pad move /
-    #: restore (described in ``text``); start/step/done = the test's own
-    #: events.
+    #: "choreography" = a between-test step, e.g. preparing the board or
+    #: restoring it (described in ``text``); start/step/done = the test's
+    #: own events.
     phase: Literal["choreography", "start", "step", "done"]
     index: int = 0
     total: int = 0
@@ -170,7 +170,7 @@ class BaseSelfTestFinished(BaseModel):
     #: Set when the run never started; nothing else happened.
     refused_reason: str = ""
     cancelled: bool = False
-    #: A failure that ended the run early (e.g. disconnect, pad move).
+    #: A failure that ended the run early, e.g. a disconnect.
     error: str = ""
     #: What the restore did, or why it was skipped.
     restore_note: str = ""

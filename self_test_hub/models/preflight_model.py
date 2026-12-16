@@ -51,8 +51,9 @@ class BasePreflightModel(HasTraits):
     cancel_button = Button("Cancel")
 
     def reset_for_run(self, rows, run_all):
-        """Begin a pre-flight check for the tests of ``rows``; ``run_all``
-        marks a Run all."""
+        """Begin a pre-flight check for the tests of ``rows``. ``run_all``
+        marks a Run all; it is for subclasses, whose device may treat one
+        differently, and unused here."""
         titles = ", ".join(row.title for row in rows)
         self.tests_text = f"Run {len(rows)} test(s): {titles}."
 

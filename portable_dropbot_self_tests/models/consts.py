@@ -11,22 +11,8 @@
 """Constants of the self-test hub's models: the vendor test names the hub
 gives parameters or figures to, the parameter bounds, and the words the
 panel shows. The test catalogue itself (order, titles, pad needs, default
-repeats) comes from ``dropbot_portable.self_test``, and the outcome words
-and output views from ``self_test_hub.consts``."""
-
-# Microdrop package imports.
-from self_test_hub.consts import OUTCOME_ERROR as OUTCOME_ERROR
-from self_test_hub.consts import OUTCOME_FAIL as OUTCOME_FAIL
-from self_test_hub.consts import OUTCOME_INFO_DONE as OUTCOME_INFO_DONE
-from self_test_hub.consts import OUTCOME_NO_VERDICT as OUTCOME_NO_VERDICT
-from self_test_hub.consts import OUTCOME_NONE as OUTCOME_NONE
-from self_test_hub.consts import OUTCOME_NOT_RUN as OUTCOME_NOT_RUN
-from self_test_hub.consts import OUTCOME_PASS as OUTCOME_PASS
-from self_test_hub.consts import OUTCOME_QUEUED as OUTCOME_QUEUED
-from self_test_hub.consts import OUTCOME_RUNNING as OUTCOME_RUNNING
-from self_test_hub.consts import OUTCOME_STOPPED as OUTCOME_STOPPED
-from self_test_hub.consts import OUTPUT_VIEW_PLOTS as OUTPUT_VIEW_PLOTS
-from self_test_hub.consts import OUTPUT_VIEW_REPORT as OUTPUT_VIEW_REPORT
+repeats) comes from ``dropbot_portable.self_test``; the outcome words and
+output views are in ``self_test_hub.consts``."""
 
 # Local imports.
 from ..consts import UNSAVED_CALIBRATION, UNSAVED_TARE
