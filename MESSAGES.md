@@ -75,15 +75,15 @@ Receiving:
 ### dropbot_tools_menu
 
 Receiving: (Via handlers)
-- SELF_TESTS_PROGRESS "dropbot/signals/self_tests_progress"
-- SELF_TESTS_RESULTS "dropbot/signals/self_tests_results" (see Detailed Flows)
+- CHIP_INSERTED "dropbot/signals/chip_inserted", DROPBOT_DISCONNECTED "hardware/signals/disconnected" and RUN_SELF_TESTS_REQUEST "ui/dropbot_tools_menu/run_self_tests" (listener `dropbot_tools_menu_listener`)
+- SELF_TEST_PREFLIGHT_UPDATED "dropbot/signals/self_test_preflight_updated", SELF_TEST_PROGRESS "dropbot/signals/self_test_progress", SELF_TEST_RESULT "dropbot/signals/self_test_result" and SELF_TEST_FINISHED "dropbot/signals/self_test_finished" (listener `dropbot_tools_menu_self_tests_listener`; see "DropBot tools menu: the self-test window" in Detailed Flows)
 
 Sending: (Via publish_message)
-- TEST_VOLTAGE "dropbot/requests/test_voltage" (menus.py:78)
-- TEST_ON_BOARD_FEEDBACK_CALIBRATION "dropbot/requests/test_on_board_feedback_calibration"
-- TEST_SHORTS "dropbot/requests/test_shorts"
-- TEST_CHANNELS "dropbot/requests/test_channels"
-- RUN_ALL_TESTS "dropbot/requests/run_all_tests"
+- SELF_TEST_RUN "dropbot/requests/self_test_run" (`DropbotSelfTestRunRequest`, via `self_test_run_publisher`)
+- SELF_TEST_ABORT "dropbot/requests/self_test_abort" (`SelfTestAbortRequest`, via `self_test_abort_publisher`)
+- SELF_TEST_PREFLIGHT_READ "dropbot/requests/self_test_preflight_read"
+- DISABLED_CHANNELS_CHANGED "hardware/signals/disabled_channels_changed" (the window's "Disable shorted channels" button, via `disabled_channels_changed_publisher`)
+- REBOOT "dropbot/requests/reboot"
 - START_DEVICE_MONITORING "dropbot/requests/start_device_monitoring" 
 
 ### manual_controls
@@ -379,10 +379,17 @@ for later analysis.
 **Publisher side (dropbot_controller)**
 - `services/dropbot_self_tests_mixin_service.py` (`_execute_test_based_on_name`) — after a single test (`test_voltage`, `test_on_board_feedback_calibration`, `test_channels`) finishes, its raw result dict is serialised with `serialise_test_results` and written to a timestamped JSON file next to the test's report directory (`get_timestamped_results_path(...).with_suffix(".json")`); the path (not the data) is published. The backend never calls `dropbot.self_test.plot_*` or imports matplotlib. `test_shorts` and `run_all_tests` never publish this topic — they go through `shorts_detected_publisher` / the full HTML report respectively.
 
-**Subscriber side (dropbot_tools_menu)**
-- `dropbot_tools_menu/consts.py` routes `SELF_TESTS_PROGRESS` and `SELF_TESTS_RESULTS` to the plugin's own `dropbot_tools_menu_listener`; the core `microdrop_application` task no longer knows about self-tests (#674).
-- `plugin.py` forwards both topics to `self_test_dialogs_controller.SelfTestDialogsController`: progress drives the `WaitForTestDialogAction`; `on_self_tests_results` validates the payload (`SelfTestResultsSignal`, imported from `dropbot_controller.consts`) and, via `GUI.invoke_later`, builds a `ResultsDialogAction` parented to the active task window and calls `.perform(task, title=..., test_name=..., results_path=..., failed_channels=...)`.
-- `ResultsDialog` loads the file via `load_self_test_results` and picks the plot function from `PLOT_FUNCTIONS_BY_TEST_NAME[test_name]`, embedding the returned `Figure` in a live `FigureCanvasQTAgg` with a `NavigationToolbar2QT` above it, in a resizable dialog. A missing/unreadable file or unrecognised `test_name` logs and falls back to an empty figure rather than crashing.
+**Subscriber side**
+- None: `dropbot_tools_menu` no longer subscribes to `SELF_TESTS_PROGRESS` or `SELF_TESTS_RESULTS`. Its self-test window (below) replaces the progress and results dialogs, whose modules stay unused until #1285.
+
+### DropBot tools menu: the self-test window (#1284)
+
+Tools › Dropbot › Self Tests... opens the shared hub (`self_test_hub`) for the classic DropBot, non-modal, whether or not a DropBot is connected. The contract (topics, Pydantic models, publishers, refusals) is at the end of `dropbot_controller/consts.py`; the window is `dropbot_tools_menu/self_tests/`.
+
+- Opening the window, and every 2 s while the pre-flight check shows: `SELF_TEST_PREFLIGHT_READ` → `SELF_TEST_PREFLIGHT_UPDATED` (`DropbotSelfTestPreflight`) → `DropbotPreflightModel`. Start is held while the DropBot is disconnected, while realtime mode is on, and, for a `SELF_TEST_BOARD_TESTS` test, until the operator ticks "The test board is inserted".
+- Start: `SELF_TEST_RUN` with a new `run_id` and the tick as `test_board_acknowledged`. Abort: `SELF_TEST_ABORT` with an empty `run_id`.
+- `DropbotSelfTestsMessageHandler` validates `SELF_TEST_PROGRESS`, `SELF_TEST_RESULT` and `SELF_TEST_FINISHED` and applies them to `DropbotSelfTestHubModel` on the GUI thread; the model ignores any `run_id` but its own. The report and figures are made here from the inline results with `dropbot.self_test`, so a remote frontend works.
+- "Disable shorted channels" publishes the shorts of the last `test_shorts` or `test_channels` result on `DISABLED_CHANNELS_CHANGED`, as the shorts dialog does: they replace the hardware-disabled channels.
 
 ### Classic DropBot self-test hub
 
@@ -1092,16 +1099,15 @@ application.extra_plugins_loaded ─► SelfTestReminderController.start()
     stale (>10 d) ─► NOTIFICATION_POST "Self test last run N days ago"   priority 1
     fresh         ─► nothing
 
-dropbot/signals/self_tests_progress  SESSION_START {tests}   ─► full suite = more than one test
-dropbot/signals/self_tests_results   {failed_channels}       ─► counts tests that failed channels
-dropbot/signals/self_tests_progress  SESSION_END {status}
-  completed full suite ─► self_test.json written
-                       ─► NOTIFICATION_RESOLVE "Self test passed" | "Self test finished · N failed"
+dropbot/signals/self_test_finished  {refused_reason, cancelled, error, verdicts}
+  a full run (not refused, not cancelled, no error, a verdict entry for every test)
+                       ─► self_test.json written
+                       ─► NOTIFICATION_RESOLVE "Self test passed" | "Self test finished · N failed" (N = verdicts that are false)
 ```
 
-Every post: as the calibration reminder (warning, Needs attention, `pop_up` False, the same category), `thread_id` `dropbot_tools_menu.self_test_reminder`, `condition_id` `dropbot_tools_menu.self_test_needed`, help link "What does it check?" (target "DropBot self tests"). While a DropBot is connected (`DropbotToolsMenuPlugin.dropbot_connected`), the card also has the button "Run self test", publishing RUN_SELF_TESTS_REQUEST; without one it is help-only and says to connect a DropBot first. The card is re-posted quietly through its thread whenever the connection changes.
+Every post: as the calibration reminder (warning, Needs attention, `pop_up` False, the same category), `thread_id` `dropbot_tools_menu.self_test_reminder`, `condition_id` `dropbot_tools_menu.self_test_needed`, help link "What does it check?" (target "DropBot self tests"). While a DropBot is connected (`DropbotToolsMenuPlugin.dropbot_connected`), the card also has the button "Open self tests", publishing RUN_SELF_TESTS_REQUEST; without one it is help-only and says to connect a DropBot first. The card is re-posted quietly through its thread whenever the connection changes.
 
-- RUN_SELF_TESTS_REQUEST "ui/dropbot_tools_menu/run_self_tests" — run all the DropBot self tests exactly as Tools › Dropbot › Run all on-board self-tests does (`run_self_tests`: without a DropBot nothing but a "disconnected" dialog and a quiet NOTIFICATION_POST warning "Cannot start self test: DropBot is disconnected" (`pop_up` False, the reminder's category); the "insert the test board" dialog first; then RUN_ALL_TESTS with the user data folder for the report). Handled on the frontend by `dropbot_tools_menu` (its listener, then `GUI.invoke_later`). Payload `RunSelfTestsRequest` (no fields; `{}`), via `run_self_tests_request_publisher`. The time is kept once for any board: the frontend has no stable id for the connected DropBot.
+- RUN_SELF_TESTS_REQUEST "ui/dropbot_tools_menu/run_self_tests" — open the self-test window, as Tools › Dropbot › Self Tests... does (an open window comes to the front); it runs nothing by itself. Handled on the frontend by `dropbot_tools_menu` (its listener, then `GUI.invoke_later`). Payload `RunSelfTestsRequest` (no fields; `{}`), via `run_self_tests_request_publisher`. The time is kept once for any board: the frontend has no stable id for the connected DropBot.
 
 ### Anyone → user_help_plugin: opening a tutorial by id
 

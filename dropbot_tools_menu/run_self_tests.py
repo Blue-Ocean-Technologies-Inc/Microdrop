@@ -8,8 +8,8 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Starting the DropBot self tests from the frontend: the one path the Tools
-menu's entries and the self-test reminder's "Run self test" both take."""
+"""Starting the DropBot self tests behind the modal dialogs. Unused: the Tools
+menu and the self-test reminder open the self-test window (``self_tests``)."""
 
 # Standard library imports.
 from types import SimpleNamespace

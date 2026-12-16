@@ -8,9 +8,6 @@
 #
 # Thanks for using Microdrop open source!
 
-# Standard library imports.
-import json
-
 # Enthought library imports.
 from envisage.api import TASK_EXTENSIONS, Plugin
 from envisage.ui.tasks.api import TaskExtension
@@ -23,11 +20,6 @@ from dropbot_controller.consts import (
     CHIP_INSERTED,
     DROPBOT_CONNECTED,
     DROPBOT_DISCONNECTED,
-    RUN_ALL_TESTS,
-    SELF_TESTS_PROGRESS,
-    SELF_TESTS_RESULTS,
-    SelfTestResultsSignal,
-    TestEvent,
 )
 from message_router.consts import ACTOR_TOPIC_ROUTES
 from microdrop_application.consts import PKG as microdrop_application_PKG
@@ -53,7 +45,9 @@ logger = get_logger(__name__)
 
 
 class DropbotToolsMenuPlugin(Plugin):
-    """Contributes UI actions on top of the IPython Kernel Plugin."""
+    """Contributes the Tools > Dropbot menu, and owns the self-test window's
+    model and listener for the whole session: the window can be closed and
+    reopened mid-run, or after a run, and still shows its state."""
 
     #### 'IPlugin' interface ##################################################
 
@@ -75,10 +69,22 @@ class DropbotToolsMenuPlugin(Plugin):
 
     dropbot_connected = Bool(False)
 
-    #: Shows the self-test progress and results dialogs; built on first use
-    #: so the Qt/matplotlib dialog modules load only when a test runs.
-    self_test_dialogs_controller = Instance(
-        "dropbot_tools_menu.self_test_dialogs_controller.SelfTestDialogsController"
+    #: The self-test window's state; made in start(), dropped in stop().
+    self_tests_model = Instance(
+        "dropbot_tools_menu.self_tests.models.self_tests_model.DropbotSelfTestHubModel"
+    )
+
+    #: The window's one controller, reused for every open so the model's
+    #: buttons have a single set of observers; made in start().
+    self_tests_controller = Instance(
+        "dropbot_tools_menu.self_tests.controllers.self_tests_controller."
+        "DropbotSelfTestHubController"
+    )
+
+    #: Feeds the self-test signals to the model; made in start().
+    self_tests_message_handler = Instance(
+        "dropbot_tools_menu.self_tests.message_handlers.self_tests_message_handler."
+        "DropbotSelfTestsMessageHandler"
     )
 
     #: Posts the self-test reminder (Needs attention) and records each
@@ -93,11 +99,6 @@ class DropbotToolsMenuPlugin(Plugin):
 
     #### Trait initializers ###################################################
 
-    def _self_test_dialogs_controller_default(self):
-        from .self_test_dialogs_controller import SelfTestDialogsController
-
-        return SelfTestDialogsController(application=self.application)
-
     def _self_test_reminder_default(self):
         from .self_test_reminder_controller import SelfTestReminderController
 
@@ -109,8 +110,37 @@ class DropbotToolsMenuPlugin(Plugin):
         the deferred plugins in."""
         self.self_test_reminder.start()
 
+    def start(self):
+        # The window's view, matplotlib and dropbot.self_test load later: with
+        # the first opening and the first result.
+        from .self_tests.controllers.self_tests_controller import (
+            DropbotSelfTestHubController,
+        )
+        from .self_tests.message_handlers.self_tests_message_handler import (
+            DropbotSelfTestsMessageHandler,
+        )
+        from .self_tests.models.self_tests_model import DropbotSelfTestHubModel
+
+        self.self_tests_model = DropbotSelfTestHubModel()
+        self.self_tests_controller = DropbotSelfTestHubController(
+            model=self.self_tests_model
+        )
+        self.self_tests_message_handler = DropbotSelfTestsMessageHandler(
+            model=self.self_tests_model
+        )
+
     def stop(self):
         self.self_test_reminder.stop()
+
+        if self.self_tests_controller is not None:
+            self.self_tests_controller.close_panel()
+            self.self_tests_controller = None
+
+        if self.self_tests_message_handler is not None:
+            self.self_tests_message_handler.teardown()
+            self.self_tests_message_handler = None
+
+        self.self_tests_model = None
 
     def _contributed_task_extensions_default(self):
 
@@ -142,6 +172,17 @@ class DropbotToolsMenuPlugin(Plugin):
                 self._on_window_created, "active_window", remove=True
             )
 
+    def open_self_tests(self, window=None):
+        """Open the self-test window over the application ``window``, or
+        bring the open one to the front."""
+
+        # A request can still arrive once the plugin has stopped.
+        if self.self_tests_controller is None:
+            return
+
+        parent = window.control if window is not None else None
+        self.self_tests_controller.open_panel(parent)
+
     def _listener_actor_routine(self, message, topic):
         if topic == CHIP_INSERTED:
             logger.debug(f"Received {topic} signal")
@@ -155,61 +196,20 @@ class DropbotToolsMenuPlugin(Plugin):
             logger.debug(f"Received {topic} signal")
             self.dropbot_connected = True
             logger.info(f"Dropbot connected: {self.dropbot_connected}")
-        elif topic == SELF_TESTS_PROGRESS:
-            self.self_test_dialogs_controller.on_self_tests_progress(message)
-            self._follow_self_test_session(message)
-        elif topic == SELF_TESTS_RESULTS:
-            self.self_test_dialogs_controller.on_self_tests_results(message)
-            self._follow_self_test_result(message)
         elif topic == RUN_SELF_TESTS_REQUEST:
             RunSelfTestsRequest.model_validate_json(message or "{}")
-            GUI.invoke_later(self._run_all_self_tests)
+            GUI.invoke_later(self._open_requested_self_tests)
 
-    def _run_all_self_tests(self):
-        """Run all the self tests as Tools > Dropbot > Run all on-board
-        self-tests does (the test-board dialog included)."""
-        from .run_self_tests import run_self_tests
-
-        window = self.application.active_window
-
-        if window is None:
-            return
-
-        run_self_tests(
-            self, window.active_task, RUN_ALL_TESTS, self.application.user_data
-        )
+    def _open_requested_self_tests(self):
+        self.open_self_tests(self.application.active_window)
 
     @observe("dropbot_connected")
     def _tell_self_test_reminder(self, event):
         self.self_test_reminder.connected = event.new
 
-    def _follow_self_test_session(self, raw_message):
-        """Tell the reminder a session started or ended."""
-
-        try:
-            data = json.loads(raw_message)
-
-        except ValueError:
-            return
-
-        payload = data.get("payload", {})
-
-        if data.get("type") == TestEvent.SESSION_START:
-            self.self_test_reminder.session_started(payload.get("tests"))
-
-        elif data.get("type") == TestEvent.SESSION_END:
-            self.self_test_reminder.session_ended(payload.get("status"))
-
-    def _follow_self_test_result(self, raw_message):
-        """Tell the reminder whether a test reported failed channels."""
-
-        try:
-            signal = SelfTestResultsSignal.model_validate_json(raw_message)
-
-        except ValueError:
-            return
-
-        self.self_test_reminder.test_result(signal.failed_channels)
+    @observe("self_tests_message_handler:run_finished")
+    def _tell_self_test_reminder_of_run(self, event):
+        self.self_test_reminder.run_finished(event.new)
 
     def _setup_listener_actor(self):
         self.dramatiq_listener_actor = generate_class_method_dramatiq_listener_actor(
