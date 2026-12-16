@@ -274,6 +274,9 @@ SELF_TEST_FINISHED = self_test_finished_topic("dropbot")
 #: The refusal reason while no DropBot is connected.
 SELF_TEST_DISCONNECTED_ERROR = "DropBot is disconnected"
 SELF_TEST_REALTIME_REFUSAL = "turn realtime mode off first; a protocol may be running"
+SELF_TEST_BUSY_REFUSAL = "the DropBot is busy with another request; try again"
+#: How long a run request waits for the requests being handled to end.
+SELF_TEST_BUSY_WAIT_S = 2
 SELF_TEST_JOIN_TIMEOUT_S = 15
 
 #: The tests by name, in run order, with their titles. The names are
@@ -318,6 +321,13 @@ class DropbotSelfTestPreflight(BaseSelfTestPreflight):
     chip_inserted: bool | None = None
     #: A run is refused while realtime mode is on: a protocol may be running.
     realtime_mode: bool = False
+
+
+class DropbotSelfTestFinished(BaseSelfTestFinished):
+    """Adds the tests that gave no answer, which the verdicts cannot tell
+    from the informational ones: both are None there."""
+
+    errored: list[str] = []
 
 
 def self_test_request_refusal(request):
@@ -366,5 +376,5 @@ self_test_result_publisher = ValidatedTopicPublisher(
     topic=SELF_TEST_RESULT, validator_class=SelfTestResult
 )
 self_test_finished_publisher = ValidatedTopicPublisher(
-    topic=SELF_TEST_FINISHED, validator_class=BaseSelfTestFinished
+    topic=SELF_TEST_FINISHED, validator_class=DropbotSelfTestFinished
 )

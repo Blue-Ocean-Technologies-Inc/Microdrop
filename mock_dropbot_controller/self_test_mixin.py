@@ -8,16 +8,6 @@
 #
 # Thanks for using Microdrop open source!
 
-# (C) Copyright 2026-2026 Blue Ocean Technologies, Inc., Toronto, ON
-# All rights reserved.
-#
-# This software is provided without warranty under the terms of the AGPL-3.0
-# license included in LICENSE and may be redistributed only under the
-# conditions described in the aforementioned license. The license is also
-# available online at https://www.gnu.org/licenses/agpl-3.0.txt
-#
-# Thanks for using Microdrop open source!
-
 # Standard library imports.
 import threading
 from datetime import UTC, datetime
@@ -27,10 +17,12 @@ from time import monotonic, sleep
 from pydantic import ValidationError
 
 # Enthought library imports.
-from traits.api import Any, HasTraits, Instance, Str, observe
+from traits.api import Any, HasTraits, Instance, List, Str, observe
 
 # Microdrop package imports.
 from dropbot_controller.consts import (
+    CHANGE_SETTINGS,
+    SELF_TEST_ALLOWED_REQUESTS,
     SELF_TEST_DISCONNECTED_ERROR,
     SELF_TEST_JOIN_TIMEOUT_S,
     SELF_TEST_REALTIME_REFUSAL,
@@ -117,6 +109,8 @@ class MockDropbotSelfTestMixin(HasTraits):
     _mock_test_cancel = Instance(threading.Event)
     #: Human-readable reason for a simulated safety stop.
     _mock_test_error = Str()
+    #: Settings requests refused during the run, replayed when it ends.
+    _mock_test_deferred_settings = List(Str)
     #: Worker to join before the mock is stopped.
     _mock_test_thread = Instance(threading.Thread)
 
@@ -207,9 +201,18 @@ class MockDropbotSelfTestMixin(HasTraits):
             }
         )
 
-    def on_halt_request(self, message):
-        self._stop_mock_self_test("Mock DropBot halted during the self-test run")
-        super().on_halt_request(message)
+    def _refuse_during_mock_self_test(self, topic, message):
+        """Whether a run owns the mock board; settings wait for its end."""
+        with self._mock_test_lock:
+            if not self._mock_test_run_id or topic in SELF_TEST_ALLOWED_REQUESTS:
+                return False
+
+            if topic == CHANGE_SETTINGS:
+                self._mock_test_deferred_settings.append(message)
+
+        logger.warning(f"Mock: request for '{topic}' refused: a self-test is running")
+
+        return True
 
     @observe("connected")
     def _cancel_mock_self_test_on_disconnect(self, event):
@@ -270,7 +273,16 @@ class MockDropbotSelfTestMixin(HasTraits):
 
                 self._mock_test_run_id = ""
                 self._mock_test_cancel = None
-                self._finish_mock_self_test(finished)
+                settings = list(self._mock_test_deferred_settings)
+                self._mock_test_deferred_settings.clear()
+
+            try:
+                for message in settings:
+                    self.on_change_settings_request(message)
+            except Exception as error:
+                logger.error(f"Mock settings replay failed: {error}", exc_info=True)
+
+            self._finish_mock_self_test(finished)
 
     def _finish_mock_self_test(self, payload):
         try:
@@ -278,11 +290,9 @@ class MockDropbotSelfTestMixin(HasTraits):
         except Exception as error:
             logger.error(f"Could not publish mock self-test finished: {error}")
 
-    def cleanup(self):
+    def _join_mock_self_test(self):
         self._stop_mock_self_test("Mock DropBot controller is stopping")
         thread = self._mock_test_thread
 
         if thread is not None:
             thread.join(timeout=SELF_TEST_JOIN_TIMEOUT_S)
-
-        super().cleanup()

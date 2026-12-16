@@ -134,6 +134,7 @@ class MockDropbotController(MockDropbotSelfTestMixin, RealtimeModeMixin):
 
     def cleanup(self):
         logger.info("Cleaning up MockDropbotController resources")
+        self._join_mock_self_test()
         self.stop_stream()
 
         # A clean stop leaves no state for the next session to misread, as
@@ -183,6 +184,13 @@ class MockDropbotController(MockDropbotSelfTestMixin, RealtimeModeMixin):
                 timestamped_message,
                 topic=topic,
             )
+            return
+
+        if (
+            head_topic != "mock_dropbot"
+            and primary_sub_topic == "requests"
+            and self._refuse_during_mock_self_test(topic, timestamped_message)
+        ):
             return
 
         if head_topic == "mock_dropbot" and primary_sub_topic == "requests":
@@ -345,6 +353,7 @@ class MockDropbotController(MockDropbotSelfTestMixin, RealtimeModeMixin):
 
     def on_halt_request(self, message):
         logger.warning("Mock: Halt received, resetting channels")
+        self._stop_mock_self_test("Mock DropBot halted during the self-test run")
         self.actuated_channels = set()
         self.realtime_mode = False
         publish_message(topic=SET_REALTIME_MODE, message="False")

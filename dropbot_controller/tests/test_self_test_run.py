@@ -8,16 +8,6 @@
 #
 # Thanks for using Microdrop open source!
 
-# (C) Copyright 2026-2026 Blue Ocean Technologies, Inc., Toronto, ON
-# All rights reserved.
-#
-# This software is provided without warranty under the terms of the AGPL-3.0
-# license included in LICENSE and may be redistributed only under the
-# conditions described in the aforementioned license. The license is also
-# available online at https://www.gnu.org/licenses/agpl-3.0.txt
-#
-# Thanks for using Microdrop open source!
-
 # Standard library imports.
 import json
 import threading
@@ -72,6 +62,11 @@ class _FakeProxy:
     def __init__(self):
         self.signals = _Signals()
         self.monitor = object()
+        self.hv_output_enabled = True
+        self.channels_off = False
+
+    def turn_off_all_channels(self):
+        self.channels_off = True
 
     def terminate(self):
         self.monitor = None
@@ -115,11 +110,13 @@ def device(monkeypatch, tmp_path):
     release = threading.Event()
 
     def fake_test(name, proxy):
-        assert proxy is backend.proxy
+        assert proxy.signals is backend.proxy.signals
         assert proxy.signals.is_muted
         calls.append(name)
         entered.set()
         assert release.wait(5)
+        # As a driver test's next step: switches the high voltage on.
+        proxy.hv_output_enabled = True
         return {"shorts": []}
 
     def recorder(kind, validator):
@@ -342,6 +339,45 @@ def test_safety_event_ends_run(device, topic, word):
         assert device.backend.handler_calls == [("halt", "{}")]
 
 
+def test_halt_cuts_the_running_test_short_with_the_outputs_off(device):
+    _start(device)
+    _send(device, HALT, {})
+    _join(device)
+
+    result = next(data for kind, data in device.events if kind == "result")
+    proxy = device.backend.proxy
+
+    assert "stopped" in result["error"]
+    assert _finished(device, "one")["errored"] == ["test_shorts"]
+    assert proxy.hv_output_enabled is False
+    assert proxy.channels_off
+
+
+def test_a_run_never_starts_under_a_board_request(device, monkeypatch):
+    monkeypatch.setattr(runner, "SELF_TEST_BUSY_WAIT_S", 0.05)
+    handling = threading.Event()
+    handled = threading.Event()
+
+    def slow_handler(self, message):
+        handling.set()
+        assert handled.wait(5)
+
+    monkeypatch.setattr(_FakeBase, "on_set_realtime_mode_request", slow_handler)
+    request = threading.Thread(target=_send, args=(device, SET_REALTIME_MODE, True))
+    request.start()
+    assert handling.wait(5)
+
+    _send(device, SELF_TEST_RUN, {"run_id": "busy", "tests": ["test_shorts"]})
+    assert "busy" in _finished(device, "busy")["refused_reason"]
+    assert not device.calls
+
+    handled.set()
+    request.join(5)
+    _start(device)
+    _join(device)
+    assert not _finished(device, "one")["error"]
+
+
 def test_board_requests_refused_and_settings_replayed_in_order(device):
     _start(device)
     _send(device, SET_REALTIME_MODE, True)
@@ -371,6 +407,12 @@ def test_board_requests_refused_and_settings_replayed_in_order(device):
 )
 def test_verdicts(name, result, expected):
     assert runner._test_verdict(name, result) is expected
+
+
+@pytest.mark.parametrize("samples", [[], [[np.nan]], [[7e-12], [np.nan]]])
+def test_a_scan_with_missing_measurements_gets_no_verdict(samples):
+    with pytest.raises(ValueError):
+        runner._test_verdict("test_channels", {"shorts": [], "c": samples})
 
 
 def test_nonfinite_and_unencodable_result_values_are_json_safe():

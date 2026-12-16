@@ -8,16 +8,6 @@
 #
 # Thanks for using Microdrop open source!
 
-# (C) Copyright 2026-2026 Blue Ocean Technologies, Inc., Toronto, ON
-# All rights reserved.
-#
-# This software is provided without warranty under the terms of the AGPL-3.0
-# license included in LICENSE and may be redistributed only under the
-# conditions described in the aforementioned license. The license is also
-# available online at https://www.gnu.org/licenses/agpl-3.0.txt
-#
-# Thanks for using Microdrop open source!
-
 # Standard library imports.
 import json
 import math
@@ -31,7 +21,17 @@ import numpy as np
 from pydantic import ValidationError
 
 # Enthought library imports.
-from traits.api import Any, Bool, HasTraits, Instance, List, Str, observe, provides
+from traits.api import (
+    Any,
+    Bool,
+    HasTraits,
+    Instance,
+    Int,
+    List,
+    Str,
+    observe,
+    provides,
+)
 
 # Microdrop package imports.
 from microdrop_application.helpers import (
@@ -48,6 +48,8 @@ from ..consts import (
     CHANGE_SETTINGS,
     DROPBOT_CHIP_INSERTED_KEY,
     SELF_TEST_ALLOWED_REQUESTS,
+    SELF_TEST_BUSY_REFUSAL,
+    SELF_TEST_BUSY_WAIT_S,
     SELF_TEST_DISCONNECTED_ERROR,
     SELF_TEST_INFORMATIONAL_TESTS,
     SELF_TEST_JOIN_TIMEOUT_S,
@@ -65,6 +67,7 @@ from ..consts import (
 )
 from ..interfaces.i_dropbot_control_mixin_service import IDropbotControlMixinService
 from ..models.self_tests import serialise_test_results
+from .stoppable_proxy import StoppableProxy
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -99,7 +102,12 @@ def _test_verdict(name, result):
         return False
 
     if name == "test_channels":
-        return not any(np.mean(samples) < 5e-12 for samples in result["c"])
+        samples = np.asarray(result["c"], dtype=float)
+
+        if not samples.size or not np.isfinite(samples).all():
+            raise ValueError("the channel scan has missing measurements")
+
+        return bool((samples.mean(axis=1) >= 5e-12).all())
 
     return True
 
@@ -147,21 +155,26 @@ class DropbotSelfTestRunMixinService(HasTraits):
     _self_test_run_id = Str()
     #: Cancellation takes effect at the next test boundary.
     _self_test_cancel = Instance(threading.Event)
+    #: A safety stop: also cuts the running test short.
+    _self_test_halt = Instance(threading.Event)
     #: Worker to join before tearing down the proxy.
     _self_test_thread = Instance(threading.Thread)
     #: A safety event that cancelled the run.
     _self_test_stop_reason = Str()
     #: Prevent new claims once cleanup starts.
     _self_test_stopping = Bool()
-    #: Protect the run state.
+    #: A condition that protects the run state; notified when a board
+    #: request ends.
     _self_test_claim = Any()
+    #: Board requests being handled now; a run starts only once none is.
+    _board_requests_in_flight = Int()
     #: Order settings dispatch, run admission and abort progress with completion.
     _self_test_settings_lock = Any()
     #: Settings requests refused during the current run, in dispatch order.
     _self_test_deferred_settings = List(Str)
 
     def __self_test_claim_default(self):
-        return threading.Lock()
+        return threading.Condition(threading.Lock())
 
     def __self_test_settings_lock_default(self):
         return threading.RLock()
@@ -170,8 +183,33 @@ class DropbotSelfTestRunMixinService(HasTraits):
         if topic in (SELF_TEST_RUN, CHANGE_SETTINGS):
             with self._self_test_settings_lock:
                 super().listener_actor_routine(timestamped_message, topic)
+
+        elif "/requests/" in topic and topic not in SELF_TEST_ALLOWED_REQUESTS:
+            self._handle_board_request(timestamped_message, topic)
+
         else:
             super().listener_actor_routine(timestamped_message, topic)
+
+    def _handle_board_request(self, message, topic):
+        """Handle a request that may drive the board, counted so that no run
+        starts under it: several workers handle requests at once."""
+        with self._self_test_claim:
+            reason = self._exclusive_owner_reason(topic)
+
+            if not reason:
+                self._board_requests_in_flight += 1
+
+        if reason:
+            self._on_request_refused(topic, message, reason)
+            return
+
+        try:
+            super().listener_actor_routine(message, topic)
+
+        finally:
+            with self._self_test_claim:
+                self._board_requests_in_flight -= 1
+                self._self_test_claim.notify_all()
 
     def _exclusive_owner_reason(self, topic):
         run_id = self._self_test_run_id
@@ -212,6 +250,7 @@ class DropbotSelfTestRunMixinService(HasTraits):
             if self._self_test_cancel is not None:
                 self._self_test_stop_reason = self._self_test_stop_reason or reason
                 self._self_test_cancel.set()
+                self._self_test_halt.set()
 
     @observe("dropbot_connection_active")
     def _cancel_self_test_on_disconnect(self, event):
@@ -243,6 +282,10 @@ class DropbotSelfTestRunMixinService(HasTraits):
 
     def _start_self_test(self, request):
         with self._self_test_settings_lock, self._self_test_claim:
+            idle = self._self_test_claim.wait_for(
+                lambda: not self._board_requests_in_flight,
+                timeout=SELF_TEST_BUSY_WAIT_S,
+            )
             proxy = self.proxy
 
             if not self._self_test_connected(proxy):
@@ -250,6 +293,9 @@ class DropbotSelfTestRunMixinService(HasTraits):
 
             if self._self_test_run_id:
                 return "a self-test run is already in progress"
+
+            if not idle:
+                return SELF_TEST_BUSY_REFUSAL
 
             if self.realtime_mode:
                 return SELF_TEST_REALTIME_REFUSAL
@@ -263,14 +309,16 @@ class DropbotSelfTestRunMixinService(HasTraits):
                 return reason
 
             cancel = threading.Event()
+            halt = threading.Event()
             thread = threading.Thread(
                 target=self._run_self_tests,
-                args=(request, proxy, cancel),
+                args=(request, proxy, cancel, halt),
                 name="dropbot-self-test",
                 daemon=True,
             )
             self._self_test_run_id = request.run_id
             self._self_test_cancel = cancel
+            self._self_test_halt = halt
             self._self_test_stop_reason = ""
 
             try:
@@ -331,8 +379,9 @@ class DropbotSelfTestRunMixinService(HasTraits):
             }
         )
 
-    def _run_self_tests(self, request, proxy, cancel):
-        finished = {"run_id": request.run_id, "verdicts": {}}
+    def _run_self_tests(self, request, proxy, cancel, halt):
+        finished = {"run_id": request.run_id, "verdicts": {}, "errored": []}
+        test_proxy = StoppableProxy(proxy, halt)
 
         try:
             directory = _results_directory()
@@ -349,8 +398,11 @@ class DropbotSelfTestRunMixinService(HasTraits):
                         "name": name,
                     }
                     self_test_progress_publisher.publish({**progress, "phase": "start"})
-                    result = self._run_one_test(proxy, directory, progress)
+                    result = self._run_one_test(test_proxy, directory, progress)
                     finished["verdicts"][name] = result["verdict"]
+
+                    if result["error"]:
+                        finished["errored"].append(name)
 
                     if result["results_path"]:
                         finished["directory"] = str(directory)
@@ -365,7 +417,19 @@ class DropbotSelfTestRunMixinService(HasTraits):
             )
             finished["error"] = str(error) or repr(error)
         finally:
+            # A stopped test could not restore the state it changed.
+            if halt.is_set() and self._self_test_connected(proxy):
+                self._turn_off_outputs(proxy)
+
             self._release_and_finish(proxy, cancel, finished)
+
+    def _turn_off_outputs(self, proxy):
+        try:
+            proxy.hv_output_enabled = False
+            proxy.turn_off_all_channels()
+        except Exception as error:
+            # Whatever the link raises: the run must still finish.
+            logger.error(f"Could not turn the outputs off: {error}", exc_info=True)
 
     def _run_one_test(self, proxy, directory, progress):
         name = progress["name"]
@@ -445,10 +509,12 @@ class DropbotSelfTestRunMixinService(HasTraits):
             self._self_test_stopping = True
             thread = self._self_test_thread
 
-            if self._self_test_cancel is not None:
-                self._self_test_cancel.set()
+        self._stop_self_test("MicroDrop closed during the self-test run")
 
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=SELF_TEST_JOIN_TIMEOUT_S)
+
+            if thread.is_alive():
+                logger.error("The self-test did not stop in time; check the DropBot")
 
         super().cleanup()
