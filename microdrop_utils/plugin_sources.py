@@ -1,0 +1,381 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Import-free plugin distribution ownership, provenance, and channel URL helpers.
+
+Reads installed ``conda-meta/*.json`` records and distribution metadata/files
+without importing any external plugin module. Shared between the backend
+``plugin_access_controller``, the frontend ``plugin_management`` package, and
+the startup activation gate.
+"""
+
+# Standard library imports.
+import importlib.metadata as importlib_metadata
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
+
+#: Entry-point group advertised by MicroDrop plugin packages.
+ENTRY_POINT_GROUP = "microdrop.plugins"
+
+#: Manifest filename shipped by MicroDrop plugin packages.
+MANIFEST_RESOURCE = "microdrop_plugin.toml"
+
+#: Hostname whose website URLs rewrite to conda channel URLs.
+PREFIX_DEV_HOST = "prefix.dev"
+
+#: Built-in public conda channel seeded as public when no observation exists.
+DEFAULT_PUBLIC_CHANNEL_URL = "https://prefix.dev/microdrop-plugins"
+
+#: Distributions belonging to the MicroDrop application itself (always exempt).
+APP_DIST_NAMES = frozenset({"microdrop-py", "microdrop_py"})
+
+#: Known conda subdir names that may trail a record's ``channel`` URL.
+CONDA_SUBDIRS = frozenset(
+    {
+        "noarch",
+        "win-64",
+        "win-32",
+        "win-arm64",
+        "linux-64",
+        "linux-aarch64",
+        "linux-armv7l",
+        "linux-ppc64le",
+        "osx-64",
+        "osx-arm64",
+    }
+)
+
+#: The path of a prefix.dev website page of a namespaced channel.
+_PREFIX_DEV_WEBSITE_PATH = re.compile(r"^/(?:channels/)?@([^/]+)/([^/]+)(?:/.*)?$")
+
+#: PEP 503 package-name separator run.
+_PEP503_RUN = re.compile(r"[-_.]+")
+
+#: The distribution name leading a PEP 508 requirement string.
+_REQUIREMENT_NAME = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+
+
+#: Marks the stub standing in for an unreadable ``conda-meta`` record.
+UNREADABLE_RECORD_KEY = "_unreadable"
+
+
+class ProvenanceError(RuntimeError):
+    """Raised when strict conda-meta provenance cannot be determined."""
+
+
+def normalize_package_name(name):
+    """PEP 503 normalization for matching conda and Python distribution names."""
+    return _PEP503_RUN.sub("-", (name or "").strip()).lower()
+
+
+def is_app_distribution(dist_name):
+    """True when ``dist_name`` is empty or names the MicroDrop app itself."""
+    norm = normalize_package_name(dist_name)
+
+    if not norm:
+        return True
+
+    return norm in {normalize_package_name(n) for n in APP_DIST_NAMES}
+
+
+def _with_default_scheme(url):
+    """Assume ``https://`` for a host/path typed without a scheme."""
+    if "://" in url or "/" not in url or url.startswith("/"):
+        return url
+
+    return f"https://{url}"
+
+
+def channel_url_carries_credentials(url):
+    """True when ``url`` has user info or an anaconda-style
+    ``/t/<token>/<channel...>`` path — places a secret hides."""
+    parts = urlsplit(_with_default_scheme((url or "").strip()))
+    segments = [segment for segment in parts.path.split("/") if segment]
+    token_path = len(segments) >= 3 and segments[0] == "t"
+
+    return "@" in parts.netloc or token_path
+
+
+def normalize_channel_url(url):
+    """Return ``url`` without surrounding whitespace, query, fragment, or
+    trailing slashes, with ``https://`` assumed when omitted and scheme/host
+    lowercased. A prefix.dev website page becomes its conda channel URL."""
+    parts = urlsplit(_with_default_scheme((url or "").strip()))
+    host = parts.netloc.lower()
+    path = parts.path.rstrip("/")
+    website_page = (
+        _PREFIX_DEV_WEBSITE_PATH.match(path) if host == PREFIX_DEV_HOST else None
+    )
+
+    if website_page:
+        owner, channel = website_page.groups()
+        path = f"/{owner}/{channel}"
+
+    return urlunsplit((parts.scheme.lower(), host, path, "", ""))
+
+
+def channel_name(url):
+    """Return the last non-empty path segment of ``url``."""
+    segments = [segment for segment in urlsplit(url).path.split("/") if segment]
+
+    return segments[-1] if segments else ""
+
+
+def channel_host(url):
+    """Return the lowercase host under which pixi stores credentials for ``url``."""
+    return (urlsplit(url).hostname or "").lower()
+
+
+def record_channel_url(record):
+    """Normalized channel URL from a conda-meta record, or '' when absent or
+    carrying embedded credentials."""
+    raw = record.get("channel")
+
+    if not raw or not isinstance(raw, str):
+        return ""
+
+    if channel_url_carries_credentials(raw):
+        logger.warning(
+            "ignoring conda-meta channel URL containing embedded credentials"
+        )
+
+        return ""
+
+    url = raw.strip().rstrip("/")
+    subdir = (record.get("subdir") or "").strip("/")
+
+    if subdir and url.endswith(f"/{subdir}"):
+        url = url[: -(len(subdir) + 1)]
+    else:
+        last_segment = url.rsplit("/", 1)[-1]
+
+        if last_segment in CONDA_SUBDIRS:
+            url = url[: -(len(last_segment) + 1)]
+
+    return normalize_channel_url(url)
+
+
+def conda_meta_dir(env_prefix=None):
+    """Return ``conda-meta`` under ``env_prefix`` (default ``sys.prefix``)."""
+    prefix = Path(env_prefix) if env_prefix is not None else Path(sys.prefix)
+
+    return prefix / "conda-meta"
+
+
+def read_conda_meta(env_prefix=None, *, strict=False, package_names=None):
+    """Read JSON records in ``conda-meta`` (all, or filtered by ``package_names``).
+
+    Raises ``ProvenanceError`` when the directory is missing/unreadable or,
+    with ``strict=True`` and no ``package_names``, when any record is
+    unreadable or malformed. With ``package_names``, an unreadable or
+    malformed record becomes a stub carrying only the name from its filename
+    (and ``UNREADABLE_RECORD_KEY``), so only that package loses its
+    provenance.
+    """
+    meta_dir = conda_meta_dir(env_prefix)
+
+    if not meta_dir.is_dir():
+        raise ProvenanceError(f"conda-meta directory not found: {meta_dir}")
+
+    try:
+        entries = sorted(meta_dir.glob("*.json"))
+
+    except OSError as error:
+        raise ProvenanceError(f"could not list {meta_dir}: {error}") from error
+
+    wanted = (
+        {normalize_package_name(name) for name in package_names if name}
+        if package_names is not None
+        else None
+    )
+    records = []
+
+    for path in entries:
+        stem_name = ""
+
+        if wanted is not None:
+            parts = path.stem.rsplit("-", 2)
+
+            if len(parts) != 3 or normalize_package_name(parts[0]) not in wanted:
+                continue
+
+            stem_name = parts[0]
+
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+
+        except (OSError, ValueError) as error:
+            logger.warning(f"could not read conda-meta record {path}: {error}")
+
+            data = None
+
+        if isinstance(data, dict) and isinstance(data.get("name"), str):
+            if wanted is None or normalize_package_name(data["name"]) in wanted:
+                records.append(data)
+
+            continue
+
+        if data is not None:
+            logger.warning(f"malformed conda-meta record {path}")
+
+        if stem_name:
+            records.append({"name": stem_name, UNREADABLE_RECORD_KEY: True})
+        elif strict:
+            raise ProvenanceError(f"unreadable or malformed conda-meta record {path}")
+
+    return records
+
+
+def installed_package_channels(
+    env_prefix=None, *, strict=False, include_unknown=False, package_names=None
+):
+    """Return ``{package_name: normalized_channel_url}`` from ``conda-meta``
+    (every record, or only those of ``package_names``).
+
+    When ``strict=True``, raises ``ProvenanceError`` on unreadable records or
+    conflicting channel URLs for the same normalized package name.
+    When ``include_unknown=True``, conda-meta records whose channel field is
+    missing or empty are included with ``""`` so callers can distinguish a
+    conda package with unreadable channel from a non-conda distribution.
+    """
+    result = {}
+    seen_normalized = {}
+
+    for record in read_conda_meta(
+        env_prefix, strict=strict, package_names=package_names
+    ):
+        name = record["name"]
+        url = record_channel_url(record)
+
+        if not url and not include_unknown:
+            continue
+
+        norm = normalize_package_name(name)
+        previous = seen_normalized.get(norm)
+
+        if previous is not None and previous != url:
+            if strict:
+                raise ProvenanceError(
+                    f"ambiguous channel provenance for '{name}': {previous} vs {url}"
+                )
+
+            logger.warning(
+                f"ambiguous channel provenance for '{name}': {previous} vs {url}"
+            )
+            result.pop(name, None)
+
+            continue
+
+        seen_normalized[norm] = url
+        result[name] = url
+
+    return result
+
+
+def is_conda_distribution(dist_name, package_channels):
+    """True when ``dist_name`` has a conda-meta entry in ``package_channels``."""
+    target = normalize_package_name(dist_name)
+
+    if not target or not package_channels:
+        return False
+
+    return any(
+        normalize_package_name(pkg_name) == target for pkg_name in package_channels
+    )
+
+
+def installed_package_dependencies(
+    env_prefix=None, *, package_names=None, strict=False
+):
+    """Return ``{normalized_pkg_name: set(normalized_dep_names)}`` from
+    ``conda-meta`` records. A package whose record or ``depends`` is
+    unreadable is left out, so callers can lock that package alone; only
+    ``strict`` without ``package_names`` raises instead."""
+    deps_map = {}
+
+    for record in read_conda_meta(
+        env_prefix, strict=strict, package_names=package_names
+    ):
+        norm = normalize_package_name(record["name"])
+        raw_depends = record.get("depends") or []
+
+        if record.get(UNREADABLE_RECORD_KEY):
+            continue
+
+        if not isinstance(raw_depends, list):
+            logger.warning(f"malformed depends for '{record['name']}'")
+
+            if strict and package_names is None:
+                raise ProvenanceError(f"malformed depends for '{record['name']}'")
+
+            continue
+
+        deps_map[norm] = {
+            normalize_package_name(spec.split()[0])
+            for spec in raw_depends
+            if isinstance(spec, str) and spec.split()
+        }
+
+    return deps_map
+
+
+def distribution_requirement_names(dist_name):
+    """Normalized names a Python distribution requires, read from its
+    metadata without importing it; extras are left out. Returns an empty set
+    for an unknown distribution and None when its metadata is unreadable."""
+    try:
+        requires = importlib_metadata.distribution(dist_name).requires or []
+
+    except importlib_metadata.PackageNotFoundError:
+        return set()
+
+    except (OSError, ValueError) as error:
+        logger.warning(f"could not read requirements of '{dist_name}': {error}")
+
+        return None
+
+    names = set()
+
+    for requirement in requires:
+        spec, _, marker = requirement.partition(";")
+        match = _REQUIREMENT_NAME.match(spec)
+
+        if match and "extra" not in marker:
+            names.add(normalize_package_name(match.group(1)))
+
+    return names
+
+
+def resolve_distribution_channel(dist_name, package_channels):
+    """Return the normalized channel URL for ``dist_name``, or None if unknown
+    or ambiguous. Never falls back to a default/public channel."""
+    target = normalize_package_name(dist_name)
+
+    if not target or not package_channels:
+        return None
+
+    matched = {
+        normalize_channel_url(url)
+        for pkg_name, url in package_channels.items()
+        if normalize_package_name(pkg_name) == target and url
+    }
+
+    if len(matched) != 1:
+        return None
+
+    return next(iter(matched))

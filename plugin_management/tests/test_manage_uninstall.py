@@ -348,3 +348,28 @@ def test_uninstall_failure_reenables_only_selected_plugin(monkeypatch):
     assert reenabled == ["top-plugin"]
     assert cards[-1]["needs_attention"] is True
     assert "boom" in cards[-1]["detail"]
+
+
+def test_uninstall_refreshes_the_access_gate_provenance(monkeypatch):
+    invalidated = []
+    model = _FakeModel(
+        manager=SimpleNamespace(invalidate_provenance=lambda: invalidated.append(1))
+    )
+    controller, _cards = _controller(model)
+    captured = _capture_submit(monkeypatch)
+    monkeypatch.setattr(
+        manage_controller, "confirm", lambda **kw: manage_controller.YES
+    )
+    monkeypatch.setattr(
+        job_runner, "unload_removed_dependencies", lambda *a, **kw: None
+    )
+
+    controller._on_uninstall(
+        SimpleNamespace(object=_row(label="Top", dist="top-plugin", manifest="top"))
+    )
+    diff = EnvDiff({}, {}, {"top-plugin": "1.0.0"})
+    captured["on_success"](
+        EnvChangeResult(name="top-plugin", diff=diff, requires_relaunch=False)
+    )
+
+    assert invalidated == [1]

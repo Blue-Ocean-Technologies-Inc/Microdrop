@@ -614,3 +614,55 @@ def test_refuses_upgrade_when_dependent_plugins_are_unknown(
     assert "could not check" in reason
     assert "my_group" not in manager.groups
     assert app.calls == []
+
+
+class _PendingChannelGate:
+    """A channel never classified until its status arrives authorised."""
+
+    def __init__(self):
+        self.authorized = False
+
+    def distribution_status(self, _dist_name):
+        return {
+            "authorized": self.authorized,
+            "channel_url": "https://prefix.dev/org/new-channel",
+            "visibility": "private" if self.authorized else "unknown",
+            "eligibility": "allowed" if self.authorized else "pending",
+            "reason": "" if self.authorized else "Checking access…",
+        }
+
+    def refresh_provenance(self):
+        pass
+
+
+def test_install_from_a_pending_channel_loads_when_its_status_arrives(
+    monkeypatch, dummy_module
+):
+    manifest = manifest_from_dict(
+        {
+            "schema_version": 1,
+            "name": "my_plugin",
+            "packages": [dummy_module],
+            "groups": [
+                {
+                    "name": "my_group",
+                    "plugins": [f"{dummy_module}:HotDummyPlugin"],
+                    "enabled_key": "plugin_group_enabled.my_group",
+                    "default_enabled": False,
+                }
+            ],
+        }
+    )
+    _patch_discovery(monkeypatch, manifest)
+    gate = _PendingChannelGate()
+    app, manager = FakeApp(), PluginGroupManager(access_gate=gate)
+
+    reason = hot_load.hot_load_installed(app, manager, DIST, PURE_ADDITION)
+
+    assert reason == hot_load.PENDING_VERIFICATION_REASON
+    assert not manager.is_loaded("my_group")
+
+    gate.authorized = True
+    manager.reconcile_access(app)
+
+    assert manager.is_loaded("my_group")

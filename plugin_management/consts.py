@@ -13,6 +13,7 @@ from pathlib import Path
 
 # Microdrop package imports.
 from notifications.consts import TONE_COMPLETION, NotificationCategorySpec
+from plugin_access_controller.consts import PLUGIN_ACCESS_STATUS
 
 # Microdrop style imports.
 from microdrop_style.colors import ERROR_COLOR, GREY, INFO_COLOR, SUCCESS_COLOR
@@ -25,6 +26,7 @@ from microdrop_utils.plugin_load_status import (
     LOAD_LOADING,
     LOAD_PENDING,
 )
+from microdrop_utils.plugin_sources import DEFAULT_PUBLIC_CHANNEL_URL
 from microdrop_utils.system_config import is_rpi
 
 # This module's package.
@@ -34,13 +36,25 @@ PKG_name = PKG.title().replace("_", " ")
 #: Envisage plugin id of PluginManagementPlugin.
 PLUGIN_ID = f"{PKG}.plugin"
 
+#: Dramatiq listener actor for frontend plugin-access status & protocol updates.
+ACCESS_LISTENER_ACTOR_NAME = f"{PKG}_access_listener"
+
+#: Base topic routing contributed by PluginManagementPlugin (PROTOCOL_RUNNING is
+#: added lazily by PluginManagementPlugin._actor_topic_routing_default to avoid
+#: an import cycle through device_viewer.consts -> microdrop_application.consts).
+ACTOR_TOPIC_DICT = {
+    ACCESS_LISTENER_ACTOR_NAME: [
+        PLUGIN_ACCESS_STATUS,
+    ]
+}
+
 # Installed plugin packages advertise this entry-point group and ship this
 # TOML manifest (see PLUGIN_DEVELOPMENT.md).
 ENTRY_POINT_GROUP = "microdrop.plugins"
 MANIFEST_RESOURCE = "microdrop_plugin.toml"
 
 # The hosted conda channel Browse Plugins installs from.
-PLUGIN_CHANNEL_URL = "https://prefix.dev/microdrop-plugins"
+PLUGIN_CHANNEL_URL = DEFAULT_PUBLIC_CHANNEL_URL
 
 #: The form of a (namespaced) prefix.dev channel's conda URL, shown where a
 #: channel URL is asked for.
@@ -55,6 +69,37 @@ CHANNEL_URL_TOOLTIP = (
 #: Browse Plugins tab label of PLUGIN_CHANNEL_URL; added channels are
 #: labelled by the last segment of their URL.
 DEFAULT_CHANNEL_TAB_LABEL = "MicroDrop"
+
+#: Tooltip on the built-in MicroDrop channel tab.
+BUILTIN_CHANNEL_TOOLTIP = "Built-in channel"
+
+#: Per-tab channel identity states driving the stable tab badge glyph.
+CHANNEL_ACCESS_PUBLIC = "public"
+CHANNEL_ACCESS_UNKNOWN = "unknown"
+CHANNEL_ACCESS_SIGNED_IN = "signed_in"
+CHANNEL_ACCESS_SIGN_IN_REQUIRED = "sign_in_required"
+CHANNEL_ACCESS_CREDENTIALS_REJECTED = "credentials_rejected"
+
+#: Per-tab transient availability states (separate from channel identity).
+CHANNEL_AVAILABILITY_OK = "ok"
+CHANNEL_AVAILABILITY_FETCHING = "fetching"
+CHANNEL_AVAILABILITY_BROWSER_PENDING = "browser_pending"
+CHANNEL_AVAILABILITY_OFFLINE = "offline"
+CHANNEL_AVAILABILITY_NOT_FOUND = "not_found"
+CHANNEL_AVAILABILITY_ERROR = "error"
+
+# Legacy aliases retained for callers importing the older names.
+CHANNEL_ACCESS_NOT_FOUND = CHANNEL_AVAILABILITY_NOT_FOUND
+CHANNEL_ACCESS_OFFLINE = CHANNEL_AVAILABILITY_OFFLINE
+CHANNEL_ACCESS_FETCHING = CHANNEL_AVAILABILITY_FETCHING
+CHANNEL_ACCESS_BROWSER_PENDING = CHANNEL_AVAILABILITY_BROWSER_PENDING
+
+#: Per-row check states in the Installed Packages table.
+INSTALLED_STATE_CURRENT = "current"
+INSTALLED_STATE_UPGRADE_AVAILABLE = "upgrade_available"
+INSTALLED_STATE_SIGN_IN_REQUIRED = "sign_in_required"
+INSTALLED_STATE_OFFLINE = "offline"
+INSTALLED_STATE_UNKNOWN_SOURCE = "unknown_source"
 
 #: Preferences node of the user's added channels, in their own file
 #: (paths.plugin_channels_file), never the application's preferences.ini.
@@ -174,10 +219,6 @@ PLACEHOLDER_LOADING_COLORS = {False: GREY["dark"], True: GREY["lighter"]}
 
 #: Text style of a deferred pane's placeholder, before the colour.
 PLACEHOLDER_TEXT_STYLE = "font-size: 13pt; padding: 12px;"
-
-#: Inline status line shown at the bottom of plugin dialogs while a job or
-#: list load is running.
-INLINE_STATUS_STYLE_SHEET = f"color: {INFO_COLOR}; padding: 2px 4px;"
 
 #: Button labels for the uninstall dialog when dependency plugins would also be
 #: removed; the first option is the default (least destructive).

@@ -11,8 +11,15 @@
 """Tests for the sign-out warning when private plugins are installed."""
 
 # Microdrop package imports.
-from plugin_management import browse_controller, package_installer
+from plugin_management import (
+    browse_channels_model,
+    browse_controller,
+    browse_model,
+    channel_auth,
+    package_installer,
+)
 from plugin_management.consts import PLUGIN_CHANNEL_URL
+from plugin_management.errors import ChannelAccessError
 
 
 def test_installed_plugins_on_host_filters_to_non_public_plugins(monkeypatch):
@@ -66,3 +73,74 @@ def test_sign_out_message_names_up_to_five_plugins_then_summarizes():
 
     assert "<b>p1, p2, p3, p4, p5, and 2 more</b>" in truncated
     assert "p6" not in truncated
+
+
+def test_sign_out_clears_sibling_auth_even_when_refetch_denied(monkeypatch):
+    host_a_1 = browse_model.BrowsePluginsModel(
+        channel_url="https://prefix.dev/team/alpha",
+        removable=True,
+        authenticated=True,
+    )
+    host_a_2 = browse_model.BrowsePluginsModel(
+        channel_url="https://prefix.dev/team/beta",
+        removable=True,
+        authenticated=True,
+    )
+    host_b = browse_model.BrowsePluginsModel(
+        channel_url="https://conda.example.org/team/gamma",
+        removable=True,
+        authenticated=True,
+    )
+    channels_model = browse_channels_model.BrowseChannelsModel(
+        tabs=[host_a_1, host_a_2, host_b],
+        selected_tab=host_a_1,
+    )
+    controller = browse_controller.BrowseChannelsController(model=channels_model)
+
+    removed = []
+    monkeypatch.setattr(channel_auth, "sign_out_of_channel", removed.append)
+
+    def _refuse(url):
+        raise ChannelAccessError("401 Unauthorized", 401)
+
+    monkeypatch.setattr(package_installer, "search_channel", _refuse)
+    monkeypatch.setattr(
+        browse_controller, "confirm", lambda **kw: browse_controller.YES
+    )
+
+    def _run_sync(tab, work, *, message, on_success, on_error):
+        try:
+            result = work()
+        except Exception as exc:
+            on_error(exc)
+        else:
+            on_success(result)
+
+    monkeypatch.setattr(controller, "_run_tab_request", _run_sync)
+
+    controller._sign_out(host_a_1)
+
+    assert removed == ["https://prefix.dev/team/alpha"]
+    assert host_a_1.authenticated is False
+    assert host_a_1.needs_sign_in is True
+    assert host_a_2.authenticated is False
+    assert host_b.authenticated is True
+
+
+def test_availability_failures_preserve_authentication():
+    tab = browse_model.BrowsePluginsModel(
+        channel_url="https://prefix.dev/team/alpha",
+        removable=True,
+        authenticated=True,
+    )
+
+    tab.set_packages([{"name": "a", "version": "1.0.0"}], stale=True)
+    assert tab.authenticated is True
+
+    tab.show_not_found("404 Not Found")
+    assert tab.not_found is True
+    assert tab.authenticated is True
+
+    tab.show_fetch_error("Network timeout")
+    assert tab.has_fetch_error is True
+    assert tab.authenticated is True

@@ -8,15 +8,13 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Tests for the 3-tier manifest lookup in entry_point_discovery.
+"""Tests for import-free manifest lookup in entry_point_discovery."""
 
-A plugin's microdrop_plugin.toml may ship as package data of the entry-point
-module (step 1), in the distribution's dist-info (step 2), or as any other
-file the distribution installs — e.g. a top-level manifest shipped as a
-namespaced data file (step 3). _read_manifest_text tries them in that order.
-"""
+# Standard library imports.
+import builtins
 import types
 
+# Microdrop package imports.
 from plugin_management import entry_point_discovery as d
 
 MANIFEST = """schema_version = 1
@@ -28,103 +26,82 @@ plugins = ["pkgx.plugin:P"]
 enabled_key = "microdrop.x_enabled"
 """
 
+ALT_MANIFEST = """schema_version = 1
+name = "alt_demo"
+packages = ["other"]
+[[groups]]
+name = "other_g"
+plugins = ["other.plugin:P"]
+enabled_key = "microdrop.other_enabled"
+"""
 
-def _ep(dist):
-    # ep.module points at a real, importable package that has NO manifest, so
-    # step 1 (package data) misses and the dist-based steps are exercised.
-    return types.SimpleNamespace(name="demo", module="plugin_management", dist=dist)
+
+class _FakeFile:
+    def __init__(self, parts, text):
+        self.parts = tuple(parts)
+        self.name = self.parts[-1]
+        self._text = text
+
+    def read_text(self, encoding=None):
+        return self._text
 
 
-def test_step2_reads_from_dist_info():
+def _ep(dist, module="pkgx"):
+    return types.SimpleNamespace(name="demo", module=module, dist=dist)
+
+
+def test_prefers_entry_point_package_path_without_importing(monkeypatch):
+    def fail_import(name, *args, **kwargs):
+        if name == "pkgx" or name.startswith("pkgx."):
+            raise AssertionError(f"must not import {name}")
+
+        return real_import(name, *args, **kwargs)
+
+    real_import = builtins.__import__
+    monkeypatch.setattr(builtins, "__import__", fail_import)
+
+    class Dist:
+        name = "demo_dist"
+        files = [
+            _FakeFile(("other", "microdrop_plugin.toml"), ALT_MANIFEST),
+            _FakeFile(("pkgx", "microdrop_plugin.toml"), MANIFEST),
+        ]
+
+        def read_text(self, n):
+            return ALT_MANIFEST if n == "microdrop_plugin.toml" else None
+
+    assert d._read_manifest_text(_ep(Dist(), module="pkgx")) == MANIFEST
+
+
+def test_reads_from_dist_info_when_package_path_absent():
     class DistInfo:
         name = "demo_dist"
         files = ()
+
         def read_text(self, n):
             return MANIFEST if n == "microdrop_plugin.toml" else None
 
     assert d._read_manifest_text(_ep(DistInfo())) == MANIFEST
 
 
-def test_step3_reads_any_named_dist_file():
-    class Path:
-        name = "microdrop_plugin.toml"
-        def read_text(self, encoding=None):
-            return MANIFEST
-
+def test_reads_any_named_dist_file_as_fallback():
     class DistFiles:
         name = "demo_dist"
-        files = [Path()]
+        files = [_FakeFile(("share", "demo", "microdrop_plugin.toml"), MANIFEST)]
+
         def read_text(self, n):
             return None
 
     assert d._read_manifest_text(_ep(DistFiles())) == MANIFEST
 
 
-def test_missing_anchor_falls_through_to_dist():
-    # ep.module names a package that does not exist -> step 1 raises
-    # ModuleNotFoundError, is swallowed, and the dist-based step 3 still finds it.
-    class Path:
-        name = "microdrop_plugin.toml"
-        def read_text(self, encoding=None):
-            return MANIFEST
-
-    class DistFiles:
-        name = "demo_dist"
-        files = [Path()]
-        def read_text(self, n):
-            return None
-
-    ep = types.SimpleNamespace(name="demo", module="no_such_pkg_xyz",
-                               dist=DistFiles())
-    assert d._read_manifest_text(ep) == MANIFEST
-
-
-def test_broken_anchor_import_falls_through_to_dist():
-    # anchor exists but raises ImportError on access -> must not break discovery.
-    class DistInfo:
-        name = "demo_dist"
-        files = ()
-        def read_text(self, n):
-            return MANIFEST if n == "microdrop_plugin.toml" else None
-
-    def boom(_pkg):
-        raise ImportError("broken anchor dependency")
-
-    ep = types.SimpleNamespace(name="demo", module="plugin_management",
-                               dist=DistInfo())
-    original = d.importlib_resources.files
-    d.importlib_resources.files = boom
-    try:
-        assert d._read_manifest_text(ep) == MANIFEST
-    finally:
-        d.importlib_resources.files = original
-
-
-def test_missing_manifest_returns_none():
+def test_missing_manifest_or_dist_returns_none():
     class NoManifest:
         name = "demo_dist"
         files = ()
+
         def read_text(self, n):
             return None
 
     assert d._read_manifest_text(_ep(NoManifest())) is None
-
-
-def test_step1_reads_package_data_manifest():
-    # step 1 reads microdrop_plugin.toml from the entry-point module's package
-    # data: importlib.resources.files(module) / microdrop_plugin.toml.
-    class FakeResource:
-        def __truediv__(self, other):
-            return self
-        def is_file(self):
-            return True
-        def read_text(self, encoding=None):
-            return MANIFEST
-
-    ep = types.SimpleNamespace(name="demo", module="plugin_management", dist=None)
-    original = d.importlib_resources.files
-    d.importlib_resources.files = lambda _pkg: FakeResource()
-    try:
-        assert d._read_manifest_text(ep) == MANIFEST
-    finally:
-        d.importlib_resources.files = original
+    assert d._read_manifest_text(_ep(None)) is None

@@ -29,8 +29,8 @@ from microdrop_application.dialogs.pyface_wrapper import (
 # Local imports.
 from . import channels, package_installer
 from .env_snapshot import EnvDiff
-from .errors import InstallError
 from .hot_load import (
+    PENDING_VERIFICATION_REASON,
     hot_load_installed,
     unload_for_change,
     unload_removed_dependencies,
@@ -40,10 +40,10 @@ from .job_cards import (
     PluginJobCard,
     channel_display_name,
     install_success_detail,
-    short_error_cause,
     target_label,
     uninstall_success_detail,
 )
+from .job_runner_bulk import BulkUpdateMixin
 from .jobs_model import PluginJobsModel
 
 # Logger import.
@@ -81,7 +81,7 @@ def confirm_exit_while_jobs_busy(application, jobs, window_event):
         window_event.veto = True
 
 
-class PluginJobRunner(HasTraits):
+class PluginJobRunner(BulkUpdateMixin, HasTraits):
     """Submits environment changes to ``jobs``, updates notification cards,
     and performs post-job hot-load/unload work on the GUI thread."""
 
@@ -96,6 +96,9 @@ class PluginJobRunner(HasTraits):
 
     #: Optional publisher override for tests; None uses notification_publisher.
     post_notification = Callable()
+
+    #: Optional callback ``(channels=..., force=...) -> None`` to probe a new channel.
+    request_access_refresh = Callable()
 
     def _jobs_default(self):
         return PluginJobsModel()
@@ -146,6 +149,14 @@ class PluginJobRunner(HasTraits):
             captured_modules=captured_modules,
         )
 
+    def _invalidate_provenance(self):
+        """Make the access gate forget provenance the environment change made
+        stale, such as the requirements of a removed editable clone."""
+        invalidate = getattr(self._resolve_manager(), "invalidate_provenance", None)
+
+        if invalidate is not None:
+            invalidate()
+
     def _reenable_from_disk(self, dist_name):
         """Re-register and re-enable ``dist_name`` from disk after a failed
         pixi change rolled back the environment."""
@@ -194,6 +205,24 @@ class PluginJobRunner(HasTraits):
 
         self.jobs.dispatch(on_relaunch_needed, msg, reason or "")
 
+    def request_channel_probe(self, channel_url):
+        """Ask the access backend to immediately probe ``channel_url``."""
+        refresh = self.request_access_refresh
+
+        if refresh is None and self.application is not None:
+            get_plugin = getattr(self.application, "get_plugin", None)
+            plugin = (
+                get_plugin("plugin_management.plugin") if callable(get_plugin) else None
+            )
+            controller = getattr(plugin, "access_controller", None)
+            refresh = getattr(controller, "request_refresh", None)
+
+        if refresh is None:
+            return
+
+        targets = [channel_url] if channel_url else None
+        refresh(channels=targets, force=True)
+
     def submit_install(
         self, name, version, channel_url, *, work, on_relaunch_needed=None
     ):
@@ -203,6 +232,16 @@ class PluginJobRunner(HasTraits):
 
         def on_success(result):
             reason = self._hot_load(name, result.diff)
+
+            if reason == PENDING_VERIFICATION_REASON:
+                self.request_channel_probe(channel_url)
+                card.post_success(
+                    f"{target} installed — pending verification",
+                    "Checking channel access… The plugin will load once verified.",
+                )
+
+                return
+
             ok = reason is None
             card.post_success(
                 f"{target} installed", install_success_detail(ok, reason or "")
@@ -333,6 +372,7 @@ class PluginJobRunner(HasTraits):
             self._unload_for_change(manifest_name, dist_name)
 
         def on_success(result):
+            self._invalidate_provenance()
             reason = self._unload_removed_dependencies(
                 result.diff, dist_name, captured_modules=captured_modules
             )
@@ -354,97 +394,6 @@ class PluginJobRunner(HasTraits):
             work,
             card,
             f"Uninstalling {label}",
-            on_success=on_success,
-            on_error=on_error,
-            prepare=prepare,
-        )
-
-    def submit_bulk_update(self, updates, *, work):
-        """Unload updated plugins when the job starts, run the bulk update, and
-        report via card."""
-        names = [name for name, _installed, _latest in updates]
-        count = len(updates)
-        noun = "plugin" if count == 1 else "plugins"
-        card = self._make_card()
-
-        def prepare():
-            manager = self._resolve_manager()
-
-            if manager is None or self.application is None:
-                return
-
-            norm = manager._norm_dist
-            updating = {norm(name) for name in names}
-
-            for (
-                manifest_name,
-                _label,
-                dist_name,
-                _groups,
-            ) in manager.installed_plugins():
-                if norm(dist_name) in updating:
-                    unload_for_change(
-                        manager, self.application, manifest_name, dist_name
-                    )
-
-        def on_success(result):
-            succeeded, failed = result
-
-            for name, _err in failed:
-                self._reenable_from_disk(name)
-
-            refusals = []
-
-            for name, change in succeeded:
-                reason = self._hot_load(name, change.diff)
-
-                if reason is not None:
-                    refusals.append((name, reason))
-
-            relaunch_reason = "; ".join(
-                f"{name}: {reason}" for name, reason in refusals
-            )
-
-            if not failed:
-                ok = not refusals
-                card.post_success(
-                    f"Updated {count} {noun}",
-                    install_success_detail(ok, relaunch_reason),
-                )
-
-                return
-
-            causes = "; ".join(
-                f"{name}: {short_error_cause(InstallError(err))}"
-                for name, err in failed
-            )
-
-            if succeeded:
-                detail = causes
-
-                if relaunch_reason:
-                    detail = (
-                        f"{causes}. {install_success_detail(False, relaunch_reason)}"
-                    )
-
-                card.post_failure(
-                    f"Updated {len(succeeded)} of {count} plugins", detail
-                )
-            else:
-                card.post_failure("Plugin update failed", causes)
-
-        def on_error(exc):
-            for name in names:
-                self._reenable_from_disk(name)
-
-            card.post_failure("Plugin update failed", exc)
-
-        return self._submit_with_card(
-            f"Updating {count} {noun}…",
-            work,
-            card,
-            f"Updating {count} {noun}",
-            ", ".join(names),
             on_success=on_success,
             on_error=on_error,
             prepare=prepare,
@@ -472,5 +421,41 @@ class PluginJobRunner(HasTraits):
 
         if not accepted:
             logger.warning("Channel cleanup job not queued.")
+
+        return accepted
+
+    def submit_access_reconcile(self, *, defer_unload=False, on_complete=None):
+        """Serialize GUI-thread plugin access reconciliation through ``jobs``
+        so lock/unlock transitions never overlap with install/uninstall jobs."""
+
+        def _reconcile(_result):
+            manager = self._resolve_manager()
+            summary = {
+                "loaded": [],
+                "unloaded": [],
+                "deferred_unload": [],
+                "locked": [],
+            }
+            should_defer = (
+                bool(defer_unload()) if callable(defer_unload) else bool(defer_unload)
+            )
+
+            if manager is not None and self.application is not None:
+                summary = manager.reconcile_access(
+                    self.application, defer_unload=should_defer
+                )
+
+            if on_complete is not None:
+                on_complete(summary)
+
+        accepted = self.jobs.submit(
+            "Updating plugin access…",
+            lambda: None,
+            on_success=_reconcile,
+            kind="access",
+        )
+
+        if not accepted:
+            logger.warning("Access reconcile job not queued.")
 
         return accepted

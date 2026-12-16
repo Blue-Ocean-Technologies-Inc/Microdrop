@@ -20,12 +20,27 @@ traits off the GUI thread; ``do_update_all`` only returns data.
 import html
 
 # Enthought library imports.
-from traits.api import Bool, Dict, HasTraits, Instance, List, Str, Tuple, observe
+from traits.api import (
+    Bool,
+    Button,
+    Dict,
+    HasTraits,
+    Instance,
+    List,
+    Str,
+    Tuple,
+    observe,
+)
+
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_LOCK, ICON_SYNC_PROBLEM
 
 # Local imports.
 from . import package_installer
+from .browse_details import DEFAULT_DETAILS_CSS
 from .browse_model import _version_key
 from .channels import channel_name, normalize_channel_url
+from .consts import DEFAULT_CHANNEL_TAB_LABEL, PLUGIN_CHANNEL_URL
 from .env_snapshot import EnvDiff
 from .errors import ChannelAccessError, InstallError
 from .jobs_model import PluginJobsModel
@@ -37,7 +52,45 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 #: Hint appended under the new-plugins list (install path lives elsewhere).
-NEW_PLUGINS_HINT = "<br><i>Install new plugins via Tools ▸ Manage Plugins ▸ Browse.</i>"
+NEW_PLUGINS_HINT = (
+    "<br><i>Install new plugins via Tools &gt; Manage Plugins &gt; Browse Plugins…</i>"
+)
+
+
+def format_update_button_label(count):
+    """Primary action label for the Plugin Updates dialog."""
+    if count == 1:
+        return "Update 1 plugin"
+
+    if count > 1:
+        return f"Update {count} plugins"
+
+    return "Update plugins"
+
+
+def _channel_label(channel_url):
+    """Short channel label for an update row."""
+    if not channel_url:
+        return DEFAULT_CHANNEL_TAB_LABEL
+
+    normalized = normalize_channel_url(channel_url)
+
+    if normalized == normalize_channel_url(PLUGIN_CHANNEL_URL):
+        return DEFAULT_CHANNEL_TAB_LABEL
+
+    return channel_name(normalized) or normalized
+
+
+class FailedChannelRow(HasTraits):
+    """One channel the update check could not list, with an optional Sign in
+    recovery action when authentication failed."""
+
+    channel_name = Str()
+    channel_url = Str()
+    access_refused = Bool(False)
+    status_glyph = Str()
+    message = Str()
+    sign_in = Button("Sign in")
 
 
 def _latest_by_name(packages) -> dict:
@@ -66,6 +119,9 @@ class UpdateReport(HasTraits):
 
     #: Channels the update check could not list: ``(name, access_refused)``.
     failed_channels = List(Tuple(Str, Bool))
+
+    #: Optional map of failed channel name -> normalized channel URL.
+    failed_channel_urls = Dict(Str, Str)
 
     @property
     def has_content(self):
@@ -164,10 +220,15 @@ def compute_channels_update_report(
         if norm in normalized_channels
     }
     relevant_failed = []
+    relevant_failed_urls = {}
 
     for channel_url, access_refused in failed_channels:
-        if normalize_channel_url(channel_url) in in_use_channels:
-            relevant_failed.append((channel_name(channel_url), access_refused))
+        normalized = normalize_channel_url(channel_url)
+
+        if normalized in in_use_channels:
+            name = channel_name(channel_url)
+            relevant_failed.append((name, access_refused))
+            relevant_failed_urls[name] = normalized
         else:
             logger.info(
                 f"plugin update check: ignoring failed channel {channel_url} "
@@ -179,6 +240,7 @@ def compute_channels_update_report(
         new_plugins=sorted(new_plugins),
         update_channels=update_channels,
         failed_channels=relevant_failed,
+        failed_channel_urls=relevant_failed_urls,
     )
 
 
@@ -235,11 +297,21 @@ class UpdateDialogModel(HasTraits):
 
     report = Instance(UpdateReport)
 
+    #: Summary heading above the updates list (e.g. '2 updates available').
+    updates_heading = Str()
+
     updates_html = Str()
     new_plugins_html = Str()
 
     #: HTML lines reporting added channels the update check could not list.
     failed_channels_html = Str()
+
+    #: Per-channel rows for failed checks, each with an inline Sign in button
+    #: when access was refused.
+    failed_channel_rows = List(Instance(FailedChannelRow))
+
+    #: Live-palette stylesheet injected by the handler for HTML panes.
+    details_css = Str()
 
     has_updates = Bool(False)
     has_new = Bool(False)
@@ -247,8 +319,8 @@ class UpdateDialogModel(HasTraits):
     #: True when one or more added channels could not be checked.
     has_failed_channels = Bool(False)
 
-    #: Label for the Update All button, naming how many plugins it will update.
-    update_all_label = Str("Update All")
+    #: Label for the Update button, naming how many plugins it will update.
+    update_all_label = Str("Update plugins")
 
     #: Shared FIFO job queue (plugin-owned in the app, standalone otherwise).
     jobs = Instance(PluginJobsModel)
@@ -281,42 +353,100 @@ class UpdateDialogModel(HasTraits):
             self.busy = self.jobs.busy
             self.status_text = self.jobs.status_text
 
+        self._render_report()
+
+    @observe("details_css")
+    def _on_details_css_changed(self, event):
+        if self.report is not None:
+            self._render_report()
+
+    def _render_report(self):
         report = self.report
+
+        if report is None:
+            return
+
         self.has_updates = bool(report.updates)
         self.has_new = bool(report.new_plugins)
         self.has_failed_channels = bool(report.failed_channels)
         count = len(report.updates)
-        self.update_all_label = f"Update All ({count})" if count else "Update All"
-        self.updates_html = "<br>".join(
-            f"<b>{html.escape(name)}</b>: {html.escape(installed)} "
-            f"--> {html.escape(latest)}"
-            for name, installed, latest in report.updates
+        self.update_all_label = format_update_button_label(count)
+        self.updates_heading = (
+            "1 update available" if count == 1 else f"{count} updates available"
         )
+        css_text = self.details_css or DEFAULT_DETAILS_CSS
+
+        if report.updates:
+            rows = []
+
+            for name, installed, latest in report.updates:
+                chan = _channel_label(report.update_channels.get(name, ""))
+                rows.append(
+                    f"<tr>"
+                    f"<td><b>{html.escape(name)}</b></td>"
+                    f"<td>{html.escape(installed)} &rarr; {html.escape(latest)}</td>"
+                    f"<td class='meta'>{html.escape(chan)}</td>"
+                    f"</tr>"
+                )
+
+            self.updates_html = (
+                f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
+                f"<style>{css_text}</style></head><body>"
+                f"<table>{''.join(rows)}</table></body></html>"
+            )
+        else:
+            self.updates_html = ""
 
         if report.new_plugins:
-            self.new_plugins_html = (
+            body = (
                 "<br>".join(
                     f"<b>{html.escape(name)}</b> (v{html.escape(version)})"
                     for name, version in report.new_plugins
                 )
                 + NEW_PLUGINS_HINT
             )
+            self.new_plugins_html = (
+                f"<!DOCTYPE html><html><head><meta charset='utf-8'>"
+                f"<style>{css_text}</style></head><body>{body}</body></html>"
+            )
+        else:
+            self.new_plugins_html = ""
 
         if report.failed_channels:
             lines = []
+            failed_rows = []
 
             for name, access_refused in report.failed_channels:
                 escaped = html.escape(name)
+                url = report.failed_channel_urls.get(name, "")
 
                 if access_refused:
                     lines.append(
                         f"{escaped} could not be checked. "
-                        f"Sign in from Manage Plugins &gt; Install."
+                        f"Sign in from Manage Plugins &gt; Browse Plugins…"
                     )
+                    glyph = ICON_LOCK
+                    msg = f"{name} could not be checked."
                 else:
                     lines.append(f"{escaped} could not be reached.")
+                    glyph = ICON_SYNC_PROBLEM
+                    msg = f"{name} could not be reached."
+
+                failed_rows.append(
+                    FailedChannelRow(
+                        channel_name=name,
+                        channel_url=url,
+                        access_refused=access_refused,
+                        status_glyph=glyph,
+                        message=msg,
+                    )
+                )
 
             self.failed_channels_html = "<br>".join(lines)
+            self.failed_channel_rows = failed_rows
+        else:
+            self.failed_channels_html = ""
+            self.failed_channel_rows = []
 
     def do_update_all(self):
         """Worker-thread safe: upgrade every listed update to the latest

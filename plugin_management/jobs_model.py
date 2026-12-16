@@ -45,6 +45,7 @@ class JobCompleted:
     succeeded: bool
     result: object = None
     error: object = None
+    kind: str = "environment"
 
 
 @dataclass
@@ -56,6 +57,7 @@ class _QueuedJob:
     on_success: object = None
     on_error: object = None
     prepare: object = None
+    kind: str = "environment"
 
 
 def _format_status_text(current_label, pending_count):
@@ -128,7 +130,16 @@ class PluginJobsModel(HasTraits):
     def __wait_lock_default(self):
         return threading.Lock()
 
-    def submit(self, label, work, on_success=None, on_error=None, prepare=None):
+    def submit(
+        self,
+        label,
+        work,
+        on_success=None,
+        on_error=None,
+        prepare=None,
+        *,
+        kind="environment",
+    ):
         """Enqueue ``work`` to run on the single background worker thread.
 
         ``prepare()`` (optional, run on the GUI thread when the job starts),
@@ -150,6 +161,7 @@ class PluginJobsModel(HasTraits):
             on_success=on_success,
             on_error=on_error,
             prepare=prepare,
+            kind=kind,
         )
 
         if not self.busy:
@@ -362,6 +374,7 @@ class PluginJobsModel(HasTraits):
                 succeeded=error is None,
                 result=result,
                 error=error,
+                kind=job.kind,
             )
         finally:
             if finished is not None:

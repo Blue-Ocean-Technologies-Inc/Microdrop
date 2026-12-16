@@ -25,39 +25,55 @@ import weakref
 
 # Enthought library imports.
 from pyface.api import GUI
-from pyface.qt import QtWidgets
 from pyface.tasks.api import Task
-from traits.api import Bool, Instance, observe
+from traits.api import Any, Bool, Dict, Instance, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
     YES,
     confirm,
-    escape_html_multiline,
     information,
 )
 from microdrop_application.dialogs.pyface_wrapper import (
     error as error_dialog,
 )
 
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_MORE_VERT
+
 # Microdrop utils imports.
-from microdrop_utils.icon_toolbar import style_icon_toolbar
-from microdrop_utils.threaded_progress import run_with_cancellable_wait
 from microdrop_utils.traitsui_qt_helpers import SafeCancelTableController
 
 # Local imports.
 from . import package_installer
+from .browse_auth_mixin import BrowseAuthMixin
 from .browse_channels_model import ChannelUrlEntry
-from .browse_view import add_channel_view
-from .channels import (
-    CREDENTIALS_IN_CHANNEL_URL_MESSAGE,
-    channel_host,
-    normalize_channel_url,
+from .browse_copy_url_mixin import BrowseCopyUrlMixin
+from .browse_messages import (
+    consent_html as _consent_html,
 )
-from .consts import PLUGIN_CHANNEL_URL
-from .errors import ChannelAccessError, ChannelNotFoundError, InstallError
+from .browse_messages import (
+    installed_plugins_on_host as _installed_plugins_on_host,
+)
+from .browse_messages import (
+    remove_channel_message as _remove_channel_message,
+)
+from .browse_messages import (
+    sign_out_message as _sign_out_message,
+)
+from .browse_qt_helpers import (
+    apply_channel_tab_strip_style,
+    configure_channel_tab_strip,
+    find_channel_tab_widget,
+    find_tab_button_by_glyph,
+    show_channel_overflow_menu,
+    sync_channel_tabs,
+)
+from .browse_view import add_channel_view
+from .dialog_styles import html_theme_css, mark_dialog_primary_button
+from .dialog_touch_theme import attach_dialog_touch_theme
+from .errors import ChannelAccessError, ChannelNotFoundError
 from .job_runner import PluginJobRunner
-from .plugin_dependencies import normalize_package_name
 from .relaunch import finish_change
 from .tab_requests import TabRequestRunner
 
@@ -66,110 +82,10 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-#: Maximum installed plugin names listed in the sign-out warning before
-#: collapsing the remainder into "and N more".
-_MAX_SIGN_OUT_PLUGINS_LISTED = 5
 
-
-def _consent_html(pkg):
-    name = escape_html_multiline(pkg.name)
-    deps = (
-        ", ".join(escape_html_multiline(d) for d in pkg.raw.get("depends", []))
-        or "none"
-    )
-
-    return (
-        f"<b>{name}</b> (v{escape_html_multiline(pkg.version)})<br><br>"
-        f"Dependencies: {deps}<br><br>"
-        f"<b>Warning:</b> installing runs third-party code that has not been "
-        f"verified. Only install plugins you trust.<br><br>Install this plugin?"
-    )
-
-
-def _installed_plugins_on_host(host):
-    """Sorted names of installed non-public plugins whose source channel lives
-    on ``host``."""
-    if not host:
-        return []
-
-    plugin_names = {
-        normalize_package_name(name): name
-        for name in package_installer.installed_plugin_dists()
-    }
-
-    if not plugin_names:
-        return []
-
-    try:
-        pkg_channels = package_installer.installed_package_channels()
-    except InstallError as e:
-        logger.warning(f"could not read installed package channels: {e}")
-
-        return []
-
-    public = normalize_channel_url(PLUGIN_CHANNEL_URL)
-    affected = []
-
-    for pkg_name, url in pkg_channels.items():
-        norm = normalize_package_name(pkg_name)
-
-        if norm not in plugin_names:
-            continue
-
-        if normalize_channel_url(url) == public:
-            continue
-
-        if channel_host(url) == host:
-            affected.append(plugin_names[norm])
-
-    return sorted(set(affected))
-
-
-def _sign_out_message(host, affected_plugins):
-    """Confirmation HTML for signing out of ``host``."""
-    escaped_host = escape_html_multiline(host)
-    base = (
-        f"Sign this computer out of <b>{escaped_host}</b>? This signs out of "
-        f"every channel on {escaped_host}, not only this one."
-    )
-
-    if not affected_plugins:
-        return base
-
-    shown = affected_plugins[:_MAX_SIGN_OUT_PLUGINS_LISTED]
-    extra = len(affected_plugins) - len(shown)
-    listed = ", ".join(escape_html_multiline(name) for name in shown)
-
-    if extra > 0:
-        listed = f"{listed}, and {extra} more"
-
-    return (
-        f"{base}<br><br>"
-        f"Installed plugins from {escaped_host}: <b>{listed}</b>. "
-        f"They cannot be updated or removed, and other plugin changes may "
-        f"fail, until you sign in to {escaped_host} again."
-    )
-
-
-def _remove_channel_message(tab, in_use):
-    """Confirmation HTML for removing ``tab`` from Browse Plugins."""
-    title = escape_html_multiline(tab.title)
-    message = (
-        f"Remove the channel <b>{title}</b> from Browse Plugins? Plugins "
-        f"already installed from it stay installed."
-    )
-
-    if in_use:
-        message = (
-            f"{message} Because a plugin from it is still installed, this "
-            f"tab will reappear next time you open Browse Plugins so you can "
-            f"still sign in to it."
-        )
-
-    return message
-
-
-class BrowseChannelsController(SafeCancelTableController):
+class BrowseChannelsController(
+    BrowseAuthMixin, BrowseCopyUrlMixin, SafeCancelTableController
+):
     """Lists each channel tab, installs from the shown one, and adds,
     removes and signs in to channels (``model`` is a BrowseChannelsModel)."""
 
@@ -183,6 +99,24 @@ class BrowseChannelsController(SafeCancelTableController):
 
     #: Per-tab background request runner (listings, sign-in, sign-out).
     _requests = Instance(TabRequestRunner)
+
+    #: Underlying QTabWidget of the channel notebook (for icons, tooltips, corner).
+    _tab_widget = Any()
+
+    #: Root dialog widget, parent for the overflow menu.
+    _control = Any()
+
+    #: Footer Install QPushButton, updated with the selected package version.
+    _install_button = Any()
+
+    #: Active CancelHandle per tab id for inline browser sign-in.
+    _browser_cancels = Dict()
+
+    #: Generation counter per tab id for reverting the copied-check glyph.
+    _copy_tokens = Dict()
+
+    #: Retained Qt event filter for touch sizing, accessibility, and palette.
+    _touch_theme_filter = Any()
 
     def __requests_default(self):
         return TabRequestRunner(get_tabs=lambda: self.model.tabs)
@@ -211,6 +145,15 @@ class BrowseChannelsController(SafeCancelTableController):
     def closed(self, info, is_ok):
         self._closed = True
         self._requests.closed = True
+
+        if self._touch_theme_filter is not None:
+            self._touch_theme_filter.detach()
+            self._touch_theme_filter = None
+
+        for handle in list(self._browser_cancels.values()):
+            handle.cancel()
+
+        self._browser_cancels.clear()
         self.model.jobs = None
 
     @observe("model:jobs:completed")
@@ -224,22 +167,100 @@ class BrowseChannelsController(SafeCancelTableController):
 
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
-        style_icon_toolbar(getattr(info.ui, "control", None))
-        self._hide_single_tab_bar(info)
-        self._load(self.model.selected_tab, message="Loading plugins…")
+        self._control = getattr(info.ui, "control", None)
+        self._apply_details_theme()
+        self._setup_channel_tabs(info)
+        self._find_install_button()
+        self._touch_theme_filter = attach_dialog_touch_theme(
+            self._control, on_refresh=self._on_touch_or_palette_refresh
+        )
+
+        if self.model.selected_tab is not None and not self.model.selected_tab.loaded:
+            self._load(self.model.selected_tab, message="Loading plugins…")
 
         return True
 
-    def _hide_single_tab_bar(self, info):
-        """Show the tab bar only once a channel has been added, so the
-        window of a user with no added channel looks as it always did."""
-        control = getattr(info.ui, "control", None)
-
-        if control is None:
+    def _on_touch_or_palette_refresh(self, touch):
+        if self._closed:
             return
 
-        for tabs in control.findChildren(QtWidgets.QTabWidget):
-            tabs.setTabBarAutoHide(True)
+        self._apply_details_theme()
+        apply_channel_tab_strip_style(self._tab_widget, touch=touch)
+        sync_channel_tabs(self._tab_widget, self.model.tabs)
+
+    def _find_install_button(self):
+        """Locate the footer Install QPushButton, mark it as the primary
+        action, and keep its label synced with the selected package version."""
+        self._install_button = mark_dialog_primary_button(self._control, "Install")
+        self._sync_install_button_label()
+
+    def _sync_install_button_label(self):
+        if self._install_button is not None:
+            self._install_button.setText(self.model.install_action_label)
+
+    @observe("model:install_action_label")
+    def _on_install_action_label_changed(self, event):
+        if not self._closed:
+            self._sync_install_button_label()
+
+    def _apply_details_theme(self):
+        """Inject the live-palette HTML stylesheet into every channel tab."""
+        css_text = html_theme_css()
+
+        for tab in self.model.tabs:
+            tab.details_css = css_text
+
+    def _setup_channel_tabs(self, info):
+        """Configure the permanent channel tab strip, corner Add Channel button,
+        and initial tab badges/tooltips."""
+        self._tab_widget = find_channel_tab_widget(self._control)
+
+        if self._tab_widget is None:
+            return
+
+        configure_channel_tab_strip(self._tab_widget, lambda: self.add_channel(info))
+        sync_channel_tabs(self._tab_widget, self.model.tabs)
+
+    def _sync_channel_tabs(self):
+        if self._closed or self._tab_widget is None:
+            return
+
+        sync_channel_tabs(self._tab_widget, self.model.tabs)
+
+        if self._touch_theme_filter is not None:
+            self._touch_theme_filter.refresh()
+
+    @observe(
+        "model:tabs,model:tabs:items,model:tabs:items:access_state,"
+        "model:tabs:items:availability_state"
+    )
+    def _on_tab_strip_state_changed(self, event):
+        if self._closed or self._tab_widget is None:
+            return
+
+        self._apply_details_theme()
+        GUI.invoke_later(self._sync_channel_tabs)
+
+    @observe("model:tabs:items:open_menu")
+    def _on_open_menu(self, event):
+        tab = event.object
+        GUI.invoke_later(self._show_overflow_menu, tab)
+
+    def _show_overflow_menu(self, tab):
+        if self._closed or tab not in self.model.tabs:
+            return
+
+        tab_index = self.model.tabs.index(tab)
+        anchor = find_tab_button_by_glyph(
+            self._tab_widget, tab_index, (ICON_MORE_VERT,)
+        )
+        show_channel_overflow_menu(
+            tab,
+            parent=self._control,
+            on_sign_out=self._sign_out,
+            on_remove_channel=self._remove_channel,
+            anchor=anchor,
+        )
 
     # --- listing ----------------------------------------------------------
 
@@ -262,7 +283,15 @@ class BrowseChannelsController(SafeCancelTableController):
         self._load(tab, message="Loading plugins…")
 
     def _run_tab_request(
-        self, tab, work, *, message, on_success, on_error, droppable=True
+        self,
+        tab,
+        work,
+        *,
+        message,
+        on_success,
+        on_error,
+        droppable=True,
+        on_success_even_if_closed=None,
     ):
         self._requests.run(
             tab,
@@ -271,6 +300,7 @@ class BrowseChannelsController(SafeCancelTableController):
             on_success=on_success,
             on_error=on_error,
             droppable=droppable,
+            on_success_even_if_closed=on_success_even_if_closed,
         )
 
     def _load(self, tab, *, message):
@@ -299,30 +329,34 @@ class BrowseChannelsController(SafeCancelTableController):
 
             return
 
+        if not tab.packages:
+            tab.show_fetch_error(str(e))
+
+            return
+
         error_dialog(parent=None, title="Could not load plugins", message=str(e))
 
     # --- channels ---------------------------------------------------------
 
     def add_channel(self, info):
         """Ask for a channel URL and add a tab for it; the new tab is shown,
-        which lists it. On an invalid URL, show the error and reopen the
-        dialog with the typed text (cleared if it carried credentials)."""
-        url = ""
+        which lists it. Live validation in the dialog prevents invalid
+        submissions and lets the user jump straight to an existing channel."""
+        entry = ChannelUrlEntry(existing_urls=self.model._added_channel_urls())
+        ui = entry.edit_traits(view=add_channel_view, kind="livemodal")
 
-        while True:
-            entry = ChannelUrlEntry(url=url)
-            ui = entry.edit_traits(view=add_channel_view, kind="livemodal")
+        if entry.open_existing_requested and entry.normalized_url:
+            self.model.select_channel(entry.normalized_url)
 
-            if not ui.result:
-                return
+            return
 
-            try:
-                self.model.add_channel(entry.url)
+        if not ui.result:
+            return
 
-                return
-            except ValueError as e:
-                error_dialog(parent=None, title="Cannot add channel", message=str(e))
-                url = "" if str(e) == CREDENTIALS_IN_CHANNEL_URL_MESSAGE else entry.url
+        try:
+            self.model.add_channel(entry.normalized_url or entry.url)
+        except ValueError as e:
+            error_dialog(parent=None, title="Cannot add channel", message=str(e))
 
     @observe("model:tabs:items:remove_channel")
     def _on_remove_channel(self, event):
@@ -349,111 +383,81 @@ class BrowseChannelsController(SafeCancelTableController):
 
         self._runner().submit_channel_cleanup(prefs, post_cleanup=drop_cache)
 
-    @observe("model:tabs:items:sign_in")
-    def _on_sign_in(self, event):
-        GUI.invoke_later(self._sign_in, event.object)
+    @observe("model:tabs:items:refresh_channel,model:tabs:items:retry_fetch")
+    def _on_tab_refresh(self, event):
+        tab = event.object
 
-    def _sign_in(self, tab):
-        """Sign in with the typed token on a worker, then list the channel
-        again; a refused token asks again."""
-        token = tab.take_token()
+        if tab is not None and not tab.signing_in and not tab.browser_sign_in_pending:
+            GUI.invoke_later(self._load, tab, message=f"Refreshing {tab.title}…")
 
-        if not token:
-            information(
-                parent=None,
-                title="No token",
-                message="Paste the access token for this channel first.",
-            )
+    #: Optional callback ``(host, *, signed_out) -> None`` announcing local
+    #: credential changes to the backend access controller.
+    on_credentials_changed = Any(None)
 
-            return
+    def _default_credentials_changed_callback(self):
+        app = getattr(self, "application", None)
 
-        self._run_tab_request(
-            tab,
-            lambda: tab.do_sign_in(token),
-            message=f"Signing in to {tab.title}…",
-            on_success=lambda result: self._after_fetch(tab, result),
-            on_error=lambda e: self._sign_in_failed(tab, e),
-            droppable=False,
+        if app is None:
+            app = getattr(getattr(self, "job_runner", None), "application", None)
+
+        get_plugin = getattr(app, "get_plugin", None)
+        plugin = (
+            get_plugin("plugin_management.plugin") if callable(get_plugin) else None
         )
+        controller = getattr(plugin, "access_controller", None)
 
-    def _sign_in_failed(self, tab, e, by_browser=False):
-        if isinstance(e, ChannelAccessError):
-            tab.show_access_error(
-                after_sign_in=not by_browser, after_browser_sign_in=by_browser
-            )
+        if controller is not None:
+            return controller.announce_credentials_changed
 
-            return
+        return None
 
-        if isinstance(e, ChannelNotFoundError):
-            tab.show_not_found(str(e))
-
-            return
-
-        error_dialog(parent=None, title="Sign-in failed", message=str(e))
-
-    @observe("model:tabs:items:sign_in_with_browser")
-    def _on_sign_in_with_browser(self, event):
-        GUI.invoke_later(self._sign_in_with_browser, event.object)
-
-    def _sign_in_with_browser(self, tab):
-        """Sign in to the tab's host in the browser on a worker (pixi waits,
-        up to its timeout, for the browser to finish), then list the channel
-        again. Cancellable and not stay-on-top so the browser stays usable."""
-        run_with_cancellable_wait(
-            tab.do_sign_in_with_browser,
-            title="Signing in",
-            message=f"Finish signing in to {tab.host} in your web browser…",
-            on_success=lambda result: self._after_fetch(tab, result),
-            on_error=lambda e: self._sign_in_failed(tab, e, by_browser=True),
-            on_late_success=lambda result: self._after_late_browser_sign_in(
-                tab, result
-            ),
-        )
-
-    def _after_late_browser_sign_in(self, tab, result):
-        """GUI thread: quietly reconcile a browser sign-in that beat Cancel."""
-        if result is None:
-            return
-
-        data, stale = result
-
-        if data is not None:
-            tab.set_packages(data, stale)
-        else:
-            tab.mark_for_reload()
-
-    @observe("model:tabs:items:sign_out")
-    def _on_sign_out(self, event):
-        GUI.invoke_later(self._sign_out, event.object)
+    def _on_credentials_changed_default(self):
+        return self._default_credentials_changed_callback()
 
     def _sign_out(self, tab):
-        """After confirming, remove the credential of the tab's host on a
-        worker and list the channel again; a private one then asks for a
-        sign-in."""
+        """After confirming, immediately announce sign-out (locking private
+        plugins even if pixi logout fails), remove the credential on a worker,
+        and list the channel again."""
         affected = _installed_plugins_on_host(tab.host)
         message = _sign_out_message(tab.host, affected)
 
         if confirm(parent=None, title="Sign out?", message=message) != YES:
             return
 
+        # Lock immediately on confirmed sign-out, before launching logout.
+        self._announce_credentials_changed(tab.host, signed_out=True)
+
         self._run_tab_request(
             tab,
-            tab.do_sign_out,
+            tab.remove_host_credential,
             message=f"Signing out of {tab.host}…",
-            on_success=lambda result: self._after_fetch(tab, result),
+            on_success=lambda _result: self._after_credential_removed(tab),
             on_error=lambda e: self._fetch_failed(tab, e),
         )
 
     # --- install ----------------------------------------------------------
 
+    @observe("model:tabs:items:install_current")
+    def _on_install_current(self, event):
+        GUI.invoke_later(self._install_from_tab, event.object)
+
     def install_selected(self, info):
-        tab = self.model.selected_tab
+        self._install_from_tab(self.model.selected_tab)
+
+    def _install_from_tab(self, tab):
+        if tab is None or self.model.busy:
+            return
+
         pkg = tab.selected
 
         if pkg is None:
             information(
                 parent=None, title="No selection", message="Select a plugin to install."
             )
+
+            return
+
+        if pkg.installed:
             return
 
         consent = confirm(

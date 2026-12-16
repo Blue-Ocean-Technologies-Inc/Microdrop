@@ -73,6 +73,7 @@ TOUCH_GLYPH_SHAPES = {
     "minus": '<path d="M4.5 12h15"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     "dash": '<path d="M6 12h12"/>',
+    "chevron_up": '<path d="M6 15l6-6 6 6"/>',
     "chevron_down": '<path d="M6 9l6 6 6-6"/>',
     "chevron_left": '<path d="M15 6l-6 6 6 6"/>',
     "chevron_right": '<path d="M9 6l6 6-6 6"/>',

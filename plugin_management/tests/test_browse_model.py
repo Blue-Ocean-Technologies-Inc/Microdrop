@@ -85,7 +85,11 @@ def test_drop_installed_removes_the_row_without_refetching(monkeypatch):
     )
     model.drop_installed()
 
-    assert [p.name for p in model.packages] == ["b"]
+    assert [p.name for p in model.packages] == ["a", "b"]
+    by_name = {p.name: p for p in model.packages}
+    assert by_name["a"].installed is True
+    assert by_name["a"].status_text == "Installed"
+    assert by_name["b"].installed is False
     assert fetches == []  # no network round-trip
 
 
@@ -102,8 +106,9 @@ def test_drop_installed_clears_a_selection_whose_row_is_gone(monkeypatch):
     )
     model.drop_installed()
 
-    assert model.selected is None
-    assert model.details_text == ""
+    assert model.selected is not None
+    assert model.selected.installed is True
+    assert model.can_install_selection is False
 
 
 def test_drop_installed_keeps_an_unaffected_selection(monkeypatch):

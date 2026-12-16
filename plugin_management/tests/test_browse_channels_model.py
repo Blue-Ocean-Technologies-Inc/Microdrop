@@ -233,34 +233,29 @@ def test_finish_install_drops_installed_plugin_from_every_loaded_tab(
     _controller = browse_controller.BrowseChannelsController(model=model)
     model.jobs.completed = "install"
 
-    assert model.tabs[0].packages == []
-    assert other.packages == []
+    assert len(model.tabs[0].packages) == 1
+    assert model.tabs[0].packages[0].installed is True
+    assert model.tabs[0].packages[0].status_text == "Installed"
+    assert len(other.packages) == 1
+    assert other.packages[0].installed is True
     assert not unloaded.loaded
 
 
-def test_add_channel_reopens_with_typed_text_except_on_credentials(
-    channels_file, monkeypatch
-):
+def test_add_channel_opens_once_without_reopen_loop(channels_file, monkeypatch):
     model = _model(channels_file)
     controller = browse_controller.BrowseChannelsController(model=model)
     seen_initial = []
     errors = []
-    responses = iter(
-        [
-            ("http://prefix.dev/lab", True),
-            ("https://user:S3cret@prefix.dev/lab", True),
-            ("prefix.dev/lab", True),
-        ]
-    )
 
-    def fake_edit(self, view=None, kind=None):
+    def fake_edit_invalid(self, view=None, kind=None):
         seen_initial.append(self.url)
-        typed, ok = next(responses)
-        self.url = typed
+        self.url = "http://prefix.dev/lab"
 
-        return SimpleNamespace(result=ok)
+        return SimpleNamespace(result=True)
 
-    monkeypatch.setattr(browse_controller.ChannelUrlEntry, "edit_traits", fake_edit)
+    monkeypatch.setattr(
+        browse_controller.ChannelUrlEntry, "edit_traits", fake_edit_invalid
+    )
     monkeypatch.setattr(
         browse_controller,
         "error_dialog",
@@ -269,8 +264,20 @@ def test_add_channel_reopens_with_typed_text_except_on_credentials(
 
     controller.add_channel(info=None)
 
-    assert seen_initial == ["", "http://prefix.dev/lab", ""]
-    assert len(errors) == 2
+    assert seen_initial == [""]
+    assert len(errors) == 1
+    assert [tab.channel_url for tab in model.tabs] == [PLUGIN_CHANNEL_URL]
+
+    def fake_edit_valid(self, view=None, kind=None):
+        self.url = "prefix.dev/lab"
+
+        return SimpleNamespace(result=True)
+
+    monkeypatch.setattr(
+        browse_controller.ChannelUrlEntry, "edit_traits", fake_edit_valid
+    )
+    controller.add_channel(info=None)
+
     assert [tab.channel_url for tab in model.tabs] == [PLUGIN_CHANNEL_URL, LAB]
 
 
@@ -324,6 +331,51 @@ def test_token_sign_in_disables_refresh_and_is_never_dropped(
     assert tab.signing_in is False
     assert model.selected_tab_signing_in is False
     assert [p.name for p in tab.packages] == ["lab-plugin"]
+
+
+@pytest.mark.parametrize("close_dialog", [True, False], ids=["closed", "removed"])
+def test_token_sign_in_announces_after_browse_closes(
+    channels_file, monkeypatch, close_dialog
+):
+    model = _model(channels_file)
+    tab = model.add_channel(LAB)
+    announced = []
+    controller = browse_controller.BrowseChannelsController(
+        model=model,
+        on_credentials_changed=lambda host, *, signed_out: announced.append(
+            (host, signed_out)
+        ),
+    )
+    dispatched = []
+    monkeypatch.setattr(
+        tab_requests.threading,
+        "Thread",
+        lambda *, target, **kwargs: SimpleNamespace(start=target),
+    )
+    monkeypatch.setattr(
+        tab_requests.GUI,
+        "invoke_later",
+        lambda fn, *args: dispatched.append((fn, args)),
+    )
+    monkeypatch.setattr(tab, "do_sign_in", lambda _token: ([{"name": "pkg"}], False))
+    tab.token = "secret-token"
+
+    controller._sign_in(tab)
+
+    if close_dialog:
+        controller.closed(info=None, is_ok=False)
+    else:
+        model.tabs.remove(tab)
+
+    assert announced == []
+
+    finish, args = dispatched.pop()
+    finish(*args)
+
+    assert announced == [("prefix.dev", False)]
+    assert tab.signing_in
+    assert not tab.authenticated
+    assert not tab.loaded
 
 
 def test_saving_tabs_preserves_channels_added_to_manifest(channels_file):

@@ -55,6 +55,10 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
+#: Sentinel returned by ``hot_load_installed`` when groups were saved enabled
+#: but cannot load yet because their channel awaits access verification.
+PENDING_VERIFICATION_REASON = "Pending channel access verification."
+
 
 def _top_modules(plugin_specs):
     """The top-level module of each ``"module.path:ClassName"`` spec — exactly
@@ -417,7 +421,10 @@ def _hot_load_installed(application, manager, dist_name, diff):
             manager.register_manifest(manifest, dist_name=dist)
 
             for group in manifest.groups:
-                desired[group.name] = manager.persisted_enabled(group.name)
+                enabled = manager.persisted_enabled(group.name)
+
+                if enabled or manager.is_loaded(group.name):
+                    desired[group.name] = enabled
 
         for manifest, dist in mine:
             manager.register_manifest(manifest, dist_name=dist)
@@ -427,13 +434,27 @@ def _hot_load_installed(application, manager, dist_name, diff):
     except RuntimeError as e:
         return _refuse(dist_name, str(e))
 
+    # Refresh provenance after pixi installed the package so the activation
+    # gate evaluates the actual installed source channel.
+    invalidate = getattr(manager, "invalidate_provenance", None)
+    access_gate = getattr(manager, "access_gate", None)
+
+    if invalidate is not None:
+        invalidate()
+    elif access_gate is not None:
+        access_gate.refresh_provenance()
+
     # apply() rather than enable(): it is the public reconcile entry point AND
     # it persists the enabled flag, so a hot-installed plugin comes back on
-    # the next launch exactly like a toggled one.
-    manager.apply(application, desired)
+    # the next launch exactly like a toggled one. Groups still locked while
+    # their channel is verified are recorded too, so they load on its status.
+    manager.apply(application, desired, record_locked=True)
 
     wanted = [name for name, enabled in desired.items() if enabled]
-    not_loaded = [name for name in wanted if not manager.is_loaded(name)]
+    is_authorized = getattr(manager, "is_group_authorized", lambda _n: True)
+    not_loaded = [
+        name for name in wanted if not manager.is_loaded(name) and is_authorized(name)
+    ]
 
     if not_loaded:
         failures = [
@@ -446,6 +467,20 @@ def _hot_load_installed(application, manager, dist_name, diff):
         return _refuse(
             dist_name, f"plugin groups failed to load: {', '.join(failures)}"
         )
+
+    pending_access = [
+        name
+        for name in wanted
+        if not manager.is_loaded(name) and not is_authorized(name)
+    ]
+
+    if pending_access:
+        logger.info(
+            f"hot-loaded '{dist_name}': groups {pending_access} "
+            "pending channel access verification"
+        )
+
+        return PENDING_VERIFICATION_REASON
 
     dep_names = [g.name for m, _ in deps for g in m.groups]
 

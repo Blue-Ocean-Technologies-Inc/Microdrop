@@ -42,8 +42,17 @@ class IPluginGroupManager(Interface):
     def disable(self, application, group_name) -> None:
         """Stop and remove the group's plugins (reverse order). Idempotent."""
 
-    def apply(self, application, desired) -> None:
-        """Reconcile load state to ``desired`` ({group_name: bool})."""
+    def apply(self, application, desired, *, record_locked=False) -> list:
+        """Reconcile load state to ``desired`` ({group_name: bool}); return the
+        locked groups skipped, whose saved choice stays unchanged unless
+        ``record_locked`` (an install recording its default)."""
+
+    def reconcile_access(self, application, *, defer_unload=False) -> dict:
+        """Reconcile runtime load state to saved preferences and access policy
+        without ever mutating saved preferences."""
+
+    def is_group_authorized(self, group_name) -> bool:
+        """True when ``group_name`` is built-in or authorized by access policy."""
 
     def adopt_running(self, application) -> None:
         """Mark groups whose plugins were startup-registered as loaded,

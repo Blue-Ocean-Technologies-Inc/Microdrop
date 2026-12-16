@@ -40,7 +40,7 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-#: Stands in for the token wherever pixi's output repeats it.
+#: Placeholder for a secret in an error from the search callback.
 REDACTED = "***"
 
 #: Environment variable telling pixi/rattler to use an override credentials file.
@@ -65,7 +65,7 @@ def _redact(text, *secrets):
 
 
 def _run_auth(arguments, timeout=None, *, env=None):
-    """Run ``pixi auth <arguments>``; return (succeeded, combined output).
+    """Run ``pixi auth <arguments>``; return (succeeded, failure detail).
     pixi is stopped after ``timeout`` seconds. Raises InstallError when pixi
     cannot be found."""
     try:
@@ -74,18 +74,18 @@ def _run_auth(arguments, timeout=None, *, env=None):
             cwd=str(package_installer.WORKSPACE_DIR),
             env=env,
             stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             timeout=timeout,
         )
 
     except subprocess.TimeoutExpired:
         return False, f"no answer within {timeout} seconds"
 
-    except OSError as e:
-        return False, str(e)
+    except OSError:
+        return False, "could not run"
 
-    return proc.returncode == 0, (proc.stderr.strip() or proc.stdout.strip())
+    return proc.returncode == 0, f"exit {proc.returncode}"
 
 
 def sign_in_to_channel(channel_url, token, *, auth_file=None):
@@ -95,18 +95,13 @@ def sign_in_to_channel(channel_url, token, *, auth_file=None):
     in its message, when pixi refuses."""
     host = channel_host(channel_url)
     env = _auth_env(auth_file) if auth_file is not None else None
-    succeeded, output = _run_auth(["login", host, "--token", token], env=env)
+    succeeded, detail = _run_auth(["login", host, "--token", token], env=env)
 
     if not succeeded:
-        secrets = [token]
+        message = f"pixi auth login for {host} failed ({detail})"
+        logger.error(message)
 
-        if auth_file is not None:
-            secrets.extend([str(auth_file), str(Path(auth_file).parent)])
-
-        output = _redact(output, *secrets)
-        logger.error(f"pixi auth login {host} failed")
-
-        raise InstallError(f"Signing in to {host} failed: {output}")
+        raise InstallError(message)
 
     if auth_file is None:
         logger.info(f"signed in to {host}")
@@ -166,7 +161,7 @@ def _terminate_process(proc):
 def _run_auth_popen(arguments, *, timeout=None, cancel=None):
     """Run ``pixi auth <arguments>`` via Popen so ``cancel`` can terminate it.
 
-    Return (succeeded, combined output). Raises InstallError when pixi cannot
+    Return (succeeded, failure detail). Raises InstallError when pixi cannot
     be found.
     """
     if cancel is not None and cancel.cancelled:
@@ -177,18 +172,17 @@ def _run_auth_popen(arguments, *, timeout=None, cancel=None):
             [package_installer.pixi_executable(), "auth", *arguments],
             cwd=str(package_installer.WORKSPACE_DIR),
             stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
-    except OSError as e:
-        return False, str(e)
+    except OSError:
+        return False, "could not run"
 
     if cancel is not None:
         cancel.add_callback(lambda: _terminate_process(proc))
 
     try:
-        stdout, stderr = proc.communicate(timeout=timeout)
+        proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         try:
             proc.kill()
@@ -200,7 +194,7 @@ def _run_auth_popen(arguments, *, timeout=None, cancel=None):
 
         return False, f"no answer within {timeout} seconds"
 
-    return proc.returncode == 0, ((stderr or "").strip() or (stdout or "").strip())
+    return proc.returncode == 0, f"exit {proc.returncode}"
 
 
 def sign_in_to_channel_with_browser(channel_url, *, cancel=None):
@@ -211,7 +205,7 @@ def sign_in_to_channel_with_browser(channel_url, *, cancel=None):
     and raise InstallError on failure."""
     host = channel_host(channel_url)
     arguments = ["login", host, "--oauth", "--oauth-flow", "auth-code"]
-    succeeded, output = _run_auth_popen(
+    succeeded, detail = _run_auth_popen(
         arguments, timeout=BROWSER_SIGN_IN_TIMEOUT_S, cancel=cancel
     )
 
@@ -225,19 +219,20 @@ def sign_in_to_channel_with_browser(channel_url, *, cancel=None):
 
         return False
 
-    logger.error(f"pixi auth login {host} in the browser failed")
+    message = f"pixi auth login in the browser for {host} failed ({detail})"
+    logger.error(message)
 
-    raise InstallError(f"Signing in to {host} failed: {output}")
+    raise InstallError(message)
 
 
 def sign_out_of_channel(channel_url):
     """Remove the credential of ``channel_url``'s host. A failure is only
     logged: there may have been nothing to remove."""
     host = channel_host(channel_url)
-    succeeded, output = _run_auth(["logout", host])
+    succeeded, detail = _run_auth(["logout", host])
 
     if not succeeded:
-        logger.warning(f"pixi auth logout {host} failed: {output}")
+        logger.warning(f"pixi auth logout for {host} failed ({detail})")
 
         return
 

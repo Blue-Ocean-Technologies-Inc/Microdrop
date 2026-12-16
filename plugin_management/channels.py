@@ -18,7 +18,7 @@ subprocess. An access token is never part of anything here.
 # Standard library imports.
 import hashlib
 import re
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 # Enthought library imports.
 from apptools.preferences.api import Preferences, PreferencesHelper
@@ -28,6 +28,18 @@ from traits.api import List, Str
 from microdrop_utils.environment_update import (
     HTTP_ACCESS_STATUS_RE,
     HTTP_ACCESS_URL_RE,
+)
+from microdrop_utils.plugin_sources import (
+    channel_host as _shared_channel_host,
+)
+from microdrop_utils.plugin_sources import (
+    channel_name as _shared_channel_name,
+)
+from microdrop_utils.plugin_sources import (
+    channel_url_carries_credentials as _shared_carries_credentials,
+)
+from microdrop_utils.plugin_sources import (
+    normalize_channel_url as _shared_normalize_channel_url,
 )
 
 # Local imports.
@@ -48,11 +60,41 @@ CREDENTIALS_IN_CHANNEL_URL_MESSAGE = (
     "tab asks for it."
 )
 DUPLICATE_CHANNEL_MESSAGE = "This channel is already added."
+URL_MODE_REQUIRED_MESSAGE = "This address requires full URL entry."
+EMPTY_CHANNEL_NAME_MESSAGE = "Enter a channel name."
+INVALID_OWNER_MESSAGE = (
+    "Owner can contain only letters, numbers, dots, hyphens and underscores."
+)
+INVALID_CHANNEL_NAME_MESSAGE = (
+    "Channel can contain only letters, numbers, dots, hyphens and underscores."
+)
+CHANNEL_RECOGNISED_MESSAGE = "Channel address recognised"
 
 #: The path of a prefix.dev website page of a namespaced channel, e.g.
 #: ``/channels/@owner/channel/packages/name`` or ``/@owner/channel``; its
 #: conda URL path is ``/owner/channel``.
 _PREFIX_DEV_WEBSITE_PATH = re.compile(r"^/(?:channels/)?@([^/]+)/([^/]+)(?:/.*)?$")
+
+#: Allowed characters in a channel owner or name path segment.
+_VALID_CHANNEL_SEGMENT = re.compile(r"^[A-Za-z0-9._-]+$")
+
+#: A placeholder segment such as ``<channel>`` or ``<owner>``.
+_PLACEHOLDER_SEGMENT = re.compile(r"^<[^<>]+>$")
+
+
+def _validate_path_segments(path):
+    """Refuse empty, placeholder, or invalid channel path segments."""
+    segments = path[1:].split("/") if path.startswith("/") else path.split("/")
+
+    for segment in segments:
+        if not segment:
+            raise ValueError("Channel path has an empty segment.")
+
+        if _PLACEHOLDER_SEGMENT.match(segment):
+            raise ValueError(f"Replace {segment} with the channel's name")
+
+        if not _VALID_CHANNEL_SEGMENT.match(segment):
+            raise ValueError(f"Invalid channel path segment '{segment}'.")
 
 
 def _with_default_scheme(url):
@@ -69,28 +111,13 @@ def normalize_channel_url(url):
     trailing slashes, with ``https://`` assumed when a host/path has no scheme
     and its scheme and host lowercased (the path keeps its case). A prefix.dev
     website page of a channel becomes the channel's conda URL."""
-    parts = urlsplit(_with_default_scheme(url.strip()))
-    host = parts.netloc.lower()
-    path = parts.path.rstrip("/")
-    website_page = (
-        _PREFIX_DEV_WEBSITE_PATH.match(path) if host == PREFIX_DEV_HOST else None
-    )
-
-    if website_page:
-        owner, channel = website_page.groups()
-        path = f"/{owner}/{channel}"
-
-    return urlunsplit((parts.scheme.lower(), host, path, "", ""))
+    return _shared_normalize_channel_url(url)
 
 
 def _carries_credentials(url):
     """True when ``url`` has user info or an anaconda-style
     ``/t/<token>/<channel...>`` path — places a secret hides."""
-    parts = urlsplit(_with_default_scheme(url.strip()))
-    segments = [segment for segment in parts.path.split("/") if segment]
-    token_path = len(segments) >= 3 and segments[0] == "t"
-
-    return "@" in parts.netloc or token_path
+    return _shared_carries_credentials(url)
 
 
 def validate_channel_url(url, existing):
@@ -110,6 +137,8 @@ def validate_channel_url(url, existing):
     if not channel_name(normalized):
         raise ValueError(INVALID_CHANNEL_URL_MESSAGE)
 
+    _validate_path_segments(parts.path)
+
     taken = {normalize_channel_url(other) for other in (PLUGIN_CHANNEL_URL, *existing)}
 
     if normalized in taken:
@@ -118,16 +147,140 @@ def validate_channel_url(url, existing):
     return normalized
 
 
+def validate_channel_segment(value, *, role):
+    """Validate one owner or channel name segment, raising ValueError with a
+    field-specific message on placeholders or invalid characters."""
+    if _PLACEHOLDER_SEGMENT.match(value):
+        noun = "owner name" if role == "owner" else "channel name"
+
+        raise ValueError(f"Replace {value} with the {noun}.")
+
+    if not _VALID_CHANNEL_SEGMENT.match(value):
+        message = (
+            INVALID_OWNER_MESSAGE if role == "owner" else INVALID_CHANNEL_NAME_MESSAGE
+        )
+
+        raise ValueError(message)
+
+
+def compose_prefix_dev_url(owner, channel):
+    """Compose a ``https://prefix.dev/...`` URL from optional ``owner`` and
+    ``channel`` names, preserving path case and incomplete drafts."""
+    clean_owner = (owner or "").strip()
+    clean_channel = (channel or "").strip()
+
+    if not clean_owner and not clean_channel:
+        return ""
+
+    if clean_owner and clean_channel:
+        return f"https://{PREFIX_DEV_HOST}/{clean_owner}/{clean_channel}"
+
+    if clean_owner:
+        return f"https://{PREFIX_DEV_HOST}/{clean_owner}/"
+
+    return f"https://{PREFIX_DEV_HOST}/{clean_channel}"
+
+
+def split_prefix_dev_url(url):
+    """Split a representable ``prefix.dev`` URL into ``(owner, channel)``, or
+    return ``None`` when ``url`` targets another host, carries credentials, or
+    has a path that cannot be represented in Names mode."""
+    raw = (url or "").strip()
+
+    if not raw:
+        return ("", "")
+
+    if _carries_credentials(raw):
+        return None
+
+    normalized = normalize_channel_url(raw)
+    parts = urlsplit(normalized)
+
+    if (
+        parts.scheme != "https"
+        or parts.hostname != PREFIX_DEV_HOST
+        or parts.port is not None
+    ):
+        return None
+
+    path = parts.path
+
+    if not path or path == "/":
+        return ("", "")
+
+    segments = path[1:].split("/")
+
+    if any(not segment for segment in segments):
+        return None
+
+    if len(segments) == 1:
+        return ("", segments[0])
+
+    if len(segments) == 2:
+        return (segments[0], segments[1])
+
+    return None
+
+
+def parse_channel_paste(text):
+    """Parse pasted text for the Add Channel dialog.
+
+    Returns ``None`` for blank input, or a dict describing how to populate the
+    form: ``{"kind": "owner", "owner": ...}``,
+    ``{"kind": "names", "owner": ..., "channel": ...}``, or
+    ``{"kind": "url", "url": ...}``.
+    """
+    raw = (text or "").strip()
+
+    if not raw:
+        return None
+
+    if _carries_credentials(raw):
+        return {"kind": "url", "url": raw}
+
+    if "://" in raw:
+        split = split_prefix_dev_url(raw)
+
+        if split is not None and (split[0] or split[1]):
+            return {"kind": "names", "owner": split[0], "channel": split[1]}
+
+        return {"kind": "url", "url": raw}
+
+    lower = raw.lower()
+
+    if lower == PREFIX_DEV_HOST or lower.startswith(f"{PREFIX_DEV_HOST}/"):
+        split = split_prefix_dev_url(raw)
+
+        if split is not None and (split[0] or split[1]):
+            return {"kind": "names", "owner": split[0], "channel": split[1]}
+
+        return {"kind": "url", "url": raw}
+
+    if "/" not in raw:
+        return {"kind": "owner", "owner": raw}
+
+    segments = raw.split("/")
+
+    if (
+        len(segments) == 2
+        and all(segments)
+        and "?" not in raw
+        and "#" not in raw
+        and ":" not in segments[0]
+    ):
+        return {"kind": "names", "owner": segments[0], "channel": segments[1]}
+
+    return {"kind": "url", "url": raw}
+
+
 def channel_name(url):
     """The last non-empty path segment of ``url`` — the channel's name."""
-    segments = [segment for segment in urlsplit(url).path.split("/") if segment]
-
-    return segments[-1] if segments else ""
+    return _shared_channel_name(url)
 
 
 def channel_host(url):
     """The host ``pixi auth`` stores the channel's credential under."""
-    return urlsplit(url).hostname or ""
+    return _shared_channel_host(url)
 
 
 def channel_access_status(message):

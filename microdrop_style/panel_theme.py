@@ -149,6 +149,9 @@ def accent_of(pair, palette):
 def primary_button_style(palette, selector="QPushButton"):
     """A filled button for the card's main action."""
     theme = theme_of(palette)
+    text = palette.color(_ROLE.Text)
+    disabled_bg = css(with_alpha(text, 0.12))
+    disabled_fg = css(with_alpha(muted_text(palette), 0.65))
 
     return (
         f"{selector} {{"
@@ -158,6 +161,7 @@ def primary_button_style(palette, selector="QPushButton"):
         f" {selector}:hover {{ background: {colour_roles.PRIMARY_FILL_HOVER[theme]}; }}"
         f" {selector}:pressed {{"
         f" background: {colour_roles.PRIMARY_FILL_PRESSED[theme]}; }}"
+        f" {selector}:disabled {{ background: {disabled_bg}; color: {disabled_fg}; }}"
     )
 
 

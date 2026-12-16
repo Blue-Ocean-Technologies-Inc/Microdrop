@@ -27,9 +27,8 @@ import webbrowser
 # Enthought library imports.
 from pyface.api import GUI
 from pyface.qt.QtCore import QTimer
-from pyface.qt.QtWidgets import QSplitter, QWidget
 from pyface.tasks.api import Task
-from traits.api import Bool, Button, Instance, Int, Str, observe
+from traits.api import Any, Bool, Button, Instance, Int, Str, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import (
@@ -39,6 +38,9 @@ from microdrop_application.dialogs.pyface_wrapper import (
     escape_html_multiline,
 )
 from microdrop_application.dialogs.pyface_wrapper import error as error_dialog
+
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT
 
 # Microdrop utils imports.
 from microdrop_utils.icon_toolbar import style_icon_toolbar
@@ -50,9 +52,17 @@ from .browse_channels_model import BrowseChannelsModel
 from .browse_controller import BrowseChannelsController
 from .browse_view import browse_view
 from .consts import UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE
+from .dialog_styles import html_theme_css
+from .dialog_touch_theme import attach_dialog_touch_theme
 from .hot_load import capture_dist_top_modules
 from .job_runner import PluginJobRunner
-from .plugin_dependencies import normalize_package_name
+from .manage_access_actions import ManageAccessActionsMixin
+from .manage_qt_helpers import (
+    dependency_labels,
+    sync_details_tooltip,
+    tighten_splitters,
+    uninstall_with_deps_message,
+)
 from .relaunch import finish_change
 
 # Logger import.
@@ -69,13 +79,16 @@ def _esc(s):
     return escape_html_multiline(str(s))
 
 
-class ManagePluginsController(SafeCancelTableController):
+class ManagePluginsController(SafeCancelTableController, ManageAccessActionsMixin):
     """Handles the Manage Plugins view's actions over the model (info.object)."""
 
     task = Instance(Task)
 
     #: Plugin-owned runner for background environment jobs (standalone default).
     job_runner = Instance(PluginJobRunner)
+
+    #: When True (default), ``init`` populates installed rows from conda-meta.
+    auto_load_installed = Bool(True)
 
     #: True once the dialog has closed; guards against late updates/relaunch prompts.
     _closed = Bool(False)
@@ -86,15 +99,24 @@ class ManagePluginsController(SafeCancelTableController):
     #: Latest-request-wins counter for background channel version refreshes.
     _versions_request_id = Int(0)
 
+    # --- Tab-scoped action buttons (Apply on Available Groups, Refresh on
+    #     Installed Packages) ---
+    apply_groups = Button("Apply")
+    refresh_installed_btn = Button()
+
     # --- Installed Packages details-pane collapse (state lives on the handler;
     #     the view binds the button + visible_when to these) ---
     toggle_details = Button()
     details_shown = Bool(False)  # collapsed by default
-    details_btn_label = Str("chevron_left")  # points the way the pane moves
+    details_btn_label = Str(ICON_CHEVRON_LEFT)  # points the way the pane moves
 
     # Guards the version observer while we programmatically revert a
     # cancelled selection (so the revert doesn't re-prompt).
     _suppress_version = Bool(False)
+
+    #: Retained Qt event filter for touch sizing, accessibility, and palette.
+    _touch_theme_filter = Any()
+    _control = Any()
 
     def _runner(self):
         if self.job_runner is not None:
@@ -122,19 +144,44 @@ class ManagePluginsController(SafeCancelTableController):
     # --- lifecycle: wire per-row installed-package Events -----------------
     def init(self, info):
         super().init(info)  # Escape deselects instead of closing
-        style_icon_toolbar(info.ui.control)
-        self._tighten_splitters(info.ui.control)
-        self._load_installed_rows()
+        self._control = getattr(info.ui, "control", None)
+        self.model.details_css = html_theme_css()
+        style_icon_toolbar(self._control)
+        self._tighten_splitters(self._control)
+        self._touch_theme_filter = attach_dialog_touch_theme(
+            self._control, on_refresh=self._on_touch_or_palette_refresh
+        )
+        sync_details_tooltip(self._control, self.details_shown)
+
+        if self.auto_load_installed:
+            self._load_installed_rows()
 
         return True
 
+    def _on_touch_or_palette_refresh(self, touch):
+        if self._closed or self.model is None:
+            return
+
+        self.model.details_css = html_theme_css()
+
     def closed(self, info, is_ok):
         self._closed = True
+
+        if self._touch_theme_filter is not None:
+            self._touch_theme_filter.detach()
+            self._touch_theme_filter = None
+
         self.model.jobs = None
+        self._control = None
 
     @observe("model:jobs:completed")
     def _on_job_completed(self, event):
         if self._closed:
+            return
+
+        if getattr(event.new, "kind", "environment") == "access":
+            self.model.refresh_lock_states()
+
             return
 
         self.model.refresh()
@@ -186,38 +233,38 @@ class ManagePluginsController(SafeCancelTableController):
         # chevron_right when shown (click collapses it rightward), chevron_left
         # when hidden (click brings it back in).
         self.details_btn_label = (
-            "chevron_right" if self.details_shown else "chevron_left"
+            ICON_CHEVRON_RIGHT if self.details_shown else ICON_CHEVRON_LEFT
         )
+        sync_details_tooltip(self._control, self.details_shown)
 
     def _tighten_splitters(self, control):
-        """Shrink the Installed Packages HSplit divider and zero the pane inner
-        margins so the collapse button sits flush with an even, minimal gap on
-        both sides."""
-        if control is None:
-            return
-        for splitter in control.findChildren(QSplitter):
-            splitter.setHandleWidth(INSTALLED_SPLIT_GAP)
-            for i in range(splitter.count()):
-                pane = splitter.widget(i)
-                for widget in [pane, *pane.findChildren(QWidget)]:
-                    layout = widget.layout()
-                    if layout is not None:
-                        layout.setContentsMargins(0, 0, 0, 0)
-                        layout.setSpacing(INSTALLED_SPLIT_GAP)
+        tighten_splitters(control, INSTALLED_SPLIT_GAP)
 
     # --- Apply: live hot-load, no relaunch ---
+    @observe("apply_groups")
+    def _on_apply_groups(self, event):
+        self._apply_changes(self.model)
+
     def apply_changes(self, info):
+        self._apply_changes(info.object)
+
+    def _apply_changes(self, model):
         try:
-            info.object.apply()
-            info.object.refresh()
+            model.apply()
+            model.refresh()
         except Exception as e:
             logger.exception("apply enable/disable failed")
             error_dialog(parent=None, title="Apply failed", message=str(e))
 
     # --- Install: open the Browse Plugins dialog (a tab per channel) ---
-    def install_plugin(self, info):
+    def _open_browse_for_channel(self, channel_url=""):
+        browse_model = BrowseChannelsModel(jobs=self.model.jobs)
+
+        if channel_url:
+            browse_model.select_channel(channel_url)
+
         browse = BrowseChannelsController(
-            model=BrowseChannelsModel(jobs=self.model.jobs),
+            model=browse_model,
             task=self.task,
             job_runner=self._runner(),
         )
@@ -226,11 +273,22 @@ class ManagePluginsController(SafeCancelTableController):
         # live; refresh so the Installed Packages table reflects it without
         # requiring the user to close and reopen this dialog.
         self.model.refresh()
-        self._load_installed_rows()
+
+        if self.auto_load_installed:
+            self._load_installed_rows()
+
+    def install_plugin(self, info):
+        self._open_browse_for_channel()
 
     # --- Refresh Versions: re-fetch the channel, update the dropdowns ---
+    @observe("refresh_installed_btn")
+    def _on_refresh_installed_btn(self, event):
+        self._start_versions_refresh(self.model)
+
     def refresh_versions(self, info):
-        model = info.object
+        self._start_versions_refresh(info.object)
+
+    def _start_versions_refresh(self, model):
         self._versions_request_id += 1
         req_id = self._versions_request_id
         model.loading_installed = True
@@ -238,7 +296,7 @@ class ManagePluginsController(SafeCancelTableController):
 
         def worker():
             try:
-                data = model.do_search_channel()
+                data = model.do_search_channel_with_status()
                 error = None
             except Exception as exc:
                 data = None
@@ -262,12 +320,13 @@ class ManagePluginsController(SafeCancelTableController):
 
             return
 
-        self.model.apply_channel_data(data)
+        by_channel, channel_states = data
+        self.model.apply_channel_data(by_channel, channel_states=channel_states)
 
     def do_close(self, info):
         info.ui.dispose()
 
-    # --- per-row installed-package actions -------------------------------
+    # --- per-row installed-package & group actions -----------------------
     @observe("model:installed_rows:items:open_docs")
     def _on_open_docs(self, event):
         row = event.object
@@ -362,20 +421,6 @@ class ManagePluginsController(SafeCancelTableController):
             on_relaunch_needed=self._relaunch_if_open(),
         )
 
-    def _dependency_labels(self, dependencies):
-        """Display labels for ``dependencies`` (``{pkg_name: version}``),
-        falling back to the package name."""
-        by_norm = {}
-
-        for _, dep_label, dep_dist, _ in self.model.installed_plugins():
-            by_norm.setdefault(normalize_package_name(dep_dist), []).append(dep_label)
-
-        return [
-            dep_label or pkg_name
-            for pkg_name in dependencies
-            for dep_label in by_norm.get(normalize_package_name(pkg_name), (pkg_name,))
-        ]
-
     @observe("model:installed_rows:items:uninstall")
     def _on_uninstall(self, event):
         if getattr(self.model, "busy", False):
@@ -402,18 +447,11 @@ class ManagePluginsController(SafeCancelTableController):
 
             keep = None
         else:
-            dep_labels = self._dependency_labels(dependencies)
-            items = "".join(f"<li>{_esc(dep)}</li>" for dep in dep_labels)
+            dep_labels = dependency_labels(self.model.installed_plugins(), dependencies)
             choice = choose(
                 parent=None,
                 title="Uninstall Plugin?",
-                message=(
-                    f"Uninstalling <b>{_esc(label)}</b> will also remove the "
-                    f"following plugin(s) installed as its dependencies:"
-                    f"<ul>{items}</ul>"
-                    f"Choose whether to uninstall only <b>{_esc(label)}</b> "
-                    f"and keep the others, or uninstall all of them."
-                ),
+                message=uninstall_with_deps_message(label, dep_labels),
                 choices=(UNINSTALL_KEEP_DEPS_CHOICE, UNINSTALL_REMOVE_ALL_CHOICE),
                 cancel=True,
             )

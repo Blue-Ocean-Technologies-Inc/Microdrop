@@ -12,14 +12,19 @@
 tab first, then one tab per channel the user added. Adding or removing a
 channel saves the list at once; a token is never part of it."""
 
+# Standard library imports.
+from urllib.parse import urlsplit
+
 # Enthought library imports.
 from traits.api import Bool, HasTraits, Instance, List, Str, observe
 
 # Local imports.
 from . import external_plugins, package_installer
 from .browse_model import BrowsePluginsModel
+from .channel_url_entry import ChannelUrlEntry
 from .channels import (
     PluginChannelsPreferences,
+    channel_host,
     channel_index_file,
     normalize_channel_url,
     plugin_channels_preferences,
@@ -34,6 +39,17 @@ from .plugin_dependencies import normalize_package_name
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
+
+
+def _tab_disambiguator(url):
+    """Owner segment (when present) or host to disambiguate identical channel names."""
+    parts = urlsplit(url)
+    segments = [segment for segment in parts.path.split("/") if segment]
+
+    if len(segments) >= 2:
+        return segments[-2]
+
+    return channel_host(url)
 
 
 def _installed_plugin_channels():
@@ -68,13 +84,6 @@ def _installed_plugin_channels():
     return sorted(channels)
 
 
-class ChannelUrlEntry(HasTraits):
-    """What the Add Channel dialog edits."""
-
-    #: The channel URL as typed; ``BrowseChannelsModel.add_channel`` checks it.
-    url = Str()
-
-
 class BrowseChannelsModel(HasTraits):
     """The Browse Plugins tabs, and adding/removing channels."""
 
@@ -99,6 +108,12 @@ class BrowseChannelsModel(HasTraits):
     #: True while the shown tab has a token sign-in in flight (gates Refresh).
     selected_tab_signing_in = Bool(False)
 
+    #: True when the footer Install button may act on the selected row.
+    can_install_selected = Bool(False)
+
+    #: Version-aware label for the footer Install button (e.g. "Install 2.1.0").
+    install_action_label = Str("Install")
+
     def _jobs_default(self):
         return PluginJobsModel()
 
@@ -106,6 +121,42 @@ class BrowseChannelsModel(HasTraits):
         if self.jobs is not None:
             self.busy = self.jobs.busy
             self.status_text = self.jobs.status_text
+
+        self._update_tab_labels()
+        self._update_can_install()
+
+    def _update_can_install(self):
+        tab = self.selected_tab
+        pkg = tab.selected if tab is not None else None
+        self.can_install_selected = (
+            not self.busy and pkg is not None and not pkg.installed
+        )
+        self.install_action_label = (
+            f"Install {pkg.version}"
+            if self.can_install_selected and pkg.version
+            else "Install"
+        )
+
+    @observe("tabs,tabs:items")
+    def _on_tabs_changed(self, event):
+        self._update_tab_labels()
+        self._update_can_install()
+
+    def _update_tab_labels(self):
+        """Set ``tab_label`` on every tab, disambiguating identical names with
+        the channel's owner or host."""
+        counts = {}
+
+        for tab in self.tabs:
+            key = tab.title.lower()
+            counts[key] = counts.get(key, 0) + 1
+
+        for tab in self.tabs:
+            if not tab.is_public and counts.get(tab.title.lower(), 0) > 1:
+                suffix = _tab_disambiguator(tab.channel_url)
+                tab.tab_label = f"{tab.title} ({suffix})" if suffix else tab.title
+            else:
+                tab.tab_label = tab.title
 
     @observe("jobs")
     def _on_jobs_changed(self, event):
@@ -116,6 +167,7 @@ class BrowseChannelsModel(HasTraits):
     @observe("jobs:busy")
     def _on_jobs_busy(self, event):
         self.busy = bool(event.new)
+        self._update_can_install()
 
     @observe("jobs:status_text")
     def _on_jobs_status_text(self, event):
@@ -127,6 +179,17 @@ class BrowseChannelsModel(HasTraits):
         self.selected_tab_signing_in = (
             bool(tab.signing_in) if tab is not None else False
         )
+        self._update_can_install()
+
+    @observe(
+        "selected_tab:selected,selected_tab:selected:installed,"
+        "selected_tab:selected:version,busy"
+    )
+    def _on_install_eligibility_changed(self, event):
+        for tab in self.tabs:
+            tab.busy = self.busy
+
+        self._update_can_install()
 
     @observe("selected_tab:signing_in")
     def _on_selected_tab_signing_in(self, event):
@@ -158,6 +221,18 @@ class BrowseChannelsModel(HasTraits):
 
     def _selected_tab_default(self):
         return self.tabs[0]
+
+    def select_channel(self, channel_url):
+        """Select the existing tab matching ``channel_url``, if present."""
+        target = normalize_channel_url(channel_url)
+
+        for tab in self.tabs:
+            if normalize_channel_url(tab.channel_url) == target:
+                self.selected_tab = tab
+
+                return tab
+
+        return None
 
     def add_channel(self, url):
         """Add a tab for ``url``, save it and show it; return the tab.
@@ -236,3 +311,6 @@ class BrowseChannelsModel(HasTraits):
             logger.error(f"Could not save the added plugin channels: {e}")
 
         self.preferences = prefs
+
+
+__all__ = ["BrowseChannelsModel", "ChannelUrlEntry"]

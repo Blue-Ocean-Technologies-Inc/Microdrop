@@ -44,7 +44,7 @@ from threading import Thread
 # Enthought library imports.
 from envisage.api import TASK_EXTENSIONS, IApplication
 from pyface.api import GUI
-from traits.api import Bool, Event, Float, HasTraits, Instance, List
+from traits.api import Any, Bool, Event, Float, HasTraits, Instance, List
 
 # Microdrop utils imports.
 from microdrop_utils.deferred_plugins import DeferredPlugin, load_order
@@ -88,6 +88,9 @@ class DeferredPluginLoader(HasTraits):
 
     #: Where every plugin's load is recorded.
     load_status = Instance(PluginLoadStatus)
+
+    #: Optional synchronous ``ActivationGate`` gating deferred external specs.
+    access_gate = Any(None)
 
     #: Mounts the plugins' panes; set when loading starts.
     live_task_extensions = Instance(LiveTaskExtensionsController)
@@ -148,10 +151,24 @@ class DeferredPluginLoader(HasTraits):
             daemon=True,
         ).start()
 
+    def _is_authorized(self, deferred):
+        if self.access_gate is None:
+            return True
+
+        return bool(self.access_gate.is_spec_authorized(deferred.spec))
+
     def _import_modules(self, deferred):
         """Import ``deferred``'s modules and run its ``prepare``, on the
         worker thread, then hand the plugin and what was prepared back to
         the GUI thread to add and start."""
+        if not self._is_authorized(deferred):
+            logger.info(
+                f"Deferred plugin {deferred.spec} blocked by access policy; skipping"
+            )
+            GUI.invoke_later(invoke_paced, self._add_and_start, deferred, None)
+
+            return
+
         started_at = time.perf_counter()
         imported = True
 
@@ -181,6 +198,8 @@ class DeferredPluginLoader(HasTraits):
     def _prepare(self, deferred):
         """What ``deferred.prepare`` returns, on the worker thread; None if
         there is none or it fails, and the plugin then does without."""
+        if not self._is_authorized(deferred):
+            return None
 
         if not deferred.prepare:
             return None
@@ -227,6 +246,11 @@ class DeferredPluginLoader(HasTraits):
         Plugin or None
             The started plugin, or None if it failed (and was withdrawn).
         """
+        if not self._is_authorized(deferred):
+            self.load_status.discard(deferred.spec)
+
+            return None
+
         record = self.record_for(deferred)
         started_at = time.perf_counter()
 

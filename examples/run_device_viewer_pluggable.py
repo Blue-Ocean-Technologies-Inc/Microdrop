@@ -93,6 +93,38 @@ def _split_deferred_plugins(plugins, application):
     ], []
 
 
+def _gate_startup_plugins(plugins):
+    """Build the activation gate and drop the plugins it locks.
+
+    A failure of the normal gate must not stop the launch: it is logged and
+    the fallback gate decides instead, locking external conda plugins from
+    unclassified channels and allowing everything else.
+
+    Returns
+    -------
+    tuple
+        The gate, and the plugins it allows.
+    """
+    from microdrop_utils.plugin_access_fallback import (
+        FallbackActivationGate,
+        build_activation_gate,
+    )
+
+    access_gate = build_activation_gate()
+
+    try:
+        return access_gate, access_gate.filter_startup_plugins(plugins)
+
+    except Exception:
+        logger.error(
+            "Plugin activation gate failed; using the fallback gate.", exc_info=True
+        )
+
+    access_gate = FallbackActivationGate()
+
+    return access_gate, access_gate.filter_startup_plugins(plugins)
+
+
 def main(plugins, contexts, application, persist, splash_screen=None):
     """
     Run the application.
@@ -107,7 +139,11 @@ def main(plugins, contexts, application, persist, splash_screen=None):
     ``splash_screen`` is a splash the launcher already opened; the
     application takes it over instead of opening its own.
     """
-    from examples.plugin_consts import with_notifications_demo, with_updates_panel
+    from examples.plugin_consts import (
+        with_notifications_demo,
+        with_plugin_access_controller,
+        with_updates_panel,
+    )
 
     from microdrop_style.helpers import style_app
 
@@ -117,11 +153,16 @@ def main(plugins, contexts, application, persist, splash_screen=None):
 
     style_app(app_instance)
 
-    # Launchers pass saved plugin lists, which may predate the Updates panel.
+    # Launchers pass saved plugin lists, which may predate the Updates panel
+    # or the local private-channel access checker.
+    plugins = with_plugin_access_controller(plugins)
     plugins = with_updates_panel(plugins)
 
     # Dev only: MICRODROP_NOTIFICATIONS_DEMO=1 adds the notifications Demo menu.
     plugins = with_notifications_demo(plugins)
+
+    # Synchronous activation gate before any external plugin spec is resolved.
+    access_gate, plugins = _gate_startup_plugins(plugins)
 
     plugins, deferred_plugins = _split_deferred_plugins(plugins, application)
 
@@ -145,6 +186,11 @@ def main(plugins, contexts, application, persist, splash_screen=None):
 
         # Instantiate application
         app = application(**application_traits)
+
+        if hasattr(app, "plugin_manager") and hasattr(
+            app.plugin_manager, "access_gate"
+        ):
+            app.plugin_manager.access_gate = access_gate
 
         # Register signal handlers
         stop_app_func = partial(stop_app, app)

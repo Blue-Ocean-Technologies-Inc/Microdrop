@@ -38,6 +38,7 @@ from notifications.plugin import NotificationsPlugin
 from opendrop_controller.plugin import OpenDropControllerPlugin
 from opendrop_status_and_controls.plugin import OpendropStatusAndControlsPlugin
 from pluggable_protocol_tree.plugin import PluggableProtocolTreePlugin
+from plugin_access_controller.plugin import PluginAccessControllerPlugin
 from plugin_management.plugin import PluginManagementPlugin
 from portable_dropbot_protocol_controls.plugin import (
     PortableDropbotProtocolControlsPlugin,
@@ -281,6 +282,22 @@ BACKEND_APPLICATION = MicrodropBackendApplication
 FRONTEND_APPLICATION = MicrodropApplication
 
 DEFAULT_APPLICATION = MicrodropApplication
+
+
+def with_plugin_access_controller(plugins):
+    """Return a copy of ``plugins`` with ``PluginAccessControllerPlugin``
+    inserted right before ``PluginManagementPlugin`` when that GUI plugin is
+    present, deduplicated so the checker loads alongside every
+    plugin-management GUI (including frontend-only and saved selections)."""
+    plugins = list(plugins)
+
+    if PluginManagementPlugin not in plugins or PluginAccessControllerPlugin in plugins:
+        return plugins
+
+    position = plugins.index(PluginManagementPlugin)
+    plugins.insert(position, PluginAccessControllerPlugin)
+
+    return plugins
 
 
 def with_updates_panel(plugins):
