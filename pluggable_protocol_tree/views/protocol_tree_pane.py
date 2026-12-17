@@ -95,6 +95,7 @@ from pluggable_protocol_tree.services.legacy_protocol_import import (
 )
 from pluggable_protocol_tree.services.persistence import (
     _RESERVED_ROW_METADATA_FIELDS,
+    read_valid_protocol_file,
     validate_protocol_schema,
 )
 from pluggable_protocol_tree.services.preferences import ProtocolPreferences
@@ -114,7 +115,6 @@ from pluggable_protocol_tree.views.navigation_bar import (
     StatusBar,
     make_separator,
 )
-from pluggable_protocol_tree.views.protocol_file_drop import ProtocolFileDropFilter
 from pluggable_protocol_tree.views.protocol_validator_presenter import (
     confirm_report,
 )
@@ -125,10 +125,12 @@ from pluggable_protocol_tree.views.tree_widget import ProtocolTreeWidget
 
 # Microdrop style imports.
 from microdrop_style.button_styles import ICON_FONT_FAMILY
+from microdrop_style.icons.icons import ICON_FOLDER_OPEN
 
 # Microdrop utils imports.
 from microdrop_utils.decorators import attempt_func_execution_with_error_dialog
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+from microdrop_utils.file_drop_filter import FileDropFilter
 from microdrop_utils.file_handler import next_free_numbered_path, safe_copy_file
 from microdrop_utils.pyside_helpers import LoadingOverlay
 
@@ -273,11 +275,17 @@ class ProtocolTreePane(QWidget):
 
         self._build_layout()
 
-        self._file_drop_filter = ProtocolFileDropFilter(
+        self._file_drop_filter = FileDropFilter(
             self,
+            prepare_file=read_valid_protocol_file,
             can_accept=self.widget.can_show_row_menu,
-            on_drop=self.load_protocol_from_path,
+            on_drop=lambda path, data: self.load_protocol_from_path(
+                path, preloaded_data=data
+            ),
             extra_targets=(self.widget.tree, self.widget.tree.viewport()),
+            drop_title="Drop to Open Protocol",
+            loading_title="Checking Protocol…",
+            icon=ICON_FOLDER_OPEN,
         )
 
         # The flush_scheduler shows a "Generating Run Report..." progress

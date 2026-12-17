@@ -8,7 +8,7 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Translucent drop-zone and loading-progress overlay for ``ProtocolTreePane``."""
+"""Reusable translucent drop-zone and loading-progress overlay widget."""
 
 # Standard library imports.
 import math
@@ -45,19 +45,26 @@ _ICON_PIXEL_SIZE = 24
 _PROGRESS_BAR_HEIGHT = 4
 
 
-class ProtocolDropOverlay(QWidget):
-    """Translucent overlay drawn over ``ProtocolTreePane`` for file drag-hover
-    and protocol-loading progress.
+class FileDropOverlay(QWidget):
+    """Translucent overlay for external file drag-hover and load progress.
 
     Transparent for mouse/drag events so showing it never triggers a
-    ``DragLeave`` on the underlying pane or tree viewport.
+    ``DragLeave`` on the underlying widget or viewport.
     """
 
-    def __init__(self, parent):
+    def __init__(
+        self,
+        parent,
+        *,
+        drop_title: str = "Drop File to Open",
+        icon: str = ICON_FOLDER_OPEN,
+    ):
         super().__init__(parent)
+        self._drop_title = drop_title
+        self._icon = icon
         self._filename = ""
         self._mode = _MODE_DROP
-        self._status_text = "Drop to Open Protocol"
+        self._status_text = drop_title
         self._progress_phase = 0.0
 
         self._anim_timer = QTimer(self)
@@ -94,11 +101,11 @@ class ProtocolDropOverlay(QWidget):
         """Show the hover drop-zone cue for ``path``."""
         self._anim_timer.stop()
         self._mode = _MODE_DROP
-        self._status_text = "Drop to Open Protocol"
+        self._status_text = self._drop_title
         self._filename = Path(path).name
         self._sync_geometry_and_show()
 
-    def show_loading(self, path: str, status: str = "Loading Protocol…") -> None:
+    def show_loading(self, path: str, status: str = "Loading…") -> None:
         """Show the loading-progress cue for ``path`` with an animated bar."""
         self._mode = _MODE_LOADING
         self._status_text = status
@@ -124,7 +131,6 @@ class ProtocolDropOverlay(QWidget):
         painter.setBrush(with_alpha(accent, 0.22 if dark else 0.18))
         painter.drawRoundedRect(bar_rect, radius, radius)
 
-        # Smooth cosine ease back and forth across the track.
         bar_w = bar_rect.width()
         pill_w = max(24.0, bar_w * 0.34)
         travel = max(0.0, bar_w - pill_w)
@@ -156,10 +162,8 @@ class ProtocolDropOverlay(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        # Dimmed backdrop across the pane.
         painter.fillRect(rect, scrim)
 
-        # Inset rounded frame (dashed while hovering, solid subtle while loading).
         frame_rect = rect.adjusted(
             _FRAME_MARGIN, _FRAME_MARGIN, -_FRAME_MARGIN, -_FRAME_MARGIN
         )
@@ -179,7 +183,6 @@ class ProtocolDropOverlay(QWidget):
             painter.setPen(frame_pen)
             painter.drawPath(frame_path)
 
-        # Centered callout card.
         avail_w = max(0, frame_rect.width() - 24)
         avail_h = max(0, frame_rect.height() - 24)
 
@@ -234,7 +237,6 @@ class ProtocolDropOverlay(QWidget):
 
             return
 
-        # Circular icon badge at the top of the card.
         badge_x = card_rect.center().x() - _ICON_BADGE_DIAMETER / 2.0
         badge_y = card_rect.top() + 16.0
         badge_rect = QRectF(
@@ -246,9 +248,8 @@ class ProtocolDropOverlay(QWidget):
 
         painter.setFont(icon_font(_ICON_PIXEL_SIZE))
         painter.setPen(accent)
-        painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, ICON_FOLDER_OPEN)
+        painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, self._icon)
 
-        # Primary title + elided protocol filename.
         painter.setFont(title_font)
         painter.setPen(title_color)
         title_rect = QRectF(

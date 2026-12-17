@@ -8,12 +8,7 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Qt event filter accepting external MicroDrop protocol file drops.
-
-Installed on ``ProtocolTreePane`` and its tree view/viewport so dragging a
-protocol file from an OS file manager works across the whole pane while
-leaving internal row-reorder drags untouched.
-"""
+"""Reusable Qt event filter accepting external OS file drops on a pane."""
 
 # Standard library imports.
 from pathlib import Path
@@ -21,12 +16,14 @@ from pathlib import Path
 # Enthought library imports.
 from pyface.qt.QtCore import QEvent, QObject, Qt, QTimer
 
-# Microdrop package imports.
-from pluggable_protocol_tree.services.persistence import read_valid_protocol_file
-from pluggable_protocol_tree.views.protocol_drop_overlay import ProtocolDropOverlay
+# Microdrop style imports.
+from microdrop_style.icons.icons import ICON_FOLDER_OPEN
 
-#: Short grace period on DragLeave so moving the cursor between the pane and
-#: the tree viewport never flickers the drop overlay.
+# Local imports.
+from .file_drop_overlay import FileDropOverlay
+
+#: Short grace period on DragLeave so moving the cursor across child widgets
+#: inside the same pane never flickers the drop overlay.
 _HIDE_DEBOUNCE_MS = 30
 
 
@@ -47,7 +44,7 @@ def extract_single_local_file(mime_data) -> str | None:
 
 
 def _is_external_file_drag(event) -> bool:
-    """True for OS file drags (never internal tree row-move drags)."""
+    """True for OS file drags (never internal widget drags)."""
     mime_data = event.mimeData()
 
     return event.source() is None and mime_data is not None and mime_data.hasUrls()
@@ -63,43 +60,72 @@ def _accept_copy_drop(event) -> None:
         event.acceptProposedAction()
 
 
-class ProtocolFileDropFilter(QObject):
-    """Accepts external MicroDrop protocol file drops across the protocol pane.
+class FileDropFilter(QObject):
+    """Accepts validated external file drops across a widget and its children.
 
-    Validates the dropped file once on ``DragEnter`` (caching the parsed dict
-    by path + stat so hovering across child widgets never re-parses and drop
-    never re-reads the file), shows a translucent drop-zone overlay that
-    transitions seamlessly into a loading indicator on drop, and defers the
-    load callback with ``QTimer.singleShot(0, ...)`` so modal dialogs never
-    block the source file manager's drag loop.
+    Validates once on ``DragEnter`` (cached by path + stat so hovering across
+    child widgets never re-parses the file), shows a ``FileDropOverlay`` that
+    transitions into a loading progress state on drop, and defers ``on_drop``
+    via ``QTimer.singleShot(0, ...)`` so modal dialogs never block the OS file
+    manager.
+
+    Pass either ``validate_file(path) -> bool`` (invoking ``on_drop(path)``)
+    or ``prepare_file(path) -> payload | None`` (caching the prepared payload
+    and invoking ``on_drop(path, payload)`` without re-reading disk).
     """
 
-    def __init__(self, pane, *, can_accept, on_drop, extra_targets=()):
-        super().__init__(pane)
-        self._pane = pane
+    def __init__(
+        self,
+        host,
+        *,
+        can_accept,
+        on_drop,
+        validate_file=None,
+        prepare_file=None,
+        overlay_parent=None,
+        extra_targets=(),
+        drop_title: str = "Drop File to Open",
+        loading_title: str = "Checking File…",
+        icon: str = ICON_FOLDER_OPEN,
+    ):
+        if (validate_file is None) == (prepare_file is None):
+            raise ValueError("Provide exactly one of validate_file or prepare_file.")
+
+        super().__init__(host)
+        self._host = host
+        self._overlay_parent = overlay_parent if overlay_parent is not None else host
+        self._validate_file = validate_file
+        self._prepare_file = prepare_file
         self._can_accept = can_accept
         self._on_drop = on_drop
+        self._loading_title = loading_title
         self._pending_path = None
         self._loading = False
         self._validation_cache = None
 
-        self._overlay = ProtocolDropOverlay(pane)
+        self._overlay = FileDropOverlay(
+            self._overlay_parent, drop_title=drop_title, icon=icon
+        )
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
         self._hide_timer.setInterval(_HIDE_DEBOUNCE_MS)
         self._hide_timer.timeout.connect(self._hide_overlay_if_inactive)
 
-        pane.setAcceptDrops(True)
-        pane.installEventFilter(self)
+        host.setAcceptDrops(True)
 
-        for target in extra_targets:
-            target.installEventFilter(self)
+        targets = [host, self._overlay_parent, *extra_targets]
+        seen = set()
+
+        for target in targets:
+            if target is not None and id(target) not in seen:
+                seen.add(id(target))
+                target.installEventFilter(self)
 
     @property
-    def overlay(self) -> ProtocolDropOverlay:
+    def overlay(self) -> FileDropOverlay:
         return self._overlay
 
-    def show_loading(self, path: str, status: str = "Loading Protocol…") -> None:
+    def show_loading(self, path: str, status: str = "Loading…") -> None:
         """Display (or update) the overlay in loading mode."""
         self._hide_timer.stop()
         self._loading = True
@@ -119,13 +145,13 @@ class ProtocolFileDropFilter(QObject):
         if self._pending_path is None and not self._loading:
             self._overlay.hide()
 
-    def _read_valid_protocol(self, path: str) -> dict | None:
+    def _prepare(self, path: str) -> tuple[bool, object]:
         try:
             st = Path(path).stat()
         except OSError:
             self._validation_cache = None
 
-            return None
+            return False, None
 
         cache_key = (path, st.st_mtime_ns, st.st_size)
 
@@ -135,23 +161,31 @@ class ProtocolFileDropFilter(QObject):
         ):
             return self._validation_cache[1]
 
-        data = read_valid_protocol_file(path)
-        self._validation_cache = (cache_key, data)
+        if self._prepare_file is not None:
+            payload = self._prepare_file(path)
+            result = (payload is not None, payload)
+        else:
+            result = (bool(self._validate_file(path)), None)
 
-        return data
+        self._validation_cache = (cache_key, result)
 
-    def _run_drop_load(self, path: str, data: dict) -> None:
+        return result
+
+    def _run_drop_load(self, path: str, payload) -> None:
         try:
-            self._on_drop(path, preloaded_data=data)
+            if self._prepare_file is not None:
+                self._on_drop(path, payload)
+            else:
+                self._on_drop(path)
         finally:
             self.hide_overlay()
 
     def eventFilter(self, watched, event):
         event_type = event.type()
 
-        if watched is self._pane and event_type == QEvent.Type.Resize:
+        if watched is self._overlay_parent and event_type == QEvent.Type.Resize:
             if self._overlay.isVisible():
-                self._overlay.setGeometry(self._pane.rect())
+                self._overlay.setGeometry(self._overlay_parent.rect())
 
             return False
 
@@ -169,7 +203,7 @@ class ProtocolFileDropFilter(QObject):
             if self._can_accept():
                 path = extract_single_local_file(event.mimeData())
 
-                if path is not None and self._read_valid_protocol(path) is not None:
+                if path is not None and self._prepare(path)[0]:
                     self._pending_path = path
                     _accept_copy_drop(event)
                     self._show_drop_overlay(path)
@@ -220,21 +254,24 @@ class ProtocolFileDropFilter(QObject):
                 return True
 
             path = extract_single_local_file(event.mimeData())
-            data = (
-                self._read_valid_protocol(path)
-                if path is not None and self._can_accept()
-                else None
-            )
 
-            if path is None or data is None:
+            if path is None or not self._can_accept():
+                self.hide_overlay()
+                event.ignore()
+
+                return True
+
+            valid, payload = self._prepare(path)
+
+            if not valid:
                 self.hide_overlay()
                 event.ignore()
 
                 return True
 
             _accept_copy_drop(event)
-            self.show_loading(path, status="Checking Protocol…")
-            QTimer.singleShot(0, lambda p=path, d=data: self._run_drop_load(p, d))
+            self.show_loading(path, status=self._loading_title)
+            QTimer.singleShot(0, lambda p=path, d=payload: self._run_drop_load(p, d))
 
             return True
 
