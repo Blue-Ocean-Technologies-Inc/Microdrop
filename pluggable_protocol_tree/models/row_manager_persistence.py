@@ -103,9 +103,13 @@ class RowManagerPersistenceMixin:
             if not report.is_empty:
                 log_report(report)
 
-        # 1. Update columns. This triggers _on_columns_change via Traits,
-        #    which automatically rebuilds self.step_type and self.group_type.
-        self.columns = list(columns)
+        # 1. Update columns only when the column list actually changed, so
+        #    loading into the existing column set skips rebuilding dynamic
+        #    step_type / group_type classes.
+        new_columns = list(columns)
+
+        if list(self.columns) != new_columns:
+            self.columns = new_columns
 
         # 2. Deserialize the payload into a new root and metadata dict
         root, metadata = deserialize_tree(
