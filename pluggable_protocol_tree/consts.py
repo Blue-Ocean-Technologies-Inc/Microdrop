@@ -97,6 +97,10 @@ DROP_AUTO_EXPAND_DELAY_MS = 700
 # QFileDialog name filter shared by save / load / import dialogs
 PROTOCOL_FILE_DIALOG_FILTER = "Protocol JSON (*.json)"
 
+# Accepted extensions and maximum size inspected on file drag-and-drop.
+PROTOCOL_FILE_EXTENSIONS = (".json",)
+PROTOCOL_DROP_MAX_BYTES = 10 * 1024 * 1024
+
 # ProtocolPreferences defaults (ported from protocol_grid with the
 # preferences model, #419 / PPT-14.1).
 DEFAULT_REALTIME_SETTLING_SECONDS = 1.0
