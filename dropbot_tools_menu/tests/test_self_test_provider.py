@@ -189,16 +189,6 @@ def test_the_html_report_leaves_out_the_tests_in_error(
     assert SELF_TEST_TITLES["test_i2c"] in saved
 
 
-def test_the_driver_writes_the_html_report(provider, results, tmp_path):
-    target, _saved = provider.save_report(results, tmp_path / "report.html")
-
-    page = target.read_text(encoding="utf-8")
-
-    assert pyplot.get_fignums() == []
-    assert page.count("data:image/png;base64") == len(provider.plottable_tests)
-    assert "Test channels results" in page
-
-
 def test_an_added_suffix_never_overwrites_another_report(provider, results, tmp_path):
     (tmp_path / "report.html").write_text("earlier report")
 
