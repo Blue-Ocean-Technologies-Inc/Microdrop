@@ -40,6 +40,7 @@ from pluggable_protocol_tree.builtins.linear_repeats_column import (
     make_linear_repeats_column,
 )
 from pluggable_protocol_tree.builtins.message_prompt_column import (
+    make_end_message_prompt_column,
     make_message_prompt_column,
 )
 from pluggable_protocol_tree.builtins.name_column import make_name_column
@@ -285,6 +286,7 @@ class PluggableProtocolTreePlugin(Plugin):
             make_rotation_lock_column(),
             make_recentre_column(),
             make_message_prompt_column(),
+            make_end_message_prompt_column(),
         ]
         try:
             contributed = list(self.contributed_columns)
