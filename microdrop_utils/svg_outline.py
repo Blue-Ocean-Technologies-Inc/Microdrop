@@ -18,6 +18,7 @@ without importing the device viewer's internals.
 
 # Standard library imports.
 import re
+import stat as stat_module
 from pathlib import Path
 from typing import Dict, List, Union
 from xml.etree import ElementTree as ET
@@ -371,6 +372,87 @@ def device_electrode_polygons(svg_path) -> List[Polygon]:
         break
 
     return polygons
+
+
+#: Maximum SVG file size inspected on drag-and-drop hover.
+DEVICE_SVG_DROP_MAX_BYTES = 20 * 1024 * 1024
+
+
+def validate_device_svg_file(path, *, max_bytes=DEVICE_SVG_DROP_MAX_BYTES) -> None:
+    """Validate that ``path`` is a readable MicroDrop device SVG file.
+
+    Raises ``ValueError`` with a user-facing reason when the file is not an
+    SVG with a ``Device`` layer containing electrode paths.
+    """
+    file_path = Path(path)
+
+    if file_path.suffix.lower() != ".svg":
+        raise ValueError("Not a MicroDrop device SVG (expected a .svg file).")
+
+    try:
+        st = file_path.stat()
+    except OSError as e:
+        raise ValueError(f"Could not access SVG file: {e}") from e
+
+    if not stat_module.S_ISREG(st.st_mode):
+        raise ValueError("Not a MicroDrop device SVG (not a regular file).")
+
+    if st.st_size <= 0 or st.st_size > max_bytes:
+        raise ValueError("SVG file is empty or exceeds the maximum supported size.")
+
+    try:
+        root = ET.parse(file_path).getroot()
+    except (ET.ParseError, OSError, UnicodeDecodeError) as e:
+        raise ValueError(f"Invalid SVG XML: {e}") from e
+
+    if root.tag.rsplit("}", 1)[-1].casefold() != "svg":
+        raise ValueError("Not a MicroDrop device SVG (root element is not <svg>).")
+
+    if not isinstance(root.get("width"), str) or not isinstance(
+        root.get("height"), str
+    ):
+        raise ValueError(
+            "Not a MicroDrop device SVG (missing width or height attributes)."
+        )
+
+    device_layer = next((child for child in root if is_device_layer(child)), None)
+
+    if device_layer is None:
+        raise ValueError("Not a MicroDrop device SVG (missing Device layer).")
+
+    has_electrode = False
+
+    for element in device_layer:
+        if not element.attrib.get("d") or not element.attrib.get("id"):
+            continue
+
+        channel_str = element.attrib.get("data-channels")
+
+        if channel_str is not None:
+            try:
+                int(channel_str)
+            except ValueError as e:
+                raise ValueError(
+                    f"Invalid data-channels value '{channel_str}' on "
+                    f"'{element.attrib['id']}'."
+                ) from e
+
+        has_electrode = True
+
+    if not has_electrode:
+        raise ValueError(
+            "Not a MicroDrop device SVG (no electrode paths in Device layer)."
+        )
+
+
+def is_valid_device_svg_file(path, *, max_bytes=DEVICE_SVG_DROP_MAX_BYTES) -> bool:
+    """Return whether ``path`` is a readable MicroDrop device SVG."""
+    try:
+        validate_device_svg_file(path, max_bytes=max_bytes)
+    except ValueError:
+        return False
+
+    return True
 
 
 def list_device_svgs(directory) -> List[Path]:
