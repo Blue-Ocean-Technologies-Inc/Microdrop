@@ -847,18 +847,13 @@ class RoiAnalysisController(HasTraits):
         )
         if result not in (YES, NO):
             return
-        session = self.session
-        self.runner.cancel()
-        self._pending_export = False
-        session.stats = {}
-        session.stats_revision += 1
-        self._mark_stats_dirty()
-        self.flush_stats(force=True)
-        self.analysis_model.batch_running = False
-        self.analysis_model.progress_text = ""
+
+        self.clear_stats()
+
         if result == NO:
-            for roi in session.rois:
+            for roi in self.session.rois:
                 roi.clear_overrides()
+
             self._save_config()
 
     # ------------------------------------------------------------------ #
@@ -976,12 +971,21 @@ class RoiAnalysisController(HasTraits):
 
     def stop_batch(self):
         """Stop the running ROI batch calculation, an export's included,
-        keeping and persisting the stats already absorbed; results it
-        finishes later are discarded. Whether one was running."""
+        keeping and persisting the stats it already finished; results it
+        finishes later are discarded, instant results are kept. Whether
+        one was running."""
         if not self.analysis_model.batch_running:
             return False
 
-        self.runner.cancel(discard=True)
+        absorbed = False
+
+        for payload in self.runner.cancel(discard=True):
+            absorbed = self._absorb(payload) or absorbed
+
+        if absorbed:
+            self.session.stats_revision += 1
+            self._mark_stats_dirty()
+
         self._pending_export = False
         self.analysis_model.batch_running = False
         self.analysis_model.progress_text = "ROI stats stopped"
@@ -1014,7 +1018,7 @@ class RoiAnalysisController(HasTraits):
                 break
 
             try:
-                kind, payload = self.runner.results.get_nowait()
+                kind, payload = self.runner.next_result()
             except queue.Empty:
                 break
 
@@ -1137,7 +1141,16 @@ class RoiAnalysisController(HasTraits):
 
     def clear_stats(self):
         """Drop every cached ROI statistic and persist the empty store, so
-        the next calculation measures every image again."""
+        the next calculation measures every image again. A running batch
+        is stopped and every queued or in-flight result discarded, so
+        nothing computed before the call lands afterwards."""
+        self.runner.cancel(discard=True)
+        self.runner.discard_instant_results()
+        self._dispatched_keys = {}
+        self._pending_export = False
+        self.analysis_model.batch_running = False
+        self.analysis_model.progress_text = ""
+
         self.session.stats = {}
         self.session.stats_revision += 1
         self._mark_stats_dirty()

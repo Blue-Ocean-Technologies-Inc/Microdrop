@@ -23,7 +23,9 @@ app's self-update and leaving stray processes behind.
 The pool is created once (module-level, lock-guarded) and reused, so
 it is never shut down. One batch at a time:
 start() cancels any running one and swaps in a fresh queue, so a
-superseded batch's stragglers die with the old queue."""
+superseded batch's stragglers die with the old queue. Instant
+(single-image) results travel on a queue of their own, so stopping a
+batch never loses one."""
 
 # Standard library imports.
 import os
@@ -111,14 +113,22 @@ def _discard_executor(executor):
 class RoiBatchRunner(HasTraits):
     """Runs compute_image_stats over a work list off the GUI thread."""
 
-    #: GUI-drained result queue of (kind, payload) tuples; replaced on
-    #: every start() so a cancelled batch's late results are discarded.
+    #: GUI-drained batch result queue of (kind, payload) tuples; replaced
+    #: on every start() so a cancelled batch's late results are discarded.
     results = Any()
+
+    #: GUI-drained queue of (INSTANT_RESULT, payload) tuples, apart from
+    #: the batch's so cancelling a batch leaves instant results alone;
+    #: replaced only by discard_instant_results().
+    instant_results = Any()
 
     _thread = Any()
     _cancel = Any()
 
     def _results_default(self):
+        return queue.SimpleQueue()
+
+    def _instant_results_default(self):
         return queue.SimpleQueue()
 
     def __cancel_default(self):
@@ -146,15 +156,17 @@ class RoiBatchRunner(HasTraits):
 
     def cancel(self, discard=False):
         """Cancel the running batch. With ``discard=True`` also swap in a
-        fresh queue, so its queued and late results never drain; instant
-        results already queued move over to it."""
+        fresh batch queue, so its late results never drain, and return
+        the payloads of the batch results it had already queued, so the
+        caller can keep finished work. Instant results are unaffected."""
         self._cancel.set()
 
         if not discard:
-            return
+            return []
 
         old_results = self.results
         self.results = queue.SimpleQueue()
+        finished = []
 
         while True:
             try:
@@ -162,13 +174,28 @@ class RoiBatchRunner(HasTraits):
             except queue.Empty:
                 break
 
-            if kind == INSTANT_RESULT:
-                self.results.put((kind, payload))
+            if kind == BATCH_RESULT:
+                finished.append(payload)
+
+        return finished
+
+    def discard_instant_results(self):
+        """Drop every queued and in-flight instant result: their workers
+        report to the queue this abandons."""
+        self.instant_results = queue.SimpleQueue()
+
+    def next_result(self):
+        """The next queued (kind, payload), instant results first; raises
+        queue.Empty when neither queue holds one."""
+        try:
+            return self.instant_results.get_nowait()
+        except queue.Empty:
+            return self.results.get_nowait()
 
     def compute_single(self, path, effective_rois, correction):
         """Instant feedback for a freshly drawn/edited ROI on the shown
-        image: one off-thread compute, reported on the same queue."""
-        results = self.results
+        image: one off-thread compute, reported on the instant queue."""
+        results = self.instant_results
         thread = threading.Thread(
             target=lambda: results.put(
                 (INSTANT_RESULT, compute_image_stats(path, effective_rois, *correction))

@@ -13,13 +13,15 @@ drift tracking, a ROI batch, an AI pick and a Detect all."""
 
 # Standard library imports.
 import threading
+import time
 
 # Third-party imports.
 import numpy as np
 
 # Microdrop package imports.
+from image_viewer.analysis import roi_batch
 from image_viewer.analysis.ai_controller import AiRoiController
-from image_viewer.analysis.roi_batch import BATCH_RESULT, INSTANT_RESULT
+from image_viewer.analysis.roi_batch import BATCH_RESULT
 from image_viewer.analysis.roi_controller import RoiAnalysisController
 from image_viewer.analysis.roi_model import RoiAnalysisModel
 from image_viewer.analysis.sam_detect import Candidate, SamRefiner
@@ -209,16 +211,51 @@ def test_stop_batch_is_a_no_op_when_idle():
     assert controller.runner.results is results
 
 
-def test_stop_batch_stops_it_and_discards_late_results_but_keeps_instant_ones():
+def _roi_controller():
     analysis = RoiAnalysisModel()
     controller = RoiAnalysisController(
         viewer_model=ImageViewerModel(), analysis_model=analysis
     )
+
+    return controller, analysis
+
+
+def _measured(roi_id, mean=1.0):
+    return {"path": "f1.png", "stats": {roi_id: {"mean": mean}}, "error": ""}
+
+
+def _block_instant_computes(monkeypatch):
+    """Hold every instant compute until the returned event is set."""
+    release = threading.Event()
+
+    def blocked_compute(path, rois, *correction):
+        release.wait(timeout=5)
+
+        return _measured("r1")
+
+    monkeypatch.setattr(roi_batch, "compute_image_stats", blocked_compute)
+
+    return release
+
+
+def _drain_until_measured(controller, key, timeout_s=2.0):
+    deadline = time.monotonic() + timeout_s
+
+    while time.monotonic() < deadline:
+        controller.drain_results()
+
+        if key in controller.session.stats:
+            return True
+
+        time.sleep(0.01)
+
+    return False
+
+
+def test_stop_batch_stops_it_and_discards_late_results():
+    controller, analysis = _roi_controller()
     late = {"path": "f1.png", "stats": {}, "error": ""}
-    instant = {"path": "f1.png", "stats": {}, "error": ""}
     old_results = controller.runner.results
-    old_results.put((BATCH_RESULT, late))
-    old_results.put((INSTANT_RESULT, instant))
     analysis.batch_running = True
     controller._pending_export = True
 
@@ -226,9 +263,67 @@ def test_stop_batch_stops_it_and_discards_late_results_but_keeps_instant_ones():
     assert analysis.batch_running is False
     assert controller._pending_export is False
     assert analysis.progress_text == "ROI stats stopped"
-    assert controller.runner.results.get_nowait() == (INSTANT_RESULT, instant)
 
     old_results.put((BATCH_RESULT, late))
     controller.drain_results()
 
     assert analysis.batch_done == 0
+
+
+def test_stop_batch_keeps_batch_results_queued_before_the_stop():
+    controller, analysis = _roi_controller()
+    controller._dispatched_keys[("f1.png", "r1")] = ("k1",)
+    controller.runner.results.put((BATCH_RESULT, _measured("r1")))
+    analysis.batch_running = True
+
+    assert controller.stop_batch() is True
+    assert controller.session.stats == {("k1",): {"mean": 1.0}}
+
+
+def test_stop_batch_keeps_an_instant_result_still_computing(monkeypatch):
+    controller, analysis = _roi_controller()
+    release = _block_instant_computes(monkeypatch)
+    controller._dispatched_keys[("f1.png", "r1")] = ("k1",)
+    analysis.batch_running = True
+    controller.runner.compute_single("f1.png", {"r1": ("box", ())}, ())
+
+    assert controller.stop_batch() is True
+
+    release.set()
+
+    assert _drain_until_measured(controller, ("k1",))
+
+
+def test_clear_stats_stops_the_batch_and_drops_its_queued_results():
+    controller, analysis = _roi_controller()
+    controller._dispatched_keys[("f1.png", "r1")] = ("k1",)
+    controller.session.stats = {("k0",): {"mean": 0.0}}
+    old_results = controller.runner.results
+    old_results.put((BATCH_RESULT, _measured("r1")))
+    analysis.batch_running = True
+    controller._pending_export = True
+
+    controller.clear_stats()
+    old_results.put((BATCH_RESULT, _measured("r1")))
+    controller.drain_results()
+
+    assert controller.session.stats == {}
+    assert analysis.batch_running is False
+    assert analysis.batch_done == 0
+    assert controller._pending_export is False
+    assert controller._dispatched_keys == {}
+
+
+def test_clear_stats_drops_an_instant_result_still_computing(monkeypatch):
+    controller, analysis = _roi_controller()
+    release = _block_instant_computes(monkeypatch)
+    controller._dispatched_keys[("f1.png", "r1")] = ("k1",)
+    controller.runner.compute_single("f1.png", {"r1": ("box", ())}, ())
+
+    controller.clear_stats()
+
+    # A re-dispatch of the same pair must not pick up the stale result.
+    controller._dispatched_keys[("f1.png", "r1")] = ("k1",)
+    release.set()
+
+    assert not _drain_until_measured(controller, ("k1",), timeout_s=0.5)
