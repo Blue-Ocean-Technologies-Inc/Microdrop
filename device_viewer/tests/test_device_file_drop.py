@@ -306,11 +306,13 @@ def _make_pane_stub(dock_pane_module, repo_dir, protocol_running=False):
         load_svg_from_path = pane_cls.load_svg_from_path
         _on_device_file_dropped = pane_cls._on_device_file_dropped
         _proceed_despite_unsaved_changes = pane_cls._proceed_despite_unsaved_changes
+        _dialog_parent = pane_cls._dialog_parent
         _show_device_load_progress = pane_cls._show_device_load_progress
         _hide_device_load_progress = pane_cls._hide_device_load_progress
         _file_drop_filter = None
 
         def __init__(self):
+            self.device_view = None
             self.model = SimpleNamespace(protocol_running=protocol_running)
             self.svg_persistence = SimpleNamespace(modified=False)
             self.device_viewer_preferences = SimpleNamespace(
@@ -375,4 +377,37 @@ def test_load_svg_from_path_respects_unsaved_changes_cancel(
 
     assert pane.load_svg_from_path(str(svg_path)) is None
     assert prompts == [True]
+    assert pane.loaded == []
+
+
+def test_dropped_svg_dialogs_are_parented_to_the_canvas_window(
+    qapp, dock_pane_module, tmp_path, monkeypatch
+):
+    # A dialog centres on its parent's geometry, which is in screen
+    # coordinates only for a top-level window, never for the docked canvas.
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    svg_path = _write_svg(tmp_path, "dropped_chip.svg")
+    _write_svg(repo_dir, "dropped_chip.svg")
+    broken_svg = _write_svg(tmp_path, "broken.svg", "<svg><unclosed")
+
+    window = QWidget()
+    pane = _make_pane_stub(dock_pane_module, repo_dir)
+    pane.device_view = QWidget(window)
+    pane.svg_persistence.modified = True
+    parents = []
+
+    def record_parent(*args, **kwargs):
+        parents.append(kwargs.get("parent", args[0] if args else None))
+
+        return dock_pane_module.CANCEL
+
+    monkeypatch.setattr(dock_pane_module, "confirm", record_parent)
+    monkeypatch.setattr(dock_pane_module, "error", record_parent)
+
+    # Unsaved-changes confirm, then the overwrite prompt, cancelled.
+    assert pane._on_device_file_dropped(str(svg_path)) is None
+    assert pane._on_device_file_dropped(str(broken_svg)) is None
+
+    assert parents == [window, window, window]
     assert pane.loaded == []

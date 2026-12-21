@@ -1223,6 +1223,17 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
     ###### SVG file loading / saving / other handling ########
     ###################################################################################################################
 
+    def _dialog_parent(self):
+        """Return the canvas's top-level window for dialogs to centre over.
+
+        A dialog centres on its parent's geometry, which is in screen
+        coordinates only for a top-level window.
+        """
+        if self.device_view is None:
+            return None
+
+        return self.device_view.window()
+
     def _proceed_despite_unsaved_changes(self):
         """Ask before discarding unsaved device edits; True to go ahead."""
 
@@ -1230,7 +1241,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             return True
 
         user_choice = confirm(
-            None,
+            self._dialog_parent(),
             "Current device svg has unsaved changes.\nProceed without saving?",
             title="Unsaved Device SVG Changes",
             cancel=False,
@@ -1273,6 +1284,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             default_path = self.device_viewer_preferences.DEVICE_REPO_DIR
 
         dialog = FileDialog(
+            parent=self._dialog_parent(),
             action="open",
             default_path=str(default_path),
             wildcard="SVG Files (*.svg)|*.svg|All Files (*.*)|*.*",
@@ -1305,7 +1317,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
                 validate_device_svg_file(src_file)
             except ValueError as e:
                 error(
-                    None,
+                    self._dialog_parent(),
                     f"Could not load device SVG: {src_file.name}<br><br>Reason: {e}",
                     title="Error: Cannot Load Device SVG",
                 )
@@ -1342,7 +1354,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             self._show_device_load_progress(src_file, "Waiting for Confirmation…")
 
             confirm_overwrite = confirm(
-                parent=None,
+                parent=self._dialog_parent(),
                 message=f"A file named '{dst_file.name}' already exists in "
                 "the repository. What would you like to do?",
                 title="Warning: File Already Exists",
@@ -1358,6 +1370,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
 
             if confirm_overwrite == NO:
                 dialog = FileDialog(
+                    parent=self._dialog_parent(),
                     action="save as",
                     default_directory=str(repo_dir),
                     default_filename=src_file.stem + " - Copy",

@@ -806,10 +806,12 @@ class ProtocolTreePane(QWidget):
 
         try:
             self._show_load_progress(path, "Checking Protocol…")
+            # A dialog centres on its parent's geometry: global for windows only.
+            parent = self.window()
             data = (
                 preloaded_data
                 if preloaded_data is not None
-                else self._read_protocol_json(path, parent=self)
+                else self._read_protocol_json(path, parent=parent)
             )
 
             if data is None:
@@ -824,7 +826,7 @@ class ProtocolTreePane(QWidget):
                 else (lambda: list(self.manager.columns))
             )
 
-            if not self._apply_protocol_data(data, factory, path=path, parent=self):
+            if not self._apply_protocol_data(data, factory, path=path, parent=parent):
                 return None
 
             self.protocol_state_tracker.set_loaded(path)
@@ -851,7 +853,7 @@ class ProtocolTreePane(QWidget):
         if tracker.is_modified:
             logger.warning("Attempting to overwrite unsaved protocol.")
             user_choice = confirm(
-                self,
+                self.window(),
                 "Current protocol has unsaved changes.\nProceed without saving?",
                 title="Unsaved Protocol Changes",
                 cancel=False,
@@ -865,7 +867,7 @@ class ProtocolTreePane(QWidget):
         ):
             logger.warning("Loaded protocol file no longer exists on disk.")
             user_choice = confirm(
-                self,
+                self.window(),
                 "Current protocol file has been deleted.\nProceed without saving?",
                 title="Protocol File Not Found",
                 cancel=False,
@@ -935,7 +937,7 @@ class ProtocolTreePane(QWidget):
             if columns_factory is not None
             else (lambda: list(self.manager.columns))
         )
-        path = self.load_from_dialog(factory, parent=self)
+        path = self.load_from_dialog(factory, parent=self.window())
         if path:
             self.protocol_state_tracker.set_loaded(path)
             self.protocol_state_tracker.reseed_baseline(self.manager)

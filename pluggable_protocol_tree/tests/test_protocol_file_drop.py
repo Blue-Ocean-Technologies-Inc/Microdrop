@@ -19,6 +19,7 @@ import pytest
 # Enthought library imports.
 from pyface.qt.QtCore import QCoreApplication, QMimeData, QPoint, QPointF, Qt, QUrl
 from pyface.qt.QtGui import QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent, QDropEvent
+from pyface.qt.QtWidgets import QWidget
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import NO, YES
@@ -330,6 +331,32 @@ def test_drop_prompts_on_unsaved_changes_and_respects_cancel(
 
     assert prompts == [NO, YES]
     assert [row.name for row in pane.manager.root.children] == ["Wash", "Hold"]
+
+
+def test_drop_dialogs_are_parented_to_the_panes_window(qapp, tmp_path, monkeypatch):
+    # A dialog centres on its parent's geometry, which is in screen
+    # coordinates only for a top-level window, never for the docked pane.
+    window = QWidget()
+    pane = ProtocolTreePane(_columns(), parent=window)
+    pane.protocol_state_tracker.is_modified = True
+
+    proto_path = _write_protocol_file(tmp_path, "dropped.json")
+    mime = _url_mime(QUrl.fromLocalFile(str(proto_path)))
+    parents = []
+
+    monkeypatch.setattr(ptp, "confirm", lambda parent, *a, **k: parents.append(parent))
+
+    enter = _drag_enter(mime)
+    QCoreApplication.sendEvent(pane, enter)
+    assert enter.isAccepted()
+
+    drop = _drop_event(mime)
+    QCoreApplication.sendEvent(pane, drop)
+    assert drop.isAccepted()
+
+    qapp.processEvents()
+
+    assert parents == [window]
 
 
 def test_load_protocol_from_path_invalid_file_shows_error_without_dirty_prompt(
