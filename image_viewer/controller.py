@@ -31,6 +31,7 @@ rescans are latest-wins and their results land through
 import queue
 import threading
 from collections import OrderedDict
+from contextlib import contextmanager
 from pathlib import Path
 
 # Third-party imports.
@@ -70,7 +71,9 @@ from .discovery import (
     max_folder_depth,
 )
 from .display import load_image_array, render_display_frame
-from .file_types import ImageFileTypeIndex
+from .file_types import ImageFileTypeIndex, filter_image_groups
+from .image_filters import matches_metadata_filter, matches_name_filter
+from .image_metadata_index import ImageMetadataIndex
 from .latest_wins_worker import LatestWinsWorker
 from .metadata import (
     NO_METADATA_TEXT,
@@ -113,6 +116,14 @@ class ImageViewerController(Controller):
     #: observer ("first"/"last"/"keep"); set by rescan / home / folder
     #: handlers before they change ``selected_burst``.
     _pending_show = Any(None)
+
+    #: One-shot "what to show" hint consumed by ``_image_group_selected``
+    #: when a filter change triggers an Image Group fallback or recovery.
+    _pending_group_show = Any(None)
+
+    #: Keeps the contributed filter selection (e.g. Wavelength) across
+    #: transient search edits whose matches do not currently include it.
+    _keep_filter_selection = Bool(False)
 
     #: Decoded frames, path -> array, newest last; bounded by
     #: IMAGE_CACHE_FRAMES so recently viewed frames re-display instantly.
@@ -161,6 +172,13 @@ class ImageViewerController(Controller):
 
     def __file_type_index_default(self):
         return ImageFileTypeIndex(bits_per_channel=read_bits_per_channel)
+
+    #: Indexes each discovered image's embedded text chunks once per file
+    #: version, off the GUI thread during discovery.
+    _metadata_index = Instance(ImageMetadataIndex)
+
+    def __metadata_index_default(self):
+        return ImageMetadataIndex(read_text=read_png_text)
 
     #: Runs requested rescans' discovery off the GUI thread.
     _discovery_worker = Instance(LatestWinsWorker)
@@ -463,9 +481,11 @@ class ImageViewerController(Controller):
     def _image_group_selected(self, event):
         """Image Group picked: list its Capture Sessions, staying on the
         same session when the group has one, else landing on the newest
-        session's newest image."""
+        session's newest image (or keeping the displayed image when a
+        filter change triggered the group move)."""
+        show = self._pending_group_show
         self.model.bursts = self.model.image_group_bursts(event.new)
-        self._refresh_filter_names()
+        self._refresh_filter_names(keep_selection=self._keep_filter_selection)
         names = self.model.burst_names
 
         if not names:
@@ -475,9 +495,9 @@ class ImageViewerController(Controller):
 
         if self.model.selected_burst in names:
             self.model.burst_index = names.index(self.model.selected_burst)
-            self._refresh_visible("first")
+            self._refresh_visible(show or "first")
         else:
-            self._jump_to_burst(-1, "last")
+            self._jump_to_burst(-1, show or "last")
 
     def _pick_image_group(self):
         """Keep the selected Image Group while it exists; otherwise "All"
@@ -489,22 +509,43 @@ class ImageViewerController(Controller):
 
         return IMAGE_GROUP_ALL if names else ""
 
-    @observe("model:hidden_file_types.items")
-    def _file_types_filtered(self, event):
-        """File types ticked or unticked: the Image Group falls back to
-        "All" when none of its images is left, the session to the newest
-        when none of its are, and the displayed image to the first shown
-        when it is hidden."""
+    @contextmanager
+    def _keeping_filter_selection(self, keep_selection):
+        """Hand ``keep_selection`` to the group observer for the block."""
+        previous = self._keep_filter_selection
+        self._keep_filter_selection = keep_selection
+
+        try:
+            yield
+        finally:
+            self._keep_filter_selection = previous
+
+    @observe(
+        "model:hidden_file_types.items, "
+        "model:image_name_filter, "
+        "model:image_metadata_filter"
+    )
+    def _image_filters_changed(self, event):
+        """File types, image name or metadata filter changed: the Image
+        Group falls back to "All" when none of its images is left, the
+        session to the newest when none of its are, and the displayed image
+        stays selected when it survives, else falls to the first shown."""
         group = self._pick_image_group()
+        keep_filter = event.name in ("image_name_filter", "image_metadata_filter")
 
         if group != self.model.selected_image_group:
-            # The group observer lists its sessions and picks the image.
-            self.model.selected_image_group = group
+            self._pending_group_show = "keep"
+
+            try:
+                with self._keeping_filter_selection(keep_filter):
+                    self.model.selected_image_group = group
+            finally:
+                self._pending_group_show = None
 
             return
 
         self.model.bursts = self.model.image_group_bursts(group)
-        self._refresh_filter_names()
+        self._refresh_filter_names(keep_selection=keep_filter)
         names = self.model.burst_names
 
         if not names:
@@ -620,6 +661,9 @@ class ImageViewerController(Controller):
         """Show the displayed image's file facts, saved note and text
         chunks. Header-only (no pixel decode), so it stays on the GUI
         thread, off the loader."""
+        self._refresh_current_metadata()
+
+    def _refresh_current_metadata(self):
         path = self.model.current_path
 
         if not path:
@@ -819,18 +863,23 @@ class ImageViewerController(Controller):
 
         return number, directory, folder_depth, scan_directory, *discovered
 
-    def _discover(self, scan_directory, max_depth):
+    def _discover(self, scan_directory, max_depth, refresh_metadata=False):
         """The experiment list, ``scan_directory``'s Image Groups (searched
-        ``max_depth`` folder levels down), their images' file types and
-        whether it has Capture Sessions (an experiment's captures)."""
-        image_groups, sessions_root = self._capture_folders.discover(
-            scan_directory, self._capture_readiness, max_depth
+        ``max_depth`` folder levels down), their images' modified times,
+        file types, embedded metadata and whether it has Capture Sessions
+        (an experiment's captures)."""
+        image_groups, sessions_root, image_mtimes = (
+            self._capture_folders.discover_with_mtimes(
+                scan_directory, self._capture_readiness, max_depth
+            )
         )
 
         return (
             discover_experiments(),
             image_groups,
+            image_mtimes,
             self._file_type_index.file_types_of(image_groups),
+            self._metadata_index.metadata_of(image_groups, refresh=refresh_metadata),
             sessions_root is not None,
         )
 
@@ -878,6 +927,20 @@ class ImageViewerController(Controller):
                 hidden for hidden in model.hidden_file_types if hidden != file_type
             ]
 
+        if model.image_name_filter.strip() and not matches_name_filter(
+            path.name, model.image_name_filter
+        ):
+            model.image_name_filter = ""
+
+        if model.image_metadata_filter.strip():
+            if path in model.image_metadata or path in model.file_types:
+                entries = model.image_metadata.get(path, ())
+            else:
+                entries = self._metadata_index.metadata_for(path)
+
+            if not matches_metadata_filter(entries, model.image_metadata_filter):
+                model.image_metadata_filter = ""
+
         group = next(
             (
                 name
@@ -920,12 +983,19 @@ class ImageViewerController(Controller):
         Capture Sessions."""
         scan_directory = self._scan_directory()
         max_depth = max_folder_depth(self.model.folder_depth)
-        discovered = self._discover(scan_directory, max_depth)
+        discovered = self._discover(scan_directory, max_depth, refresh_metadata=True)
 
         self._apply_discovery(scan_directory, *discovered)
 
     def _apply_discovery(
-        self, directory, experiments, image_groups, file_types, has_capture_sessions
+        self,
+        directory,
+        experiments,
+        image_groups,
+        image_mtimes,
+        file_types,
+        image_metadata,
+        has_capture_sessions,
     ):
         """Apply a rescan: a newly landed session / image is followed
         automatically unless the user is parked on an older one. Also
@@ -946,11 +1016,33 @@ class ImageViewerController(Controller):
             self.model.image_filter = image_filter
             self._refresh_filter_names()
 
-        self.model.browsed_directory = str(directory) if directory else ""
+        browsed_directory = str(directory) if directory else ""
+
+        # An active search in the same folder keeps a contributed filter the
+        # search transiently excludes, as typing does.
+        keep_filter = browsed_directory == self.model.browsed_directory and bool(
+            self.model.image_name_filter.strip()
+            or self.model.image_metadata_filter.strip()
+        )
+
+        self.model.browsed_directory = browsed_directory
         self.model.has_capture_sessions = has_capture_sessions
 
-        if image_groups == self.model.image_groups:
+        if (
+            image_groups == self.model.image_groups
+            and image_mtimes == self.model.image_mtimes
+            and file_types == self.model.file_types
+            and image_metadata == self.model.image_metadata
+        ):
             return
+
+        current_path = self.model.current_path
+        current = Path(current_path) if current_path else None
+        current_metadata_changed = current is not None and (
+            image_metadata.get(current) != self.model.image_metadata.get(current)
+            or file_types.get(current) != self.model.file_types.get(current)
+            or image_mtimes.get(current) != self.model.image_mtimes.get(current)
+        )
 
         # "Following newest" = showing the newest visible image of the
         # newest burst (or nothing yet) — those users ride along as new
@@ -968,34 +1060,41 @@ class ImageViewerController(Controller):
                 and self.model.current_path == str(self.model.paths[-1])
             )
         )
-        # Types first: the groups then narrow by them as they land.
+        # Types, metadata and mtimes first: groups narrow and merge with them.
         self.model.file_types = file_types
+        self.model.image_metadata = image_metadata
+        self.model.image_mtimes = image_mtimes
         self.model.image_groups = image_groups
         group = self._pick_image_group()
 
+        if keep_filter and self.model.selected_filter != IMAGE_FILTER_ALL:
+            keep_filter = self._discovered_filter_exists(group)
+
         if group != self.model.selected_image_group:
-            # The group observer lists its sessions and lands on the newest.
-            self.model.selected_image_group = group
-            return
-
-        self.model.bursts = self.model.image_group_bursts(group)
-        self._refresh_filter_names()
-
-        names = self.model.burst_names
-        if not names:
-            self.model.paths = []
-            self.model.selected_image = ""
-            return
-        if following_newest and self.model.roi_analysis.holds_view:
-            self._follow_deferred = True
-            self._refresh_visible("keep")
-        elif following_newest:
-            self._follow_newest()
-        elif self.model.selected_burst not in names:
-            # The parked burst vanished (folder pruned): fall to newest.
-            self._jump_to_burst(-1, "first")
+            with self._keeping_filter_selection(keep_filter):
+                self.model.selected_image_group = group
         else:
-            self._refresh_visible("keep")
+            self.model.bursts = self.model.image_group_bursts(group)
+            self._refresh_filter_names(keep_selection=keep_filter)
+
+            names = self.model.burst_names
+
+            if not names:
+                self.model.paths = []
+                self.model.selected_image = ""
+            elif following_newest and self.model.roi_analysis.holds_view:
+                self._follow_deferred = True
+                self._refresh_visible("keep")
+            elif following_newest:
+                self._follow_newest()
+            elif self.model.selected_burst not in names:
+                # The parked burst vanished (folder pruned): fall to newest.
+                self._jump_to_burst(-1, "first")
+            else:
+                self._refresh_visible("keep")
+
+        if current_metadata_changed and self.model.current_path == current_path:
+            self._refresh_current_metadata()
 
     def _follow_newest(self):
         self._follow_deferred = False
@@ -1010,20 +1109,51 @@ class ImageViewerController(Controller):
         if self._follow_deferred and not event.new:
             self._follow_newest()
 
-    def _refresh_filter_names(self):
-        """Offer "All" plus every filter value the discovered files carry;
-        a selection that no longer exists falls back to "All"."""
-        detected = sorted(
-            {
-                value
-                for _name, paths in self.model.bursts
-                for value in map(self.model.filter_value, paths)
-                if value
-            }
+    def _discovered_filter_exists(self, group):
+        """Check whether the selected filter value exists in the picked Image
+        Group, ignoring the text search."""
+        groups = filter_image_groups(
+            self.model.image_groups, self.model.file_types, self.model.hidden_file_types
         )
-        self.model.filter_names = [IMAGE_FILTER_ALL] + detected
+        selected = self.model.selected_filter
 
-        if self.model.selected_filter not in self.model.filter_names:
+        # No group matches the search: look across every group.
+        bursts = (
+            [groups.get(group, [])]
+            if group and group != IMAGE_GROUP_ALL
+            else groups.values()
+        )
+
+        return any(
+            self.model.filter_value(path) == selected
+            for sessions in bursts
+            for _name, paths in sessions
+            for path in paths
+        )
+
+    def _refresh_filter_names(self, keep_selection=False):
+        """Offer "All" plus every filter value the discovered files carry;
+        a selection that no longer exists falls back to "All" unless
+        ``keep_selection`` preserves it across transient search edits."""
+        detected = {
+            value
+            for _name, paths in self.model.bursts
+            for value in map(self.model.filter_value, paths)
+            if value
+        }
+        selected = self.model.selected_filter
+
+        if (
+            keep_selection
+            and self.model.image_filter is not None
+            and selected
+            and selected != IMAGE_FILTER_ALL
+        ):
+            detected.add(selected)
+
+        self.model.filter_names = [IMAGE_FILTER_ALL] + sorted(detected)
+
+        if selected not in self.model.filter_names:
             self.model.selected_filter = IMAGE_FILTER_ALL
 
 

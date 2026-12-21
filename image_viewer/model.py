@@ -15,8 +15,6 @@ the controller's loader), so no Qt bridging is needed.
 """
 
 # Standard library imports.
-import re
-from fnmatch import fnmatchcase
 from pathlib import Path
 
 # Enthought library imports.
@@ -52,16 +50,19 @@ from .analysis.roi_model import RoiAnalysisModel, roi_analysis_model
 from .consts import (
     FOLDER_DEPTH_ANY,
     FOLDER_DEPTH_CHOICES,
-    GLOB_WILDCARDS,
     IMAGE_FILE_TYPES,
     IMAGE_ZOOM_STEP_BOUNDS,
     IMAGE_ZOOM_STEP_DEFAULT,
     PERSISTED_VIEWER_TRAITS,
-    SEARCH_TERM_PATTERN,
 )
 from .discovery import NO_IMAGE_GROUP, UNGROUPED_BURST, merge_image_groups
 from .experiment_notes import experiment_label
 from .file_types import count_file_types, filter_image_groups
+from .image_filters import (
+    filter_image_groups_by_queries,
+    matches_name_filter,
+    matches_search_term,
+)
 from .metadata import NO_METADATA_TEXT
 from .notes_model import NotesModel
 from .preferences import ImageViewerPreferences
@@ -86,37 +87,21 @@ UINT16_MAX = 65535.0
 DEFAULT_WINDOW_MAX = 10000.0
 
 
-def matches_search_term(name, term):
-    """Whether ``name`` matches one search term, ignoring case.
+#: Alias kept for experiment-search callers; image name filtering shares the
+#: exact same rule.
+matches_experiment_filter = matches_name_filter
 
-    A ``/pattern/`` term is a regular expression searched in the name, a
-    term with ``*``, ``?`` or ``[...]`` a glob over the whole name, and any
-    other term a substring. A malformed pattern counts as its literal text,
-    so a half-typed one filters instead of raising on every keystroke.
-    """
-    if len(term) > 2 and term[0] == term[-1] == "/":
-        pattern = term[1:-1]
-
-        try:
-            return re.search(pattern, name, re.IGNORECASE) is not None
-        except re.error:
-            return pattern.casefold() in name.casefold()
-
-    term, name = term.casefold(), name.casefold()
-
-    if GLOB_WILDCARDS.intersection(term):
-        return fnmatchcase(name, term)
-
-    return term in name
-
-
-def matches_experiment_filter(name, filter_text):
-    """Whether ``name`` matches every term of ``filter_text`` (see
-    ``matches_search_term``): terms are whitespace-separated, except that a
-    ``/pattern/`` keeps its spaces. An empty filter matches every name."""
-    terms = SEARCH_TERM_PATTERN.findall(filter_text)
-
-    return all(matches_search_term(name, term) for term in terms)
+__all__ = [
+    "BURST_FILTER_ALL",
+    "DEFAULT_WINDOW_MAX",
+    "IMAGE_FILTER_ALL",
+    "IMAGE_GROUP_ALL",
+    "ImageViewerModel",
+    "UINT16_MAX",
+    "matches_experiment_filter",
+    "matches_search_term",
+    "persisted_viewer_value",
+]
 
 
 def persisted_viewer_value(model_trait, stored):
@@ -283,9 +268,30 @@ class ImageViewerModel(HasTraits):
     #: (discovery.discover_image_groups).
     image_groups = Dict()
 
+    #: Each discovered image's modified time from discovery,
+    #: ``{path: st_mtime}``, reused when merging Image Groups for "All".
+    image_mtimes = Dict()
+
     #: Each discovered image's file type, ``{path: type}``
     #: (file_types.ImageFileTypeIndex).
     file_types = Dict()
+
+    #: Each discovered image's searchable embedded metadata,
+    #: ``{path: ((keys, value, numeric_value), ...)}``
+    #: (image_metadata_index.ImageMetadataIndex).
+    image_metadata = Dict()
+
+    #: Text typed into the Image name filter box; empty shows every image.
+    image_name_filter = Str()
+
+    #: Text typed into the Metadata filter box; empty shows every image.
+    image_metadata_filter = Str()
+
+    #: The collapsible "Image Groups" group's header: counts the active
+    #: image name and metadata filters so a collapsed group still shows them.
+    image_groups_title = Property(
+        Str, observe="image_name_filter, image_metadata_filter"
+    )
 
     #: The file types the File type filter hides (its unticked boxes).
     #: Persisted, so a type an experiment adds later shows by default.
@@ -307,11 +313,15 @@ class ImageViewerModel(HasTraits):
         List(Str), observe="file_type_counts, hidden_file_types.items"
     )
 
-    #: ``image_groups`` narrowed to the shown file types, with groups and
-    #: sessions left empty dropped: what the lists below browse.
+    #: ``image_groups`` narrowed to the shown file types, image name filter
+    #: and metadata filter, with groups and sessions left empty dropped:
+    #: what the lists below browse.
     visible_image_groups = Property(
         Dict,
-        observe="image_groups.items, file_types.items, hidden_file_types.items",
+        observe=(
+            "image_groups.items, file_types.items, hidden_file_types.items, "
+            "image_name_filter, image_metadata_filter, image_metadata.items"
+        ),
     )
 
     #: Image Group dropdown choices ("All", then "None", then the type
@@ -583,6 +593,17 @@ class ImageViewerModel(HasTraits):
 
         return f"Filter by ({active} active)" if active else "Filter by"
 
+    def _get_image_groups_title(self):
+        active = int(bool(self.image_name_filter.strip()))
+        active += int(bool(self.image_metadata_filter.strip()))
+
+        if not active:
+            return "Image Groups"
+
+        noun = "filter" if active == 1 else "filters"
+
+        return f"Image Groups ({active} {noun} active)"
+
     @cached_property
     def _get_file_type_counts(self):
         return count_file_types(self.file_types)
@@ -614,8 +635,15 @@ class ImageViewerModel(HasTraits):
 
     @cached_property
     def _get_visible_image_groups(self):
-        return filter_image_groups(
+        narrowed = filter_image_groups(
             self.image_groups, self.file_types, self.hidden_file_types
+        )
+
+        return filter_image_groups_by_queries(
+            narrowed,
+            self.image_name_filter,
+            self.image_metadata_filter,
+            self.image_metadata,
         )
 
     def _get_experiment_favourite(self):
@@ -681,7 +709,9 @@ class ImageViewerModel(HasTraits):
         filter — every group's images merged per session for "All"; [] for
         an unknown (or wholly filtered out) name."""
         if image_group == IMAGE_GROUP_ALL:
-            return merge_image_groups(self.visible_image_groups)
+            return merge_image_groups(
+                self.visible_image_groups, saved_at=self.image_mtimes
+            )
 
         return list(self.visible_image_groups.get(image_group, []))
 

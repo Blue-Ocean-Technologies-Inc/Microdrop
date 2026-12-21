@@ -281,6 +281,23 @@ DARK_TEXT_LUMINANCE = 0.179
 #: An experiment search's terms: a ``/pattern/`` (spaces and all) or a run
 #: of non-space characters.
 SEARCH_TERM_PATTERN = re.compile(r"(?<!\S)/.+?/(?!\S)|\S+")
+#: A metadata query's terms: ``key:value`` (with a quoted, ``/regex/``, or
+#: bare value), a quoted phrase, a ``/pattern/``, or a run of non-space
+#: characters (which also captures bare ``key>=value`` numeric comparisons
+#: and plain words). Keys start with a letter or underscore so bare
+#: timestamps (``14:03:27``) stay plain-text terms.
+METADATA_TERM_PATTERN = re.compile(
+    r"""
+    (?<!\S)(?:
+        [A-Za-z_][A-Za-z0-9_.\-*?]*:(?:"[^"]*"|'[^']*'|/.+?/(?!\S)|\S*)
+        | "[^"]*"
+        | '[^']*'
+        | /.+?/(?!\S)
+        | \S+
+    )
+    """,
+    re.VERBOSE,
+)
 #: Characters that make a search term a glob over the whole name.
 GLOB_WILDCARDS = frozenset("*?[")
 #: Titles of the dialogs reporting a sidecar that could not be saved.
