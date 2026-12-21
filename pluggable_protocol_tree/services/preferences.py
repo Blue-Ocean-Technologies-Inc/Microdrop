@@ -23,15 +23,30 @@ from pathlib import Path
 # Enthought library imports.
 from apptools.preferences.api import PreferencesHelper
 from envisage.ui.tasks.api import PreferencesCategory, PreferencesPane
-from traits.api import Bool, Dict, Directory, Float, List, Str
+from traits.api import (
+    Any,
+    Bool,
+    Dict,
+    Directory,
+    Float,
+    HasTraits,
+    Instance,
+    List,
+    Str,
+    observe,
+)
 from traits.etsconfig.api import ETSConfig
 from traitsui.api import Group, Item, View
+
+# Microdrop package imports.
+from microdrop_application.helpers import get_microdrop_redis_globals_manager
 
 # Microdrop style imports.
 from microdrop_style.text_styles import preferences_group_style_sheet
 
 # Microdrop utils imports.
 from microdrop_utils.preferences_UI_helpers import create_grid_group
+from microdrop_utils.remote_join import skip_app_globals_write_when_joined
 from microdrop_utils.traitsui_qt_helpers import (
     DictFloatTableEditor,
     RangeWithViewHints,
@@ -44,6 +59,7 @@ from ..consts import (
     ACK_WAIT_FOREVER,
     DEFAULT_LOGS_SETTLING_SECONDS,
     DEFAULT_REALTIME_SETTLING_SECONDS,
+    PROTOCOL_REPO_DIR_KEY,
     PROTOCOL_TREE_PREFERENCES_PANE_ID,
     PROTOCOL_TREE_PREFERENCES_TAB_ID,
     SETTLING_TIME_MAX_S,
@@ -243,6 +259,43 @@ class ProtocolPreferences(PreferencesHelper):
     def reset_ack_times(self):
         """Set every column's ack wait back to its provider's default."""
         self.protocol_tree_ack_times = dict(self.protocol_tree_default_ack_times)
+
+
+class ProtocolRepoDirPublisher(HasTraits):
+    """Keep the effective protocols folder published in app globals under
+    ``PROTOCOL_REPO_DIR_KEY``: once on ``publish()`` (plugin start) and
+    whenever the ``PROTOCOL_REPO_DIR`` preference changes."""
+
+    #: The preferences whose ``PROTOCOL_REPO_DIR`` is published; bound to
+    #: the application's preferences, so an edit saved through any other
+    #: helper on the node reaches it.
+    preferences = Instance(ProtocolPreferences)
+
+    #: The app-globals mapping written to.
+    app_globals = Any()
+
+    def _app_globals_default(self):
+        return get_microdrop_redis_globals_manager()
+
+    def publish(self):
+        """Write the effective protocols folder to app globals."""
+        # Paths on this computer; a joined frontend reads the host's own.
+        if skip_app_globals_write_when_joined("the protocols folder"):
+            return
+
+        repo_dir = str(self.preferences.PROTOCOL_REPO_DIR)
+
+        try:
+            self.app_globals[PROTOCOL_REPO_DIR_KEY] = repo_dir
+        except Exception as error:
+            logger.warning(
+                f"Could not publish the protocols folder {repo_dir} "
+                f"(Redis unreachable?): {error}"
+            )
+
+    @observe("preferences:PROTOCOL_REPO_DIR")
+    def _publish_changed_repo_dir(self, event):
+        self.publish()
 
 
 #: What a 0 s ack wait means, under the grid's heading or the card's title.

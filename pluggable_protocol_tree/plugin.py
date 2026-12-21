@@ -168,6 +168,12 @@ class PluggableProtocolTreePlugin(Plugin):
         "ProtocolMirrorController"
     )
 
+    #: Keeps the protocols folder published in app globals; built at
+    #: plugin start.
+    protocol_repo_dir_publisher = Instance(
+        "pluggable_protocol_tree.services.preferences.ProtocolRepoDirPublisher"
+    )
+
     def _preferences_panes_default(self):
         from pluggable_protocol_tree.services.preferences import (
             ProtocolPreferencesPane,
@@ -354,6 +360,7 @@ class PluggableProtocolTreePlugin(Plugin):
             )
 
         self._declare_listeners()
+        self._start_protocol_repo_dir_publisher()
 
         try:
             # The executor's wait topics depend on the assembled column set,
@@ -375,11 +382,25 @@ class PluggableProtocolTreePlugin(Plugin):
                 f"(Redis unreachable?): {e}"
             )
 
+    def _start_protocol_repo_dir_publisher(self):
+        """Publish the protocols folder now and on every change of it."""
+        from pluggable_protocol_tree.services.preferences import (
+            ProtocolPreferences,
+            ProtocolRepoDirPublisher,
+        )
+
+        self.protocol_repo_dir_publisher = ProtocolRepoDirPublisher(
+            preferences=ProtocolPreferences(preferences=self.application.preferences)
+        )
+        self.protocol_repo_dir_publisher.publish()
+
     def stop(self):
         """Stop the protocol mirror's input-lock watch (hot unload, exit)."""
 
         if self.protocol_mirror is not None:
             self.protocol_mirror.stop()
+
+        self.protocol_repo_dir_publisher = None
 
         super().stop()
 
