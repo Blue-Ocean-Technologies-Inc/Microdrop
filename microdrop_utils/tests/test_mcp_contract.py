@@ -23,16 +23,22 @@ import pytest
 # Microdrop utils imports.
 from microdrop_utils.mcp_contract import (
     MCP_TOOLS,
+    REQUIRES_GUI,
     TIER_AUTHOR,
     TIER_HINTS,
     TIER_LIVE,
+    TIER_RANK,
     TIER_READONLY,
     TOOL_DEFINITION_ATTRIBUTE,
+    CallCancelled,
+    ImageToolResult,
     NoArgs,
+    StructuredToolResult,
     ToolArgs,
     ToolDefinition,
     collect_tool_definitions,
     mcp_tool,
+    tier_allows,
 )
 
 #: The repository root: every top-level package in it but microdrop_utils
@@ -50,6 +56,58 @@ class _Point(ToolArgs):
 def test_extension_point_and_tier_values_match_the_mcp_plugin():
     assert MCP_TOOLS == "mcp_server.tools"
     assert (TIER_READONLY, TIER_AUTHOR, TIER_LIVE) == ("readonly", "author", "live")
+
+
+def test_requires_gui_matches_the_mcp_plugin():
+    assert REQUIRES_GUI == "gui"
+
+
+def test_tier_rank_orders_readonly_below_author_below_live():
+    assert TIER_RANK[TIER_READONLY] < TIER_RANK[TIER_AUTHOR] < TIER_RANK[TIER_LIVE]
+
+
+@pytest.mark.parametrize(
+    "current, required, allowed",
+    [
+        (TIER_READONLY, TIER_READONLY, True),
+        (TIER_READONLY, TIER_AUTHOR, False),
+        (TIER_READONLY, TIER_LIVE, False),
+        (TIER_AUTHOR, TIER_READONLY, True),
+        (TIER_AUTHOR, TIER_AUTHOR, True),
+        (TIER_AUTHOR, TIER_LIVE, False),
+        (TIER_LIVE, TIER_READONLY, True),
+        (TIER_LIVE, TIER_AUTHOR, True),
+        (TIER_LIVE, TIER_LIVE, True),
+    ],
+)
+def test_tier_allows_tools_of_its_rank_or_below(current, required, allowed):
+    assert tier_allows(current, required) is allowed
+
+
+@pytest.mark.parametrize("current, required", [("admin", TIER_LIVE), (TIER_LIVE, "")])
+def test_tier_allows_refuses_an_unknown_tier(current, required):
+    with pytest.raises(ValueError, match="Unknown MCP safety tier"):
+        tier_allows(current, required)
+
+
+def test_call_cancelled_is_an_exception_a_handler_can_catch():
+    with pytest.raises(CallCancelled):
+        raise CallCancelled("stopped")
+
+    assert issubclass(CallCancelled, Exception)
+
+
+def test_result_wrappers_hold_their_fields():
+    image = ImageToolResult(metadata={"w": 2}, data_base64="AAAA")
+    structured = StructuredToolResult(data={"rows": []})
+
+    assert (image.metadata, image.data_base64, image.mime_type) == (
+        {"w": 2},
+        "AAAA",
+        "image/png",
+    )
+    assert ImageToolResult({}, "", "image/jpeg").mime_type == "image/jpeg"
+    assert structured.data == {"rows": []}
 
 
 def test_mcp_tool_builds_and_tags_a_definition():

@@ -147,7 +147,8 @@ class FitResult(HasTraits):
 
     def as_plain_data(self):
         """This fit as JSON-safe plain data, without its callables; a
-        value that is not a finite number is None (a parameter, left out)."""
+        value that is not a finite number is None (a parameter, left out).
+        Numbers are unrounded: a consumer rounds them for display."""
         return {
             "method": self.method,
             "equation": self.equation,

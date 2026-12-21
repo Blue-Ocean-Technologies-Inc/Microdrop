@@ -31,6 +31,7 @@ Kept Qt-free and free of plugin imports so any plugin can import it.
 import inspect
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 
@@ -63,6 +64,13 @@ TIER_AUTHOR = "author"
 TIER_LIVE = "live"
 TIERS = (TIER_READONLY, TIER_AUTHOR, TIER_LIVE)
 
+#: Privilege rank of each tier: a tier allows every tool of its rank or
+#: below.
+TIER_RANK = {tier: rank for rank, tier in enumerate(TIERS)}
+
+#: Capability a tool lists in ``requires``: the live MicroDrop GUI.
+REQUIRES_GUI = "gui"
+
 #: Annotations a tool advertises when it declares none of its own.
 TIER_HINTS = {
     TIER_READONLY: {"readOnlyHint": True, "destructiveHint": False},
@@ -75,6 +83,40 @@ TOOL_DEFINITION_ATTRIBUTE = "mcp_tool_definition"
 
 #: Tool names clients see: lower snake case.
 TOOL_NAME_PATTERN = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*")
+
+
+def tier_allows(current, required):
+    """Whether safety tier ``current`` allows a tool of tier ``required``.
+
+    Raises ValueError for an unknown tier.
+    """
+    for tier in (current, required):
+        if tier not in TIER_RANK:
+            raise ValueError(f"Unknown MCP safety tier {tier!r}")
+
+    return TIER_RANK[current] >= TIER_RANK[required]
+
+
+class CallCancelled(Exception):
+    """Raised by ``ICallControl.raise_if_cancelled`` once cancellation of the
+    call was asked; a handler lets it propagate, or catches it to clean up
+    and re-raises."""
+
+
+@dataclass
+class ImageToolResult:
+    """A handler result served as JSON ``metadata`` plus MCP image content."""
+
+    metadata: dict
+    data_base64: str
+    mime_type: str = "image/png"
+
+
+@dataclass
+class StructuredToolResult:
+    """A handler result served as JSON text and as ``structuredContent``."""
+
+    data: dict
 
 
 class ToolArgs(BaseModel):
@@ -235,8 +277,8 @@ class ICallControl(Interface):
     cancelled = Bool()
 
     def raise_if_cancelled(self):
-        """Raise the MCP plugin's cancellation error once cancellation of
-        this call was asked; a handler calls it between units of work."""
+        """Raise ``CallCancelled`` once cancellation of this call was asked;
+        a handler calls it between units of work."""
 
     def report(self, fraction=None, message=""):
         """Record progress: ``fraction`` done (0-1, or None when unknown)
