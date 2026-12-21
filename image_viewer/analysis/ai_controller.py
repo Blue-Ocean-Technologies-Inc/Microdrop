@@ -24,6 +24,7 @@ because the blocking cancellable download progress dialog lives there."""
 # Standard library imports.
 import queue
 import time
+from contextlib import contextmanager
 
 # Enthought library imports.
 from traits.api import (
@@ -329,6 +330,25 @@ class AiRoiController(HasTraits):
     # ------------------------------------------------------------------ #
     # Launchers                                                            #
     # ------------------------------------------------------------------ #
+    @contextmanager
+    def _launching(self, running_trait):
+        """Wrap the runner call that starts ``running_trait``'s job, and the
+        status text that follows it. The launch supersedes a running pick
+        or Detect all, so their flags clear first; ``running_trait`` itself
+        never reads False on a relaunch. A launch that raises leaves no
+        flag and no status text claiming a job."""
+        model = self.analysis_model
+        superseded = {"ai_pick_running", "ai_detect_running"} - {running_trait}
+        model.trait_set(**dict.fromkeys(superseded, False))
+
+        try:
+            yield
+        except Exception:
+            model.trait_set(**{running_trait: False, "progress_text": ""})
+            raise
+
+        model.trait_set(**{running_trait: True})
+
     @observe("analysis_model:canvas_ai_pick")
     def _on_canvas_ai_pick(self, event):
         if not self._ensure_model_ready():
@@ -344,19 +364,16 @@ class AiRoiController(HasTraits):
         x, y = event.new
         settings = self._snapshot_settings()
         refiner = self._refiner_for_current_model(settings)
-        self.analysis_model.progress_text = "Segmenting…"
         perspective = self.session.perspective.effective_matrix()
         self._record_run_settings("pick", settings)
         frame = warp_frame(self.viewer_model.array, perspective)
         cache_id = embedding_id(current, perspective)
 
-        # The launch supersedes a running pick or Detect all; a launch
-        # that raises must not leave a flag claiming a job.
-        self.analysis_model.trait_set(ai_pick_running=False, ai_detect_running=False)
-        self.runner.pick(
-            refiner, str(current), frame, x, y, cache_id=cache_id, settings=settings
-        )
-        self.analysis_model.ai_pick_running = True
+        with self._launching("ai_pick_running"):
+            self.runner.pick(
+                refiner, str(current), frame, x, y, cache_id=cache_id, settings=settings
+            )
+            self.analysis_model.progress_text = "Segmenting…"
 
     @observe("analysis_model:ai_detect_button")
     def _on_detect(self, event):
@@ -376,23 +393,21 @@ class AiRoiController(HasTraits):
         self.analysis_model.ai_candidates = []
         settings = self._snapshot_settings()
         refiner = self._refiner_for_current_model(settings)
-        self.analysis_model.progress_text = "AI detecting…"
         perspective = self.session.perspective.effective_matrix()
         self._record_run_settings("detect_all", settings)
         frame = warp_frame(self.viewer_model.array, perspective)
         cache_id = embedding_id(current, perspective)
 
-        # As for a pick: cleared before the launch, set once it is made.
-        self.analysis_model.trait_set(ai_pick_running=False, ai_detect_running=False)
-        self.runner.detect_all(
-            refiner,
-            str(current),
-            frame,
-            capture_timestamp(current),
-            cache_id=cache_id,
-            settings=settings,
-        )
-        self.analysis_model.ai_detect_running = True
+        with self._launching("ai_detect_running"):
+            self.runner.detect_all(
+                refiner,
+                str(current),
+                frame,
+                capture_timestamp(current),
+                cache_id=cache_id,
+                settings=settings,
+            )
+            self.analysis_model.progress_text = "AI detecting…"
 
     @observe("analysis_model:ai_track_button")
     def _on_track(self, event):
@@ -430,26 +445,23 @@ class AiRoiController(HasTraits):
 
         settings = self._snapshot_settings()
         refiner = self._refiner_for_current_model(settings)
-
-        # Say something immediately: the first frame's encode takes
-        # seconds, and until it finishes no TRACK_FRAME arrives.
-        self._start_track_progress(f"Drift check starting ({len(frames)} frames)…")
         self._record_run_settings("track", settings)
         steps = drift_steps(frames, rois, self.analysis_model.ai_drift_interval)
 
-        # The track supersedes a running pick or Detect all.
-        self.analysis_model.trait_set(ai_pick_running=False, ai_detect_running=False)
-        self.runner.track(
-            refiner,
-            steps,
-            start_geometries,
-            self.analysis_model.ai_min_size,
-            self.analysis_model.ai_max_size,
-            self.session.perspective.effective_matrix(),
-            start_shapes=start_shapes,
-            settings=settings,
-        )
-        self.analysis_model.ai_track_running = True
+        with self._launching("ai_track_running"):
+            self.runner.track(
+                refiner,
+                steps,
+                start_geometries,
+                self.analysis_model.ai_min_size,
+                self.analysis_model.ai_max_size,
+                self.session.perspective.effective_matrix(),
+                start_shapes=start_shapes,
+                settings=settings,
+            )
+            # The first frame's encode takes seconds, and until it finishes
+            # no TRACK_FRAME arrives to say anything.
+            self._start_track_progress(f"Drift check starting ({len(frames)} frames)…")
 
     @observe("analysis_model:trace_rims_button")
     def _on_trace_rims(self, event):
@@ -481,7 +493,6 @@ class AiRoiController(HasTraits):
             return
 
         settings = self._snapshot_settings()
-        self._start_track_progress(f"Rim trace starting ({len(frames)} frames)…")
         self._record_run_settings("rim", settings)
         self.rim_runner.track(
             rim_steps(frames, rois),
@@ -494,6 +505,7 @@ class AiRoiController(HasTraits):
             start_frame=(str(current), start_time),
             settings=settings,
         )
+        self._start_track_progress(f"Rim trace starting ({len(frames)} frames)…")
         model.ai_track_running = True
 
     def _stop_running_tracker(self, discard=False):

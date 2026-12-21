@@ -323,6 +323,85 @@ def test_a_runner_that_fails_to_launch_leaves_no_running_flag(monkeypatch):
     assert _flags(analysis) == (False, False)
 
 
+def _broken_launch(*args, **kwargs):
+    raise RuntimeError("can't start new thread")
+
+
+def _add_roi_with_later_frame(controller, analysis, monkeypatch):
+    analysis.session.rois.append(
+        Roi(roi_id="a", name="a", kind="ellipse", geometry=[4.0, 4.0, 2.0, 2.0, 0.0])
+    )
+    monkeypatch.setattr(controller, "_later_frames", lambda: [("f2.png", 2.0)])
+
+
+@pytest.mark.parametrize(
+    "runner_name, method, handler",
+    [
+        ("runner", "pick", "_on_canvas_ai_pick"),
+        ("runner", "detect_all", "_on_detect"),
+        ("runner", "track", "_on_track"),
+        ("rim_runner", "track", "_on_trace_rims"),
+    ],
+)
+def test_a_failed_launch_leaves_no_status_text(
+    monkeypatch, runner_name, method, handler
+):
+    controller, analysis = _launchable_ai_controller(monkeypatch, _BlockingRefiner())
+    _add_roi_with_later_frame(controller, analysis, monkeypatch)
+    monkeypatch.setattr(getattr(controller, runner_name), method, _broken_launch)
+
+    with pytest.raises(RuntimeError):
+        getattr(controller, handler)(SimpleNamespace(new=(4.0, 4.0)))
+
+    assert analysis.progress_text == ""
+    assert analysis.ai_track_running is False
+
+
+_RELAUNCHES = [
+    ("canvas_ai_pick", (4.0, 4.0), "ai_pick_running", "pick", "_on_canvas_ai_pick"),
+    ("ai_detect_button", True, "ai_detect_running", "detect_all", "_on_detect"),
+]
+
+
+@pytest.mark.parametrize("trigger, value, flag, method, handler", _RELAUNCHES)
+def test_a_relaunch_keeps_its_flag_true_throughout(
+    monkeypatch, trigger, value, flag, method, handler
+):
+    refiner = _BlockingRefiner()
+    controller, analysis = _launchable_ai_controller(monkeypatch, refiner)
+    setattr(analysis, trigger, value)
+    changes = []
+    analysis.observe(lambda event: changes.append(event.new), flag)
+
+    getattr(controller, handler)(SimpleNamespace(new=(5.0, 5.0)))
+
+    assert changes == []
+    assert getattr(analysis, flag) is True
+
+    refiner.release.set()
+
+
+@pytest.mark.parametrize("trigger, value, flag, method, handler", _RELAUNCHES)
+def test_a_relaunch_that_raises_clears_its_flag_and_text(
+    monkeypatch, trigger, value, flag, method, handler
+):
+    refiner = _BlockingRefiner()
+    controller, analysis = _launchable_ai_controller(monkeypatch, refiner)
+    setattr(analysis, trigger, value)
+
+    assert getattr(analysis, flag) is True
+
+    monkeypatch.setattr(controller.runner, method, _broken_launch)
+
+    with pytest.raises(RuntimeError):
+        getattr(controller, handler)(SimpleNamespace(new=(5.0, 5.0)))
+
+    assert _flags(analysis) == (False, False)
+    assert analysis.progress_text == ""
+
+    refiner.release.set()
+
+
 def test_track_launch_supersedes_a_pick_and_runs_until_it_finishes(monkeypatch):
     _patch_sam_frames(monkeypatch)
     blocked = _BlockingRefiner()
