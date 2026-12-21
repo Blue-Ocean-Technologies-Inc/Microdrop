@@ -1,3 +1,13 @@
+## [v1.67.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.67.0) (2026-12-21)
+
+### Feat
+
+- **image_viewer**: filter images by name and metadata ([`3252f98`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/3252f987debbbe9e584b18ca17c5d2ec90c42536))
+
+### Fix
+
+- **image_viewer**: reset a filter whose images are gone ([`57de077`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/57de077b08a21bb923c268f914fb06798eb18720))
+
 ## [v1.66.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.66.0) (2026-12-21)
 
 ### Feat
