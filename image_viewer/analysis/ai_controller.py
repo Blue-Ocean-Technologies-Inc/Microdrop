@@ -23,9 +23,10 @@ because the blocking cancellable download progress dialog lives there."""
 
 # Standard library imports.
 import queue
+import time
 
 # Enthought library imports.
-from traits.api import Bool, Either, Float, HasTraits, Instance, Str, observe
+from traits.api import Bool, Either, Float, HasTraits, Instance, Int, Str, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import information
@@ -34,6 +35,7 @@ from microdrop_application.dialogs.pyface_wrapper import information
 from ..discovery import capture_timestamp
 from ..model import ImageViewerModel
 from ..sam_download import download_ai_model, model_is_cached
+from .consts import AI_DRAIN_MAX_FRAMES_PER_TICK, AI_DRAIN_TIME_BUDGET_S
 from .drift_plan import drift_steps, rim_steps
 from .perspective import embedding_id, warp_frame
 from .protocol_guard import proceed_despite_protocol
@@ -87,6 +89,10 @@ class AiRoiController(HasTraits):
     #: Capture time of the frame the last Detect-all pass ran on — the
     #: anchor accepted candidates (and immediate pick accepts) attach to.
     _detect_anchor = Float(0.0)
+
+    #: Clipped seeds skipped during the current drift check (kept prior
+    #: geometry), reported separately from size rejects.
+    _track_clipped = Int(0)
 
     @property
     def session(self):
@@ -178,6 +184,39 @@ class AiRoiController(HasTraits):
             self._rest_mode() if model.interaction_mode == "ai_pick" else "ai_pick"
         )
 
+    @observe("analysis_model:session")
+    def _on_session_changed(self, event):
+        """An experiment switch swapped the session: abort in-flight work
+        and drop cached embeddings so stale results never land here."""
+        if event.old is not None:
+            self._cancel_all(discard=True, clear_cache=True)
+
+    @observe("analysis_model:session:rois.items")
+    def _on_rois_changed(self, event):
+        """Clearing all ROIs while a tracker runs stops the tracker."""
+        if self.analysis_model.ai_track_running and not self.session.positive_rois:
+            self._cancel_all(discard=True)
+
+    def shutdown(self):
+        """Stop all background AI/rim work and release cached embeddings."""
+        self._cancel_all(discard=True, clear_cache=True)
+
+    def _cancel_all(self, discard=True, clear_cache=False):
+        self.runner.cancel(discard=discard)
+        self.rim_runner.cancel(discard=discard)
+
+        if self.analysis_model is not None:
+            self.analysis_model.ai_track_running = False
+
+            if discard:
+                self.analysis_model.ai_candidates = []
+
+        if clear_cache and self.refiner is not None:
+            if self.runner.active:
+                self.refiner = None
+            else:
+                self.refiner.clear_cache()
+
     # ------------------------------------------------------------------ #
     # Launchers                                                            #
     # ------------------------------------------------------------------ #
@@ -192,6 +231,7 @@ class AiRoiController(HasTraits):
         current = self.viewer_model.current_path
         if not current or self.viewer_model.array is None:
             return
+        self._stop_running_tracker(discard=True)
         x, y = event.new
         refiner = self._refiner_for_current_model()
         self.analysis_model.progress_text = "Segmenting…"
@@ -216,6 +256,7 @@ class AiRoiController(HasTraits):
         if not current or self.viewer_model.array is None:
             self.analysis_model.progress_text = "No image loaded"
             return
+        self._stop_running_tracker(discard=True)
         self.analysis_model.ai_candidates = []
         refiner = self._refiner_for_current_model()
         self.analysis_model.progress_text = "AI detecting…"
@@ -250,9 +291,12 @@ class AiRoiController(HasTraits):
         # restarts from any the user made further on (drift_steps).
         rois = self.session.positive_rois
         start_time = capture_timestamp(self.viewer_model.current_path)
+        start_shapes = {
+            roi.roi_id: (roi.kind, roi.effective_geometry(start_time)) for roi in rois
+        }
         start_geometries = {
-            roi.roi_id: centre_of(roi.kind, roi.effective_geometry(start_time))
-            for roi in rois
+            roi_id: centre_of(kind, geometry)
+            for roi_id, (kind, geometry) in start_shapes.items()
         }
 
         if not start_geometries:
@@ -271,6 +315,7 @@ class AiRoiController(HasTraits):
             self.analysis_model.ai_min_size,
             self.analysis_model.ai_max_size,
             self.session.perspective.effective_matrix(),
+            start_shapes=start_shapes,
         )
 
     @observe("analysis_model:trace_rims_button")
@@ -314,7 +359,7 @@ class AiRoiController(HasTraits):
             start_frame=(str(current), start_time),
         )
 
-    def _stop_running_tracker(self):
+    def _stop_running_tracker(self, discard=False):
         """Stop whichever tracker runs, Track's or Trace rims': either
         button stops it, so the two never run at once. Whether one ran."""
         running = [
@@ -322,7 +367,10 @@ class AiRoiController(HasTraits):
         ]
 
         for runner in running:
-            runner.cancel()
+            runner.cancel(discard=discard)
+
+        if discard and running and self.analysis_model is not None:
+            self.analysis_model.ai_track_running = False
 
         return bool(running)
 
@@ -354,6 +402,7 @@ class AiRoiController(HasTraits):
         model.ai_track_done = 0
         model.ai_track_total = 0
         model.ai_track_rejected = 0
+        self._track_clipped = 0
         model.progress_text = text
         model.ai_track_running = True
 
@@ -411,21 +460,56 @@ class AiRoiController(HasTraits):
     def drain_results(self):
         """Called by the dock pane's drain QTimer (GUI thread): move
         finished job results from both runners' queues into the model.
-        Each runner keeps its own queue, swapped per job so a superseded
-        job's stragglers are never drained. Each message is handled in
-        isolation so a bad payload logs a warning instead of stalling the
-        whole drain."""
+        At most AI_DRAIN_MAX_FRAMES_PER_TICK tracked frames (and at most
+        AI_DRAIN_TIME_BUDGET_S after the first frame) are absorbed per
+        tick so the GUI stays responsive with 10-20+ ROIs, and
+        detect-progress ticks coalesce to the latest one."""
+        if self.analysis_model is None:
+            return
+
+        frames_absorbed = 0
+        started = time.monotonic()
+
         for runner in (self.runner, self.rim_runner):
+            from_rim = runner is self.rim_runner
+            latest_detect_progress = None
+
             while True:
+                if frames_absorbed >= AI_DRAIN_MAX_FRAMES_PER_TICK or (
+                    frames_absorbed > 0
+                    and time.monotonic() - started >= AI_DRAIN_TIME_BUDGET_S
+                ):
+                    break
+
                 try:
                     kind, payload = runner.results.get_nowait()
                 except queue.Empty:
                     break
 
-                try:
-                    self._handle_result(kind, payload, runner is self.rim_runner)
-                except Exception as error:
-                    logger.warning(f"AI result handling failed ({kind}): {error}")
+                if kind == DETECT_PROGRESS:
+                    latest_detect_progress = payload
+                    continue
+
+                if latest_detect_progress is not None:
+                    self._safe_handle(DETECT_PROGRESS, latest_detect_progress, from_rim)
+                    latest_detect_progress = None
+
+                if kind == TRACK_FINISHED:
+                    runner.finish_track()
+
+                self._safe_handle(kind, payload, from_rim)
+
+                if kind == TRACK_FRAME:
+                    frames_absorbed += 1
+
+            if latest_detect_progress is not None:
+                self._safe_handle(DETECT_PROGRESS, latest_detect_progress, from_rim)
+
+    def _safe_handle(self, kind, payload, from_rim_tracer):
+        try:
+            self._handle_result(kind, payload, from_rim_tracer)
+        except Exception as error:
+            logger.warning(f"AI result handling failed ({kind}): {error}")
 
     def _handle_result(self, kind, payload, from_rim_tracer=False):
         model = self.analysis_model
@@ -457,11 +541,21 @@ class AiRoiController(HasTraits):
             model.ai_track_done = payload["done"]
             model.ai_track_total = payload["total"]
             model.ai_track_rejected += len(payload["rejected"])
+            self._track_clipped += len(payload.get("clipped", ()))
             rejected = model.ai_track_rejected
-            rejected_text = f", {rejected} rejected by size" if rejected else ""
+            clipped = self._track_clipped
+            details = []
+
+            if rejected:
+                details.append(f"{rejected} rejected by size")
+
+            if clipped:
+                details.append(f"{clipped} skipped (clipped)")
+
+            detail_text = f", {', '.join(details)}" if details else ""
             label = "Rim trace" if from_rim_tracer else "Drift check"
             model.progress_text = (
-                f"{label} {payload['done']}/{payload['total']} frames{rejected_text}"
+                f"{label} {payload['done']}/{payload['total']} frames{detail_text}"
             )
 
             # Written in each ROI's own kind (roi_controller), not the
@@ -477,14 +571,23 @@ class AiRoiController(HasTraits):
             # -- the two aren't the same unit, so "m/n" always read like an
             # early stop when interval > 1. Report only the honest count.
             rejected = model.ai_track_rejected
+            clipped = self._track_clipped
             noun = "traces" if from_rim_tracer else "detections"
-            rejected_text = f", {rejected} {noun} rejected by size" if rejected else ""
+            details = []
+
+            if rejected:
+                details.append(f"{rejected} {noun} rejected by size")
+
+            if clipped:
+                details.append(f"{clipped} clipped seeds skipped")
+
+            detail_text = f", {', '.join(details)}" if details else ""
             summary = (
                 f"Rim tracing done ({payload['frames_done']} frames traced)"
                 if from_rim_tracer
                 else f"Drift tracking done ({payload['frames_done']} frames checked)"
             )
-            model.progress_text = f"{summary}{rejected_text}"
+            model.progress_text = f"{summary}{detail_text}"
         elif kind == AI_FAILED:
             # Already logged (with more detail) by the runner itself.
             model.progress_text = (

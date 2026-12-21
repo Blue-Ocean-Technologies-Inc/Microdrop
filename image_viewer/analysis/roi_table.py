@@ -547,7 +547,8 @@ class RoiStatsTable(QTreeWidget):
             texts = self._stat_texts(roi, current, paths, stat_cache, area_per_pixel)
 
             for column, text in enumerate(texts, start=_FIRST_STAT_COLUMN):
-                item.setText(column, text)
+                if item.text(column) != text:
+                    item.setText(column, text)
 
     def _add_stored_section(self, experiment):
         """The section of ``experiment``, not live, as saved: its
@@ -865,11 +866,16 @@ class RoiStatsTable(QTreeWidget):
             if current
             else None
         )
-        reference = shape_reference(
-            [
+        # Skip scanning all analysed paths (and their os.stat calls) when
+        # the shown image has no stats yet; otherwise stop at the first
+        # image that carries a droplet reference.
+        reference = (
+            shape_reference(
                 session.stats.get(session.cache_key(path, roi, stat_cache))
                 for path in paths
-            ]
+            )
+            if stats is not None
+            else None
         )
         texts = []
 
@@ -932,7 +938,8 @@ class RoiStatsTable(QTreeWidget):
             texts = self._stat_texts(roi, current, paths, stat_cache, area_per_pixel)
 
             for column, text in enumerate(texts, start=_FIRST_STAT_COLUMN):
-                item.setText(column, text)
+                if item.text(column) != text:
+                    item.setText(column, text)
 
         self._rebuilding = False
 

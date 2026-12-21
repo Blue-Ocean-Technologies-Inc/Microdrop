@@ -17,6 +17,8 @@ export. Qt-free, pure file IO."""
 import csv
 import json
 import math
+import os
+import tempfile
 from pathlib import Path
 
 # Local imports.
@@ -246,17 +248,75 @@ def analysis_directory(experiment_directory) -> Path:
     return directory
 
 
-def save_session(experiment_directory, session):
-    payload = {
+def _atomic_write_text(path, text, encoding=None):
+    """Write ``text`` to a sibling temp file and atomically replace
+    ``path`` so a crash or concurrent reader never sees a truncated
+    file."""
+    path = Path(path)
+    tmp_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding=encoding,
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(text)
+
+        os.replace(tmp_path, path)
+    except Exception:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+        raise
+
+
+def _detach_value(value):
+    """Recursively copy nested containers (including Traits list/dict
+    wrappers) into plain Python objects so later GUI edits cannot mutate
+    a snapshot handed to the background writer."""
+    if isinstance(value, dict):
+        return {key: _detach_value(item) for key, item in value.items()}
+
+    if isinstance(value, list):
+        return [_detach_value(item) for item in value]
+
+    if isinstance(value, tuple):
+        return tuple(_detach_value(item) for item in value)
+
+    return value
+
+
+def session_payload(session):
+    """Plain-Python JSON-ready snapshot of ``session`` (safe to hand to
+    an off-GUI writer thread without touching Traits objects off-thread)."""
+    return {
         "version": 2,
         "plot_stat": session.plot_stat,
         "heater_log_dir": session.heater_log_dir,
-        "figure": {name: getattr(session.figure, name) for name in _FIGURE_FIELDS},
-        "scale": {name: getattr(session.scale, name) for name in _SCALE_FIELDS},
-        "ring": {name: getattr(session.ring, name) for name in _RING_FIELDS},
-        "ball": {name: getattr(session.ball, name) for name in _BALL_FIELDS},
+        "figure": {
+            name: _detach_value(getattr(session.figure, name))
+            for name in _FIGURE_FIELDS
+        },
+        "scale": {
+            name: _detach_value(getattr(session.scale, name)) for name in _SCALE_FIELDS
+        },
+        "ring": {
+            name: _detach_value(getattr(session.ring, name)) for name in _RING_FIELDS
+        },
+        "ball": {
+            name: _detach_value(getattr(session.ball, name)) for name in _BALL_FIELDS
+        },
         "perspective": {
-            name: getattr(session.perspective, name) for name in _PERSPECTIVE_FIELDS
+            name: _detach_value(getattr(session.perspective, name))
+            for name in _PERSPECTIVE_FIELDS
         },
         "excluded_images": list(session.excluded_images),
         "area_fit_excluded_images": list(session.area_fit_excluded_images),
@@ -294,8 +354,16 @@ def save_session(experiment_directory, session):
             for point in session.custom_points
         ],
     }
+
+
+def write_session_payload(experiment_directory, payload):
+    """Serialize and atomically write a ``session_payload`` snapshot."""
     path = analysis_directory(experiment_directory) / ROI_CONFIG_FILENAME
-    path.write_text(json.dumps(payload, indent=2))
+    _atomic_write_text(path, json.dumps(payload, indent=2))
+
+
+def save_session(experiment_directory, session):
+    write_session_payload(experiment_directory, session_payload(session))
 
 
 def save_roi_styles(experiment_directory, rois):
@@ -644,7 +712,7 @@ def save_roi_stats(experiment_directory, stats):
     lines.append("  ]")
     lines.append("}")
     path = analysis_directory(experiment_directory) / ROI_STATS_FILENAME
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _atomic_write_text(path, "\n".join(lines) + "\n", encoding="utf-8")
 
 
 def _stats_key(entry):

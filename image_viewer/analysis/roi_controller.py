@@ -42,6 +42,7 @@ from .consts import (
     PASTE_OFFSET_PX,
     ROI_BATCH_PROTOCOL_WORKERS,
     ROI_DELETE_BUTTON_SCOPES,
+    ROI_DRAIN_TIME_BUDGET_S,
     STATS_SAVE_DEBOUNCE_S,
 )
 from .curve_fit import FIT_LABELS, fit_series
@@ -82,9 +83,12 @@ from .roi_store import (
     save_fit_equations,
     save_roi_stats,
     save_session,
+    session_payload,
     write_expected_csv,
     write_intensity_csv,
+    write_session_payload,
 )
+from .store_writer import AsyncStoreWriter
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -138,9 +142,14 @@ class RoiAnalysisController(HasTraits):
     _heater_loader = Instance(HeaterSamplesLoader, ())
 
     #: A drift re-check updated an ROI's geometry since the last save —
-    #: flushed by drain_results() once per drain tick rather than once
-    #: per tracked frame.
+    #: flushed by drain_results() after STATS_SAVE_DEBOUNCE_S of quiet,
+    #: or forced on tracking finish, experiment switch, and shutdown.
     _ai_config_dirty = Bool(False)
+    _ai_config_dirty_since = Float(0.0)
+
+    #: Serialized off-GUI writer for roi_config.json and roi_stats.json so
+    #: JSON serialization and disk I/O never stall the viewer drain timer.
+    _store_writer = Instance(AsyncStoreWriter, ())
 
     @property
     def session(self):
@@ -395,7 +404,13 @@ class RoiAnalysisController(HasTraits):
             roi.kind, roi.effective_geometry(capture_time)
         )
         roi.apply_edit(capture_time, [float(value) for value in geometry])
+        self._ai_config_dirty_since = time.monotonic()
         self._ai_config_dirty = True
+
+    @observe("analysis_model:ai_track_running")
+    def _on_ai_track_running_changed(self, event):
+        if not event.new:
+            self.flush_ai_config(force=True)
 
     @observe("analysis_model:canvas_roi_edited")
     def _on_canvas_roi_edited(self, event):
@@ -952,25 +967,39 @@ class RoiAnalysisController(HasTraits):
             self._apply_heater_samples(heater)
 
         absorbed = False
+        batch_advanced = False
         finished = False
+        drained = 0
+        started = time.monotonic()
+
         while True:
+            if drained > 0 and time.monotonic() - started >= ROI_DRAIN_TIME_BUDGET_S:
+                break
+
             try:
                 kind, payload = self.runner.results.get_nowait()
             except queue.Empty:
                 break
+
+            drained += 1
+
             if kind == BATCH_RESULT:
                 absorbed = self._absorb(payload) or absorbed
                 self.analysis_model.batch_done += 1
+                batch_advanced = True
                 if payload["error"]:
                     self.analysis_model.batch_failed += 1
                     logger.warning(
                         f"ROI stats failed for {payload['path']}: {payload['error']}"
                     )
-                self._update_progress_text()
             elif kind == INSTANT_RESULT:
                 absorbed = self._absorb(payload) or absorbed
             elif kind == BATCH_FINISHED:
                 finished = True
+
+        if batch_advanced and not finished:
+            self._update_progress_text()
+
         if absorbed:
             self.session.stats_revision += 1
             self._mark_stats_dirty()
@@ -986,9 +1015,7 @@ class RoiAnalysisController(HasTraits):
             self.flush_stats(force=True)
             if self._pending_export:
                 self._write_export()
-        if self._ai_config_dirty:
-            self._ai_config_dirty = False
-            self._save_config()
+        self.flush_ai_config()
 
     def _absorb(self, payload):
         """True when anything landed — the caller bumps the revision
@@ -1053,10 +1080,16 @@ class RoiAnalysisController(HasTraits):
 
     def _save_config(self):
         directory = self._experiment_directory()
+
         if directory is None:
             return
+
         try:
-            save_session(directory, self.session)
+            payload = session_payload(self.session)
+            self._store_writer.submit(
+                "config", directory, write_session_payload, payload
+            )
+            self._ai_config_dirty = False
         except Exception as error:
             logger.warning(f"Could not save ROI config: {error}")
 
@@ -1064,26 +1097,67 @@ class RoiAnalysisController(HasTraits):
         self._stats_dirty_since = time.monotonic()
         self._stats_dirty = True
 
-    def flush_stats(self, force=False):
-        """Write the stats store if it changed — debounced (waits
-        STATS_SAVE_DEBOUNCE_S seconds of quiet since the last change
-        before writing) unless ``force``d (batch finish, session swap,
-        reset)."""
-        if not self._stats_dirty:
-            return
-        if not force and (
-            time.monotonic() - self._stats_dirty_since < STATS_SAVE_DEBOUNCE_S
+    def flush_stats(self, force=False, wait=False):
+        """Write the stats store off the GUI thread if it changed —
+        debounced (waits STATS_SAVE_DEBOUNCE_S seconds of quiet since
+        the last change before queuing) unless ``force``d (batch finish,
+        session swap, reset). Pass ``wait=True`` to block until the
+        writer thread has finished."""
+        if self._stats_dirty and (
+            force or time.monotonic() - self._stats_dirty_since >= STATS_SAVE_DEBOUNCE_S
         ):
-            return
-        directory = self.session.directory
-        if not directory:
-            self._stats_dirty = False
-            return
-        try:
-            save_roi_stats(directory, self.session.stats)
-            self._stats_dirty = False
-        except Exception as error:
-            logger.warning(f"Could not save ROI stats: {error}")
+            directory = self.session.directory
+
+            if not directory:
+                self._stats_dirty = False
+            else:
+                try:
+                    snapshot = dict(self.session.stats)
+                    self._store_writer.submit(
+                        "stats", directory, save_roi_stats, snapshot
+                    )
+                    self._stats_dirty = False
+                except Exception as error:
+                    logger.warning(f"Could not save ROI stats: {error}")
+
+        if wait:
+            self._store_writer.flush()
+
+    def flush_ai_config(self, force=False, wait=False):
+        """Write roi_config.json off the GUI thread after tracked
+        overrides — debounced by STATS_SAVE_DEBOUNCE_S unless forced
+        (track finish, experiment switch, shutdown) so 10-20+ ROIs do
+        not stall the 50 ms drain tick serializing megabytes of JSON.
+        Writes to the session's own directory (like flush_stats), never
+        the incoming experiment's."""
+        if self._ai_config_dirty and (
+            force
+            or time.monotonic() - self._ai_config_dirty_since >= STATS_SAVE_DEBOUNCE_S
+        ):
+            directory = self.session.directory
+
+            if not directory:
+                self._ai_config_dirty = False
+            else:
+                try:
+                    payload = session_payload(self.session)
+                    self._store_writer.submit(
+                        "config", directory, write_session_payload, payload
+                    )
+                    self._ai_config_dirty = False
+                except Exception as error:
+                    logger.warning(f"Could not save ROI config: {error}")
+
+        if wait:
+            self._store_writer.flush()
+
+    def shutdown(self):
+        """Cancel background analysis work and flush pending saves."""
+        self.runner.cancel()
+        self._heater_loader.cancel()
+        self.flush_ai_config(force=True)
+        self.flush_stats(force=True)
+        self._store_writer.flush()
 
     @observe("viewer_model:browsed_directory")
     def _on_experiment_changed(self, event):
@@ -1092,7 +1166,9 @@ class RoiAnalysisController(HasTraits):
         the outgoing experiment's stats first."""
         self.runner.cancel()
         self._pending_export = False
+        self.flush_ai_config(force=True)
         self.flush_stats(force=True)
+        self._store_writer.flush()
         self.analysis_model.batch_running = False
         self.analysis_model.progress_text = ""
         self.analysis_model.selected_roi_id = ""

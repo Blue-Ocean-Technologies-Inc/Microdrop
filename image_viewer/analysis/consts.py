@@ -499,6 +499,19 @@ AI_MIN_SIZE_DEFAULT_PX = 0
 AI_MAX_SIZE_DEFAULT_PX = 500
 AI_DRIFT_CHECK_INTERVAL_DEFAULT = 3
 
+#: Bounded background execution for SAM and rim tracking: caps concurrent
+#: ONNX decoder threads, cached frame embeddings, queued result frames,
+#: and how many tracked frames (and wall time) one GUI drain tick absorbs.
+AI_DECODE_MAX_WORKERS = 2
+AI_CACHE_SIZE = 4
+AI_RESULTS_QUEUE_MAXSIZE = 16
+AI_DRAIN_MAX_FRAMES_PER_TICK = 4
+AI_DRAIN_TIME_BUDGET_S = 0.015
+
+#: Maximum wall time (s) one ROI batch drain tick spends absorbing queued
+#: results after the first message, so bursts yield back to the GUI loop.
+ROI_DRAIN_TIME_BUDGET_S = 0.015
+
 #: Candidate preview outline on the canvas: a colour distinct from the
 #: ROI cyan / selected-amber / ball-violet family, the dashed pen's
 #: width, and how dim a discarded candidate reads (dimmed, not

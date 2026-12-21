@@ -43,6 +43,9 @@ STAT_NAMES = ("mean", "std", "median", "min", "max", "count")
 #: Sweep passed to cv2.ellipse for a whole ellipse rather than an arc.
 _FULL_SWEEP_DEGREES = (0, 360)
 
+#: Canonical ROI kinds that can be rasterized on a tight clipped crop.
+_CROP_KINDS = ("ellipse", "box", "capsule", "polygon")
+
 #: How far a rolling ball's estimate is shrunk before it is computed,
 #: by ball radius: (radius at or below which, shrink factor). ImageJ's
 #: own ladder, and for its reason — the estimate can only follow the
@@ -204,6 +207,126 @@ def roi_masks(
     return interior, ring_mask(interior, gap_px, thickness_px)
 
 
+def _crop_bounds(shape, min_x, max_x, min_y, max_y, pad):
+    """Clipped (left, top, right, bottom) crop covering an inclusive
+    pixel box plus ``pad``, or None when the unpadded box misses the
+    frame."""
+    height, width = shape
+
+    if max_x < 0 or min_x >= width or max_y < 0 or min_y >= height:
+        return None
+
+    top = max(min_y - pad, 0)
+    bottom = min(max_y + pad + 1, height)
+    left = max(min_x - pad, 0)
+    right = min(max_x + pad + 1, width)
+
+    return left, top, right, bottom
+
+
+def _cropped_interior_mask(shape, kind, geometry, pad):
+    """(crop, left, top) rasterized identically to interior_mask on a
+    tight clipped crop with ``pad`` pixels around the shape, or None to
+    fall back to the full frame. Returns an empty (0, 0) crop when the
+    shape lies completely outside ``shape``."""
+    if len(shape) != 2:
+        return None
+
+    height, width = shape
+
+    if height <= 0 or width <= 0:
+        return np.zeros((0, 0), dtype=np.uint8), 0, 0
+
+    kind, geometry = normalize(kind, geometry)
+
+    if kind not in _CROP_KINDS:
+        return None
+
+    if kind == "ellipse":
+        if not all(math.isfinite(value) for value in geometry):
+            return None
+
+        centre_x, centre_y, radius_x, radius_y, angle = geometry
+        # Round in full-frame coordinates before shifting so banker's
+        # rounding on .5 values matches interior_mask pixel-for-pixel.
+        cx, cy = int(round(centre_x)), int(round(centre_y))
+        rx, ry = int(round(radius_x)), int(round(radius_y))
+
+        if rx < 0 or ry < 0:
+            return None
+
+        # OpenCV rounds the angle to whole degrees. A square covering both
+        # axes keeps a long, tilted ellipse inside the crop at any angle.
+        half_x = half_y = max(rx, ry) + 2
+
+        bounds = _crop_bounds(
+            shape, cx - half_x, cx + half_x, cy - half_y, cy + half_y, pad
+        )
+
+        if bounds is None:
+            return np.zeros((0, 0), dtype=np.uint8), 0, 0
+
+        left, top, right, bottom = bounds
+        crop = np.zeros((bottom - top, right - left), dtype=np.uint8)
+        shifted_centre = (cx - left, cy - top)
+
+        if radius_x == radius_y and angle == 0.0:
+            cv2.circle(crop, shifted_centre, rx, MASK_ON, cv2.FILLED)
+        else:
+            cv2.ellipse(
+                crop,
+                shifted_centre,
+                (rx, ry),
+                angle,
+                *_FULL_SWEEP_DEGREES,
+                MASK_ON,
+                cv2.FILLED,
+            )
+
+        return crop, left, top
+
+    polygon = outline_of(kind, geometry)
+
+    if not len(polygon):
+        return np.zeros((0, 0), dtype=np.uint8), 0, 0
+
+    if not np.all(np.isfinite(polygon)):
+        return None
+
+    # Round in full-frame coordinates before shifting so banker's
+    # rounding on .5 coordinates matches interior_mask pixel-for-pixel.
+    points = np.round(polygon).astype(np.int32)
+    bounds = _crop_bounds(
+        shape,
+        int(points[:, 0].min()),
+        int(points[:, 0].max()),
+        int(points[:, 1].min()),
+        int(points[:, 1].max()),
+        pad,
+    )
+
+    if bounds is None:
+        return np.zeros((0, 0), dtype=np.uint8), 0, 0
+
+    left, top, right, bottom = bounds
+    crop = np.zeros((bottom - top, right - left), dtype=np.uint8)
+    shifted = points - np.array([left, top], dtype=np.int32)
+    cv2.fillPoly(crop, [shifted], MASK_ON)
+
+    return crop, left, top
+
+
+def _translated_contours(contours, offset_x, offset_y):
+    """Shift (N, 2) image-pixel contours from a crop back to full-frame
+    coordinates."""
+    if not (offset_x or offset_y):
+        return contours
+
+    offset = np.array([float(offset_x), float(offset_y)], dtype=float)
+
+    return [points + offset for points in contours]
+
+
 def ring_contours(
     shape,
     kind,
@@ -216,12 +339,28 @@ def ring_contours(
     canvas draws these, taken from the very mask that is averaged, so
     the two cannot disagree. ``negatives`` are cut out of it, as
     compute_image_stats cuts them."""
-    _interior, ring = roi_masks(shape, kind, geometry, gap_px, thickness_px)
-
     if negatives:
+        _interior, ring = roi_masks(shape, kind, geometry, gap_px, thickness_px)
         ring = cv2.subtract(ring, negative_union(shape, negatives))
 
-    return _contours_of(ring)
+        return _contours_of(ring)
+
+    pad = max(int(gap_px), 0) + max(int(thickness_px), 1) + 1
+    cropped = _cropped_interior_mask(shape, kind, geometry, pad)
+
+    if cropped is None:
+        _interior, ring = roi_masks(shape, kind, geometry, gap_px, thickness_px)
+
+        return _contours_of(ring)
+
+    crop, left, top = cropped
+
+    if not crop.size:
+        return []
+
+    return _translated_contours(
+        _contours_of(ring_mask(crop, gap_px, thickness_px)), left, top
+    )
 
 
 def inset_contours(
@@ -230,9 +369,21 @@ def inset_contours(
     """The boundary of the measured part of one ROI (inset_mask) as
     (N, 2) image-pixel arrays — taken from the very mask whose
     intensity is averaged, like ring_contours."""
-    interior = interior_mask(shape, kind, geometry)
+    cropped = _cropped_interior_mask(shape, kind, geometry, pad=1)
 
-    return _contours_of(inset_mask(interior, inside_percent))
+    if cropped is None:
+        interior = interior_mask(shape, kind, geometry)
+
+        return _contours_of(inset_mask(interior, inside_percent))
+
+    crop, left, top = cropped
+
+    if not crop.size:
+        return []
+
+    return _translated_contours(
+        _contours_of(inset_mask(crop, inside_percent)), left, top
+    )
 
 
 def _shrink_factor(radius_px):

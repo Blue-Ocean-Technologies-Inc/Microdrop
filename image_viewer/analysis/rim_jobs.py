@@ -31,11 +31,12 @@ import threading
 # Third-party imports.
 import cv2
 
-# Enthought library imports.
-from traits.api import Bool, HasTraits, Instance
-
 # Local imports.
-from .consts import RIM_GAP_SECONDS, RIM_SEARCH_PX_DEFAULT, RIM_WIDTH_PX_DEFAULT
+from .consts import (
+    RIM_GAP_SECONDS,
+    RIM_SEARCH_PX_DEFAULT,
+    RIM_WIDTH_PX_DEFAULT,
+)
 from .perspective import warp_frame
 from .rim_tracer import (
     RimTemporalMedian,
@@ -45,7 +46,14 @@ from .rim_tracer import (
     trace_chain,
 )
 from .sam_detect import Candidate
-from .sam_jobs import AI_FAILED, TRACK_FINISHED, TRACK_FRAME
+from .sam_jobs import (
+    AI_FAILED,
+    TRACK_FINISHED,
+    TRACK_FRAME,
+    _JobRunnerBase,
+    put_cancellable,
+    stop_prefetcher,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -61,40 +69,10 @@ def candidate_from_rim(centre, radii):
     )
 
 
-class RimJobRunner(HasTraits):
+class RimJobRunner(_JobRunnerBase):
     """Runs one rim trace at a time off the GUI thread. Starting one
-    cancels whichever is running and swaps in a fresh results queue, so
-    a superseded trace's stragglers land in a queue nobody drains."""
-
-    #: GUI-drained result queue of (kind, payload) tuples.
-    results = Instance(queue.SimpleQueue)
-
-    #: Whether a trace is running: set True at its start and False when
-    #: its thread ends, on every path (finished, failed or cancelled).
-    track_running = Bool(False)
-
-    _thread = Instance(object)
-
-    #: threading.Event is unnameable as a Traits type; Instance(object)
-    #: is the narrow-not-Any choice for it.
-    _cancel = Instance(object)
-
-    def _results_default(self):
-        return queue.SimpleQueue()
-
-    def __cancel_default(self):
-        return threading.Event()
-
-    def cancel(self):
-        self._cancel.set()
-
-    def _start_job(self):
-        self.cancel()
-        self.results = queue.SimpleQueue()
-        self._cancel = threading.Event()
-        self.track_running = False
-
-        return self._cancel, self.results
+    cancels whichever is running and swaps in a fresh bounded results
+    queue, so a superseded trace's stragglers never drain or deadlock."""
 
     def track(
         self,
@@ -117,8 +95,7 @@ class RimJobRunner(HasTraits):
         were drawn in. ``start_frame`` is (path, capture_time) of the
         image the start shapes were drawn on: they are traced there first,
         so the first later frame chains from a rim rather than a shape."""
-        cancel, results = self._start_job()
-        self.track_running = True
+        cancel, discarded, results = self._start_job(is_track=True)
         thread = threading.Thread(
             target=self._run_track,
             args=(
@@ -132,6 +109,7 @@ class RimJobRunner(HasTraits):
                 start_frame,
                 cancel,
                 results,
+                discarded,
             ),
             daemon=True,
         )
@@ -150,15 +128,13 @@ class RimJobRunner(HasTraits):
         start_frame,
         cancel,
         results,
+        discarded=None,
     ):
         total = len(steps)
         traced = 0
+        emitted = 0
         failure = None
         ready = queue.Queue(maxsize=2)
-        prefetcher = threading.Thread(
-            target=_prefetch, args=(steps, perspective, cancel, ready), daemon=True
-        )
-        prefetcher.start()
 
         segments = itertools.count()
         chains = {
@@ -170,6 +146,8 @@ class RimJobRunner(HasTraits):
         previous_time = None
 
         def emit(finished_frames):
+            nonlocal emitted
+
             for capture_time, rims in finished_frames:
                 rejected = rejected_by_time.pop(capture_time, {})
                 candidates = {
@@ -177,7 +155,9 @@ class RimJobRunner(HasTraits):
                     for roi_id, (centre, radii) in rims.items()
                 }
                 candidates.update(dict.fromkeys(rejected))
-                results.put(
+
+                if not put_cancellable(
+                    results,
                     (
                         TRACK_FRAME,
                         {
@@ -187,118 +167,154 @@ class RimJobRunner(HasTraits):
                             "done": traced,
                             "total": total,
                         },
+                    ),
+                    discarded,
+                ):
+                    return False
+
+                emitted += 1
+
+            return True
+
+        with self._job_lock:
+            prefetcher = None
+
+            try:
+                if not cancel.is_set():
+                    prefetcher = threading.Thread(
+                        target=_prefetch,
+                        args=(steps, perspective, cancel, ready),
+                        daemon=True,
                     )
-                )
+                    prefetcher.start()
 
-        try:
-            # Not emitted: the shown image keeps the user's shapes. A start
-            # shape whose rim is not found there stays the prior.
-            if start_frame is not None:
-                start_path, previous_time = start_frame
-                image = _read_frame(start_path, perspective)
+                # Not emitted: the shown image keeps the user's shapes. A start
+                # shape whose rim is not found there stays the prior.
+                if start_frame is not None and not cancel.is_set():
+                    start_path, previous_time = start_frame
+                    image = _read_frame(start_path, perspective)
 
-                for chain in chains.values():
-                    radii, centre, good = trace_chain(
-                        image, chain, search_px, rim_width_px
-                    )
-
-                    if good.any() and min_size <= _rim_size(centre, radii) <= max_size:
-                        chain.centre, chain.radii = centre, radii
-                        chain.from_shape = False
-
-            while not cancel.is_set():
-                try:
-                    kind, payload = ready.get(timeout=0.2)
-                except queue.Empty:
-                    continue
-
-                if kind == "end":
-                    break
-
-                if kind == "error":
-                    raise RuntimeError(payload)
-
-                path, capture_time, seeds, held, image = payload
-                after_gap = (
-                    previous_time is not None
-                    and capture_time - previous_time > RIM_GAP_SECONDS
-                )
-                previous_time = capture_time
-
-                # A user's correction restarts its chain from that shape;
-                # a long gap starts a new median segment for every chain.
-                for roi_id, (seed_kind, geometry) in seeds.items():
-                    chains[roi_id] = chain_from_shape(
-                        seed_kind, geometry, next(segments)
-                    )
-
-                if after_gap:
                     for chain in chains.values():
-                        chain.segment = next(segments)
+                        if cancel.is_set():
+                            break
 
-                traces = {}
-                rejected = {}
-
-                for roi_id, chain in chains.items():
-                    if roi_id in held:
-                        continue
-
-                    radii, centre, good = trace_chain(
-                        image, chain, search_px, rim_width_px, after_gap
-                    )
-                    size = _rim_size(centre, radii)
-
-                    # An out-of-window rim (a speck ring, a background
-                    # edge) counts as nothing found: chaining it would
-                    # drag the ROI off the droplet.
-                    if not min_size <= size <= max_size:
-                        rejected[roi_id] = size
-                        logger.info(
-                            f"Rim trace {path}: rejected ROI {roi_id}, size "
-                            f"{size:.1f} px outside {min_size}-{max_size} px"
+                        radii, centre, good = trace_chain(
+                            image, chain, search_px, rim_width_px
                         )
+
+                        if (
+                            good.any()
+                            and min_size <= _rim_size(centre, radii) <= max_size
+                        ):
+                            chain.centre, chain.radii = centre, radii
+                            chain.from_shape = False
+
+                    del image
+
+                while not cancel.is_set():
+                    try:
+                        kind, payload = ready.get(timeout=0.2)
+                    except queue.Empty:
                         continue
 
-                    chain.centre, chain.radii, chain.from_shape = centre, radii, False
-                    traces[roi_id] = (chain.segment, centre, radii)
-                    logger.debug(
-                        f"Rim trace {path}: ROI {roi_id} rim found on "
-                        f"{good.mean():.0%} of rays"
+                    if kind == "end":
+                        break
+
+                    if kind == "error":
+                        raise RuntimeError(payload)
+
+                    path, capture_time, seeds, held, image = payload
+                    after_gap = (
+                        previous_time is not None
+                        and capture_time - previous_time > RIM_GAP_SECONDS
                     )
+                    previous_time = capture_time
 
-                traced += 1
-                rejected_by_time[capture_time] = rejected
-                emit(smoother.push(capture_time, traces))
+                    # A user's correction restarts its chain from that shape;
+                    # a long gap starts a new median segment for every chain.
+                    for roi_id, (seed_kind, geometry) in seeds.items():
+                        chains[roi_id] = chain_from_shape(
+                            seed_kind, geometry, next(segments)
+                        )
 
-            # Stopped or finished, the frames already traced are kept.
-            emit(smoother.flush())
-        except Exception as error:
-            failure = str(error)
-            logger.warning(f"Rim trace failed: {error}")
-        finally:
-            cancel.set()
+                    if after_gap:
+                        for chain in chains.values():
+                            chain.segment = next(segments)
 
-            # Unblock the prefetcher if it is waiting on a full queue.
-            while True:
-                try:
-                    ready.get_nowait()
-                except queue.Empty:
-                    break
+                    traces = {}
+                    rejected = {}
+                    aborted = False
 
-            prefetcher.join(timeout=10)
+                    for roi_id, chain in chains.items():
+                        if cancel.is_set():
+                            aborted = True
+                            break
 
-            # cancel (captured at this job's start) is this job's identity
-            # token: a newer trace has moved the runner's _cancel on, and
-            # clearing track_running here would report that one done.
-            if self._cancel is cancel:
-                self.track_running = False
+                        if roi_id in held:
+                            continue
 
-            results.put((TRACK_FINISHED, {"frames_done": traced, "total": total}))
+                        radii, centre, good = trace_chain(
+                            image, chain, search_px, rim_width_px, after_gap
+                        )
+                        size = _rim_size(centre, radii)
 
-            # After the finish message, so its summary does not overwrite
-            # the failure on the progress readout.
-            if failure is not None:
-                results.put((AI_FAILED, {"stage": "rim trace", "error": failure}))
+                        # An out-of-window rim (a speck ring, a background
+                        # edge) counts as nothing found: chaining it would
+                        # drag the ROI off the droplet.
+                        if not min_size <= size <= max_size:
+                            rejected[roi_id] = size
+                            logger.info(
+                                f"Rim trace {path}: rejected ROI {roi_id}, size "
+                                f"{size:.1f} px outside {min_size}-{max_size} px"
+                            )
+                            continue
+
+                        chain.centre, chain.radii, chain.from_shape = (
+                            centre,
+                            radii,
+                            False,
+                        )
+                        traces[roi_id] = (chain.segment, centre, radii)
+                        logger.debug(
+                            f"Rim trace {path}: ROI {roi_id} rim found on "
+                            f"{good.mean():.0%} of rays"
+                        )
+
+                    del image
+
+                    if aborted:
+                        break
+
+                    traced += 1
+                    rejected_by_time[capture_time] = rejected
+
+                    if not emit(smoother.push(capture_time, traces)):
+                        break
+
+                # Stopped or finished, the frames already traced are kept
+                # unless the job was discarded (experiment switch / shutdown).
+                if discarded is None or not discarded.is_set():
+                    emit(smoother.flush())
+            except Exception as error:
+                failure = str(error)
+                logger.warning(f"Rim trace failed: {error}")
+            finally:
+                stop_prefetcher(cancel, ready, prefetcher)
+
+                put_cancellable(
+                    results,
+                    (TRACK_FINISHED, {"frames_done": emitted, "total": total}),
+                    discarded,
+                )
+
+                # After the finish message, so its summary does not overwrite
+                # the failure on the progress readout.
+                if failure is not None:
+                    put_cancellable(
+                        results,
+                        (AI_FAILED, {"stage": "rim trace", "error": failure}),
+                        discarded,
+                    )
 
 
 def _prefetch(steps, perspective, cancel, ready):
@@ -312,17 +328,13 @@ def _prefetch(steps, perspective, cancel, ready):
 
             frame = (path, capture_time, seeds, held, _read_frame(path, perspective))
 
-            while not cancel.is_set():
-                try:
-                    ready.put(("frame", frame), timeout=0.2)
-                    break
-                except queue.Full:
-                    continue
+            if not put_cancellable(ready, ("frame", frame), cancel):
+                return
     except Exception as error:
-        ready.put(("error", str(error)))
+        put_cancellable(ready, ("error", str(error)), cancel)
         return
 
-    ready.put(("end", None))
+    put_cancellable(ready, ("end", None), cancel)
 
 
 def _read_frame(path, perspective):
