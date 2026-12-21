@@ -466,7 +466,7 @@ def discover_image_groups(directory, readiness=None, max_depth=None):
         return {}
 
     root = Path(directory)
-    image_groups, _sessions_root, _folder_mtimes = _image_groups_of(
+    image_groups, _sessions_root, _folder_mtimes, _saved_at = _image_groups_of(
         root, readiness, max_depth
     )
 
@@ -475,7 +475,8 @@ def discover_image_groups(directory, readiness=None, max_depth=None):
 
 def _image_groups_of(root, readiness=None, max_depth=None):
     """discover_image_groups for an existing ``root``, plus the
-    capture_sessions_root it used and the walk's ``folder_mtimes``."""
+    capture_sessions_root it used, the walk's ``folder_mtimes`` and each
+    discovered image's ``saved_at`` (``{path: st_mtime}``)."""
     sessions_root = capture_sessions_root(root)
     images, folder_mtimes, sessions = _walk_captures(root, sessions_root, max_depth)
     saved_at = {}
@@ -515,7 +516,7 @@ def _image_groups_of(root, readiness=None, max_depth=None):
         for group, by_session in groups.items()
     }
 
-    return image_groups, sessions_root, folder_mtimes
+    return image_groups, sessions_root, folder_mtimes, saved_at
 
 
 class CaptureFolderWatch(HasTraits):
@@ -548,6 +549,9 @@ class CaptureFolderWatch(HasTraits):
     #: The last walk's discover_image_groups result.
     _image_groups = Any()
 
+    #: The last walk's ``{path: st_mtime}`` map.
+    _image_mtimes = Any()
+
     #: The capture_sessions_root the last walk used.
     _sessions_root = Any(None)
 
@@ -565,8 +569,18 @@ class CaptureFolderWatch(HasTraits):
         capture_sessions_root it used (None: no Capture Sessions), from one
         walk so the two always agree — reusing the last result (the same
         objects) while nothing under it has changed."""
+        image_groups, sessions_root, _image_mtimes = self.discover_with_mtimes(
+            directory, readiness, max_depth
+        )
+
+        return image_groups, sessions_root
+
+    def discover_with_mtimes(self, directory, readiness=None, max_depth=None):
+        """``(image_groups, sessions_root, image_mtimes)``: like
+        :meth:`discover`, also returning the walk's ``{path: st_mtime}``
+        so merging Image Groups for "All" does not re-stat every file."""
         if directory is None or not Path(directory).is_dir():
-            return {}, None
+            return {}, None, {}
 
         root = Path(directory)
 
@@ -574,14 +588,17 @@ class CaptureFolderWatch(HasTraits):
             holding = readiness is not None and readiness.holding
 
             if holding or not self._is_unchanged(root, max_depth):
-                self._image_groups, self._sessions_root, self._folder_mtimes = (
-                    _image_groups_of(root, readiness, max_depth)
-                )
+                (
+                    self._image_groups,
+                    self._sessions_root,
+                    self._folder_mtimes,
+                    self._image_mtimes,
+                ) = _image_groups_of(root, readiness, max_depth)
                 self._root = root
                 self._max_depth = max_depth
                 self._walked_at = time.monotonic()
 
-            return self._image_groups, self._sessions_root
+            return self._image_groups, self._sessions_root, self._image_mtimes
 
     def _is_unchanged(self, root, max_depth):
         if root != self._root or max_depth != self._max_depth:
@@ -600,22 +617,42 @@ class CaptureFolderWatch(HasTraits):
         return True
 
 
-def merge_image_groups(image_groups) -> list:
+def merge_image_groups(image_groups, saved_at=None) -> list:
     """Every Image Group's images merged per Capture Session — the "All"
     choice: ``[(session, [paths...]), ...]`` in discover_image_groups'
-    order (sessions oldest first, images within a session oldest first)."""
+    order (sessions oldest first, images within a session oldest first).
+
+    When ``saved_at`` (``{path: st_mtime}`` from discovery) is given, cached
+    modified times are used instead of re-statting every path on disk."""
     merged: dict = {}
 
     for sessions in image_groups.values():
         for session, paths in sessions:
             merged.setdefault(session, []).extend(paths)
 
+    fallback: dict = {}
+
+    def _mtime(path):
+        if saved_at is not None:
+            mtime = saved_at.get(path)
+
+            if mtime is not None:
+                return mtime
+
+        mtime = fallback.get(path)
+
+        if mtime is None:
+            mtime = path.stat().st_mtime
+            fallback[path] = mtime
+
+        return mtime
+
     by_session = [
-        (session, sorted(paths, key=lambda path: (path.stat().st_mtime, path.name)))
+        (session, sorted(paths, key=lambda path: (_mtime(path), path.name)))
         for session, paths in merged.items()
     ]
 
-    return sorted(by_session, key=lambda item: (item[1][0].stat().st_mtime, item[0]))
+    return sorted(by_session, key=lambda item: (_mtime(item[1][0]), item[0]))
 
 
 def sanitize_label(label: str) -> str:
