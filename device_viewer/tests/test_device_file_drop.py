@@ -10,6 +10,10 @@
 
 """Tests for MicroDrop device SVG validation and drag-and-drop onto the viewer."""
 
+# Standard library imports.
+from pathlib import Path
+from types import SimpleNamespace
+
 # Third-party imports.
 import pytest
 
@@ -203,7 +207,8 @@ def test_device_drop_filter_accepts_valid_svg_with_copy_and_overlay(qapp, tmp_pa
 
     qapp.processEvents()
 
-    assert loaded == [str(svg_path)]
+    # Qt hands back forward slashes, so compare paths rather than strings.
+    assert [Path(path) for path in loaded] == [svg_path]
     assert flt.overlay.isHidden()
 
 
@@ -256,3 +261,118 @@ def test_device_drop_filter_rejects_invalid_and_locked_drops(qapp, tmp_path):
 
     qapp.processEvents()
     assert loaded == []
+
+
+# --- DeviceViewerDockPane device load path ---
+
+
+class _StatusBarStub:
+    def __init__(self):
+        self.messages = []
+
+    def remove(self, message):
+        self.messages.remove(message)
+
+
+class _FileDialogStub:
+    """Stands in for the menu's open dialog, picking ``path``."""
+
+    path = ""
+
+    def __init__(self, **kwargs):
+        pass
+
+    def open(self):
+        from microdrop_application.dialogs.pyface_wrapper import OK
+
+        return OK
+
+
+@pytest.fixture
+def dock_pane_module():
+    # Imported lazily: the pane module reads Redis at class definition, which
+    # only the conftest's session mock makes safe.
+    from device_viewer.views import device_view_dock_pane
+
+    return device_view_dock_pane
+
+
+def _make_pane_stub(dock_pane_module, repo_dir, protocol_running=False):
+    """Bind the pane's real load methods to a stub carrying only what they read."""
+    pane_cls = dock_pane_module.DeviceViewerDockPane
+
+    class PaneStub:
+        load_svg_dialog = pane_cls.load_svg_dialog
+        load_svg_from_path = pane_cls.load_svg_from_path
+        _on_device_file_dropped = pane_cls._on_device_file_dropped
+        _proceed_despite_unsaved_changes = pane_cls._proceed_despite_unsaved_changes
+        _show_device_load_progress = pane_cls._show_device_load_progress
+        _hide_device_load_progress = pane_cls._hide_device_load_progress
+        _file_drop_filter = None
+
+        def __init__(self):
+            self.model = SimpleNamespace(protocol_running=protocol_running)
+            self.svg_persistence = SimpleNamespace(modified=False)
+            self.device_viewer_preferences = SimpleNamespace(
+                DEVICE_REPO_DIR=str(repo_dir),
+                DEFAULT_SVG_FILE=str(repo_dir / "default.svg"),
+            )
+            self.task = SimpleNamespace(
+                window=SimpleNamespace(status_bar_manager=_StatusBarStub())
+            )
+            self.loaded = []
+
+        def _set_device_view_from_svg(self, svg_path):
+            self.loaded.append(str(svg_path))
+
+    return PaneStub()
+
+
+def test_menu_load_svg_loads_during_protocol_run(
+    dock_pane_module, tmp_path, monkeypatch
+):
+    svg_path = _write_svg(tmp_path, "menu_chip.svg")
+    pane = _make_pane_stub(dock_pane_module, tmp_path, protocol_running=True)
+
+    monkeypatch.setattr(_FileDialogStub, "path", str(svg_path))
+    monkeypatch.setattr(dock_pane_module, "FileDialog", _FileDialogStub)
+
+    pane.load_svg_dialog()
+
+    assert pane.loaded == [str(svg_path)]
+
+
+def test_dropped_svg_is_refused_during_protocol_run(dock_pane_module, tmp_path):
+    svg_path = _write_svg(tmp_path, "dropped_chip.svg")
+    pane = _make_pane_stub(dock_pane_module, tmp_path, protocol_running=True)
+
+    assert pane._on_device_file_dropped(str(svg_path)) is None
+    assert pane.loaded == []
+
+
+def test_dropped_svg_loads_when_idle(dock_pane_module, tmp_path):
+    svg_path = _write_svg(tmp_path, "dropped_chip.svg")
+    pane = _make_pane_stub(dock_pane_module, tmp_path)
+
+    pane._on_device_file_dropped(str(svg_path))
+
+    assert pane.loaded == [str(svg_path)]
+
+
+def test_load_svg_from_path_respects_unsaved_changes_cancel(
+    dock_pane_module, tmp_path, monkeypatch
+):
+    svg_path = _write_svg(tmp_path, "dropped_chip.svg")
+    pane = _make_pane_stub(dock_pane_module, tmp_path)
+    pane.svg_persistence.modified = True
+    prompts = []
+
+    monkeypatch.setattr(
+        dock_pane_module,
+        "confirm",
+        lambda *a, **k: prompts.append(True) or dock_pane_module.NO,
+    )
+
+    assert pane.load_svg_from_path(str(svg_path)) is None
+    assert prompts == [True]
+    assert pane.loaded == []

@@ -1013,7 +1013,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             overlay_parent=self.device_view.viewport(),
             validate_file=is_valid_device_svg_file,
             can_accept=lambda: not self.model.protocol_running,
-            on_drop=self.load_svg_from_path,
+            on_drop=self._on_device_file_dropped,
             extra_targets=(self.device_view,),
             drop_title="Drop to Open Device",
             loading_title="Checking Device…",
@@ -1284,11 +1284,18 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
 
         return self.load_svg_from_path(dialog.path, check_unsaved=False)
 
-    def load_svg_from_path(self, svg_path, check_unsaved=True):
-        """Validate, copy into the device repo if external, and load ``svg_path``."""
+    def _on_device_file_dropped(self, svg_path):
+        """Load a dropped device SVG unless a protocol run started meanwhile."""
+        # The drop filter defers this call, so a run can start after the drop.
         if self.model.protocol_running:
+            logger.warning(f"Ignoring dropped device {svg_path}: protocol running.")
+
             return None
 
+        return self.load_svg_from_path(svg_path)
+
+    def load_svg_from_path(self, svg_path, check_unsaved=True):
+        """Validate, copy into the device repo if external, and load ``svg_path``."""
         src_file = Path(svg_path)
 
         try:
