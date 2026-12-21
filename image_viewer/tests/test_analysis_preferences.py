@@ -315,6 +315,59 @@ def test_track_job_receives_clipping_and_normalize_preferences(monkeypatch):
     assert controller._track_clipped == 1
 
 
+def test_last_run_settings_is_none_on_fresh_controller():
+    viewer = ImageViewerModel(preferences=_in_memory_preferences())
+    controller = AiRoiController(viewer_model=viewer, analysis_model=RoiAnalysisModel())
+
+    assert controller.last_run_settings is None
+
+
+def test_track_records_last_run_settings_from_snapshot_given_to_runner(monkeypatch):
+    received = []
+
+    class _StubRefiner(SamRefiner):
+        def traits_init(self):
+            pass
+
+    monkeypatch.setattr(ai_controller, "sam_available", lambda: True)
+    monkeypatch.setattr(ai_controller, "model_is_cached", lambda name: True)
+    monkeypatch.setattr(ai_controller, "SamRefiner", _StubRefiner)
+
+    prefs = _in_memory_preferences(clip_saturated_fraction=0.82, ai_cache_size=6)
+    f0 = "a_2026_07_20-10_00_00_raw.png"
+    f1 = "a_2026_07_20-10_00_01_raw.png"
+    viewer = ImageViewerModel(preferences=prefs, paths=[f0, f1], current_path=f0)
+    roi = Roi(
+        roi_id="roi_1",
+        name="ROI 1",
+        kind="ellipse",
+        geometry=[40.0, 40.0, 4.0, 4.0, 0.0],
+        base_anchor=0.0,
+    )
+    analysis = RoiAnalysisModel(session=AnalysisSession(rois=[roi]))
+    controller = AiRoiController(viewer_model=viewer, analysis_model=analysis)
+    monkeypatch.setattr(
+        controller.runner,
+        "track",
+        lambda *args, settings=None, **kwargs: received.append(settings),
+    )
+
+    analysis.ai_track_button = True
+    recorded = controller.last_run_settings
+
+    assert len(received) == 1
+    assert recorded["kind"] == "track"
+    assert isinstance(recorded["started_at"], float)
+    assert recorded["settings"] == received[0]._asdict()
+    assert recorded["settings"]["clip_saturated_fraction"] == 0.82
+
+    prefs.clip_saturated_fraction = 0.9
+    prefs.ai_cache_size = 9
+
+    assert controller.last_run_settings["settings"] == received[0]._asdict()
+    assert controller.last_run_settings["settings"]["ai_cache_size"] == 6
+
+
 def test_rim_trace_job_receives_rim_preferences(monkeypatch):
     captured = {"trace_calls": [], "windows": []}
 

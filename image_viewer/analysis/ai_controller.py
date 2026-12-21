@@ -27,7 +27,9 @@ import time
 
 # Enthought library imports.
 from traits.api import (
+    Any,
     Bool,
+    Dict,
     Either,
     Float,
     HasTraits,
@@ -112,6 +114,11 @@ class AiRoiController(HasTraits):
     #: were built with; a change clears or rebuilds before the next run.
     _refiner_norm_bounds = Either(None, Tuple(Float, Float))
 
+    #: Settings the most recent pick, detect-all, track or rim-trace run
+    #: was started with: ``{"kind", "started_at", "settings"}``, None
+    #: before any run. Read-only for callers; set on the GUI thread only.
+    last_run_settings = Either(None, Dict(Str, Any))
+
     @property
     def session(self):
         return self.analysis_model.session
@@ -157,6 +164,14 @@ class AiRoiController(HasTraits):
     def _snapshot_settings(self):
         """Plain immutable settings snapshot taken on the GUI thread."""
         return analysis_settings_from(self.viewer_model.preferences)
+
+    def _record_run_settings(self, kind, settings):
+        """Publish the snapshot a run was handed as ``last_run_settings``."""
+        self.last_run_settings = {
+            "kind": kind,
+            "started_at": time.time(),
+            "settings": dict(settings._asdict()),
+        }
 
     # ------------------------------------------------------------------ #
     # Model gate + refiner lifecycle                                       #
@@ -327,6 +342,7 @@ class AiRoiController(HasTraits):
         refiner = self._refiner_for_current_model(settings)
         self.analysis_model.progress_text = "Segmenting…"
         perspective = self.session.perspective.effective_matrix()
+        self._record_run_settings("pick", settings)
         self.runner.pick(
             refiner,
             str(current),
@@ -357,6 +373,7 @@ class AiRoiController(HasTraits):
         refiner = self._refiner_for_current_model(settings)
         self.analysis_model.progress_text = "AI detecting…"
         perspective = self.session.perspective.effective_matrix()
+        self._record_run_settings("detect_all", settings)
         self.runner.detect_all(
             refiner,
             str(current),
@@ -406,6 +423,7 @@ class AiRoiController(HasTraits):
         # Say something immediately: the first frame's encode takes
         # seconds, and until it finishes no TRACK_FRAME arrives.
         self._start_track_progress(f"Drift check starting ({len(frames)} frames)…")
+        self._record_run_settings("track", settings)
         self.runner.track(
             refiner,
             drift_steps(frames, rois, self.analysis_model.ai_drift_interval),
@@ -448,6 +466,7 @@ class AiRoiController(HasTraits):
 
         settings = self._snapshot_settings()
         self._start_track_progress(f"Rim trace starting ({len(frames)} frames)…")
+        self._record_run_settings("rim", settings)
         self.rim_runner.track(
             rim_steps(frames, rois),
             start_shapes,
