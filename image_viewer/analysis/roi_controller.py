@@ -1115,6 +1115,19 @@ class RoiAnalysisController(HasTraits):
         except Exception as error:
             logger.warning(f"Could not save ROI config: {error}")
 
+    def save_configuration(self):
+        """Persist the ROI configuration (ROIs, styles, figure settings) to
+        the browsed experiment's folder, off the GUI thread."""
+        self._save_config()
+
+    def clear_stats(self):
+        """Drop every cached ROI statistic and persist the empty store, so
+        the next calculation measures every image again."""
+        self.session.stats = {}
+        self.session.stats_revision += 1
+        self._mark_stats_dirty()
+        self.flush_stats(force=True)
+
     def _mark_stats_dirty(self):
         self._stats_dirty_since = time.monotonic()
         self._stats_dirty = True

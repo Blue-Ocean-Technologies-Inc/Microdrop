@@ -350,6 +350,39 @@ class ImageViewerPreferences(PreferencesHelper):
     )
 
 
+def analysis_preference_bounds():
+    """{name: (low, high)}: the inclusive bounds of every analysis
+    preference in ANALYSIS_PREFERENCE_NAMES, as its Range declares them."""
+    size_filter_bounds = (0, AI_SIZE_FILTER_CEILING_PX)
+    bounds = {
+        "ai_significance": AI_SIGNIFICANCE_BOUNDS,
+        "ai_min_size": size_filter_bounds,
+        "ai_max_size": size_filter_bounds,
+        "ai_drift_interval": AI_DRIFT_CHECK_INTERVAL_BOUNDS,
+        "rim_width_px": RIM_WIDTH_BOUNDS_PX,
+        "rim_search_px": RIM_SEARCH_BOUNDS_PX,
+        "ring_gap_px": RING_GAP_BOUNDS_PX,
+        "ring_thickness_px": RING_THICKNESS_BOUNDS_PX,
+        "rolling_ball_radius_px": ROLLING_BALL_RADIUS_BOUNDS_PX,
+        "ai_normalize_low_percentile": AI_NORMALIZE_LOW_BOUNDS,
+        "ai_normalize_high_percentile": AI_NORMALIZE_HIGH_BOUNDS,
+        "ai_detect_grid_target_points": AI_DETECT_GRID_POINTS_BOUNDS,
+        "ai_detect_min_mask_area_px": AI_DETECT_MIN_MASK_AREA_BOUNDS_PX,
+        "ai_detect_max_mask_area_fraction": AI_DETECT_MAX_MASK_AREA_FRACTION_BOUNDS,
+        "rim_gap_seconds": RIM_GAP_SECONDS_BOUNDS,
+        "rim_gap_search_px": RIM_GAP_SEARCH_BOUNDS_PX,
+        "rim_smooth_frames": RIM_SMOOTH_FRAMES_BOUNDS,
+        "clip_saturated_fraction": CLIP_SATURATED_FRACTION_BOUNDS,
+        "clip_neighborhood_half_px": CLIP_NEIGHBORHOOD_HALF_BOUNDS_PX,
+        "ai_encode_work_width_px": AI_ENCODE_WORK_WIDTH_BOUNDS_PX,
+        "ai_cache_size": AI_CACHE_SIZE_BOUNDS,
+        "ai_decode_max_workers": AI_DECODE_MAX_WORKERS_BOUNDS,
+        "roi_batch_protocol_workers": ROI_BATCH_PROTOCOL_WORKERS_BOUNDS,
+    }
+
+    return {name: tuple(low_high) for name, low_high in bounds.items()}
+
+
 def migrate_legacy_preferences(preferences):
     """Copy the settings the fluorescence plugin used to own into this
     node, once: only keys the new node has never stored are filled, so
