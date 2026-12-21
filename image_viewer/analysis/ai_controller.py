@@ -347,16 +347,16 @@ class AiRoiController(HasTraits):
         self.analysis_model.progress_text = "Segmenting…"
         perspective = self.session.perspective.effective_matrix()
         self._record_run_settings("pick", settings)
-        self.analysis_model.trait_set(ai_pick_running=True, ai_detect_running=False)
+        frame = warp_frame(self.viewer_model.array, perspective)
+        cache_id = embedding_id(current, perspective)
+
+        # The launch supersedes a running pick or Detect all; a launch
+        # that raises must not leave a flag claiming a job.
+        self.analysis_model.trait_set(ai_pick_running=False, ai_detect_running=False)
         self.runner.pick(
-            refiner,
-            str(current),
-            warp_frame(self.viewer_model.array, perspective),
-            x,
-            y,
-            cache_id=embedding_id(current, perspective),
-            settings=settings,
+            refiner, str(current), frame, x, y, cache_id=cache_id, settings=settings
         )
+        self.analysis_model.ai_pick_running = True
 
     @observe("analysis_model:ai_detect_button")
     def _on_detect(self, event):
@@ -379,15 +379,20 @@ class AiRoiController(HasTraits):
         self.analysis_model.progress_text = "AI detecting…"
         perspective = self.session.perspective.effective_matrix()
         self._record_run_settings("detect_all", settings)
-        self.analysis_model.trait_set(ai_pick_running=False, ai_detect_running=True)
+        frame = warp_frame(self.viewer_model.array, perspective)
+        cache_id = embedding_id(current, perspective)
+
+        # As for a pick: cleared before the launch, set once it is made.
+        self.analysis_model.trait_set(ai_pick_running=False, ai_detect_running=False)
         self.runner.detect_all(
             refiner,
             str(current),
-            warp_frame(self.viewer_model.array, perspective),
+            frame,
             capture_timestamp(current),
-            cache_id=embedding_id(current, perspective),
+            cache_id=cache_id,
             settings=settings,
         )
+        self.analysis_model.ai_detect_running = True
 
     @observe("analysis_model:ai_track_button")
     def _on_track(self, event):
@@ -430,10 +435,13 @@ class AiRoiController(HasTraits):
         # seconds, and until it finishes no TRACK_FRAME arrives.
         self._start_track_progress(f"Drift check starting ({len(frames)} frames)…")
         self._record_run_settings("track", settings)
+        steps = drift_steps(frames, rois, self.analysis_model.ai_drift_interval)
+
+        # The track supersedes a running pick or Detect all.
         self.analysis_model.trait_set(ai_pick_running=False, ai_detect_running=False)
         self.runner.track(
             refiner,
-            drift_steps(frames, rois, self.analysis_model.ai_drift_interval),
+            steps,
             start_geometries,
             self.analysis_model.ai_min_size,
             self.analysis_model.ai_max_size,
@@ -441,6 +449,7 @@ class AiRoiController(HasTraits):
             start_shapes=start_shapes,
             settings=settings,
         )
+        self.analysis_model.ai_track_running = True
 
     @observe("analysis_model:trace_rims_button")
     def _on_trace_rims(self, event):
@@ -485,6 +494,7 @@ class AiRoiController(HasTraits):
             start_frame=(str(current), start_time),
             settings=settings,
         )
+        model.ai_track_running = True
 
     def _stop_running_tracker(self, discard=False):
         """Stop whichever tracker runs, Track's or Trace rims': either
@@ -558,14 +568,14 @@ class AiRoiController(HasTraits):
 
     def _start_track_progress(self, text):
         """Zero the tracking progress counts and show ``text`` while the
-        first frame is worked on."""
+        first frame is worked on; the launcher sets ai_track_running once
+        its job is launched."""
         model = self.analysis_model
         model.ai_track_done = 0
         model.ai_track_total = 0
         model.ai_track_rejected = 0
         self._track_clipped = 0
         model.progress_text = text
-        model.ai_track_running = True
 
     # ------------------------------------------------------------------ #
     # Candidate review                                                     #

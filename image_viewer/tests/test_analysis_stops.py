@@ -14,16 +14,18 @@ drift tracking, a ROI batch, an AI pick and a Detect all."""
 # Standard library imports.
 import threading
 import time
+from types import SimpleNamespace
 
 # Third-party imports.
 import numpy as np
+import pytest
 
 # Microdrop package imports.
-from image_viewer.analysis import roi_batch
+from image_viewer.analysis import ai_controller, roi_batch
 from image_viewer.analysis.ai_controller import AiRoiController
 from image_viewer.analysis.roi_batch import BATCH_RESULT
 from image_viewer.analysis.roi_controller import RoiAnalysisController
-from image_viewer.analysis.roi_model import RoiAnalysisModel
+from image_viewer.analysis.roi_model import Roi, RoiAnalysisModel
 from image_viewer.analysis.sam_detect import Candidate, SamRefiner
 from image_viewer.analysis.sam_jobs import DETECT_RESULT, PICK_RESULT
 from image_viewer.model import ImageViewerModel
@@ -196,6 +198,159 @@ def test_drained_pick_and_detect_results_clear_their_running_flags():
 
     assert analysis.ai_pick_running is False
     assert analysis.ai_detect_running is False
+
+
+class _FailingRefiner(_BlockingRefiner):
+    """Fails its encode once released, so the job ends in AI_FAILED."""
+
+    def prepare(self, image_id, gray_u8):
+        super().prepare(image_id, gray_u8)
+
+        raise RuntimeError("encode failed")
+
+
+def _launchable_ai_controller(monkeypatch, refiner):
+    """An AI controller whose launchers run against ``refiner`` on a
+    shown 8x8 frame, with no model download gate."""
+    controller, analysis = _ai_controller()
+    monkeypatch.setattr(controller, "_ensure_model_ready", lambda: True)
+    monkeypatch.setattr(
+        controller, "_refiner_for_current_model", lambda settings=None: refiner
+    )
+    controller.viewer_model.trait_set(
+        current_path="f1.png", array=np.zeros((8, 8), dtype=np.uint16)
+    )
+
+    return controller, analysis
+
+
+def _finish_job(controller, refiner):
+    """Release ``refiner``'s held job, wait for it and drain its result."""
+    worker = controller.runner._thread
+    refiner.release.set()
+    worker.join(timeout=5)
+    controller.drain_results()
+
+
+def _flags(analysis):
+    return analysis.ai_pick_running, analysis.ai_detect_running
+
+
+def test_pick_launch_sets_its_flag_until_the_result_drains(monkeypatch):
+    refiner = _BlockingRefiner()
+    controller, analysis = _launchable_ai_controller(monkeypatch, refiner)
+
+    analysis.canvas_ai_pick = (4.0, 4.0)
+
+    assert refiner.started.wait(timeout=5)
+    assert _flags(analysis) == (True, False)
+
+    _finish_job(controller, refiner)
+
+    assert _flags(analysis) == (False, False)
+    assert analysis.progress_text == "No droplet found there"
+
+
+def test_detect_launch_sets_its_flag_until_its_failure_drains(monkeypatch):
+    refiner = _FailingRefiner()
+    controller, analysis = _launchable_ai_controller(monkeypatch, refiner)
+
+    analysis.ai_detect_button = True
+
+    assert refiner.started.wait(timeout=5)
+    assert _flags(analysis) == (False, True)
+
+    _finish_job(controller, refiner)
+
+    assert _flags(analysis) == (False, False)
+    assert analysis.progress_text.startswith("AI detect failed")
+
+
+def test_pick_failure_clears_the_pick_flag(monkeypatch):
+    refiner = _FailingRefiner()
+    controller, analysis = _launchable_ai_controller(monkeypatch, refiner)
+
+    analysis.canvas_ai_pick = (4.0, 4.0)
+
+    assert refiner.started.wait(timeout=5)
+    assert analysis.ai_pick_running is True
+
+    _finish_job(controller, refiner)
+
+    assert analysis.ai_pick_running is False
+    assert analysis.progress_text.startswith("AI pick failed")
+
+
+def test_a_launch_that_raises_leaves_no_running_flag(monkeypatch):
+    controller, analysis = _launchable_ai_controller(monkeypatch, _BlockingRefiner())
+
+    def broken_warp(array, perspective):
+        raise ValueError("bad perspective")
+
+    monkeypatch.setattr(ai_controller, "warp_frame", broken_warp)
+
+    with pytest.raises(ValueError):
+        controller._on_canvas_ai_pick(SimpleNamespace(new=(4.0, 4.0)))
+
+    with pytest.raises(ValueError):
+        controller._on_detect(None)
+
+    assert _flags(analysis) == (False, False)
+    assert controller.cancel_ai_pick() is False
+    assert controller.cancel_detect_all() is False
+
+
+def test_a_runner_that_fails_to_launch_leaves_no_running_flag(monkeypatch):
+    controller, analysis = _launchable_ai_controller(monkeypatch, _BlockingRefiner())
+
+    def broken_launch(*args, **kwargs):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(controller.runner, "pick", broken_launch)
+    monkeypatch.setattr(controller.runner, "detect_all", broken_launch)
+
+    with pytest.raises(RuntimeError):
+        controller._on_canvas_ai_pick(SimpleNamespace(new=(4.0, 4.0)))
+
+    with pytest.raises(RuntimeError):
+        controller._on_detect(None)
+
+    assert _flags(analysis) == (False, False)
+
+
+def test_track_launch_supersedes_a_pick_and_runs_until_it_finishes(monkeypatch):
+    _patch_sam_frames(monkeypatch)
+    blocked = _BlockingRefiner()
+    controller, analysis = _launchable_ai_controller(monkeypatch, blocked)
+    analysis.session.rois.append(
+        Roi(roi_id="a", name="a", kind="ellipse", geometry=[4.0, 4.0, 2.0, 2.0, 0.0])
+    )
+    monkeypatch.setattr(controller, "_later_frames", lambda: [("f2.png", 2.0)])
+
+    analysis.canvas_ai_pick = (4.0, 4.0)
+
+    assert blocked.started.wait(timeout=5)
+    assert analysis.ai_pick_running is True
+
+    pick_worker = controller.runner._thread
+    monkeypatch.setattr(
+        controller,
+        "_refiner_for_current_model",
+        lambda settings=None: _FakeSamRefiner(),
+    )
+
+    analysis.ai_track_button = True
+
+    assert _flags(analysis) == (False, False)
+    assert analysis.ai_track_running is True
+
+    blocked.release.set()
+    pick_worker.join(timeout=5)
+    controller.runner._thread.join(timeout=5)
+    controller.drain_results()
+
+    assert analysis.ai_track_running is False
+    assert analysis.progress_text.startswith("Drift tracking done")
 
 
 # -- ROI batch ----------------------------------------------------------------
