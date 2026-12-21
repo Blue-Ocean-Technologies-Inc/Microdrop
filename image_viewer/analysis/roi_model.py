@@ -1277,6 +1277,11 @@ class RoiAnalysisModel(HasTraits):
     ai_drift_interval = Range(1, 50, AI_DRIFT_CHECK_INTERVAL_DEFAULT)
     #: Whether a track pass is currently running (drives a progress UI).
     ai_track_running = Bool(False)
+    #: Whether an AI pick, or a Detect all, is running: from its launch
+    #: until its result or failure is drained or it is stopped. Set by the
+    #: AI controller only.
+    ai_pick_running = Bool(False)
+    ai_detect_running = Bool(False)
     #: Drift-check progress in checked-frame units; the status-row
     #: progress readout fills from these while ai_track_running (the
     #: batch counts it otherwise fills from are stale during a track).

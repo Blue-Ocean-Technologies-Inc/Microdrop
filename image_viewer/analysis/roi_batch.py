@@ -144,8 +144,26 @@ class RoiBatchRunner(HasTraits):
         )
         self._thread.start()
 
-    def cancel(self):
+    def cancel(self, discard=False):
+        """Cancel the running batch. With ``discard=True`` also swap in a
+        fresh queue, so its queued and late results never drain; instant
+        results already queued move over to it."""
         self._cancel.set()
+
+        if not discard:
+            return
+
+        old_results = self.results
+        self.results = queue.SimpleQueue()
+
+        while True:
+            try:
+                kind, payload = old_results.get_nowait()
+            except queue.Empty:
+                break
+
+            if kind == INSTANT_RESULT:
+                self.results.put((kind, payload))
 
     def compute_single(self, path, effective_rois, correction):
         """Instant feedback for a freshly drawn/edited ROI on the shown

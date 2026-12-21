@@ -311,7 +311,11 @@ class AiRoiController(HasTraits):
         self.rim_runner.cancel(discard=discard)
 
         if self.analysis_model is not None:
-            self.analysis_model.ai_track_running = False
+            self.analysis_model.trait_set(
+                ai_track_running=False,
+                ai_pick_running=False,
+                ai_detect_running=False,
+            )
 
             if discard:
                 self.analysis_model.ai_candidates = []
@@ -343,6 +347,7 @@ class AiRoiController(HasTraits):
         self.analysis_model.progress_text = "Segmenting…"
         perspective = self.session.perspective.effective_matrix()
         self._record_run_settings("pick", settings)
+        self.analysis_model.trait_set(ai_pick_running=True, ai_detect_running=False)
         self.runner.pick(
             refiner,
             str(current),
@@ -374,6 +379,7 @@ class AiRoiController(HasTraits):
         self.analysis_model.progress_text = "AI detecting…"
         perspective = self.session.perspective.effective_matrix()
         self._record_run_settings("detect_all", settings)
+        self.analysis_model.trait_set(ai_pick_running=False, ai_detect_running=True)
         self.runner.detect_all(
             refiner,
             str(current),
@@ -424,6 +430,7 @@ class AiRoiController(HasTraits):
         # seconds, and until it finishes no TRACK_FRAME arrives.
         self._start_track_progress(f"Drift check starting ({len(frames)} frames)…")
         self._record_run_settings("track", settings)
+        self.analysis_model.trait_set(ai_pick_running=False, ai_detect_running=False)
         self.runner.track(
             refiner,
             drift_steps(frames, rois, self.analysis_model.ai_drift_interval),
@@ -493,6 +500,40 @@ class AiRoiController(HasTraits):
             self.analysis_model.ai_track_running = False
 
         return bool(running)
+
+    def stop_drift_tracking(self):
+        """Stop drift tracking, Track's or Trace rims', without pressing
+        either toggle; frames it finishes later are discarded. Whether one
+        was running."""
+        if not self._stop_running_tracker(discard=True):
+            return False
+
+        self.analysis_model.progress_text = "Tracking stopped"
+
+        return True
+
+    def cancel_ai_pick(self):
+        """Cancel a running AI pick, leaving a running Detect all alone;
+        its late result is discarded. Whether one was running."""
+        return self._cancel_sam_job("ai_pick_running", "AI pick stopped")
+
+    def cancel_detect_all(self):
+        """Cancel a running Detect all, leaving a running AI pick alone;
+        its late candidates are discarded. Whether one was running."""
+        return self._cancel_sam_job("ai_detect_running", "AI detect stopped")
+
+    def _cancel_sam_job(self, running_trait, stopped_text):
+        """Cancel the SAM runner's job when ``running_trait`` says it is
+        the one running, swapping its queue so late results never drain."""
+        model = self.analysis_model
+
+        if model is None or not getattr(model, running_trait):
+            return False
+
+        self.runner.cancel(discard=True)
+        model.trait_set(**{running_trait: False, "progress_text": stopped_text})
+
+        return True
 
     def _later_frames(self):
         """[(path, capture_time), ...] of the frames after the shown one
@@ -634,6 +675,7 @@ class AiRoiController(HasTraits):
     def _handle_result(self, kind, payload, from_rim_tracer=False):
         model = self.analysis_model
         if kind == PICK_RESULT:
+            model.ai_pick_running = False
             candidate = payload["candidate"]
             if candidate is None:
                 model.progress_text = "No droplet found there"
@@ -652,6 +694,7 @@ class AiRoiController(HasTraits):
         elif kind == DETECT_PROGRESS:
             model.progress_text = f"AI detect {payload['done']}/{payload['total']}"
         elif kind == DETECT_RESULT:
+            model.ai_detect_running = False
             self._detect_anchor = payload["capture_time"]
             model.ai_candidates = payload["candidates"]
             model.progress_text = (
@@ -709,6 +752,12 @@ class AiRoiController(HasTraits):
             )
             model.progress_text = f"{summary}{detail_text}"
         elif kind == AI_FAILED:
+            if not from_rim_tracer and payload.get("stage") == "pick":
+                model.ai_pick_running = False
+
+            if not from_rim_tracer and payload.get("stage") == "detect":
+                model.ai_detect_running = False
+
             # Already logged (with more detail) by the runner itself.
             model.progress_text = (
                 f"Rim trace failed: {payload['error']}"

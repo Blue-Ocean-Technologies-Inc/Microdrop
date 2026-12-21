@@ -974,6 +974,21 @@ class RoiAnalysisController(HasTraits):
         if self.analysis_model.batch_running:
             self._start_batch()
 
+    def stop_batch(self):
+        """Stop the running ROI batch calculation, an export's included,
+        keeping and persisting the stats already absorbed; results it
+        finishes later are discarded. Whether one was running."""
+        if not self.analysis_model.batch_running:
+            return False
+
+        self.runner.cancel(discard=True)
+        self._pending_export = False
+        self.analysis_model.batch_running = False
+        self.analysis_model.progress_text = "ROI stats stopped"
+        self.flush_stats(force=True)
+
+        return True
+
     def drain_results(self):
         """Called by the dock pane's drain QTimer (GUI thread): move
         finished results from the runner's queue into the model.
