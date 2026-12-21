@@ -20,15 +20,20 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+# Enthought library imports.
+from apptools.preferences.api import Preferences
+
 # Microdrop package imports.
-from image_viewer.analysis import ai_controller, roi_batch
+from image_viewer.analysis import ai_controller, roi_batch, roi_controller
 from image_viewer.analysis.ai_controller import AiRoiController
 from image_viewer.analysis.roi_batch import BATCH_RESULT
+from image_viewer.analysis.roi_compute import ROI_SHAPE_KEYS
 from image_viewer.analysis.roi_controller import RoiAnalysisController
 from image_viewer.analysis.roi_model import Roi, RoiAnalysisModel
 from image_viewer.analysis.sam_detect import Candidate, SamRefiner
 from image_viewer.analysis.sam_jobs import DETECT_RESULT, PICK_RESULT
 from image_viewer.model import ImageViewerModel
+from image_viewer.preferences import ImageViewerPreferences
 from image_viewer.tests.test_ai_tracking_lifecycle import (
     _FakeSamRefiner,
     _patch_rim_frames,
@@ -375,6 +380,10 @@ def _roi_controller():
     return controller, analysis
 
 
+#: The cache key of ROI "r1" on f1.png as the instant tests dispatch it.
+_INSTANT_KEY = ("f1.png", 0.0, "r1", "box", (), ())
+
+
 def _measured(roi_id, mean=1.0):
     return {"path": "f1.png", "stats": {roi_id: {"mean": mean}}, "error": ""}
 
@@ -438,7 +447,7 @@ def test_stop_batch_keeps_batch_results_queued_before_the_stop():
 def test_stop_batch_keeps_an_instant_result_still_computing(monkeypatch):
     controller, analysis = _roi_controller()
     release = _block_instant_computes(monkeypatch)
-    controller._dispatched_keys[("f1.png", "r1")] = ("k1",)
+    controller._dispatched_keys[("f1.png", "r1")] = _INSTANT_KEY
     analysis.batch_running = True
     controller.runner.compute_single("f1.png", {"r1": ("box", ())}, ())
 
@@ -446,7 +455,7 @@ def test_stop_batch_keeps_an_instant_result_still_computing(monkeypatch):
 
     release.set()
 
-    assert _drain_until_measured(controller, ("k1",))
+    assert _drain_until_measured(controller, _INSTANT_KEY)
 
 
 def test_clear_stats_stops_the_batch_and_drops_its_queued_results():
@@ -472,13 +481,120 @@ def test_clear_stats_stops_the_batch_and_drops_its_queued_results():
 def test_clear_stats_drops_an_instant_result_still_computing(monkeypatch):
     controller, analysis = _roi_controller()
     release = _block_instant_computes(monkeypatch)
-    controller._dispatched_keys[("f1.png", "r1")] = ("k1",)
+    controller._dispatched_keys[("f1.png", "r1")] = _INSTANT_KEY
     controller.runner.compute_single("f1.png", {"r1": ("box", ())}, ())
 
     controller.clear_stats()
 
     # A re-dispatch of the same pair must not pick up the stale result.
-    controller._dispatched_keys[("f1.png", "r1")] = ("k1",)
+    controller._dispatched_keys[("f1.png", "r1")] = _INSTANT_KEY
     release.set()
 
-    assert not _drain_until_measured(controller, ("k1",), timeout_s=0.5)
+    assert not _drain_until_measured(controller, _INSTANT_KEY, timeout_s=0.5)
+
+
+def _wait_for(condition, timeout_s=5.0):
+    deadline = time.monotonic() + timeout_s
+
+    while not condition():
+        assert time.monotonic() < deadline, "timed out"
+
+        time.sleep(0.01)
+
+
+def _controller_with_held_instant(tmp_path, monkeypatch):
+    """A controller on one image with a drawn ROI whose instant compute is
+    held until the returned event is set; other geometries compute at
+    once. Each stat's mean is the x its geometry was measured at."""
+    image = tmp_path / "a_2026_07_20-10_00_00_raw.png"
+    image.write_bytes(b"")
+    release = threading.Event()
+
+    def fake_compute(path, rois, *correction):
+        ((roi_id, (_kind, geometry)),) = rois.items()
+
+        if geometry[0] == 10.0:
+            release.wait(timeout=5)
+
+        stats = {name: 0.0 for name in ROI_SHAPE_KEYS}
+        stats["mean"] = geometry[0]
+
+        return {"path": path, "stats": {roi_id: stats}, "error": None}
+
+    monkeypatch.setattr(roi_batch, "compute_image_stats", fake_compute)
+    # In-memory preferences: nothing stored may leak into other tests.
+    controller = RoiAnalysisController(
+        viewer_model=ImageViewerModel(
+            preferences=ImageViewerPreferences(preferences=Preferences())
+        ),
+        analysis_model=RoiAnalysisModel(),
+    )
+    controller.viewer_model.trait_set(paths=[image], current_path=str(image))
+    controller.analysis_model.canvas_roi_created = (
+        "ellipse",
+        [10.0, 10.0, 5.0, 5.0, 0.0],
+    )
+
+    return controller, controller.session.rois[0], str(image), release
+
+
+def test_an_instant_result_for_old_geometry_never_overwrites_the_batch(
+    tmp_path, monkeypatch
+):
+    controller, roi, image, release = _controller_with_held_instant(
+        tmp_path, monkeypatch
+    )
+    analysis = controller.analysis_model
+
+    analysis.canvas_roi_edited = (roi.roi_id, [30.0, 10.0, 5.0, 5.0, 0.0])
+    # Drop the edit's own instant result: the batch does the measuring.
+    _wait_for(lambda: not controller.runner.instant_results.empty())
+    controller.runner.instant_results.get_nowait()
+    controller._start_batch()
+
+    def batch_done():
+        controller.drain_results()
+
+        return not analysis.batch_running
+
+    _wait_for(batch_done)
+    key = controller.session.cache_key(image, roi)
+
+    assert controller.session.stats[key]["mean"] == 30.0
+
+    release.set()
+    _wait_for(lambda: not controller.runner.instant_results.empty())
+    controller.drain_results()
+
+    assert controller.session.stats[key]["mean"] == 30.0
+
+
+def test_an_instant_result_for_unchanged_geometry_survives_a_batch_stop(
+    tmp_path, monkeypatch
+):
+    controller, roi, image, release = _controller_with_held_instant(
+        tmp_path, monkeypatch
+    )
+
+    controller._start_batch()
+
+    assert controller.stop_batch() is True
+
+    release.set()
+    key = controller.session.cache_key(image, roi)
+
+    assert _drain_until_measured(controller, key)
+    assert controller.session.stats[key]["mean"] == 10.0
+
+
+def test_stop_batch_counts_and_logs_the_failures_it_absorbs(monkeypatch):
+    controller, analysis = _roi_controller()
+    warnings = []
+    monkeypatch.setattr(roi_controller.logger, "warning", warnings.append)
+    failed = {"path": "f1.png", "stats": {}, "error": "unreadable"}
+    controller.runner.results.put((BATCH_RESULT, failed))
+    analysis.batch_running = True
+
+    assert controller.stop_batch() is True
+    assert (analysis.batch_done, analysis.batch_failed) == (1, 1)
+    assert warnings == ["ROI stats failed for f1.png: unreadable"]

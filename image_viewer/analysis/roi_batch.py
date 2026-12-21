@@ -187,6 +187,10 @@ class RoiBatchRunner(HasTraits):
     def next_result(self):
         """The next queued (kind, payload), instant results first; raises
         queue.Empty when neither queue holds one."""
+        # Each queue is FIFO, so BATCH_FINISHED follows every result of its
+        # batch. Nothing orders an instant result against a batch: one may
+        # arrive after a batch dispatched later has finished, so the drain
+        # must check what it was dispatched with before storing it.
         try:
             return self.instant_results.get_nowait()
         except queue.Empty:
@@ -194,14 +198,25 @@ class RoiBatchRunner(HasTraits):
 
     def compute_single(self, path, effective_rois, correction):
         """Instant feedback for a freshly drawn/edited ROI on the shown
-        image: one off-thread compute, reported on the instant queue."""
+        image: one off-thread compute, reported on the instant queue. The
+        payload carries the ``effective_rois`` and ``correction`` it was
+        dispatched with, so a superseded one can be told apart."""
         results = self.instant_results
-        thread = threading.Thread(
-            target=lambda: results.put(
-                (INSTANT_RESULT, compute_image_stats(path, effective_rois, *correction))
-            ),
-            daemon=True,
-        )
+
+        def compute():
+            payload = compute_image_stats(path, effective_rois, *correction)
+            results.put(
+                (
+                    INSTANT_RESULT,
+                    {
+                        **payload,
+                        "effective_rois": effective_rois,
+                        "correction": correction,
+                    },
+                )
+            )
+
+        thread = threading.Thread(target=compute, daemon=True)
         thread.start()
 
     @staticmethod

@@ -980,7 +980,7 @@ class RoiAnalysisController(HasTraits):
         absorbed = False
 
         for payload in self.runner.cancel(discard=True):
-            absorbed = self._absorb(payload) or absorbed
+            absorbed = self._absorb_batch_result(payload) or absorbed
 
         if absorbed:
             self.session.stats_revision += 1
@@ -1025,14 +1025,8 @@ class RoiAnalysisController(HasTraits):
             drained += 1
 
             if kind == BATCH_RESULT:
-                absorbed = self._absorb(payload) or absorbed
-                self.analysis_model.batch_done += 1
+                absorbed = self._absorb_batch_result(payload) or absorbed
                 batch_advanced = True
-                if payload["error"]:
-                    self.analysis_model.batch_failed += 1
-                    logger.warning(
-                        f"ROI stats failed for {payload['path']}: {payload['error']}"
-                    )
             elif kind == INSTANT_RESULT:
                 absorbed = self._absorb(payload) or absorbed
             elif kind == BATCH_FINISHED:
@@ -1058,16 +1052,49 @@ class RoiAnalysisController(HasTraits):
                 self._write_export()
         self.flush_ai_config()
 
+    def _absorb_batch_result(self, payload):
+        """Absorb one image's batch result, counting it done and, when it
+        carries an error, failed. Whether anything landed."""
+        absorbed = self._absorb(payload)
+        self.analysis_model.batch_done += 1
+
+        if payload["error"]:
+            self.analysis_model.batch_failed += 1
+            logger.warning(
+                f"ROI stats failed for {payload['path']}: {payload['error']}"
+            )
+
+        return absorbed
+
     def _absorb(self, payload):
         """True when anything landed — the caller bumps the revision
-        once per drain instead of once per result."""
+        once per drain instead of once per result. An instant result
+        superseded since its dispatch is dropped."""
         absorbed = False
+
         for roi_id, stats in payload["stats"].items():
             key = self._dispatched_keys.get((payload["path"], roi_id))
-            if key is not None:
-                self.session.stats[key] = stats
-                absorbed = True
+
+            if key is None or self._is_superseded(payload, roi_id, key):
+                continue
+
+            self.session.stats[key] = stats
+            absorbed = True
+
         return absorbed
+
+    @staticmethod
+    def _is_superseded(payload, roi_id, key):
+        """Whether an instant ``payload`` measured ``roi_id`` with another
+        geometry or correction than ``key``, the pair's latest dispatch.
+        Never so for a batch result: its queue dies with its batch."""
+        if "effective_rois" not in payload:
+            return False
+
+        _path, _mtime, _roi_id, *measured_with = key
+        dispatched_with = [*payload["effective_rois"][roi_id], payload["correction"]]
+
+        return dispatched_with != measured_with
 
     def _update_progress_text(self, finished=False):
         model = self.analysis_model
