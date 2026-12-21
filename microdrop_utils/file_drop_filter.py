@@ -8,13 +8,21 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Reusable Qt event filter accepting external OS file drops on a pane."""
+"""Reusable Qt event filter accepting external OS file drops on a pane, and
+the application-wide guard keeping file drags out of text inputs."""
 
 # Standard library imports.
 from pathlib import Path
 
 # Enthought library imports.
 from pyface.qt.QtCore import QEvent, QObject, Qt, QTimer
+from pyface.qt.QtWidgets import (
+    QAbstractSpinBox,
+    QLineEdit,
+    QPlainTextEdit,
+    QTextEdit,
+    QWidget,
+)
 
 # Microdrop style imports.
 from microdrop_style.icons.icons import ICON_FOLDER_OPEN
@@ -25,6 +33,16 @@ from .file_drop_overlay import FileDropOverlay
 #: Short grace period on DragLeave so moving the cursor across child widgets
 #: inside the same pane never flickers the drop overlay.
 _HIDE_DEBOUNCE_MS = 30
+
+#: Drag events the text-input guard intercepts.
+_GUARDED_DRAG_EVENT_TYPES = (
+    QEvent.Type.DragEnter,
+    QEvent.Type.DragMove,
+    QEvent.Type.Drop,
+)
+
+#: Widgets that insert a dropped URL as text.
+_TEXT_INPUT_TYPES = (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)
 
 
 def extract_single_local_file(mime_data) -> str | None:
@@ -172,6 +190,12 @@ class FileDropFilter(QObject):
         return result
 
     def _run_drop_load(self, path: str, payload) -> None:
+        # A drag from another program leaves that program active, so raise
+        # the pane's window first: its dialogs must not open behind it.
+        window = self._host.window()
+        window.raise_()
+        window.activateWindow()
+
         try:
             if self._prepare_file is not None:
                 self._on_drop(path, payload)
@@ -276,3 +300,59 @@ class FileDropFilter(QObject):
             return True
 
         return False
+
+
+def _is_text_input(widget) -> bool:
+    """True for a text input or the viewport of a text edit."""
+    if isinstance(widget, _TEXT_INPUT_TYPES):
+        return True
+
+    parent = widget.parentWidget()
+
+    return isinstance(parent, (QTextEdit, QPlainTextEdit)) and (
+        parent.viewport() is widget
+    )
+
+
+class TextInputFileDropGuard(QObject):
+    """Application event filter that stops text inputs taking URL drags.
+
+    Qt offers a ``DragEnter`` to the deepest widget accepting drops, then to
+    each ancestor in turn until one accepts it; the accepting widget receives
+    the following ``DragMove`` and ``Drop``. Ignoring the event and filtering
+    it out of a text input therefore hands the drag to the input's ancestors:
+    a pane's ``FileDropFilter`` opens the file as if it had been dropped on
+    the pane, and with no such ancestor the drop is refused. Drags without
+    URLs pass through untouched.
+    """
+
+    def eventFilter(self, watched, event):
+        if event.type() not in _GUARDED_DRAG_EVENT_TYPES:
+            return False
+
+        if not isinstance(watched, QWidget) or not _is_text_input(watched):
+            return False
+
+        mime_data = event.mimeData()
+
+        if mime_data is None or not mime_data.hasUrls():
+            return False
+
+        event.ignore()
+
+        return True
+
+
+def install_text_input_file_drop_guard(app) -> TextInputFileDropGuard:
+    """Install the ``TextInputFileDropGuard`` on ``app`` once and return it.
+
+    The guard is parented to ``app``, which keeps it alive; installing again
+    returns the guard already in place.
+    """
+    guard = app.findChild(TextInputFileDropGuard)
+
+    if guard is None:
+        guard = TextInputFileDropGuard(app)
+        app.installEventFilter(guard)
+
+    return guard
