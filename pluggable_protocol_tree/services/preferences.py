@@ -24,7 +24,6 @@ from pathlib import Path
 from apptools.preferences.api import PreferencesHelper
 from envisage.ui.tasks.api import PreferencesCategory, PreferencesPane
 from traits.api import (
-    Any,
     Bool,
     Dict,
     Directory,
@@ -33,6 +32,7 @@ from traits.api import (
     Instance,
     List,
     Str,
+    Union,
     observe,
 )
 from traits.etsconfig.api import ETSConfig
@@ -46,6 +46,7 @@ from microdrop_style.text_styles import preferences_group_style_sheet
 
 # Microdrop utils imports.
 from microdrop_utils.preferences_UI_helpers import create_grid_group
+from microdrop_utils.redis_manager import RedisHashDictProxy
 from microdrop_utils.remote_join import skip_app_globals_write_when_joined
 from microdrop_utils.traitsui_qt_helpers import (
     DictFloatTableEditor,
@@ -271,8 +272,9 @@ class ProtocolRepoDirPublisher(HasTraits):
     #: helper on the node reaches it.
     preferences = Instance(ProtocolPreferences)
 
-    #: The app-globals mapping written to.
-    app_globals = Any()
+    #: The app-globals mapping written to; a plain dict stands in where
+    #: there is no Redis.
+    app_globals = Union(Instance(RedisHashDictProxy), Instance(dict))
 
     def _app_globals_default(self):
         return get_microdrop_redis_globals_manager()

@@ -22,7 +22,7 @@ from pluggable_protocol_tree.services.preferences import (
 )
 
 
-class _UnreachableGlobals:
+class _UnreachableGlobals(dict):
     """App globals whose Redis is down."""
 
     def __setitem__(self, key, value):

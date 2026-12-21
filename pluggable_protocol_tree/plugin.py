@@ -79,6 +79,7 @@ from pluggable_protocol_tree.interfaces.i_column import IColumn
 from pluggable_protocol_tree.interfaces.i_compound_column import ICompoundColumn
 from pluggable_protocol_tree.interfaces.i_quick_action import IQuickAction
 from pluggable_protocol_tree.models._compound_adapters import _expand_compound
+from pluggable_protocol_tree.services.repo_dir_publishing import RepoDirPublishing
 from user_help_plugin.consts import TUTORIAL_ORDER_PROTOCOLS, TUTORIALS, TutorialEntry
 
 # Local imports.
@@ -93,7 +94,7 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
-class PluggableProtocolTreePlugin(Plugin):
+class PluggableProtocolTreePlugin(RepoDirPublishing, Plugin):
     id = f"{PKG}.plugin"
     name = PKG_name
 
@@ -166,12 +167,6 @@ class PluggableProtocolTreePlugin(Plugin):
     protocol_mirror = Instance(
         "pluggable_protocol_tree.services.protocol_mirror_controller."
         "ProtocolMirrorController"
-    )
-
-    #: Keeps the protocols folder published in app globals; built at
-    #: plugin start.
-    protocol_repo_dir_publisher = Instance(
-        "pluggable_protocol_tree.services.preferences.ProtocolRepoDirPublisher"
     )
 
     def _preferences_panes_default(self):
@@ -382,25 +377,13 @@ class PluggableProtocolTreePlugin(Plugin):
                 f"(Redis unreachable?): {e}"
             )
 
-    def _start_protocol_repo_dir_publisher(self):
-        """Publish the protocols folder now and on every change of it."""
-        from pluggable_protocol_tree.services.preferences import (
-            ProtocolPreferences,
-            ProtocolRepoDirPublisher,
-        )
-
-        self.protocol_repo_dir_publisher = ProtocolRepoDirPublisher(
-            preferences=ProtocolPreferences(preferences=self.application.preferences)
-        )
-        self.protocol_repo_dir_publisher.publish()
-
     def stop(self):
         """Stop the protocol mirror's input-lock watch (hot unload, exit)."""
 
         if self.protocol_mirror is not None:
             self.protocol_mirror.stop()
 
-        self.protocol_repo_dir_publisher = None
+        self._stop_protocol_repo_dir_publisher()
 
         super().stop()
 
