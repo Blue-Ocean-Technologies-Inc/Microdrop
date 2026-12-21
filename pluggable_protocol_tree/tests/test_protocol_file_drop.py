@@ -303,16 +303,32 @@ def test_drop_prompts_on_unsaved_changes_and_respects_cancel(
     proto_path = _write_protocol_file(tmp_path, "dropped.json")
     mime = _url_mime(QUrl.fromLocalFile(str(proto_path)))
 
-    monkeypatch.setattr(ptp, "confirm", lambda *a, **k: NO)
-    drop = _drop_event(mime)
-    QCoreApplication.sendEvent(pane, drop)
-    qapp.processEvents()
+    prompts = []
+
+    def drag_and_drop():
+        # Qt routes a Drop only to the widget that accepted the latest
+        # DragEnter (QDragManager's current target), so every drop needs its
+        # own DragEnter, exactly as a real drag sends.
+        enter = _drag_enter(mime)
+        QCoreApplication.sendEvent(pane, enter)
+        assert enter.isAccepted()
+
+        drop = _drop_event(mime)
+        QCoreApplication.sendEvent(pane, drop)
+        assert drop.isAccepted()
+
+        qapp.processEvents()
+
+    monkeypatch.setattr(ptp, "confirm", lambda *a, **k: prompts.append(NO) or NO)
+    drag_and_drop()
+
+    assert prompts == [NO]
     assert [row.name for row in pane.manager.root.children] == ["Unsaved"]
 
-    monkeypatch.setattr(ptp, "confirm", lambda *a, **k: YES)
-    drop = _drop_event(mime)
-    QCoreApplication.sendEvent(pane, drop)
-    qapp.processEvents()
+    monkeypatch.setattr(ptp, "confirm", lambda *a, **k: prompts.append(YES) or YES)
+    drag_and_drop()
+
+    assert prompts == [NO, YES]
     assert [row.name for row in pane.manager.root.children] == ["Wash", "Hold"]
 
 
