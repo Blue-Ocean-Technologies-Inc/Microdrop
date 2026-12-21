@@ -1127,10 +1127,10 @@ bursts_group = VGroup(
     ),
     Item(
         "selected_image_group",
-        label="SubDirectory",
+        label="Image Group",
         editor=HoverScrollEnumEditor(values_name="image_group_names", expand=True),
-        tooltip="Pick the image type: the subfolder the captures sit in "
-        "('All' spans every type; 'None' holds images saved directly "
+        tooltip="Pick the Image Group: the subfolder the captures sit in "
+        "('All' spans every Image Group; 'None' holds images saved directly "
         "into a session or the browsed folder)",
     ),
     Item(

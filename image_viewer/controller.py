@@ -31,6 +31,7 @@ rescans are latest-wins and their results land through
 import queue
 import threading
 from collections import OrderedDict
+from contextlib import contextmanager
 from pathlib import Path
 
 # Third-party imports.
@@ -70,7 +71,7 @@ from .discovery import (
     max_folder_depth,
 )
 from .display import load_image_array, render_display_frame
-from .file_types import ImageFileTypeIndex
+from .file_types import ImageFileTypeIndex, filter_image_groups
 from .image_filters import matches_metadata_filter, matches_name_filter
 from .image_metadata_index import ImageMetadataIndex
 from .latest_wins_worker import LatestWinsWorker
@@ -508,6 +509,17 @@ class ImageViewerController(Controller):
 
         return IMAGE_GROUP_ALL if names else ""
 
+    @contextmanager
+    def _keeping_filter_selection(self, keep_selection):
+        """Hand ``keep_selection`` to the group observer for the block."""
+        previous = self._keep_filter_selection
+        self._keep_filter_selection = keep_selection
+
+        try:
+            yield
+        finally:
+            self._keep_filter_selection = previous
+
     @observe(
         "model:hidden_file_types.items, "
         "model:image_name_filter, "
@@ -523,14 +535,12 @@ class ImageViewerController(Controller):
 
         if group != self.model.selected_image_group:
             self._pending_group_show = "keep"
-            self._keep_filter_selection = keep_filter
 
             try:
-                # The group observer lists its sessions and picks the image.
-                self.model.selected_image_group = group
+                with self._keeping_filter_selection(keep_filter):
+                    self.model.selected_image_group = group
             finally:
                 self._pending_group_show = None
-                self._keep_filter_selection = False
 
             return
 
@@ -1057,14 +1067,12 @@ class ImageViewerController(Controller):
         self.model.image_groups = image_groups
         group = self._pick_image_group()
 
-        if group != self.model.selected_image_group:
-            self._keep_filter_selection = keep_filter
+        if keep_filter and self.model.selected_filter != IMAGE_FILTER_ALL:
+            keep_filter = self._discovered_filter_exists(group)
 
-            try:
-                # The group observer lists its sessions and lands on the newest.
+        if group != self.model.selected_image_group:
+            with self._keeping_filter_selection(keep_filter):
                 self.model.selected_image_group = group
-            finally:
-                self._keep_filter_selection = False
         else:
             self.model.bursts = self.model.image_group_bursts(group)
             self._refresh_filter_names(keep_selection=keep_filter)
@@ -1100,6 +1108,28 @@ class ImageViewerController(Controller):
     def _follow_after_hold(self, event):
         if self._follow_deferred and not event.new:
             self._follow_newest()
+
+    def _discovered_filter_exists(self, group):
+        """Check whether the selected filter value exists in the picked Image
+        Group, ignoring the text search."""
+        groups = filter_image_groups(
+            self.model.image_groups, self.model.file_types, self.model.hidden_file_types
+        )
+        selected = self.model.selected_filter
+
+        # No group matches the search: look across every group.
+        bursts = (
+            [groups.get(group, [])]
+            if group and group != IMAGE_GROUP_ALL
+            else groups.values()
+        )
+
+        return any(
+            self.model.filter_value(path) == selected
+            for sessions in bursts
+            for _name, paths in sessions
+            for path in paths
+        )
 
     def _refresh_filter_names(self, keep_selection=False):
         """Offer "All" plus every filter value the discovered files carry;

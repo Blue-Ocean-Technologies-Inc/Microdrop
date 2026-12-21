@@ -1114,6 +1114,54 @@ def test_rescan_during_search_preserves_contributed_filter(monkeypatch, tmp_path
     assert model.paths == [blue_05]
 
 
+@pytest.mark.parametrize("group_survives", [True, False])
+def test_rescan_during_search_resets_deleted_contributed_filter(
+    monkeypatch, tmp_path, group_survives
+):
+    captures = tmp_path / "captures"
+    raw = captures / "Run_a" / "16bit_raw"
+    blue = _write_png(raw / "Blue_01.png", mtime=1_000)
+    green_group = raw if group_survives else raw.with_name("display")
+    green = _write_png(green_group / "Green_02.png", mtime=1_100)
+
+    if not group_survives:
+        red = _write_png(raw / "Red_Green_03.png", mtime=1_200)
+
+    wavelength_filter = SimpleNamespace(
+        name="Wavelength",
+        classify=lambda path: Path(path).name.split("_", 1)[0],
+    )
+    controller, model = _viewer_over(monkeypatch, captures)
+    controller.image_filters_source = lambda: [wavelength_filter]
+    controller._capture_folders.full_walk_interval_s = 0.0
+    controller.rescan()
+
+    model.selected_image_group = "16bit_raw"
+    model.selected_filter = "Blue"
+    model.image_name_filter = " Green "
+
+    assert model.selected_image_group == "16bit_raw"
+    assert model.selected_filter == "Blue"
+    assert model.paths == []
+
+    blue.unlink()
+
+    if not group_survives:
+        red.unlink()
+        raw.rmdir()
+
+    controller.rescan()
+
+    assert model.image_name_filter == " Green "
+    assert model.selected_image_group == (
+        "16bit_raw" if group_survives else IMAGE_GROUP_ALL
+    )
+    assert model.selected_filter == IMAGE_FILTER_ALL
+    assert model.filter_names == [IMAGE_FILTER_ALL, "Green"]
+    assert model.paths == [green]
+    assert model.current_path == str(green)
+
+
 def test_typing_search_with_all_group_reuses_cached_mtimes_without_restatting(
     monkeypatch, tmp_path
 ):
