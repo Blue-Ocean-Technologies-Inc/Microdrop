@@ -40,7 +40,6 @@ from .consts import (
     NEGATIVE_MASK_COLOR,
     NEGATIVE_MASK_NAME_PREFIX,
     PASTE_OFFSET_PX,
-    ROI_BATCH_PROTOCOL_WORKERS,
     ROI_DELETE_BUTTON_SCOPES,
     ROI_DRAIN_TIME_BUDGET_S,
     STATS_SAVE_DEBOUNCE_S,
@@ -71,10 +70,12 @@ from .roi_geometry import translated
 from .roi_model import (
     EXPECTED_TRAITS,
     AnalysisSession,
+    BackgroundRing,
     CustomPoint,
     Roi,
     RoiAnalysisModel,
     RoiStyle,
+    RollingBall,
 )
 from .roi_store import (
     analysis_directory,
@@ -166,9 +167,27 @@ class RoiAnalysisController(HasTraits):
         second arrives, whichever order the caller passed them in."""
         if self.viewer_model is None or self.analysis_model is None:
             return
-        self.analysis_model.fit_presets = load_presets(
-            self.viewer_model.preferences.fit_presets
-        )
+
+        preferences = self.viewer_model.preferences
+        self.analysis_model.fit_presets = load_presets(preferences.fit_presets)
+
+        # Seed the initial unbacked session before any experiment loads.
+        if not self.session.directory and not self.viewer_model.browsed_directory:
+            self.session.ring.trait_set(
+                gap_px=preferences.ring_gap_px,
+                thickness_px=preferences.ring_thickness_px,
+            )
+            self.session.ball.radius_px = preferences.rolling_ball_radius_px
+
+    @staticmethod
+    def _session_defaults(preferences):
+        """Preference defaults for ring and rolling-ball when an experiment
+        has no saved values in roi_config.json."""
+        return {
+            "ring_gap_px": preferences.ring_gap_px,
+            "ring_thickness_px": preferences.ring_thickness_px,
+            "rolling_ball_radius_px": preferences.rolling_ball_radius_px,
+        }
 
     @observe("analysis_model:fit_presets.items, analysis_model:fit_presets")
     def _store_fit_presets(self, event):
@@ -943,9 +962,12 @@ class RoiAnalysisController(HasTraits):
             self.analysis_model.progress_text = (
                 f"Starting workers for {len(work)} images…"
             )
+
         self.runner.start(
             work,
-            ROI_BATCH_PROTOCOL_WORKERS if self.analysis_model.protocol_running else 0,
+            self.viewer_model.preferences.roi_batch_protocol_workers
+            if self.analysis_model.protocol_running
+            else 0,
         )
 
     def _restart_batch_if_running(self):
@@ -1173,13 +1195,24 @@ class RoiAnalysisController(HasTraits):
         self.analysis_model.progress_text = ""
         self.analysis_model.selected_roi_id = ""
         directory = self._experiment_directory()
+        preferences = self.viewer_model.preferences
+        session_defaults = self._session_defaults(preferences)
         session = (
-            load_session(directory) if directory is not None else AnalysisSession()
+            load_session(directory, defaults=session_defaults)
+            if directory is not None
+            else AnalysisSession(
+                ring=BackgroundRing(
+                    gap_px=session_defaults["ring_gap_px"],
+                    thickness_px=session_defaults["ring_thickness_px"],
+                ),
+                ball=RollingBall(radius_px=session_defaults["rolling_ball_radius_px"]),
+            )
         )
+
         if directory is not None:
             session.stats = load_roi_stats(directory)
             session.stats_revision += 1
-        preferences = self.viewer_model.preferences
+
         seed = preferences.last_scale_metres_per_px
         if not session.scale.calibrated() and seed > 0:
             # Seed from the last calibration and write it straight into

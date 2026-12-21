@@ -40,7 +40,12 @@ import numpy as np
 from traits.api import Bool, HasTraits, Instance
 
 # Local imports.
-from .consts import AI_DECODE_MAX_WORKERS, AI_RESULTS_QUEUE_MAXSIZE
+from .analysis_settings import AnalysisSettings
+from .consts import (
+    AI_RESULTS_QUEUE_MAXSIZE,
+    CLIP_NEIGHBORHOOD_HALF_PX,
+    CLIP_SATURATED_FRACTION,
+)
 from .perspective import embedding_id, warp_frame
 from .roi_geometry import centre_of, normalize, outline_of
 from .sam_detect import (
@@ -69,19 +74,10 @@ _QUEUE_PUT_TIMEOUT_S = 0.1
 #: (10-bit, 12-bit, 14-bit, 16-bit). 8-bit frames only saturate at 255.
 _SENSOR_MAX_CODES_U16 = (1023, 4095, 16383, 65535)
 
-#: Half-width (px) of the square neighborhood inspected around each prior
-#: seed (48x48 px at interior points) for uniform sensor saturation.
-_CLIP_NEIGHBORHOOD_HALF_PX = 24
-
 #: Extra border (px) beyond an ROI's expected footprint that must also be
 #: saturated before treating a seed as clipped, so large droplets with a
 #: clipped bright core and a visible rim stay active.
 _CLIP_BORDER_MARGIN_PX = 8
-
-#: Minimum fraction of pixels in the seed neighborhood that must sit at
-#: the exact sensor saturation code to treat the seed as clipped. High on
-#: purpose so real droplet edges and small specular highlights stay active.
-_CLIP_SATURATED_FRACTION = 0.98
 
 #: Subsampling stride for the cheap pre-wait saturation cluster gate.
 _CLIP_GATE_STRIDE_PX = 4
@@ -109,7 +105,9 @@ def _saturation_ceiling(frame):
     return None
 
 
-def _has_saturated_cluster(frame, ceiling):
+def _has_saturated_cluster(
+    frame, ceiling, neighborhood_half_px=CLIP_NEIGHBORHOOD_HALF_PX
+):
     """Cheap necessary-condition gate for whether ``frame`` can possibly
     contain a clipped seed neighborhood. Rules out ordinary frames with
     isolated hot pixels or scattered specular highlights so the prefetcher
@@ -119,7 +117,7 @@ def _has_saturated_cluster(frame, ceiling):
 
     sample = frame[::_CLIP_GATE_STRIDE_PX, ::_CLIP_GATE_STRIDE_PX]
     mask = (sample == ceiling).astype(np.uint8)
-    min_side = _CLIP_NEIGHBORHOOD_HALF_PX // _CLIP_GATE_STRIDE_PX
+    min_side = max(1, neighborhood_half_px // _CLIP_GATE_STRIDE_PX)
     kh = min(min_side, mask.shape[0])
     kw = min(min_side, mask.shape[1])
 
@@ -137,10 +135,10 @@ def _has_saturated_cluster(frame, ceiling):
     return bool(density.max() >= _CLIP_GATE_FRACTION)
 
 
-def _clip_half_extents(kind, geometry):
+def _clip_half_extents(kind, geometry, neighborhood_half_px=CLIP_NEIGHBORHOOD_HALF_PX):
     """Conservative ``(half_w, half_h)`` inspection window around a seed,
-    covering the ROI's expected footprint plus border, with a 48-px
-    minimum width and height."""
+    covering the ROI's expected footprint plus border, with a minimum
+    half-width of ``neighborhood_half_px``."""
     kind, values = normalize(kind, geometry)
 
     if kind == "ellipse":
@@ -161,19 +159,22 @@ def _clip_half_extents(kind, geometry):
             half_w = half_h = 0.0
 
     if not (math.isfinite(half_w) and math.isfinite(half_h)):
-        return _CLIP_NEIGHBORHOOD_HALF_PX, _CLIP_NEIGHBORHOOD_HALF_PX
+        return neighborhood_half_px, neighborhood_half_px
 
-    hx = max(
-        _CLIP_NEIGHBORHOOD_HALF_PX, int(math.ceil(half_w)) + _CLIP_BORDER_MARGIN_PX
-    )
-    hy = max(
-        _CLIP_NEIGHBORHOOD_HALF_PX, int(math.ceil(half_h)) + _CLIP_BORDER_MARGIN_PX
-    )
+    hx = max(neighborhood_half_px, int(math.ceil(half_w)) + _CLIP_BORDER_MARGIN_PX)
+    hy = max(neighborhood_half_px, int(math.ceil(half_h)) + _CLIP_BORDER_MARGIN_PX)
 
     return hx, hy
 
 
-def _is_clipped_seed(frame, center, ceiling, half_extents=None):
+def _is_clipped_seed(
+    frame,
+    center,
+    ceiling,
+    half_extents=None,
+    neighborhood_half_px=CLIP_NEIGHBORHOOD_HALF_PX,
+    saturated_fraction=CLIP_SATURATED_FRACTION,
+):
     """Whether ``center`` sits inside a uniformly saturated neighborhood
     at ``ceiling`` on the unnormalized frame."""
     if ceiling is None:
@@ -195,10 +196,10 @@ def _is_clipped_seed(frame, center, ceiling, half_extents=None):
         return False
 
     if half_extents is None:
-        hx = hy = _CLIP_NEIGHBORHOOD_HALF_PX
+        hx = hy = neighborhood_half_px
     else:
-        hx = max(_CLIP_NEIGHBORHOOD_HALF_PX, int(half_extents[0]))
-        hy = max(_CLIP_NEIGHBORHOOD_HALF_PX, int(half_extents[1]))
+        hx = max(neighborhood_half_px, int(half_extents[0]))
+        hy = max(neighborhood_half_px, int(half_extents[1]))
 
     y0 = max(0, iy - hy)
     y1 = min(height, iy + hy)
@@ -211,7 +212,7 @@ def _is_clipped_seed(frame, center, ceiling, half_extents=None):
 
     saturated = int(np.count_nonzero(patch == ceiling))
 
-    return saturated >= _CLIP_SATURATED_FRACTION * patch.size
+    return saturated >= saturated_fraction * patch.size
 
 
 def put_cancellable(target, item, stop=None):
@@ -320,7 +321,7 @@ class SamJobRunner(_JobRunnerBase):
 
     # -- pick -----------------------------------------------------------
 
-    def pick(self, refiner, image_id, gray_u16, x, y, cache_id=None):
+    def pick(self, refiner, image_id, gray_u16, x, y, cache_id=None, settings=None):
         """One click -> one SAM point prompt -> one Candidate (or
         None). ``cache_id`` keys the encoder's cache when the pixels are
         not the file's own (perspective-warped); ``image_id`` otherwise."""
@@ -337,6 +338,7 @@ class SamJobRunner(_JobRunnerBase):
                 cancel,
                 discarded,
                 results,
+                settings,
             ),
             daemon=True,
         )
@@ -344,14 +346,30 @@ class SamJobRunner(_JobRunnerBase):
         thread.start()
 
     def _run_pick(
-        self, refiner, image_id, cache_id, gray_u16, x, y, cancel, discarded, results
+        self,
+        refiner,
+        image_id,
+        cache_id,
+        gray_u16,
+        x,
+        y,
+        cancel,
+        discarded,
+        results,
+        settings=None,
     ):
+        settings = settings or AnalysisSettings()
+
         with self._job_lock:
             if cancel.is_set():
                 return
 
             try:
-                gray_u8 = normalize_to_uint8(gray_u16)
+                gray_u8 = normalize_to_uint8(
+                    gray_u16,
+                    low_pct=settings.ai_normalize_low_percentile,
+                    high_pct=settings.ai_normalize_high_percentile,
+                )
 
                 if cancel.is_set():
                     return
@@ -390,7 +408,9 @@ class SamJobRunner(_JobRunnerBase):
 
     # -- detect-all -------------------------------------------------------
 
-    def detect_all(self, refiner, image_id, gray_u16, capture_time, cache_id=None):
+    def detect_all(
+        self, refiner, image_id, gray_u16, capture_time, cache_id=None, settings=None
+    ):
         """Point-grid sweep -> every droplet on this frame (``cache_id``
         as for pick)."""
         cancel, discarded, results = self._start_job()
@@ -405,6 +425,7 @@ class SamJobRunner(_JobRunnerBase):
                 cancel,
                 discarded,
                 results,
+                settings,
             ),
             daemon=True,
         )
@@ -421,7 +442,10 @@ class SamJobRunner(_JobRunnerBase):
         cancel,
         discarded,
         results,
+        settings=None,
     ):
+        settings = settings or AnalysisSettings()
+
         def report_progress(done, total):
             try:
                 results.put_nowait((DETECT_PROGRESS, {"done": done, "total": total}))
@@ -434,7 +458,11 @@ class SamJobRunner(_JobRunnerBase):
                 return
 
             try:
-                gray_u8 = normalize_to_uint8(gray_u16)
+                gray_u8 = normalize_to_uint8(
+                    gray_u16,
+                    low_pct=settings.ai_normalize_low_percentile,
+                    high_pct=settings.ai_normalize_high_percentile,
+                )
 
                 if cancel.is_set():
                     return
@@ -447,8 +475,12 @@ class SamJobRunner(_JobRunnerBase):
                 triples = refiner.segment_grid(
                     cache_id,
                     gray_u8.shape,
+                    target_points=settings.ai_detect_grid_target_points,
                     progress_cb=report_progress,
                     cancel=cancel,
+                    min_mask_area_px=settings.ai_detect_min_mask_area_px,
+                    max_mask_area_fraction=settings.ai_detect_max_mask_area_fraction,
+                    max_workers=settings.ai_decode_max_workers,
                 )
 
                 if cancel.is_set():
@@ -507,6 +539,7 @@ class SamJobRunner(_JobRunnerBase):
         max_size,
         perspective=(),
         start_shapes=None,
+        settings=None,
     ):
         """Track each ROI across ``steps`` (drift_plan.drift_steps: the
         frames to segment, in series order, each with the seeds the user's
@@ -532,6 +565,7 @@ class SamJobRunner(_JobRunnerBase):
                 results,
                 discarded,
                 start_shapes,
+                settings,
             ),
             daemon=True,
         )
@@ -550,14 +584,20 @@ class SamJobRunner(_JobRunnerBase):
         results,
         discarded=None,
         start_shapes=None,
+        settings=None,
     ):
+        settings = settings or AnalysisSettings()
+        clip_half_px = settings.clip_neighborhood_half_px
+        clip_fraction = settings.clip_saturated_fraction
         total = len(steps)
         frames_done = 0
         failure = None
         ready = queue.Queue(maxsize=2)
         centers = dict(start_geometries)
         clip_extents = {
-            roi_id: _clip_half_extents(kind, geometry)
+            roi_id: _clip_half_extents(
+                kind, geometry, neighborhood_half_px=clip_half_px
+            )
             for roi_id, (kind, geometry) in (start_shapes or {}).items()
         }
         centers_cond = threading.Condition()
@@ -591,7 +631,9 @@ class SamJobRunner(_JobRunnerBase):
                     ceiling = _saturation_ceiling(warped)
                     clipped = []
 
-                    if ceiling is not None and _has_saturated_cluster(warped, ceiling):
+                    if ceiling is not None and _has_saturated_cluster(
+                        warped, ceiling, neighborhood_half_px=clip_half_px
+                    ):
                         with centers_cond:
                             while (
                                 centers_ready_for < step_index
@@ -618,6 +660,8 @@ class SamJobRunner(_JobRunnerBase):
                                 frame_centers[roi_id],
                                 ceiling,
                                 half_extents=clip_extents.get(roi_id),
+                                neighborhood_half_px=clip_half_px,
+                                saturated_fraction=clip_fraction,
                             )
                         ]
                         has_usable_seeds = len(clipped) < len(active_ids)
@@ -627,7 +671,11 @@ class SamJobRunner(_JobRunnerBase):
                         )
 
                     if has_usable_seeds:
-                        gray_u8 = normalize_to_uint8(warped)
+                        gray_u8 = normalize_to_uint8(
+                            warped,
+                            low_pct=settings.ai_normalize_low_percentile,
+                            high_pct=settings.ai_normalize_high_percentile,
+                        )
                         del warped
 
                         if cancel.is_set():
@@ -659,7 +707,9 @@ class SamJobRunner(_JobRunnerBase):
                     prefetcher = threading.Thread(target=prefetch, daemon=True)
                     prefetcher.start()
 
-                with ThreadPoolExecutor(max_workers=AI_DECODE_MAX_WORKERS) as pool:
+                with ThreadPoolExecutor(
+                    max_workers=settings.ai_decode_max_workers
+                ) as pool:
                     while not cancel.is_set():
                         try:
                             kind, payload = ready.get(timeout=0.2)

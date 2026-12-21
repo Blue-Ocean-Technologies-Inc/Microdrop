@@ -504,13 +504,20 @@ def chain_from_shape(kind, geometry, segment):
     )
 
 
-def trace_chain(image, chain, search_px, rim_width_px, after_gap=False):
+def trace_chain(
+    image,
+    chain,
+    search_px,
+    rim_width_px,
+    after_gap=False,
+    gap_search_px=RIM_GAP_SEARCH_PX,
+):
     """Trace ``chain``'s droplet on ``image``: (radii, centre, good) as
     find_rim's. A shape prior or a long capture gap widens the search to
-    at least RIM_GAP_SEARCH_PX; a shape prior is then refined once from
+    at least ``gap_search_px``; a shape prior is then refined once from
     the rim it found, with the normal window about the rim's centroid."""
     widened = chain.from_shape or after_gap
-    window = max(search_px, RIM_GAP_SEARCH_PX) if widened else search_px
+    window = max(search_px, gap_search_px) if widened else search_px
     radii, centre, good = find_rim(
         image, chain.centre, chain.radii, window, rim_width_px, inward_bias=not widened
     )

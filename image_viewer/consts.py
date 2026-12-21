@@ -91,6 +91,34 @@ IMAGE_VIEWER_TUTORIAL_HTML_PATH = (
 #: Preferences node for the viewer's own settings.
 PREFERENCES_PATH = "microdrop.image_viewer"
 
+#: ImageViewerPreferences traits that tune image analysis: the ones another
+#: plugin may read or change by name (the MCP plugin's preference tools).
+ANALYSIS_PREFERENCE_NAMES = (
+    "ai_significance",
+    "ai_min_size",
+    "ai_max_size",
+    "ai_drift_interval",
+    "rim_width_px",
+    "rim_search_px",
+    "ring_gap_px",
+    "ring_thickness_px",
+    "rolling_ball_radius_px",
+    "ai_normalize_low_percentile",
+    "ai_normalize_high_percentile",
+    "ai_detect_grid_target_points",
+    "ai_detect_min_mask_area_px",
+    "ai_detect_max_mask_area_fraction",
+    "rim_gap_seconds",
+    "rim_gap_search_px",
+    "rim_smooth_frames",
+    "clip_saturated_fraction",
+    "clip_neighborhood_half_px",
+    "ai_encode_work_width_px",
+    "ai_cache_size",
+    "ai_decode_max_workers",
+    "roi_batch_protocol_workers",
+)
+
 #: Settings the viewer inherited from the fluorescence plugin, which kept
 #: them on the shared Peripheral Settings node: ImageViewerPreferences trait
 #: -> legacy key. Copied over once so saved fit presets and calibrations

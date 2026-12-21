@@ -473,7 +473,7 @@ class SamRefiner(HasTraits):
     _work_cache = Instance(collections.OrderedDict)
 
     def __session_default(self):
-        return OsamSession(_model_name=self.model_name)
+        return OsamSession(_model_name=self.model_name, cache_size=self.work_cache_size)
 
     def __lock_default(self):
         return threading.Lock()
@@ -552,6 +552,9 @@ class SamRefiner(HasTraits):
         target_points=AI_DETECT_GRID_TARGET_POINTS,
         progress_cb=None,
         cancel=None,
+        min_mask_area_px=AI_DETECT_MIN_MASK_AREA_PX,
+        max_mask_area_fraction=AI_DETECT_MAX_MASK_AREA_FRACTION,
+        max_workers=AI_DECODE_MAX_WORKERS,
     ):
         """Detect-everything sweep: prompt the decoder on a point grid
         spanning the whole frame against the one cached embedding. Every
@@ -565,7 +568,7 @@ class SamRefiner(HasTraits):
         prepare() first."""
         h, w = image_shape
         frame_area = w * h
-        max_area = AI_DETECT_MAX_MASK_AREA_FRACTION * frame_area
+        max_area = max_mask_area_fraction * frame_area
         nx = max(2, int(round(np.sqrt(target_points * w / max(h, 1)))))
         ny = max(2, int(round(target_points / nx)))
         points = [
@@ -598,14 +601,14 @@ class SamRefiner(HasTraits):
             # rejected masks are freed before other grid points finish.
             area = int(np.count_nonzero(detection.mask))
 
-            if not (AI_DETECT_MIN_MASK_AREA_PX <= area <= max_area):
+            if not (min_mask_area_px <= area <= max_area):
                 return None
 
             return detection
 
         results = []
 
-        with ThreadPoolExecutor(max_workers=AI_DECODE_MAX_WORKERS) as pool:
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
             futures = [(point, pool.submit(decode, point)) for point in points]
 
             for point, future in futures:

@@ -26,7 +26,17 @@ import queue
 import time
 
 # Enthought library imports.
-from traits.api import Bool, Either, Float, HasTraits, Instance, Int, Str, observe
+from traits.api import (
+    Bool,
+    Either,
+    Float,
+    HasTraits,
+    Instance,
+    Int,
+    Str,
+    Tuple,
+    observe,
+)
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import information
@@ -35,7 +45,11 @@ from microdrop_application.dialogs.pyface_wrapper import information
 from ..discovery import capture_timestamp
 from ..model import ImageViewerModel
 from ..sam_download import download_ai_model, model_is_cached
-from .consts import AI_DRAIN_MAX_FRAMES_PER_TICK, AI_DRAIN_TIME_BUDGET_S
+from .analysis_settings import analysis_settings_from
+from .consts import (
+    AI_DRAIN_MAX_FRAMES_PER_TICK,
+    AI_DRAIN_TIME_BUDGET_S,
+)
 from .drift_plan import drift_steps, rim_steps
 from .perspective import embedding_id, warp_frame
 from .protocol_guard import proceed_despite_protocol
@@ -94,6 +108,10 @@ class AiRoiController(HasTraits):
     #: geometry), reported separately from size rejects.
     _track_clipped = Int(0)
 
+    #: Normalization percentiles the active refiner's cached embeddings
+    #: were built with; a change clears or rebuilds before the next run.
+    _refiner_norm_bounds = Either(None, Tuple(Float, Float))
+
     @property
     def session(self):
         return self.analysis_model.session
@@ -108,9 +126,37 @@ class AiRoiController(HasTraits):
         second arrives, whichever order the caller passed them in."""
         if self.viewer_model is None or self.analysis_model is None:
             return
-        self.analysis_model.ai_available = sam_available()
-        self._last_ai_model = self.viewer_model.preferences.ai_model
-        set_gpu_encoder_enabled(self.viewer_model.preferences.ai_use_gpu)
+
+        preferences = self.viewer_model.preferences
+        model = self.analysis_model
+        model.ai_available = sam_available()
+        self._last_ai_model = preferences.ai_model
+        set_gpu_encoder_enabled(preferences.ai_use_gpu)
+        self._apply_analysis_defaults(model, preferences)
+
+    @staticmethod
+    def _apply_analysis_defaults(model, preferences):
+        """Seed the session-only AI and rim panel traits from preferences."""
+        model.ai_significance = preferences.ai_significance
+        min_size = min(preferences.ai_min_size, preferences.ai_max_size)
+        max_size = max(preferences.ai_min_size, preferences.ai_max_size)
+
+        # Assign the bound that moves away from the other first so the
+        # size-window coupling observers never clamp either end.
+        if max_size >= model.ai_min_size:
+            model.ai_max_size = max_size
+            model.ai_min_size = min_size
+        else:
+            model.ai_min_size = min_size
+            model.ai_max_size = max_size
+
+        model.ai_drift_interval = preferences.ai_drift_interval
+        model.rim_width_px = preferences.rim_width_px
+        model.rim_search_px = preferences.rim_search_px
+
+    def _snapshot_settings(self):
+        """Plain immutable settings snapshot taken on the GUI thread."""
+        return analysis_settings_from(self.viewer_model.preferences)
 
     # ------------------------------------------------------------------ #
     # Model gate + refiner lifecycle                                       #
@@ -121,17 +167,57 @@ class AiRoiController(HasTraits):
         False aborts the calling launcher with a progress-text message."""
         if not sam_available():
             self.analysis_model.progress_text = "AI model not available"
+
             return False
+
         name = self.viewer_model.preferences.ai_model
+
         if model_is_cached(name) or download_ai_model(name):
             return True
+
         self.analysis_model.progress_text = "AI model not available"
+
         return False
 
-    def _refiner_for_current_model(self):
+    def _refiner_for_current_model(self, settings=None):
+        settings = settings or self._snapshot_settings()
         name = self.viewer_model.preferences.ai_model
-        if self.refiner is None or self.refiner.model_name != name:
-            self.refiner = SamRefiner(model_name=name)
+        norm_bounds = (
+            settings.ai_normalize_low_percentile,
+            settings.ai_normalize_high_percentile,
+        )
+
+        if (
+            self.refiner is None
+            or self.refiner.model_name != name
+            or self.refiner.work_width != settings.ai_encode_work_width_px
+            or self.refiner.work_cache_size != settings.ai_cache_size
+        ):
+            self.refiner = SamRefiner(
+                model_name=name,
+                work_width=settings.ai_encode_work_width_px,
+                work_cache_size=settings.ai_cache_size,
+            )
+            self._refiner_norm_bounds = norm_bounds
+        elif (
+            self._refiner_norm_bounds is not None
+            and self._refiner_norm_bounds != norm_bounds
+        ):
+            # Contrast stretch feeds the encoder: drop stale embeddings
+            # when percentiles change, without mutating an active refiner.
+            if self.runner.active:
+                self.refiner = SamRefiner(
+                    model_name=name,
+                    work_width=settings.ai_encode_work_width_px,
+                    work_cache_size=settings.ai_cache_size,
+                )
+            else:
+                self.refiner.clear_cache()
+
+            self._refiner_norm_bounds = norm_bounds
+        elif self._refiner_norm_bounds is None:
+            self._refiner_norm_bounds = norm_bounds
+
         return self.refiner
 
     @observe("viewer_model:preferences:ai_model")
@@ -191,6 +277,10 @@ class AiRoiController(HasTraits):
         if event.old is not None:
             self._cancel_all(discard=True, clear_cache=True)
 
+        self._apply_analysis_defaults(
+            self.analysis_model, self.viewer_model.preferences
+        )
+
     @observe("analysis_model:session:rois.items")
     def _on_rois_changed(self, event):
         """Clearing all ROIs while a tracker runs stops the tracker."""
@@ -233,7 +323,8 @@ class AiRoiController(HasTraits):
             return
         self._stop_running_tracker(discard=True)
         x, y = event.new
-        refiner = self._refiner_for_current_model()
+        settings = self._snapshot_settings()
+        refiner = self._refiner_for_current_model(settings)
         self.analysis_model.progress_text = "Segmenting…"
         perspective = self.session.perspective.effective_matrix()
         self.runner.pick(
@@ -243,6 +334,7 @@ class AiRoiController(HasTraits):
             x,
             y,
             cache_id=embedding_id(current, perspective),
+            settings=settings,
         )
 
     @observe("analysis_model:ai_detect_button")
@@ -252,13 +344,17 @@ class AiRoiController(HasTraits):
 
         if not self._ensure_model_ready():
             return
+
         current = self.viewer_model.current_path
+
         if not current or self.viewer_model.array is None:
             self.analysis_model.progress_text = "No image loaded"
             return
+
         self._stop_running_tracker(discard=True)
         self.analysis_model.ai_candidates = []
-        refiner = self._refiner_for_current_model()
+        settings = self._snapshot_settings()
+        refiner = self._refiner_for_current_model(settings)
         self.analysis_model.progress_text = "AI detecting…"
         perspective = self.session.perspective.effective_matrix()
         self.runner.detect_all(
@@ -267,6 +363,7 @@ class AiRoiController(HasTraits):
             warp_frame(self.viewer_model.array, perspective),
             capture_timestamp(current),
             cache_id=embedding_id(current, perspective),
+            settings=settings,
         )
 
     @observe("analysis_model:ai_track_button")
@@ -303,7 +400,8 @@ class AiRoiController(HasTraits):
             self.analysis_model.progress_text = "No ROIs to track"
             return
 
-        refiner = self._refiner_for_current_model()
+        settings = self._snapshot_settings()
+        refiner = self._refiner_for_current_model(settings)
 
         # Say something immediately: the first frame's encode takes
         # seconds, and until it finishes no TRACK_FRAME arrives.
@@ -316,6 +414,7 @@ class AiRoiController(HasTraits):
             self.analysis_model.ai_max_size,
             self.session.perspective.effective_matrix(),
             start_shapes=start_shapes,
+            settings=settings,
         )
 
     @observe("analysis_model:trace_rims_button")
@@ -347,6 +446,7 @@ class AiRoiController(HasTraits):
             model.progress_text = "No ROIs to track"
             return
 
+        settings = self._snapshot_settings()
         self._start_track_progress(f"Rim trace starting ({len(frames)} frames)…")
         self.rim_runner.track(
             rim_steps(frames, rois),
@@ -357,6 +457,7 @@ class AiRoiController(HasTraits):
             model.rim_width_px,
             model.rim_search_px,
             start_frame=(str(current), start_time),
+            settings=settings,
         )
 
     def _stop_running_tracker(self, discard=False):

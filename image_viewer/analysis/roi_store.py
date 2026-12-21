@@ -484,22 +484,60 @@ def _roi_from(entry):
     )
 
 
-def load_session(experiment_directory) -> AnalysisSession:
+def _default_ring(defaults):
+    """BackgroundRing seeded from ``defaults`` (or factory constants)."""
+    if not defaults:
+        return BackgroundRing()
+
+    return BackgroundRing(
+        **{
+            field: defaults[key]
+            for field, key in (
+                ("gap_px", "ring_gap_px"),
+                ("thickness_px", "ring_thickness_px"),
+            )
+            if key in defaults
+        }
+    )
+
+
+def _default_ball(defaults):
+    """RollingBall seeded from ``defaults`` (or factory constants)."""
+    if not defaults or "rolling_ball_radius_px" not in defaults:
+        return RollingBall()
+
+    return RollingBall(radius_px=defaults["rolling_ball_radius_px"])
+
+
+def _empty_session(experiment_directory, defaults=None):
+    return AnalysisSession(
+        directory=str(experiment_directory),
+        ring=_default_ring(defaults),
+        ball=_default_ball(defaults),
+    )
+
+
+def load_session(experiment_directory, defaults=None):
     """The experiment's saved analysis session; empty (with defaults)
     when absent or unreadable. Accepts the v1 format (a bare ROI list,
-    no styles/figure) with defaults filling the rest. One bad ROI entry
-    or an invalid plot_stat/figure value is skipped/defaulted in place
-    rather than discarding every other ROI already parsed."""
-    session = AnalysisSession(directory=str(experiment_directory))
+    no styles/figure) with defaults filling the rest. Optional
+    ``defaults`` seeds ring/rolling-ball values only where the saved
+    config lacks them — any saved value wins. One bad ROI entry or an
+    invalid plot_stat/figure value is skipped/defaulted in place rather
+    than discarding every other ROI already parsed."""
+    session = _empty_session(experiment_directory, defaults)
     path = Path(experiment_directory) / ANALYSIS_DIR_NAME / ROI_CONFIG_FILENAME
+
     if not path.is_file():
         return session
+
     try:
         payload = json.loads(path.read_text())
         entries = payload if isinstance(payload, list) else payload["rois"]
     except Exception as error:
         logger.warning(f"Could not load ROI config {path}: {error}")
-        return AnalysisSession(directory=str(experiment_directory))
+
+        return _empty_session(experiment_directory, defaults)
 
     rois = []
     for entry in entries:
@@ -623,24 +661,27 @@ def load_session(experiment_directory) -> AnalysisSession:
         except Exception as error:
             logger.warning(f"Ignoring invalid scale settings in {path}: {error}")
         try:
-            ring = BackgroundRing()
+            ring = _default_ring(defaults)
+            stored_ring = payload.get("ring", {})
             ring.trait_set(
                 **{
-                    name: payload.get("ring", {})[name]
+                    name: stored_ring[name]
                     for name in _RING_FIELDS
-                    if name in payload.get("ring", {})
+                    if name in stored_ring
                 }
             )
             session.ring = ring
         except Exception as error:
             logger.warning(f"Ignoring invalid ring settings in {path}: {error}")
+
         try:
-            ball = RollingBall()
+            ball = _default_ball(defaults)
+            stored_ball = payload.get("ball", {})
             ball.trait_set(
                 **{
-                    name: payload.get("ball", {})[name]
+                    name: stored_ball[name]
                     for name in _BALL_FIELDS
-                    if name in payload.get("ball", {})
+                    if name in stored_ball
                 }
             )
             session.ball = ball

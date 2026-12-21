@@ -32,8 +32,8 @@ import threading
 import cv2
 
 # Local imports.
+from .analysis_settings import AnalysisSettings
 from .consts import (
-    RIM_GAP_SECONDS,
     RIM_SEARCH_PX_DEFAULT,
     RIM_WIDTH_PX_DEFAULT,
 )
@@ -84,6 +84,7 @@ class RimJobRunner(_JobRunnerBase):
         rim_width_px=RIM_WIDTH_PX_DEFAULT,
         search_px=RIM_SEARCH_PX_DEFAULT,
         start_frame=None,
+        settings=None,
     ):
         """Trace each ROI across ``steps`` (drift_plan.rim_steps: every
         later frame in series order, each with the shapes the user's
@@ -110,6 +111,7 @@ class RimJobRunner(_JobRunnerBase):
                 cancel,
                 results,
                 discarded,
+                settings,
             ),
             daemon=True,
         )
@@ -129,7 +131,16 @@ class RimJobRunner(_JobRunnerBase):
         cancel,
         results,
         discarded=None,
+        settings=None,
     ):
+        settings = settings or AnalysisSettings()
+        smooth_frames = settings.rim_smooth_frames
+
+        if smooth_frames % 2 == 0:
+            smooth_frames += 1
+
+        gap_seconds = settings.rim_gap_seconds
+        gap_search_px = settings.rim_gap_search_px
         total = len(steps)
         traced = 0
         emitted = 0
@@ -141,7 +152,7 @@ class RimJobRunner(_JobRunnerBase):
             roi_id: chain_from_shape(kind, geometry, next(segments))
             for roi_id, (kind, geometry) in start_shapes.items()
         }
-        smoother = RimTemporalMedian()
+        smoother = RimTemporalMedian(window=smooth_frames)
         rejected_by_time = {}
         previous_time = None
 
@@ -199,7 +210,11 @@ class RimJobRunner(_JobRunnerBase):
                             break
 
                         radii, centre, good = trace_chain(
-                            image, chain, search_px, rim_width_px
+                            image,
+                            chain,
+                            search_px,
+                            rim_width_px,
+                            gap_search_px=gap_search_px,
                         )
 
                         if (
@@ -226,7 +241,7 @@ class RimJobRunner(_JobRunnerBase):
                     path, capture_time, seeds, held, image = payload
                     after_gap = (
                         previous_time is not None
-                        and capture_time - previous_time > RIM_GAP_SECONDS
+                        and capture_time - previous_time > gap_seconds
                     )
                     previous_time = capture_time
 
@@ -254,7 +269,12 @@ class RimJobRunner(_JobRunnerBase):
                             continue
 
                         radii, centre, good = trace_chain(
-                            image, chain, search_px, rim_width_px, after_gap
+                            image,
+                            chain,
+                            search_px,
+                            rim_width_px,
+                            after_gap,
+                            gap_search_px=gap_search_px,
                         )
                         size = _rim_size(centre, radii)
 

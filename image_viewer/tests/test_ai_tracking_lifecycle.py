@@ -22,7 +22,11 @@ import numpy as np
 # Microdrop package imports.
 from image_viewer.analysis import rim_jobs, sam_jobs
 from image_viewer.analysis.ai_controller import AiRoiController
-from image_viewer.analysis.consts import RIM_RAYS, RIM_SMOOTH_FRAMES
+from image_viewer.analysis.consts import (
+    RIM_GAP_SEARCH_PX,
+    RIM_RAYS,
+    RIM_SMOOTH_FRAMES,
+)
 from image_viewer.analysis.roi_controller import RoiAnalysisController
 from image_viewer.analysis.roi_model import AnalysisSession, Roi, RoiAnalysisModel
 from image_viewer.analysis.roi_store import load_session, save_session
@@ -65,7 +69,14 @@ def _patch_rim_frames(monkeypatch, on_trace=None):
         lambda path, perspective: np.zeros((16, 16), dtype=np.uint8),
     )
 
-    def fake_trace(image, chain, search_px, rim_width_px, after_gap=False):
+    def fake_trace(
+        image,
+        chain,
+        search_px,
+        rim_width_px,
+        after_gap=False,
+        gap_search_px=RIM_GAP_SEARCH_PX,
+    ):
         radii = np.full(RIM_RAYS, 25.0, dtype=np.float32)
         centre = (50.0, 50.0)
         good = np.ones(RIM_RAYS, dtype=bool)

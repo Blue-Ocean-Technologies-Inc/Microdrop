@@ -225,6 +225,7 @@ ROI_PLOT_BATCH_COALESCE_MS = 1000
 #: wide the shared pool: the run's captures and device I/O need the
 #: rest of the CPU.
 ROI_BATCH_PROTOCOL_WORKERS = 2
+ROI_BATCH_PROTOCOL_WORKERS_BOUNDS = (1, 8)
 
 #: Canvas modes during which a running protocol's new captures do not
 #: take over the view (no auto-follow, no refit) — a shape half drawn
@@ -484,26 +485,50 @@ STATS_SAVE_DEBOUNCE_S = 2.0
 #: Percentile stretch bounds fed to the SAM encoder (PROTO imaging.py:
 #: the high bound must sit below saturated glare or droplet rings vanish).
 AI_NORMALIZE_LOW_PERCENTILE = 1.0
+AI_NORMALIZE_LOW_BOUNDS = (0.0, 10.0)
 AI_NORMALIZE_HIGH_PERCENTILE = 99.5
+AI_NORMALIZE_HIGH_BOUNDS = (90.0, 100.0)
 #: Width the frame is downscaled to before encoding (models resize to
 #: ~1024 internally, so nothing is lost).
 AI_ENCODE_WORK_WIDTH_PX = 1920
+AI_ENCODE_WORK_WIDTH_BOUNDS_PX = (512, 4096)
 #: Target prompt count for the detect-all grid sweep.
 AI_DETECT_GRID_TARGET_POINTS = 144
+AI_DETECT_GRID_POINTS_BOUNDS = (16, 400)
 #: Detect-all mask sanity bounds: reject specks and background grabs.
 AI_DETECT_MIN_MASK_AREA_PX = 500
+AI_DETECT_MIN_MASK_AREA_BOUNDS_PX = (50, 50000)
 AI_DETECT_MAX_MASK_AREA_FRACTION = 0.35
+AI_DETECT_MAX_MASK_AREA_FRACTION_BOUNDS = (0.05, 0.90)
 #: Default candidate filters and drift-check interval (options row).
 AI_SIGNIFICANCE_DEFAULT = 2
+AI_SIGNIFICANCE_BOUNDS = (1, 20)
 AI_MIN_SIZE_DEFAULT_PX = 0
 AI_MAX_SIZE_DEFAULT_PX = 500
 AI_DRIFT_CHECK_INTERVAL_DEFAULT = 3
+AI_DRIFT_CHECK_INTERVAL_BOUNDS = (1, 50)
+
+#: Half-width (px) of the square neighborhood inspected around each prior
+#: seed (48x48 px at interior points) for uniform sensor saturation.
+CLIP_NEIGHBORHOOD_HALF_PX = 24
+CLIP_NEIGHBORHOOD_HALF_BOUNDS_PX = (8, 128)
+
+#: Minimum fraction of pixels in the seed neighborhood that must sit at
+#: the exact sensor saturation code to treat the seed as clipped. High on
+#: purpose so real droplet edges and small specular highlights stay active.
+CLIP_SATURATED_FRACTION = 0.98
+CLIP_SATURATED_FRACTION_BOUNDS = (0.80, 1.0)
 
 #: Bounded background execution for SAM and rim tracking: caps concurrent
 #: ONNX decoder threads, cached frame embeddings, queued result frames,
 #: and how many tracked frames (and wall time) one GUI drain tick absorbs.
+#: Tracker lookahead keeps 4 frames live at once (1 decoding + 2 queued in
+#: ``ready`` + 1 prepared by the prefetcher before blocking on ``ready.put``),
+#: so 4 is the smallest cache size that never evicts an active frame.
 AI_DECODE_MAX_WORKERS = 2
+AI_DECODE_MAX_WORKERS_BOUNDS = (1, 8)
 AI_CACHE_SIZE = 4
+AI_CACHE_SIZE_BOUNDS = (4, 16)
 AI_RESULTS_QUEUE_MAXSIZE = 16
 AI_DRAIN_MAX_FRAMES_PER_TICK = 4
 AI_DRAIN_TIME_BUDGET_S = 0.015
@@ -544,11 +569,14 @@ RIM_SEARCH_BOUNDS_PX = (1, 60)
 #: searched RIM_GAP_SEARCH_PX either side instead — as is the first
 #: frame after a drawn shape, which only roughly follows the rim.
 RIM_GAP_SECONDS = 30
+RIM_GAP_SECONDS_BOUNDS = (1, 600)
 RIM_GAP_SEARCH_PX = 30
+RIM_GAP_SEARCH_BOUNDS_PX = (5, 150)
 #: Frames in the per-angle temporal median over each traced rim
 #: (centred, so a frame is final once half this many more are traced).
 #: It removes one- or two-frame hops onto a neighbouring ridge.
 RIM_SMOOTH_FRAMES = 7
+RIM_SMOOTH_FRAMES_BOUNDS = (1, 21)
 
 # --------------------------------------------------------------------------- #
 # Plotted experiments (imported_experiments_model.py)                          #
