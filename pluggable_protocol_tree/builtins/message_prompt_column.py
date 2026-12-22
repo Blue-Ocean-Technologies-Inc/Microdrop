@@ -41,6 +41,7 @@ from pyface.api import GUI
 from traits.api import Instance, Str
 
 # Microdrop package imports.
+from microdrop_application.dialogs.base_message_dialog import BaseMessageDialog
 from microdrop_application.dialogs.pyface_wrapper import YES, confirm
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
 from pluggable_protocol_tree.consts import (
@@ -169,6 +170,9 @@ class MsgPromptColumnHandler(BaseColumnHandler):
         continued = self._wait_for_dialog_event = threading.Event()
         title = f"{moment} {row.dotted_path()}: {row.name}"
 
+        #: The open dialog, touched on the GUI thread only.
+        open_dialogs = []
+
         def _user_prompt():
             # Only "Continue" releases the worker parked in ctx.wait below;
             # "Stay Paused" and any dismissal leave the run paused.
@@ -178,7 +182,9 @@ class MsgPromptColumnHandler(BaseColumnHandler):
                 yes_label="Continue",
                 no_label="Stay Paused",
                 title=title,
+                on_created=open_dialogs.append,
             )
+            open_dialogs.clear()
 
             if choice == YES:
                 logger.info(f"Message prompt ({title}): operator chose Continue")
@@ -189,14 +195,27 @@ class MsgPromptColumnHandler(BaseColumnHandler):
                     f"(choice={choice})"
                 )
 
+        def _close_prompt():
+            for dialog in open_dialogs:
+                logger.info(f"Message prompt ({title}): closed, the run went on")
+                dialog.close_with_result(BaseMessageDialog.RESULT_CANCEL)
+
         # Headless/test runs have no event loop: run inline, matching
         # ProtocolContext.prompt_gui.
         if protocol.signals is None:
             _user_prompt()
-        else:
-            GUI.invoke_later(_user_prompt)
+            ctx.wait(events=[continued, protocol.stop_event])
 
-        ctx.wait(events=[continued, protocol.stop_event])
+            return
+
+        GUI.invoke_later(_user_prompt)
+
+        try:
+            ctx.wait(events=[continued, protocol.stop_event])
+        finally:
+            # A joined computer can resume or stop the run under the dialog.
+            # Queued after the prompt, so it finds the dialog open.
+            GUI.invoke_later(_close_prompt)
 
 
 def _portable_timings():

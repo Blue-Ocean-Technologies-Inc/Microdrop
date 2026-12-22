@@ -40,6 +40,7 @@ from pluggable_protocol_tree.consts import (
     MESSAGE_BEFORE_STEP,
 )
 from pluggable_protocol_tree.execution.events import PauseEvent
+from pluggable_protocol_tree.execution.exceptions import AbortError
 from pluggable_protocol_tree.execution.step_context import ProtocolContext
 from pluggable_protocol_tree.services.preferences import ProtocolPreferences
 
@@ -171,3 +172,62 @@ def test_after_step_message_skipped_when_a_seek_left_the_step(prompting_handler)
     _run_every_hook(handler, protocol)
 
     assert "After Step 2: Wash" not in titles
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_the_dialog_closes_when_the_run_goes_on_without_it(qapp, monkeypatch, stopped):
+    """Resumed or stopped from a joined computer, with the real dialog open."""
+    from pyface.qt import QtCore
+
+    from microdrop_application.dialogs.base_message_dialog import BaseMessageDialog
+    from pluggable_protocol_tree.builtins import message_prompt_column as module
+
+    queued = []
+    monkeypatch.setattr(
+        module, "GUI", types.SimpleNamespace(invoke_later=queued.append)
+    )
+    opened = []
+    monkeypatch.setattr(
+        BaseMessageDialog,
+        "exec",
+        lambda dialog: opened.append(dialog) or _exec_running(dialog, queued),
+    )
+    proto = _make_proto()
+    proto.signals = types.SimpleNamespace()
+    ctx = types.SimpleNamespace(protocol=proto, wait=lambda events: None)
+
+    if stopped:
+
+        def _abort(events):
+            raise AbortError("stopped")
+
+        ctx.wait = _abort
+
+    row = types.SimpleNamespace(
+        message_prompt="Load 100uL", name="Wash", dotted_path=lambda: "2"
+    )
+    handler = MsgPromptColumnHandler(
+        preferences=ProtocolPreferences(preferences=Preferences())
+    )
+
+    if stopped:
+        with pytest.raises(AbortError):
+            handler.on_pre_step(row, ctx)
+    else:
+        handler.on_pre_step(row, ctx)
+
+    # A dialog left open would block here: give up on it instead.
+    QtCore.QTimer.singleShot(5000, lambda: [dialog.done(-99) for dialog in opened])
+    queued.pop(0)()
+
+    assert opened[0].result() == BaseMessageDialog.RESULT_CANCEL
+
+
+def _exec_running(dialog, queued):
+    """``dialog.exec()`` whose event loop runs the ``queued`` callables."""
+    from pyface.qt import QtCore, QtWidgets
+
+    for call in queued:
+        QtCore.QTimer.singleShot(0, call)
+
+    return QtWidgets.QDialog.exec(dialog)
