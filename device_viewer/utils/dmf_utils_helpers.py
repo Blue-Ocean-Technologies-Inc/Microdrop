@@ -9,24 +9,20 @@
 # Thanks for using Microdrop open source!
 
 # Standard library imports.
-from collections import defaultdict
-from typing import Dict, List, Set
+import tempfile
+import uuid
+from pathlib import Path
 from xml.etree import ElementTree as ET
 
 # Third-party imports.
 import numpy as np
-from shapely.geometry import LineString, Polygon
-from shapely.strtree import STRtree
 
 # Microdrop package imports.
-from microdrop_application.dialogs.pyface_wrapper import error
+from microdrop_application.dialogs.pyface_wrapper import error as error_dialog
 from notifications.consts import LOG_RECORDED_EXTRA
 
 # Microdrop utils imports.
-from microdrop_utils.shapely_helpers import (
-    draw_polygons_and_line,
-    sort_polygon_indices_along_line,
-)
+from microdrop_utils.shapely_helpers import draw_polygons_and_line
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -34,218 +30,67 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
-class AlgorithmError(Exception):
-    """Raised when the algorithm fails to find a valid solution."""
+def show_sort_failure(error, line_index, line, polygons, indices):
+    """Log and show, with a debug plot, that the polygons crossed by a
+    connection line could not be ordered along it.
 
-    pass
-
-
-class PolygonNeighborFinder:
+    Must be called while ``error`` is being handled: the log record takes the
+    current traceback.
     """
-    Finds neighboring polygons based on intersections with a given set of lines.
+    # Create a unique temp filename
+    # utilizing UUID to ensure no file conflicts
+    temp_path = tempfile.gettempdir() / Path(f"poly_debug_{uuid.uuid4().hex[:8]}.png")
 
-    This class uses an STRtree for efficient spatial querying. It identifies pairs
-    of polygons that are considered "neighbors" because a line segment intersects
-    both of them.
-    """
+    fig, ax = draw_polygons_and_line(
+        np.array(polygons)[indices],
+        line,
+        index_labels=list(indices),
+    )
 
-    def __init__(
-        self, polygons: List[Polygon], lines: np.ndarray, polygon_names: List[str]
-    ):
-        """
-        Initializes the finder with geometric and naming data.
+    # 1. Save the figure
+    fig.tight_layout()
+    ax.title.set_text("")
+    fig.savefig(temp_path)
 
-        Args:
-            polygons: A list of shapely.geometry.Polygon objects.
-            lines: A NumPy array, with shape (N, 4) representing N lines with
-                endpoints [x1, y1, x2, y2].
-            polygon_names: A list of names corresponding to the polygons by index.
-        """
-        if not (len(polygons) == len(polygon_names)):
-            raise ValueError("Length of polygons and polygon_names must be the same.")
+    # 2. Log the error to your backend/console
+    logger.error(
+        f"Error: {error}. Saving debug plot to {temp_path}. Proceeding "
+        "with random endpoints...",
+        exc_info=True,
+        extra=LOG_RECORDED_EXTRA,
+    )
 
-        self.polygons = polygons
-        self.polygon_names = polygon_names
-        self.lines = [LineString(line.reshape((2, 2))) for line in lines]
+    # 3. Format the polygon list for the report
+    # Added a header and newlines for cleaner HTML formatting
+    polygons_str = "<br><br>".join(
+        [f"<b>{idx}</b>: {polygons[idx]}" for idx in indices]
+    )
 
-    def get_polygon_neighbours(
-        self, max_attempts: int = 10, buffer_factor: float = 128.0
-    ) -> Dict[str, List[str]]:
-        """
-        Attempts to find exactly two intersecting polygons for each line.
+    # 4. Construct the URI
+    uri = temp_path.as_uri()
 
-        If an immediate intersection query doesn't yield two polygons per line, this
-        method iteratively buffers the polygons and retries the query until the
-        condition is met or max_attempts is reached.
+    debug_plot = (
+        f"<b>Debug Plot</b>:<br>"
+        f"<a href='{uri}' target='_blank'>"
+        f"  <img src='{uri}' alt='Debug Plot' style='max-width:50%; "
+        "max-height: 50%; border:1px solid #ccc; cursor:zoom-in;'>"
+        f"</a><br>"
+        f"<small>(Click image to maximize)</small>"
+    )
 
-        Args:
-            max_attempts: The maximum number of times to buffer and retry the query.
-            buffer_factor: A factor used to determine the buffer size, relative to
-                           the polygon's area.
-
-        Returns:
-            A dictionary mapping each polygon name to a list of its neighbors.
-
-        Raises:
-            ValueError: If a solution cannot be found within the given attempts.
-        """
-        # Start with the original polygons
-        current_polygons = self.polygons
-
-        for attempt in range(max_attempts):
-            # The STRtree must be rebuilt in each iteration because the polygon
-            # geometries change.
-            tree = STRtree(current_polygons)
-
-            # Query the tree to find which lines intersect which polygons.
-            # Returns a 2D array: [line_indices, polygon_indices]
-            query_result = tree.query(self.lines, predicate="intersects")
-
-            line_indices, counts = np.unique(query_result[0], return_counts=True)
-
-            # Success is when every single line is found exactly twice.
-            all_lines_found = len(line_indices) == len(self.lines)
-            all_lines_have_two_neighbors = np.all(counts == 2)
-
-            if all_lines_found and all_lines_have_two_neighbors:
-                logger.debug(
-                    f"SUCCESS: Found solution on attempt {attempt + 1}/{max_attempts}."
-                )
-                return self._build_neighbor_map(query_result)
-
-            # --- If not successful, prepare for the next attempt ---
-            logger.debug(
-                f"Attempt {attempt + 1}/{max_attempts} failed. Buffering polygons "
-                f"and retrying buffer factor ~ {buffer_factor / (attempt + 1)}."
-            )
-            # Buffer each polygon by a small amount relative to its area
-            current_polygons = [
-                poly.buffer(poly.area / buffer_factor) for poly in current_polygons
-            ]
-
-        ###### Check if we can proceed with looser conditions #######
-        logger.warning(
-            f"Could not find a solution where each line intersects exactly 2 polygons "
-            f"after {max_attempts} attempts."
-        )
-
-        if np.all(counts >= 2):
-            logger.warning(
-                "Proceeding with solution taking first and last polygon intersected "
-                "by line"
-            )
-            return self._build_neighbor_map(query_result)
-
-        ##### Looser conditions failed, raise error: should have a fallback
-        ##### method in place to handle this
-        raise AlgorithmError(
-            "Could not find a solution where each line intersects at least 2 polygons "
-        )
-
-    def _build_neighbor_map(self, query_result: np.ndarray) -> Dict[str, List[str]]:
-        """Build the final neighbor dictionary from the query results."""
-        # Use a defaultdict or a set for easier adding
-        neighbours_map: Dict[str, Set[str]] = {
-            name: set() for name in self.polygon_names
-        }
-
-        # Group polygon indices by their corresponding line index
-        for line_idx in range(len(self.lines)):
-            # Get the indices of polygons that intersected with this line
-            intersecting_poly_indices = query_result[1, query_result[0] == line_idx]
-
-            # if more than 2 polygons found intersecting, only take polygons at
-            # line start and end points: sort the polygon indices by the distance
-            # of their polygon to the line start
-            # then we take the first and last elements of the sorted list
-            if len(intersecting_poly_indices) > 2:
-                try:
-                    intersecting_poly_indices = sort_polygon_indices_along_line(
-                        line=self.lines[line_idx],
-                        polygons=self.polygons,
-                        indices=intersecting_poly_indices,
-                    )
-
-                except Exception as e:
-                    import tempfile
-                    import uuid
-                    from pathlib import Path
-
-                    # Create a unique temp filename
-                    # utilizing UUID to ensure no file conflicts
-                    temp_path = tempfile.gettempdir() / Path(
-                        f"poly_debug_{uuid.uuid4().hex[:8]}.png"
-                    )
-
-                    fig, ax = draw_polygons_and_line(
-                        np.array(self.polygons)[intersecting_poly_indices],
-                        self.lines[line_idx],
-                        index_labels=list(intersecting_poly_indices),
-                    )
-
-                    # 1. Save the figure
-                    fig.tight_layout()
-                    ax.title.set_text("")
-                    fig.savefig(temp_path)
-
-                    # 2. Log the error to your backend/console
-                    logger.error(
-                        f"Error: {e}. Saving debug plot to {temp_path}. Proceeding "
-                        "with random endpoints...",
-                        exc_info=True,
-                        extra=LOG_RECORDED_EXTRA,
-                    )
-
-                    # 3. Format the polygon list for the report
-                    # Added a header and newlines for cleaner HTML formatting
-                    polygons_str = "<br><br>".join(
-                        [
-                            f"<b>{idx}</b>: {self.polygons[idx]}"
-                            for idx in intersecting_poly_indices
-                        ]
-                    )
-
-                    # 4. Construct the URI
-                    uri = temp_path.as_uri()
-
-                    debug_plot = (
-                        f"<b>Debug Plot</b>:<br>"
-                        f"<a href='{uri}' target='_blank'>"
-                        f"  <img src='{uri}' alt='Debug Plot' style='max-width:50%; "
-                        "max-height: 50%; border:1px solid #ccc; cursor:zoom-in;'>"
-                        f"</a><br>"
-                        f"<small>(Click image to maximize)</small>"
-                    )
-
-                    # 5. Send the error report
-                    error(
-                        None,
-                        title="Device Loading Error",
-                        message=(
-                            f"<b>Error</b>: {e}. Proceeding with random polygon "
-                            "endpoints...<br><br>"
-                            f"{debug_plot}"
-                        ),
-                        detail=f"<b>Affected Line</b>: {line_idx}: "
-                        f"{self.lines[line_idx]}<br><br>"
-                        f"<b>Affected Polygons</b>:<br>{polygons_str} <br><br>",
-                    )
-
-            # Just take first and last ones -- endpoint polygons.
-            poly1_idx, poly2_idx = (
-                intersecting_poly_indices[0],
-                intersecting_poly_indices[-1],
-            )
-
-            name1 = self.polygon_names[poly1_idx]
-            name2 = self.polygon_names[poly2_idx]
-
-            # Register the neighbor relationship symmetrically
-            neighbours_map[name1].add(name2)
-            neighbours_map[name2].add(name1)
-
-        # Convert the sets to lists for the final output
-        return {key: list(val) for key, val in neighbours_map.items()}
+    # 5. Send the error report
+    error_dialog(
+        None,
+        title="Device Loading Error",
+        message=(
+            f"<b>Error</b>: {error}. Proceeding with random polygon "
+            "endpoints...<br><br>"
+            f"{debug_plot}"
+        ),
+        detail=f"<b>Affected Line</b>: {line_index}: "
+        f"{line}<br><br>"
+        f"<b>Affected Polygons</b>:<br>{polygons_str} <br><br>",
+    )
 
 
 def channels_to_svg(
@@ -283,43 +128,13 @@ def channels_to_svg(
     tree.write(new_filename)
 
 
-def create_adjacency_dict(neighbours) -> dict:
-    """
-    Converts list of source-target pairs into an adjacency dictionary.
-
-    Args:
-        df (pd.DataFrame): DataFrame with 'source' and 'target' columns.
-
-    Returns:
-        dict: A dictionary where keys are IDs and values are lists of
-              connected IDs, with no duplicates.
-    """
-    # Use a defaultdict to automatically handle the creation of new keys.
-    adj_dict = defaultdict(list)
-
-    # Iterate through each connection (row) in the DataFrame.
-    for pairs in neighbours:
-        # check if we have pairs, if not skip:
-        if len(pairs) == 2:
-            source = pairs[0]
-            target = pairs[1]
-
-            # Add the connection in both directions to capture the pairing.
-            adj_dict[source].append(target)
-            adj_dict[target].append(source)
-        else:
-            logger.debug(f"Skipping {pairs} due lack of elements.")
-
-    # Remove duplicates from the lists by converting to a set and back.
-    for key in adj_dict:
-        adj_dict[key] = sorted(list(set(adj_dict[key])))
-
-    # Return the result as a standard dictionary.
-    return dict(adj_dict)
-
-
 if __name__ == "__main__":
+    # Third-party imports.
     from matplotlib import pyplot as plt
+    from shapely.geometry import LineString, Polygon
+
+    # Microdrop utils imports.
+    from microdrop_utils.electrode_neighbours import PolygonNeighborFinder
 
     # func to plot shapely polygons and lines.
     def plot_shapes_lines(polygons, lines):
