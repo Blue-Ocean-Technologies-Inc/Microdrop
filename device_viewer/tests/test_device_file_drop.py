@@ -11,6 +11,8 @@
 """Tests for MicroDrop device SVG validation and drag-and-drop onto the viewer."""
 
 # Standard library imports.
+import gc
+import weakref
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -161,6 +163,30 @@ def test_is_valid_device_svg_rejects_directory_missing_and_oversized(tmp_path):
 
 
 # --- FileDropFilter + FileDropOverlay for device SVG drops ---
+
+
+def test_device_drop_filter_tolerates_widget_collection(qapp, capfd):
+    def create_pane():
+        host = QWidget()
+        viewport = QWidget(host)
+        FileDropFilter(
+            host,
+            overlay_parent=viewport,
+            validate_file=is_valid_device_svg_file,
+            can_accept=lambda: True,
+            on_drop=lambda path: None,
+        )
+
+        return weakref.ref(host)
+
+    # The Qt-owned filter and its host reference keep each other alive until GC.
+    host_ref = create_pane()
+    gc.collect()
+    assert host_ref() is None
+
+    qapp.processEvents()
+
+    assert "QObject::eventFilter" not in capfd.readouterr().err
 
 
 def test_device_drop_filter_accepts_valid_svg_with_copy_and_overlay(qapp, tmp_path):

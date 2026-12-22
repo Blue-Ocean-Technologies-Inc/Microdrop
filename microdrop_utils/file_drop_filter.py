@@ -14,6 +14,9 @@ the application-wide guard keeping file drags out of text inputs."""
 # Standard library imports.
 from pathlib import Path
 
+# Third-party imports.
+import shiboken6
+
 # Enthought library imports.
 from pyface.qt.QtCore import QEvent, QObject, Qt, QTimer
 from pyface.qt.QtWidgets import (
@@ -205,11 +208,17 @@ class FileDropFilter(QObject):
             self.hide_overlay()
 
     def eventFilter(self, watched, event):
+        # Qt can still deliver events after GC has cleared this filter's attributes.
+        overlay = getattr(self, "_overlay", None)
+
+        if overlay is None or not shiboken6.isValid(overlay):
+            return False
+
         event_type = event.type()
 
         if watched is self._overlay_parent and event_type == QEvent.Type.Resize:
-            if self._overlay.isVisible():
-                self._overlay.setGeometry(self._overlay_parent.rect())
+            if overlay.isVisible():
+                overlay.setGeometry(watched.rect())
 
             return False
 
