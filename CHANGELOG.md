@@ -1,3 +1,15 @@
+## [v1.68.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.68.0) (2026-12-22)
+
+### Feat
+
+- **image_viewer**: record the settings each AI job ran with ([`1d46cf9`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/1d46cf91fde3198baa47b3639cf6b4c1feb78e61))
+- **image_viewer**: add image-analysis preferences ([`24f86b1`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/24f86b123944fbf55158cd9f4c756812e37b16ce))
+
+### Fix
+
+- **microdrop_utils**: ignore events on a collected drop filter ([`cb15f69`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/cb15f69d334d2635acaf1b90318bfb047ce9a708))
+- **image_viewer**: keep AI drift and rim tracking stable with many ROIs ([`a7603ef`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a7603ef8c3c1ca4099c9c1fd523c10e09e3a0021))
+
 ## [v1.67.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.67.0) (2026-12-21)
 
 ### Feat
