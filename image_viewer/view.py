@@ -520,6 +520,9 @@ class _ImageCanvasEditor(QtEditor):
 
     def init(self, parent):
         self._image_size = None
+        self._disposed = False
+        self._roi_sync_pending = False
+        self._last_roi_sync_key = None
         self._scene = QGraphicsScene()
         self._pixmap_item = QGraphicsPixmapItem()
         self._scene.addItem(self._pixmap_item)
@@ -607,6 +610,9 @@ class _ImageCanvasEditor(QtEditor):
         self._redraw()
 
     def dispose(self):
+        self._disposed = True
+        self._roi_sync_pending = False
+        self._last_roi_sync_key = None
         self.object.observe(self._on_zoom_step_changed, "zoom_step", remove=True)
         self.object.observe(
             self._on_display_frame_changed, "display_frame", remove=True
@@ -666,6 +672,7 @@ class _ImageCanvasEditor(QtEditor):
             self.control.fit_new_image(image_size != self._image_size)
 
         self._image_size = image_size
+        self._last_roi_sync_key = None
         self._sync_roi_layer()
 
     def _on_zoom_step_changed(self, event):
@@ -701,24 +708,65 @@ class _ImageCanvasEditor(QtEditor):
         )
 
     def _on_roi_state_changed(self, event):
+        if self._disposed or self._roi_sync_pending:
+            return
+
+        self._roi_sync_pending = True
+        QTimer.singleShot(0, self._run_pending_roi_sync)
+
+    def _run_pending_roi_sync(self):
+        self._roi_sync_pending = False
+
+        if self._disposed:
+            return
+
         self._sync_roi_layer()
 
     def _sync_roi_layer(self):
         model = self.object
+
         if not model.current_path or model.array is None:
+            self._last_roi_sync_key = None
             self._roi_layer.clear_items()
+
             return
 
         session = model.roi_analysis.session
         ring = session.ring
-        self._roi_layer.set_ring(
-            ring.gap_px, ring.thickness_px, ring.show_on_canvas, ring.inside_percent
+        ring_state = (
+            ring.gap_px,
+            ring.thickness_px,
+            ring.show_on_canvas,
+            ring.inside_percent,
         )
         ball = session.ball
-        self._roi_layer.set_ball_reference(
-            ball.enabled and ball.show_reference, ball.radius_px
-        )
+        ball_state = (ball.enabled and ball.show_reference, ball.radius_px)
         effective = session.effective_for(model.current_path)
+        negatives = session.negatives_for(model.current_path)
+        scale_mpp = session.scale.metres_per_pixel
+        sync_key = (
+            model.current_path,
+            model.array.shape[:2],
+            ring_state,
+            ball_state,
+            model.roi_analysis.selected_roi_id,
+            model.roi_analysis.show_rois,
+            scale_mpp,
+            tuple(
+                (roi_id, name, kind, tuple(geometry), is_negative)
+                for roi_id, name, kind, geometry, is_negative in effective
+            ),
+            tuple((kind, tuple(geometry)) for kind, geometry in negatives),
+        )
+
+        # Skip redundant scene/ring rebuilds when an off-screen frame's
+        # drift override changes without altering the shown image.
+        if sync_key == self._last_roi_sync_key:
+            return
+
+        self._last_roi_sync_key = sync_key
+        self._roi_layer.set_ring(*ring_state)
+        self._roi_layer.set_ball_reference(*ball_state)
 
         # An ROI hidden with its eye is not in ``effective`` at all, so
         # it is neither drawn nor clickable; the toolbar's toggle hides
@@ -733,7 +781,7 @@ class _ImageCanvasEditor(QtEditor):
             effective,
             model.roi_analysis.selected_roi_id,
             hidden_ids,
-            session.negatives_for(model.current_path),
+            negatives,
         )
         self._push_scale()
 

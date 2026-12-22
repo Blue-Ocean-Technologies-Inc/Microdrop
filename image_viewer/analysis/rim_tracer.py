@@ -52,6 +52,9 @@ from .roi_geometry import normalize, outline_of
 
 #: The ray angles (rad), clockwise from +x in y-down image coordinates.
 RAY_ANGLES = np.linspace(0.0, 2.0 * np.pi, RIM_RAYS, endpoint=False)
+_COS_RAYS = np.cos(RAY_ANGLES)
+_SIN_RAYS = np.sin(RAY_ANGLES)
+_LOWER_RAYS = np.clip(_SIN_RAYS, 0.0, None)[:, None]
 
 #: Median blur (px) applied before the rays are sampled: removes hot
 #: pixels and single-pixel specks. 5 is cv2's ceiling for 16-bit and
@@ -114,6 +117,33 @@ FINAL_MEDIAN_RAYS = 5
 FOURIER_HARMONICS = 8
 FOURIER_ROUNDS = 4
 
+#: Precomputed Fourier design matrix and regulariser (depend only on
+#: RAY_ANGLES and FOURIER_HARMONICS, reused across every droplet/frame).
+_FOURIER_DESIGN = np.stack(
+    [np.ones(RIM_RAYS)]
+    + [
+        basis
+        for harmonic in range(1, FOURIER_HARMONICS + 1)
+        for basis in (
+            np.cos(harmonic * RAY_ANGLES),
+            np.sin(harmonic * RAY_ANGLES),
+        )
+    ],
+    axis=1,
+)
+_FOURIER_REGULARISER = (
+    np.diag(
+        [0.0]
+        + [
+            0.05 * harmonic**2
+            for harmonic in range(1, FOURIER_HARMONICS + 1)
+            for _ in range(2)
+        ]
+    )
+    * RIM_RAYS
+    / 100.0
+)
+
 #: The most vertices a traced rim polygon keeps.
 RIM_MAX_VERTICES = 72
 
@@ -129,7 +159,7 @@ def shape_outline(kind, geometry):
     if kind == "ellipse":
         cx, cy, rx, ry, angle = values
         radians = np.radians(angle)
-        x, y = rx * np.cos(RAY_ANGLES), ry * np.sin(RAY_ANGLES)
+        x, y = rx * _COS_RAYS, ry * _SIN_RAYS
         points = np.column_stack(
             [
                 cx + x * np.cos(radians) - y * np.sin(radians),
@@ -182,8 +212,8 @@ def rim_points(centre, radii):
     """The contour (RIM_RAYS, 2) the radii describe about ``centre``."""
     return np.column_stack(
         [
-            centre[0] + radii * np.cos(RAY_ANGLES),
-            centre[1] + radii * np.sin(RAY_ANGLES),
+            centre[0] + radii * _COS_RAYS,
+            centre[1] + radii * _SIN_RAYS,
         ]
     )
 
@@ -346,14 +376,8 @@ def robust_fourier_fit(radii, good):
     curvature-style penalty on the higher harmonics so a long weak gap
     cannot make it oscillate, and trimmed of large residuals over
     FOURIER_ROUNDS rounds."""
-    columns, penalty = [np.ones(RIM_RAYS)], [0.0]
-
-    for harmonic in range(1, FOURIER_HARMONICS + 1):
-        columns += [np.cos(harmonic * RAY_ANGLES), np.sin(harmonic * RAY_ANGLES)]
-        penalty += [0.05 * harmonic**2] * 2
-
-    design = np.stack(columns, axis=1)
-    regulariser = np.diag(penalty) * RIM_RAYS / 100.0
+    design = _FOURIER_DESIGN
+    regulariser = _FOURIER_REGULARISER
     weight = np.where(good, 1.0, 0.05)
 
     for _ in range(FOURIER_ROUNDS):
@@ -385,8 +409,12 @@ def find_rim(image, centre, previous_radii, window, rim_width_px, inward_bias=Fa
         1, int(np.floor(min(INNER_RADIUS_FRACTION * smallest, smallest - window)))
     )
     outer = int(np.ceil(max(OUTER_RADIUS_FRACTION * largest, largest + window))) + 1
-    radii_axis = np.arange(inner, outer + 1, dtype=np.float32)
     nothing_found = previous.copy(), tuple(centre), np.zeros(RIM_RAYS, dtype=bool)
+
+    if outer <= inner:
+        return nothing_found
+
+    radii_axis = np.arange(inner, outer + 1, dtype=np.float32)
 
     # A crop just big enough for the rays (plus the median blur's reach),
     # so the blur does not run over the whole frame for every droplet.
@@ -402,8 +430,8 @@ def find_rim(image, centre, previous_radii, window, rim_width_px, inward_bias=Fa
     crop = cv2.medianBlur(
         np.ascontiguousarray(image[y0:y1, x0:x1], dtype=np.float32), MEDIAN_BLUR_PX
     )
-    map_x = centre[0] - x0 + np.cos(RAY_ANGLES)[:, None] * radii_axis[None, :]
-    map_y = centre[1] - y0 + np.sin(RAY_ANGLES)[:, None] * radii_axis[None, :]
+    map_x = centre[0] - x0 + _COS_RAYS[:, None] * radii_axis[None, :]
+    map_y = centre[1] - y0 + _SIN_RAYS[:, None] * radii_axis[None, :]
     polar = cv2.remap(
         crop,
         map_x.astype(np.float32),
@@ -420,10 +448,9 @@ def find_rim(image, centre, previous_radii, window, rim_width_px, inward_bias=Fa
     searched = score
 
     if inward_bias:
-        lower_rays = np.clip(np.sin(RAY_ANGLES), 0.0, None)[:, None]
         depth = np.clip(np.arange(len(radii_axis))[None, :] - low[:, None], 0, None)
         per_px = INWARD_BIAS_SCORE / max(2 * window, 1)
-        searched = score - per_px * lower_rays * depth
+        searched = score - per_px * _LOWER_RAYS * depth
 
     path = closed_path(searched, low, high)
     good = score[np.arange(RIM_RAYS), path] >= WEAK_SCORE
@@ -477,13 +504,20 @@ def chain_from_shape(kind, geometry, segment):
     )
 
 
-def trace_chain(image, chain, search_px, rim_width_px, after_gap=False):
+def trace_chain(
+    image,
+    chain,
+    search_px,
+    rim_width_px,
+    after_gap=False,
+    gap_search_px=RIM_GAP_SEARCH_PX,
+):
     """Trace ``chain``'s droplet on ``image``: (radii, centre, good) as
     find_rim's. A shape prior or a long capture gap widens the search to
-    at least RIM_GAP_SEARCH_PX; a shape prior is then refined once from
+    at least ``gap_search_px``; a shape prior is then refined once from
     the rim it found, with the normal window about the rim's centroid."""
     widened = chain.from_shape or after_gap
-    window = max(search_px, RIM_GAP_SEARCH_PX) if widened else search_px
+    window = max(search_px, gap_search_px) if widened else search_px
     radii, centre, good = find_rim(
         image, chain.centre, chain.radii, window, rim_width_px, inward_bias=not widened
     )

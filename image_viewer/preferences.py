@@ -10,21 +10,69 @@
 
 """Image viewer preferences: the display window, the last scale
 calibration, saved fit equations, the hidden image file types, the folder
-depth searched, and the AI ROI detection options."""
+depth searched, and the image analysis / AI ROI detection options."""
 
 # Enthought library imports.
 from apptools.preferences.api import PreferencesHelper
 from envisage.ui.tasks.api import PreferencesCategory, PreferencesPane
-from traits.api import Bool, Float, Int, List, Str
-from traitsui.api import EnumEditor, Item, VGroup, View
+from traits.api import Bool, Float, Int, List, Range, Str, observe
+from traitsui.api import EnumEditor, Item, Label, RangeEditor, VGroup, View
 
 # Microdrop style imports.
 from microdrop_style.text_styles import preferences_group_style_sheet
 
 # Microdrop utils imports.
 from microdrop_utils.preferences_UI_helpers import create_item_label_group
+from microdrop_utils.traitsui_qt_helpers import DoubleSpinBoxEditor, SteppedSpinEditor
 
 # Local imports.
+from .analysis.consts import (
+    AI_CACHE_SIZE,
+    AI_CACHE_SIZE_BOUNDS,
+    AI_DECODE_MAX_WORKERS,
+    AI_DECODE_MAX_WORKERS_BOUNDS,
+    AI_DETECT_GRID_POINTS_BOUNDS,
+    AI_DETECT_GRID_TARGET_POINTS,
+    AI_DETECT_MAX_MASK_AREA_FRACTION,
+    AI_DETECT_MAX_MASK_AREA_FRACTION_BOUNDS,
+    AI_DETECT_MIN_MASK_AREA_BOUNDS_PX,
+    AI_DETECT_MIN_MASK_AREA_PX,
+    AI_DRIFT_CHECK_INTERVAL_BOUNDS,
+    AI_DRIFT_CHECK_INTERVAL_DEFAULT,
+    AI_ENCODE_WORK_WIDTH_BOUNDS_PX,
+    AI_ENCODE_WORK_WIDTH_PX,
+    AI_MAX_SIZE_DEFAULT_PX,
+    AI_MIN_SIZE_DEFAULT_PX,
+    AI_NORMALIZE_HIGH_BOUNDS,
+    AI_NORMALIZE_HIGH_PERCENTILE,
+    AI_NORMALIZE_LOW_BOUNDS,
+    AI_NORMALIZE_LOW_PERCENTILE,
+    AI_SIGNIFICANCE_BOUNDS,
+    AI_SIGNIFICANCE_DEFAULT,
+    AI_SIZE_FILTER_CEILING_PX,
+    CLIP_NEIGHBORHOOD_HALF_BOUNDS_PX,
+    CLIP_NEIGHBORHOOD_HALF_PX,
+    CLIP_SATURATED_FRACTION,
+    CLIP_SATURATED_FRACTION_BOUNDS,
+    RIM_GAP_SEARCH_BOUNDS_PX,
+    RIM_GAP_SEARCH_PX,
+    RIM_GAP_SECONDS,
+    RIM_GAP_SECONDS_BOUNDS,
+    RIM_SEARCH_BOUNDS_PX,
+    RIM_SEARCH_PX_DEFAULT,
+    RIM_SMOOTH_FRAMES,
+    RIM_SMOOTH_FRAMES_BOUNDS,
+    RIM_WIDTH_BOUNDS_PX,
+    RIM_WIDTH_PX_DEFAULT,
+    RING_GAP_BOUNDS_PX,
+    RING_GAP_PX,
+    RING_THICKNESS_BOUNDS_PX,
+    RING_THICKNESS_PX,
+    ROI_BATCH_PROTOCOL_WORKERS,
+    ROI_BATCH_PROTOCOL_WORKERS_BOUNDS,
+    ROLLING_BALL_RADIUS_BOUNDS_PX,
+    ROLLING_BALL_RADIUS_PX,
+)
 from .analysis.sam_detect import AI_MODEL_OPTIONS, DEFAULT_AI_MODEL
 from .consts import (
     DEVICE_OUTLINE_ALPHA_PCT,
@@ -39,6 +87,30 @@ from .scale_bar import DEFAULT_UNIT
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
+
+
+class _OddRange(Range):
+    """Integer Range that rounds any even value up to the next odd integer
+    within the trait's bounds (so centred temporal-median windows stay odd
+    even when loaded from an edited preferences.ini or typed by hand)."""
+
+    def validate(self, obj, name, value):
+        validated = super().validate(obj, name, value)
+
+        if validated % 2 == 0:
+            validated = validated + 1 if validated < self._high else validated - 1
+
+        return validated
+
+
+def _int_spinner(bounds):
+    """Spinner RangeEditor enforcing ``(low, high)`` integer bounds."""
+    return RangeEditor(
+        low=bounds[0],
+        high=bounds[1],
+        mode="spinner",
+        auto_set=True,
+    )
 
 
 class ImageViewerPreferences(PreferencesHelper):
@@ -137,6 +209,146 @@ class ImageViewerPreferences(PreferencesHelper):
     )
     device_outline_color = Str(DEVICE_OUTLINE_COLOR, desc="Device outline colour")
 
+    # Analysis defaults: starting values for a new session (AI and rim
+    # traits apply when the analysis model is wired; ring and rolling-ball
+    # apply only to experiments with no saved value in roi_config.json).
+    ai_significance = Range(
+        *AI_SIGNIFICANCE_BOUNDS,
+        AI_SIGNIFICANCE_DEFAULT,
+        desc="Default minimum Detect-all votes for a candidate to survive",
+    )
+    ai_min_size = Range(
+        0,
+        AI_SIZE_FILTER_CEILING_PX,
+        AI_MIN_SIZE_DEFAULT_PX,
+        desc="Default minimum droplet mean diameter (px)",
+    )
+    ai_max_size = Range(
+        0,
+        AI_SIZE_FILTER_CEILING_PX,
+        AI_MAX_SIZE_DEFAULT_PX,
+        desc="Default maximum droplet mean diameter (px)",
+    )
+    ai_drift_interval = Range(
+        *AI_DRIFT_CHECK_INTERVAL_BOUNDS,
+        AI_DRIFT_CHECK_INTERVAL_DEFAULT,
+        desc="Default frames between AI drift re-checks",
+    )
+    rim_width_px = Range(
+        *RIM_WIDTH_BOUNDS_PX,
+        RIM_WIDTH_PX_DEFAULT,
+        desc="Default droplet bright-rim width (px) for rim tracing",
+    )
+    rim_search_px = Range(
+        *RIM_SEARCH_BOUNDS_PX,
+        RIM_SEARCH_PX_DEFAULT,
+        desc="Default frame-to-frame rim search window (px)",
+    )
+    ring_gap_px = Range(
+        *RING_GAP_BOUNDS_PX,
+        RING_GAP_PX,
+        desc="Default gap (px) between an ROI and its background ring",
+    )
+    ring_thickness_px = Range(
+        *RING_THICKNESS_BOUNDS_PX,
+        RING_THICKNESS_PX,
+        desc="Default background ring thickness (px)",
+    )
+    rolling_ball_radius_px = Range(
+        *ROLLING_BALL_RADIUS_BOUNDS_PX,
+        ROLLING_BALL_RADIUS_PX,
+        desc="Default rolling-ball flattening radius (px)",
+    )
+
+    @observe("ai_min_size")
+    def _keep_max_size_at_or_above_min(self, event):
+        if self.ai_max_size < event.new:
+            self.ai_max_size = event.new
+
+    @observe("ai_max_size")
+    def _keep_min_size_at_or_below_max(self, event):
+        if self.ai_min_size > event.new:
+            self.ai_min_size = event.new
+
+    # Detection quality: parameters that affect SAM detection, clipping
+    # skips, and rim tracing results (snapshotted on the GUI thread when a
+    # job starts).
+    ai_normalize_low_percentile = Range(
+        *AI_NORMALIZE_LOW_BOUNDS,
+        AI_NORMALIZE_LOW_PERCENTILE,
+        desc="Low percentile bound for SAM input contrast stretch",
+    )
+    ai_normalize_high_percentile = Range(
+        *AI_NORMALIZE_HIGH_BOUNDS,
+        AI_NORMALIZE_HIGH_PERCENTILE,
+        desc="High percentile bound for SAM input contrast stretch",
+    )
+    ai_detect_grid_target_points = Range(
+        *AI_DETECT_GRID_POINTS_BOUNDS,
+        AI_DETECT_GRID_TARGET_POINTS,
+        desc="Target prompt count for Detect-all grid sweep",
+    )
+    ai_detect_min_mask_area_px = Range(
+        *AI_DETECT_MIN_MASK_AREA_BOUNDS_PX,
+        AI_DETECT_MIN_MASK_AREA_PX,
+        desc="Minimum mask area (px) accepted by Detect-all",
+    )
+    ai_detect_max_mask_area_fraction = Range(
+        *AI_DETECT_MAX_MASK_AREA_FRACTION_BOUNDS,
+        AI_DETECT_MAX_MASK_AREA_FRACTION,
+        desc="Maximum fraction of the frame area a Detect-all mask may cover",
+    )
+    rim_gap_seconds = Range(
+        *RIM_GAP_SECONDS_BOUNDS,
+        RIM_GAP_SECONDS,
+        desc="Capture gap (s) that widens the rim tracer search window",
+    )
+    rim_gap_search_px = Range(
+        *RIM_GAP_SEARCH_BOUNDS_PX,
+        RIM_GAP_SEARCH_PX,
+        desc="Widened rim search window (px) after a long gap or drawn shape",
+    )
+    # Odd-only centred window: an even input is rounded up to the next odd
+    # integer (within 1..21) by _OddRange so the median stays centred.
+    rim_smooth_frames = _OddRange(
+        *RIM_SMOOTH_FRAMES_BOUNDS,
+        RIM_SMOOTH_FRAMES,
+        desc="Odd frame count for the rim tracer temporal median",
+    )
+    clip_saturated_fraction = Range(
+        *CLIP_SATURATED_FRACTION_BOUNDS,
+        CLIP_SATURATED_FRACTION,
+        desc="Minimum saturated pixel fraction in a seed window to skip a droplet",
+    )
+    clip_neighborhood_half_px = Range(
+        *CLIP_NEIGHBORHOOD_HALF_BOUNDS_PX,
+        CLIP_NEIGHBORHOOD_HALF_PX,
+        desc="Half-width (px) of the saturation inspection window around a seed",
+    )
+
+    # Performance (advanced): encoder work width, cache sizing, and worker
+    # concurrency. Applied on the next detection, tracking, or batch run.
+    ai_encode_work_width_px = Range(
+        *AI_ENCODE_WORK_WIDTH_BOUNDS_PX,
+        AI_ENCODE_WORK_WIDTH_PX,
+        desc="Width (px) frames are downscaled to before SAM encoding",
+    )
+    ai_cache_size = Range(
+        *AI_CACHE_SIZE_BOUNDS,
+        AI_CACHE_SIZE,
+        desc="Number of frame embeddings kept in the SAM cache",
+    )
+    ai_decode_max_workers = Range(
+        *AI_DECODE_MAX_WORKERS_BOUNDS,
+        AI_DECODE_MAX_WORKERS,
+        desc="Maximum concurrent SAM decoder threads",
+    )
+    roi_batch_protocol_workers = Range(
+        *ROI_BATCH_PROTOCOL_WORKERS_BOUNDS,
+        ROI_BATCH_PROTOCOL_WORKERS,
+        desc="Maximum concurrent ROI batch images while a protocol is running",
+    )
+
 
 def migrate_legacy_preferences(preferences):
     """Copy the settings the fluorescence plugin used to own into this
@@ -204,9 +416,180 @@ class ImageViewerPreferencesPane(PreferencesPane):
         style_sheet=preferences_group_style_sheet,
     )
 
+    analysis_defaults_group = VGroup(
+        create_item_label_group(
+            "ai_significance",
+            label_text="AI significance",
+            editor=_int_spinner(AI_SIGNIFICANCE_BOUNDS),
+        ),
+        create_item_label_group(
+            "ai_min_size",
+            label_text="AI min size (px)",
+            editor=RangeEditor(
+                low=0,
+                high_name="ai_max_size",
+                mode="spinner",
+                auto_set=True,
+            ),
+        ),
+        create_item_label_group(
+            "ai_max_size",
+            label_text="AI max size (px)",
+            editor=RangeEditor(
+                low_name="ai_min_size",
+                high=AI_SIZE_FILTER_CEILING_PX,
+                mode="spinner",
+                auto_set=True,
+            ),
+        ),
+        create_item_label_group(
+            "ai_drift_interval",
+            label_text="AI drift interval (frames)",
+            editor=_int_spinner(AI_DRIFT_CHECK_INTERVAL_BOUNDS),
+        ),
+        create_item_label_group(
+            "rim_width_px",
+            label_text="Rim width (px)",
+            editor=_int_spinner(RIM_WIDTH_BOUNDS_PX),
+        ),
+        create_item_label_group(
+            "rim_search_px",
+            label_text="Rim search (px)",
+            editor=_int_spinner(RIM_SEARCH_BOUNDS_PX),
+        ),
+        create_item_label_group(
+            "ring_gap_px",
+            label_text="Background ring gap (px)",
+            editor=_int_spinner(RING_GAP_BOUNDS_PX),
+        ),
+        create_item_label_group(
+            "ring_thickness_px",
+            label_text="Background ring width (px)",
+            editor=_int_spinner(RING_THICKNESS_BOUNDS_PX),
+        ),
+        create_item_label_group(
+            "rolling_ball_radius_px",
+            label_text="Rolling-ball radius (px)",
+            editor=_int_spinner(ROLLING_BALL_RADIUS_BOUNDS_PX),
+        ),
+        label="Analysis Defaults",
+        show_border=True,
+        style_sheet=preferences_group_style_sheet,
+    )
+
+    detection_quality_group = VGroup(
+        create_item_label_group(
+            "ai_normalize_low_percentile",
+            label_text="AI contrast low percentile",
+            editor=DoubleSpinBoxEditor(
+                low=AI_NORMALIZE_LOW_BOUNDS[0],
+                high=AI_NORMALIZE_LOW_BOUNDS[1],
+                decimals=1,
+                step=0.5,
+            ),
+        ),
+        create_item_label_group(
+            "ai_normalize_high_percentile",
+            label_text="AI contrast high percentile",
+            editor=DoubleSpinBoxEditor(
+                low=AI_NORMALIZE_HIGH_BOUNDS[0],
+                high=AI_NORMALIZE_HIGH_BOUNDS[1],
+                decimals=1,
+                step=0.5,
+            ),
+        ),
+        create_item_label_group(
+            "ai_detect_grid_target_points",
+            label_text="Detect-all grid points",
+            editor=_int_spinner(AI_DETECT_GRID_POINTS_BOUNDS),
+        ),
+        create_item_label_group(
+            "ai_detect_min_mask_area_px",
+            label_text="Detect-all min mask area (px)",
+            editor=_int_spinner(AI_DETECT_MIN_MASK_AREA_BOUNDS_PX),
+        ),
+        create_item_label_group(
+            "ai_detect_max_mask_area_fraction",
+            label_text="Detect-all max mask fraction",
+            editor=DoubleSpinBoxEditor(
+                low=AI_DETECT_MAX_MASK_AREA_FRACTION_BOUNDS[0],
+                high=AI_DETECT_MAX_MASK_AREA_FRACTION_BOUNDS[1],
+                decimals=2,
+                step=0.05,
+            ),
+        ),
+        create_item_label_group(
+            "rim_gap_seconds",
+            label_text="Rim gap trigger (s)",
+            editor=_int_spinner(RIM_GAP_SECONDS_BOUNDS),
+        ),
+        create_item_label_group(
+            "rim_gap_search_px",
+            label_text="Rim gap search (px)",
+            editor=_int_spinner(RIM_GAP_SEARCH_BOUNDS_PX),
+        ),
+        create_item_label_group(
+            "rim_smooth_frames",
+            label_text="Rim smoothing frames (odd)",
+            editor=SteppedSpinEditor(
+                low=RIM_SMOOTH_FRAMES_BOUNDS[0],
+                high=RIM_SMOOTH_FRAMES_BOUNDS[1],
+                step=2,
+            ),
+        ),
+        create_item_label_group(
+            "clip_saturated_fraction",
+            label_text="Saturated fraction to skip a droplet",
+            editor=DoubleSpinBoxEditor(
+                low=CLIP_SATURATED_FRACTION_BOUNDS[0],
+                high=CLIP_SATURATED_FRACTION_BOUNDS[1],
+                decimals=2,
+                step=0.01,
+            ),
+        ),
+        create_item_label_group(
+            "clip_neighborhood_half_px",
+            label_text="Saturation window half-width (px)",
+            editor=_int_spinner(CLIP_NEIGHBORHOOD_HALF_BOUNDS_PX),
+        ),
+        label="Detection Quality",
+        show_border=True,
+        style_sheet=preferences_group_style_sheet,
+    )
+
+    performance_group = VGroup(
+        Label("Changes apply to the next detection or tracking run."),
+        create_item_label_group(
+            "ai_encode_work_width_px",
+            label_text="AI working width (px)",
+            editor=_int_spinner(AI_ENCODE_WORK_WIDTH_BOUNDS_PX),
+        ),
+        create_item_label_group(
+            "ai_cache_size",
+            label_text="Embedding cache frames",
+            editor=_int_spinner(AI_CACHE_SIZE_BOUNDS),
+        ),
+        create_item_label_group(
+            "ai_decode_max_workers",
+            label_text="AI decode threads",
+            editor=_int_spinner(AI_DECODE_MAX_WORKERS_BOUNDS),
+        ),
+        create_item_label_group(
+            "roi_batch_protocol_workers",
+            label_text="Protocol-run batch workers",
+            editor=_int_spinner(ROI_BATCH_PROTOCOL_WORKERS_BOUNDS),
+        ),
+        label="Performance (Advanced)",
+        show_border=True,
+        style_sheet=preferences_group_style_sheet,
+    )
+
     view = View(
         experiments_group,
         ai_group,
+        analysis_defaults_group,
+        detection_quality_group,
+        performance_group,
         Item("_"),  # Separator to space this out from further contributions.
         resizable=True,
     )

@@ -319,9 +319,15 @@ class ImageViewerDockPane(TraitsDockPane):
         return context
 
     def destroy(self):
+        for timer in (self._poll_timer, self._play_timer, self._drain_timer):
+            if timer is not None:
+                timer.stop()
+
         media_capture_event_model.observe(
             self._on_media_captured, "captured", remove=True
         )
+        self.ai_controller.shutdown()
+        self.analysis_controller.shutdown()
         self.controller.close_metadata_window()
         self.experiment_notes_controller.flush_notes(force=True)
         self.image_notes_controller.flush_notes(force=True)

@@ -40,6 +40,8 @@ from traits.api import (
 
 # Local imports.
 from .consts import (
+    AI_CACHE_SIZE,
+    AI_DECODE_MAX_WORKERS,
     AI_DETECT_GRID_TARGET_POINTS,
     AI_DETECT_MAX_MASK_AREA_FRACTION,
     AI_DETECT_MIN_MASK_AREA_PX,
@@ -372,7 +374,7 @@ class OsamSession(HasTraits):
     #: which osam model this session wraps.
     _model_name = Str()
     #: how many image embeddings to keep before evicting the oldest.
-    cache_size = Int(8)
+    cache_size = Int(AI_CACHE_SIZE)
     _model = Instance(object)
     _embedding_cache = Instance(collections.deque)
     _lock = Instance(object)
@@ -382,6 +384,11 @@ class OsamSession(HasTraits):
 
     def __lock_default(self):
         return threading.Lock()
+
+    def clear_cache(self):
+        """Drop cached image embeddings to reclaim memory."""
+        with self._lock:
+            self._embedding_cache.clear()
 
     def ensure_model(self):
         with self._lock:
@@ -458,7 +465,7 @@ class SamRefiner(HasTraits):
     work_width = Int(AI_ENCODE_WORK_WIDTH_PX)
     #: how many prepared (downscaled-image, scale) entries to keep before
     #: evicting the oldest.
-    work_cache_size = Int(8)
+    work_cache_size = Int(AI_CACHE_SIZE)
     _session = Instance(OsamSession)
     _lock = Instance(object)
     #: image_id -> (work_rgb, scale); keyed cache instead of mutable
@@ -466,13 +473,20 @@ class SamRefiner(HasTraits):
     _work_cache = Instance(collections.OrderedDict)
 
     def __session_default(self):
-        return OsamSession(_model_name=self.model_name)
+        return OsamSession(_model_name=self.model_name, cache_size=self.work_cache_size)
 
     def __lock_default(self):
         return threading.Lock()
 
     def __work_cache_default(self):
         return collections.OrderedDict()
+
+    def clear_cache(self):
+        """Drop cached downscaled images and embeddings."""
+        with self._lock:
+            self._work_cache.clear()
+
+        self._session.clear_cache()
 
     def traits_init(self):
         if not sam_available():
@@ -483,6 +497,10 @@ class SamRefiner(HasTraits):
         sub-second."""
         with self._lock:
             cached = self._work_cache.get(image_id)
+
+            if cached is not None:
+                self._work_cache.move_to_end(image_id)
+
         if cached is None:
             h, w = gray_u8.shape
             if w > self.work_width:
@@ -498,6 +516,7 @@ class SamRefiner(HasTraits):
             cached = (to_rgb(work), scale)
             with self._lock:
                 self._work_cache[image_id] = cached
+                self._work_cache.move_to_end(image_id)
                 while len(self._work_cache) > self.work_cache_size:
                     self._work_cache.popitem(last=False)
         self._session.ensure_embedding(cached[0], image_id)
@@ -505,7 +524,10 @@ class SamRefiner(HasTraits):
     def segment_point(self, image_id, x_full, y_full):
         with self._lock:
             cached = self._work_cache.get(image_id)
-        assert cached is not None, "call prepare() first"
+
+        if cached is None:
+            raise RuntimeError("call prepare() first")
+
         work_rgb, scale = cached
         response = self._session.run(
             image=work_rgb,
@@ -529,17 +551,24 @@ class SamRefiner(HasTraits):
         image_shape,
         target_points=AI_DETECT_GRID_TARGET_POINTS,
         progress_cb=None,
+        cancel=None,
+        min_mask_area_px=AI_DETECT_MIN_MASK_AREA_PX,
+        max_mask_area_fraction=AI_DETECT_MAX_MASK_AREA_FRACTION,
+        max_workers=AI_DECODE_MAX_WORKERS,
     ):
         """Detect-everything sweep: prompt the decoder on a point grid
         spanning the whole frame against the one cached embedding. Every
         point is decoded -- an earlier covered-point skip was measured to
         silently drop droplets overlapped by a neighbor's mask -- but the
-        decodes are independent, so they run in a thread pool (~2x).
+        decodes are independent, so they run in a bounded thread pool.
         Returns (detection, prompt_point, votes) triples with votes=1 each;
         duplicate-mask merging in suppress_with_votes sums them into the
         significance count. Degenerate masks (background grabs, specks) are
-        dropped. Call prepare() first."""
+        dropped immediately so they do not accumulate in RAM. Call
+        prepare() first."""
         h, w = image_shape
+        frame_area = w * h
+        max_area = max_mask_area_fraction * frame_area
         nx = max(2, int(round(np.sqrt(target_points * w / max(h, 1)))))
         ny = max(2, int(round(target_points / nx)))
         points = [
@@ -553,31 +582,47 @@ class SamRefiner(HasTraits):
 
         def decode(point):
             nonlocal done
+
+            if cancel is not None and cancel.is_set():
+                return None
+
             detection = self.segment_point(image_id, point[0], point[1])
+
             with done_lock:
                 done += 1
-                if progress_cb is not None:
+
+                if progress_cb is not None and (cancel is None or not cancel.is_set()):
                     progress_cb(done, len(points))
+
+            if detection is None:
+                return None
+
+            # Reject background grabs and specks immediately so full-res
+            # rejected masks are freed before other grid points finish.
+            area = int(np.count_nonzero(detection.mask))
+
+            if not (min_mask_area_px <= area <= max_area):
+                return None
+
             return detection
 
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            detections = list(pool.map(decode, points))
-
-        frame_area = w * h
         results = []
-        for point, detection in zip(points, detections):
-            if detection is None:
-                continue
-            area = int(np.count_nonzero(detection.mask))
-            # Reject background grabs and specks. Generous bounds: real
-            # droplets are far inside them, whole-image masks far outside.
-            if not (
-                AI_DETECT_MIN_MASK_AREA_PX
-                <= area
-                <= AI_DETECT_MAX_MASK_AREA_FRACTION * frame_area
-            ):
-                continue
-            results.append((detection, [point[0], point[1]], 1))
+
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = [(point, pool.submit(decode, point)) for point in points]
+
+            for point, future in futures:
+                if cancel is not None and cancel.is_set():
+                    for _point, pending in futures:
+                        pending.cancel()
+
+                    return []
+
+                detection = future.result()
+
+                if detection is not None:
+                    results.append((detection, [point[0], point[1]], 1))
+
         return results
 
     @staticmethod

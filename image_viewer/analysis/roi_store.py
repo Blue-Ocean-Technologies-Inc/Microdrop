@@ -17,6 +17,8 @@ export. Qt-free, pure file IO."""
 import csv
 import json
 import math
+import os
+import tempfile
 from pathlib import Path
 
 # Local imports.
@@ -246,17 +248,75 @@ def analysis_directory(experiment_directory) -> Path:
     return directory
 
 
-def save_session(experiment_directory, session):
-    payload = {
+def _atomic_write_text(path, text, encoding=None):
+    """Write ``text`` to a sibling temp file and atomically replace
+    ``path`` so a crash or concurrent reader never sees a truncated
+    file."""
+    path = Path(path)
+    tmp_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding=encoding,
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            handle.write(text)
+
+        os.replace(tmp_path, path)
+    except Exception:
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+        raise
+
+
+def _detach_value(value):
+    """Recursively copy nested containers (including Traits list/dict
+    wrappers) into plain Python objects so later GUI edits cannot mutate
+    a snapshot handed to the background writer."""
+    if isinstance(value, dict):
+        return {key: _detach_value(item) for key, item in value.items()}
+
+    if isinstance(value, list):
+        return [_detach_value(item) for item in value]
+
+    if isinstance(value, tuple):
+        return tuple(_detach_value(item) for item in value)
+
+    return value
+
+
+def session_payload(session):
+    """Plain-Python JSON-ready snapshot of ``session`` (safe to hand to
+    an off-GUI writer thread without touching Traits objects off-thread)."""
+    return {
         "version": 2,
         "plot_stat": session.plot_stat,
         "heater_log_dir": session.heater_log_dir,
-        "figure": {name: getattr(session.figure, name) for name in _FIGURE_FIELDS},
-        "scale": {name: getattr(session.scale, name) for name in _SCALE_FIELDS},
-        "ring": {name: getattr(session.ring, name) for name in _RING_FIELDS},
-        "ball": {name: getattr(session.ball, name) for name in _BALL_FIELDS},
+        "figure": {
+            name: _detach_value(getattr(session.figure, name))
+            for name in _FIGURE_FIELDS
+        },
+        "scale": {
+            name: _detach_value(getattr(session.scale, name)) for name in _SCALE_FIELDS
+        },
+        "ring": {
+            name: _detach_value(getattr(session.ring, name)) for name in _RING_FIELDS
+        },
+        "ball": {
+            name: _detach_value(getattr(session.ball, name)) for name in _BALL_FIELDS
+        },
         "perspective": {
-            name: getattr(session.perspective, name) for name in _PERSPECTIVE_FIELDS
+            name: _detach_value(getattr(session.perspective, name))
+            for name in _PERSPECTIVE_FIELDS
         },
         "excluded_images": list(session.excluded_images),
         "area_fit_excluded_images": list(session.area_fit_excluded_images),
@@ -294,8 +354,16 @@ def save_session(experiment_directory, session):
             for point in session.custom_points
         ],
     }
+
+
+def write_session_payload(experiment_directory, payload):
+    """Serialize and atomically write a ``session_payload`` snapshot."""
     path = analysis_directory(experiment_directory) / ROI_CONFIG_FILENAME
-    path.write_text(json.dumps(payload, indent=2))
+    _atomic_write_text(path, json.dumps(payload, indent=2))
+
+
+def save_session(experiment_directory, session):
+    write_session_payload(experiment_directory, session_payload(session))
 
 
 def save_roi_styles(experiment_directory, rois):
@@ -416,22 +484,60 @@ def _roi_from(entry):
     )
 
 
-def load_session(experiment_directory) -> AnalysisSession:
+def _default_ring(defaults):
+    """BackgroundRing seeded from ``defaults`` (or factory constants)."""
+    if not defaults:
+        return BackgroundRing()
+
+    return BackgroundRing(
+        **{
+            field: defaults[key]
+            for field, key in (
+                ("gap_px", "ring_gap_px"),
+                ("thickness_px", "ring_thickness_px"),
+            )
+            if key in defaults
+        }
+    )
+
+
+def _default_ball(defaults):
+    """RollingBall seeded from ``defaults`` (or factory constants)."""
+    if not defaults or "rolling_ball_radius_px" not in defaults:
+        return RollingBall()
+
+    return RollingBall(radius_px=defaults["rolling_ball_radius_px"])
+
+
+def _empty_session(experiment_directory, defaults=None):
+    return AnalysisSession(
+        directory=str(experiment_directory),
+        ring=_default_ring(defaults),
+        ball=_default_ball(defaults),
+    )
+
+
+def load_session(experiment_directory, defaults=None):
     """The experiment's saved analysis session; empty (with defaults)
     when absent or unreadable. Accepts the v1 format (a bare ROI list,
-    no styles/figure) with defaults filling the rest. One bad ROI entry
-    or an invalid plot_stat/figure value is skipped/defaulted in place
-    rather than discarding every other ROI already parsed."""
-    session = AnalysisSession(directory=str(experiment_directory))
+    no styles/figure) with defaults filling the rest. Optional
+    ``defaults`` seeds ring/rolling-ball values only where the saved
+    config lacks them — any saved value wins. One bad ROI entry or an
+    invalid plot_stat/figure value is skipped/defaulted in place rather
+    than discarding every other ROI already parsed."""
+    session = _empty_session(experiment_directory, defaults)
     path = Path(experiment_directory) / ANALYSIS_DIR_NAME / ROI_CONFIG_FILENAME
+
     if not path.is_file():
         return session
+
     try:
         payload = json.loads(path.read_text())
         entries = payload if isinstance(payload, list) else payload["rois"]
     except Exception as error:
         logger.warning(f"Could not load ROI config {path}: {error}")
-        return AnalysisSession(directory=str(experiment_directory))
+
+        return _empty_session(experiment_directory, defaults)
 
     rois = []
     for entry in entries:
@@ -555,24 +661,27 @@ def load_session(experiment_directory) -> AnalysisSession:
         except Exception as error:
             logger.warning(f"Ignoring invalid scale settings in {path}: {error}")
         try:
-            ring = BackgroundRing()
+            ring = _default_ring(defaults)
+            stored_ring = payload.get("ring", {})
             ring.trait_set(
                 **{
-                    name: payload.get("ring", {})[name]
+                    name: stored_ring[name]
                     for name in _RING_FIELDS
-                    if name in payload.get("ring", {})
+                    if name in stored_ring
                 }
             )
             session.ring = ring
         except Exception as error:
             logger.warning(f"Ignoring invalid ring settings in {path}: {error}")
+
         try:
-            ball = RollingBall()
+            ball = _default_ball(defaults)
+            stored_ball = payload.get("ball", {})
             ball.trait_set(
                 **{
-                    name: payload.get("ball", {})[name]
+                    name: stored_ball[name]
                     for name in _BALL_FIELDS
-                    if name in payload.get("ball", {})
+                    if name in stored_ball
                 }
             )
             session.ball = ball
@@ -644,7 +753,7 @@ def save_roi_stats(experiment_directory, stats):
     lines.append("  ]")
     lines.append("}")
     path = analysis_directory(experiment_directory) / ROI_STATS_FILENAME
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _atomic_write_text(path, "\n".join(lines) + "\n", encoding="utf-8")
 
 
 def _stats_key(entry):
