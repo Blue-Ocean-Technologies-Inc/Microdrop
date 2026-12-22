@@ -117,8 +117,8 @@ class ImageViewerController(Controller):
     #: handlers before they change ``selected_burst``.
     _pending_show = Any(None)
 
-    #: One-shot "what to show" hint consumed by ``_image_group_selected``
-    #: when a filter change triggers an Image Group fallback or recovery.
+    #: One-shot "what to show" hint consumed by ``_subdirectory_selected``
+    #: when a filter change switches the selected subdirectory.
     _pending_group_show = Any(None)
 
     #: Keeps the contributed filter selection (e.g. Wavelength) across
@@ -475,11 +475,11 @@ class ImageViewerController(Controller):
         self._jump_to_burst(group_index + 1, show)
 
     # ------------------------------------------------------------------ #
-    # Image Group dropdown                                                 #
+    # Subdirectory dropdown                                            #
     # ------------------------------------------------------------------ #
-    @observe("model:selected_image_group")
-    def _image_group_selected(self, event):
-        """Image Group picked: list its Capture Sessions, staying on the
+    @observe("model:selected_subdirectory")
+    def _subdirectory_selected(self, event):
+        """List the selected subdirectory's Capture Sessions, staying on the
         same session when the group has one, else landing on the newest
         session's newest image (or keeping the displayed image when a
         filter change triggered the group move)."""
@@ -500,18 +500,18 @@ class ImageViewerController(Controller):
             self._jump_to_burst(-1, show or "last")
 
     def _pick_image_group(self):
-        """Keep the selected Image Group while it exists; otherwise "All"
+        """Keep the selected subdirectory while it exists, or pick "All"
         ('' when nothing is discovered)."""
-        names = self.model.image_group_names
+        names = self.model.subdirectory_names
 
-        if self.model.selected_image_group in names:
-            return self.model.selected_image_group
+        if self.model.selected_subdirectory in names:
+            return self.model.selected_subdirectory
 
         return IMAGE_GROUP_ALL if names else ""
 
     @contextmanager
     def _keeping_filter_selection(self, keep_selection):
-        """Hand ``keep_selection`` to the group observer for the block."""
+        """Hand ``keep_selection`` to the subdirectory observer for the block."""
         previous = self._keep_filter_selection
         self._keep_filter_selection = keep_selection
 
@@ -526,19 +526,20 @@ class ImageViewerController(Controller):
         "model:image_metadata_filter"
     )
     def _image_filters_changed(self, event):
-        """File types, image name or metadata filter changed: the Image
-        Group falls back to "All" when none of its images is left, the
-        session to the newest when none of its are, and the displayed image
-        stays selected when it survives, else falls to the first shown."""
+        """Keep the selection after a filter change when its images survive.
+
+        Fall back to "All" for an empty subdirectory, the newest session
+        for an empty session, or the first shown image if needed.
+        """
         group = self._pick_image_group()
         keep_filter = event.name in ("image_name_filter", "image_metadata_filter")
 
-        if group != self.model.selected_image_group:
+        if group != self.model.selected_subdirectory:
             self._pending_group_show = "keep"
 
             try:
                 with self._keeping_filter_selection(keep_filter):
-                    self.model.selected_image_group = group
+                    self.model.selected_subdirectory = group
             finally:
                 self._pending_group_show = None
 
@@ -913,7 +914,7 @@ class ImageViewerController(Controller):
 
     def show_image(self, path):
         """Show the image at ``path`` as picking it in the lists would: in
-        its Capture Session, under the selected Image Group when that holds
+        its Capture Session, under the selected subdirectory when that holds
         it (else "All"), with the filter cleared if it hides the image, and
         its file type ticked. An image the browsed folder does not hold, or
         not yet, shows alone."""
@@ -944,15 +945,15 @@ class ImageViewerController(Controller):
         group = next(
             (
                 name
-                for name in (model.selected_image_group, IMAGE_GROUP_ALL)
+                for name in (model.selected_subdirectory, IMAGE_GROUP_ALL)
                 if any(path in paths for _name, paths in model.image_group_bursts(name))
             ),
             None,
         )
 
         if group is not None:
-            if group != model.selected_image_group:
-                model.selected_image_group = group
+            if group != model.selected_subdirectory:
+                model.selected_subdirectory = group
 
             if not model.visible_of([path]):
                 model.selected_filter = IMAGE_FILTER_ALL
@@ -1070,9 +1071,9 @@ class ImageViewerController(Controller):
         if keep_filter and self.model.selected_filter != IMAGE_FILTER_ALL:
             keep_filter = self._discovered_filter_exists(group)
 
-        if group != self.model.selected_image_group:
+        if group != self.model.selected_subdirectory:
             with self._keeping_filter_selection(keep_filter):
-                self.model.selected_image_group = group
+                self.model.selected_subdirectory = group
         else:
             self.model.bursts = self.model.image_group_bursts(group)
             self._refresh_filter_names(keep_selection=keep_filter)

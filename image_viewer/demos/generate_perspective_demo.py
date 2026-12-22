@@ -19,7 +19,7 @@ ROI size fits them all, and the rates read out cleanly.
 
 Layout written (the capture chain's): two capture sessions under
 ``<root>/<name>/captures/``, each with 16-bit raws in ``16bit_raw/`` and
-8-bit display copies beside them, so the Image Group dropdown offers
+8-bit display copies beside them, so the Subdirectory dropdown offers
 All / None / 16bit_raw.
 
     pixi run python -m image_viewer.demos.generate_perspective_demo

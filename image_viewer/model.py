@@ -71,7 +71,7 @@ from .tags_model import ExperimentTagsModel
 #: The image filter's no-filter choice.
 IMAGE_FILTER_ALL = "All"
 
-#: The Image Group dropdown's every-group choice (the default).
+#: The Subdirectory selector's every-group choice (the default).
 IMAGE_GROUP_ALL = "All"
 
 #: The capture-session dropdown's no-filter choice (spans every session).
@@ -324,12 +324,14 @@ class ImageViewerModel(HasTraits):
         ),
     )
 
-    #: Image Group dropdown choices ("All", then "None", then the type
-    #: subfolders) and its selection.
-    image_group_names = Property(List(Str), observe="visible_image_groups")
-    selected_image_group = Str()
+    #: Subdirectory choices ("All", then "None", then the type
+    #: subfolders).
+    subdirectory_names = Property(List(Str), observe="visible_image_groups")
 
-    #: The selected Image Group's Capture Sessions ("bursts"):
+    #: The current Subdirectory selection.
+    selected_subdirectory = Str()
+
+    #: The selected subdirectory's Capture Sessions ("bursts"):
     #: ``[(burst_name, [paths...]), ...]``, oldest first. The VISIBLE image
     #: list below is the selected burst's paths through the image filter.
     bursts = List()
@@ -697,7 +699,7 @@ class ImageViewerModel(HasTraits):
     def _get_max_burst_number(self):
         return max(len(self.burst_names), 1)
 
-    def _get_image_group_names(self):
+    def _get_subdirectory_names(self):
         names = sorted(
             self.visible_image_groups, key=lambda name: (name != NO_IMAGE_GROUP, name)
         )

@@ -231,7 +231,7 @@ def test_image_name_and_metadata_combine_with_type_and_depth_and_preserve_select
     )
     controller, model = _viewer_over(monkeypatch, captures)
 
-    model.selected_image_group = IMAGE_GROUP_ALL
+    model.selected_subdirectory = IMAGE_GROUP_ALL
     model.selected_burst = "Run_a"
     model.current_path = str(cy5_16)
 
@@ -290,7 +290,7 @@ def test_image_name_and_metadata_combine_with_type_and_depth_and_preserve_select
     controller.rescan()
 
     assert model.paths == []
-    assert model.image_group_names == []
+    assert model.subdirectory_names == []
 
 
 def test_rescan_refreshes_updated_metadata_and_show_image_clears_hiding_filters(
@@ -1021,7 +1021,7 @@ def test_search_preserves_contributed_filter_across_transient_no_matches(
     controller.image_filters_source = lambda: [wavelength_filter]
     controller.rescan()
 
-    model.selected_image_group = IMAGE_GROUP_ALL
+    model.selected_subdirectory = IMAGE_GROUP_ALL
     model.selected_filter = "Blue"
 
     assert model.paths == [blue_16]
@@ -1051,14 +1051,14 @@ def test_search_preserves_contributed_filter_across_transient_no_matches(
     assert model.selected_filter == "Blue"
     assert model.paths == [blue_16]
 
-    # Deliberate non-search change (switching Image Group) still resets.
-    model.selected_image_group = "display"
+    # Deliberate non-search change (switching subdirectories) still resets.
+    model.selected_subdirectory = "display"
 
     assert model.selected_filter == IMAGE_FILTER_ALL
     assert model.paths == [green_8]
 
     # Deliberate non-search change (hiding file types) still resets.
-    model.selected_image_group = IMAGE_GROUP_ALL
+    model.selected_subdirectory = IMAGE_GROUP_ALL
     model.selected_filter = "Blue"
     model.shown_file_types = [FILE_TYPE_PNG_8_BIT]
 
@@ -1083,7 +1083,7 @@ def test_rescan_during_search_preserves_contributed_filter(monkeypatch, tmp_path
     controller._capture_folders.full_walk_interval_s = 0.0
     controller.rescan()
 
-    model.selected_image_group = "16bit_raw"
+    model.selected_subdirectory = "16bit_raw"
     model.selected_filter = "Blue"
     model.image_name_filter = "Green"
 
@@ -1094,7 +1094,7 @@ def test_rescan_during_search_preserves_contributed_filter(monkeypatch, tmp_path
     green_04.unlink()
     controller.rescan()
 
-    assert model.selected_image_group == "16bit_raw"
+    assert model.selected_subdirectory == "16bit_raw"
     assert model.selected_filter == "Blue"
 
     # A rescan that drops the selected group moves it without losing Blue.
@@ -1104,7 +1104,7 @@ def test_rescan_during_search_preserves_contributed_filter(monkeypatch, tmp_path
     raw.rmdir()
     controller.rescan()
 
-    assert model.selected_image_group == IMAGE_GROUP_ALL
+    assert model.selected_subdirectory == IMAGE_GROUP_ALL
     assert model.selected_filter == "Blue"
     assert controller._keep_filter_selection is False
 
@@ -1136,11 +1136,11 @@ def test_rescan_during_search_resets_deleted_contributed_filter(
     controller._capture_folders.full_walk_interval_s = 0.0
     controller.rescan()
 
-    model.selected_image_group = "16bit_raw"
+    model.selected_subdirectory = "16bit_raw"
     model.selected_filter = "Blue"
     model.image_name_filter = " Green "
 
-    assert model.selected_image_group == "16bit_raw"
+    assert model.selected_subdirectory == "16bit_raw"
     assert model.selected_filter == "Blue"
     assert model.paths == []
 
@@ -1153,7 +1153,7 @@ def test_rescan_during_search_resets_deleted_contributed_filter(
     controller.rescan()
 
     assert model.image_name_filter == " Green "
-    assert model.selected_image_group == (
+    assert model.selected_subdirectory == (
         "16bit_raw" if group_survives else IMAGE_GROUP_ALL
     )
     assert model.selected_filter == IMAGE_FILTER_ALL
@@ -1182,7 +1182,7 @@ def test_typing_search_with_all_group_reuses_cached_mtimes_without_restatting(
         mtime=1_200,
     )
     controller, model = _viewer_over(monkeypatch, captures)
-    model.selected_image_group = IMAGE_GROUP_ALL
+    model.selected_subdirectory = IMAGE_GROUP_ALL
     model.selected_burst = "Run_a"
 
     original_stat = Path.stat
