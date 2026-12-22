@@ -51,7 +51,17 @@ class StartMessageDialog(HasTraits):
         )
         self._dialog.setWindowModality(QtCore.Qt.WindowModality.NonModal)
         self._dialog.accepted.connect(on_ok)
+        self._dialog.rejected.connect(self._show_again)
         self._dialog.show()
+
+    def _show_again(self):
+        # Closed without the OK the run is held for. Queued: the dialog is
+        # still closing.
+        QtCore.QTimer.singleShot(0, self._reopen)
+
+    def _reopen(self):
+        if self._dialog is not None:
+            self._dialog.show()
 
     def dismiss(self):
         """Close the dialog, if it is up, without giving the OK."""

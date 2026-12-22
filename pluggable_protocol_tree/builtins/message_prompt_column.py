@@ -80,8 +80,8 @@ class MsgPromptColumnHandler(BaseColumnHandler):
     #: Where the message timings are read from.
     preferences = Instance(ProtocolPreferences)
 
-    #: Set once the operator picks Continue. One serves every row: execution
-    #: is serial, and it is cleared before each prompt.
+    #: Set once the operator picks Continue. A new one per prompt: a dialog
+    #: left open by a Resume elsewhere must not answer the next prompt.
     _wait_for_dialog_event = Instance(threading.Event, ())
 
     def _preferences_default(self):
@@ -122,7 +122,7 @@ class MsgPromptColumnHandler(BaseColumnHandler):
 
             return
 
-        self._wait_for_dialog_event.clear()
+        continued = self._wait_for_dialog_event = threading.Event()
         title = f"{moment} {row.dotted_path()}: {row.name}"
 
         def _user_prompt():
@@ -138,7 +138,7 @@ class MsgPromptColumnHandler(BaseColumnHandler):
 
             if choice == YES:
                 logger.info(f"Message prompt ({title}): operator chose Continue")
-                self._wait_for_dialog_event.set()
+                continued.set()
             else:
                 logger.info(
                     f"Message prompt ({title}): operator left the run paused "
@@ -152,7 +152,7 @@ class MsgPromptColumnHandler(BaseColumnHandler):
         else:
             GUI.invoke_later(_user_prompt)
 
-        ctx.wait(events=[self._wait_for_dialog_event, protocol.stop_event])
+        ctx.wait(events=[continued, protocol.stop_event])
 
 
 def make_message_prompt_column():
