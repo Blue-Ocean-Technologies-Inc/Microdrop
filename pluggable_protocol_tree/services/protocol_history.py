@@ -47,6 +47,7 @@ from traits.api import (
 # Microdrop package imports.
 from pluggable_protocol_tree.consts import PROTOCOL_HISTORY_MAX_ENTRIES
 from pluggable_protocol_tree.models.protocol_messages import (
+    MESSAGE_METADATA_KEYS,
     protocol_messages,
     set_protocol_messages,
 )
@@ -71,9 +72,12 @@ _ROW_IDENTITY_FIELDS = ("depth", "uuid", "type")
 
 def snapshot_protocol(manager):
     """Return the tree as a compact JSON string: the save format, its protocol
-    metadata cut down to the protocol's messages (left out when it has none)."""
+    metadata cut down to the ``MESSAGE_METADATA_KEYS`` (left out when it has
+    none)."""
     payload = manager.to_json()
-    messages = protocol_messages(payload.pop("protocol_metadata", None))
+    messages = protocol_messages(
+        payload.pop("protocol_metadata", None), MESSAGE_METADATA_KEYS
+    )
 
     if messages:
         payload["protocol_metadata"] = messages
@@ -125,10 +129,13 @@ def apply_protocol_change(manager, source, target):
     the live rows (creating those ``target`` has and the tree lost) and fires
     ``rows_changed`` once. Changed protocol messages fire it too.
     """
-    target_messages = protocol_messages(target.get("protocol_metadata"))
+    source_messages, target_messages = (
+        protocol_messages(snapshot.get("protocol_metadata"), MESSAGE_METADATA_KEYS)
+        for snapshot in (source, target)
+    )
 
-    if protocol_messages(source.get("protocol_metadata")) != target_messages:
-        set_protocol_messages(manager, target_messages)
+    if source_messages != target_messages:
+        set_protocol_messages(manager, target_messages, MESSAGE_METADATA_KEYS)
 
     live_rows = {}
 
@@ -429,6 +436,10 @@ class ProtocolHistory(HasTraits):
     #: edit event, so a multi-row action records one entry per event.
     schedule_flush = Callable()
 
+    #: Called before an edit is recorded, to add what follows from it to the
+    #: protocol in the same entry; returns whether it changed anything.
+    before_record = Callable()
+
     #: Name of the edit Undo would revert ("" when there is none).
     undo_name = Property(Str, observe="undo_manager.stack_updated")
 
@@ -530,6 +541,7 @@ class ProtocolHistory(HasTraits):
             return
 
         self._pending = False
+        self._run_before_record()
 
         try:
             snapshot = snapshot_protocol(self.manager)
@@ -556,6 +568,13 @@ class ProtocolHistory(HasTraits):
             )
         )
 
+    def _run_before_record(self):
+        if self.before_record is None or not self.before_record():
+            return
+
+        if self.protocol_state_tracker is not None:
+            self.protocol_state_tracker.on_structure_changed(self.manager)
+
     @observe("protocol_state_tracker:is_active")
     def _on_run_state_changed(self, event):
         if event.new:
@@ -563,6 +582,8 @@ class ProtocolHistory(HasTraits):
 
             return
 
+        # Edits made during the run were not recorded as they came.
+        self._run_before_record()
         self._pending = False
         self._pending_name = ""
         self._action_depth = 0

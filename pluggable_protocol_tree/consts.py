@@ -121,6 +121,11 @@ MESSAGE_AFTER_GROUP = "After the group"
 PROTOCOL_START_MESSAGE_KEY = "protocol_start_message"
 PROTOCOL_END_MESSAGE_KEY = "protocol_end_message"
 
+# protocol_metadata keys of the timing preference in force when the protocol
+# got its first step message and its first group message.
+STEP_MESSAGE_TIMING_KEY = "step_message_timing"
+GROUP_MESSAGE_TIMING_KEY = "group_message_timing"
+
 # Quiet period after the last protocol edit before AutoSave writes the file
 # (#966): long enough to batch a burst of edits into one write.
 PROTOCOL_AUTOSAVE_DEBOUNCE_S = 1.5

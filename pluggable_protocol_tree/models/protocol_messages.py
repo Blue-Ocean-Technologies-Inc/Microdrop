@@ -10,18 +10,31 @@
 
 """The protocol's own operator messages: one shown before a run's first step,
 one after the run finishes. They live in ``RowManager.protocol_metadata``, so
-they are saved with the protocol."""
+they are saved with the protocol. Beside them it records when the messages in
+its Message column were meant to show, which each computer's preferences
+decide."""
 
 # Enthought library imports.
 from traits.api import HasTraits, Str
 
 # Microdrop package imports.
 from pluggable_protocol_tree.consts import (
+    GROUP_MESSAGE_TIMING_KEY,
     PROTOCOL_END_MESSAGE_KEY,
     PROTOCOL_START_MESSAGE_KEY,
+    STEP_MESSAGE_TIMING_KEY,
 )
+from pluggable_protocol_tree.models.row import GroupRow
 
 PROTOCOL_MESSAGE_KEYS = (PROTOCOL_START_MESSAGE_KEY, PROTOCOL_END_MESSAGE_KEY)
+
+#: Everything about messages in the metadata: what an undo, the unsaved-changes
+#: tracking and a joined computer's copy cover.
+MESSAGE_METADATA_KEYS = (
+    *PROTOCOL_MESSAGE_KEYS,
+    STEP_MESSAGE_TIMING_KEY,
+    GROUP_MESSAGE_TIMING_KEY,
+)
 
 
 class ProtocolMessagesModel(HasTraits):
@@ -34,30 +47,56 @@ class ProtocolMessagesModel(HasTraits):
     end_message = Str()
 
 
-def protocol_messages(protocol_metadata):
+def protocol_messages(protocol_metadata, keys=PROTOCOL_MESSAGE_KEYS):
     """Return the ``{key: text}`` of the messages set in
-    ``protocol_metadata`` (None for no metadata)."""
+    ``protocol_metadata`` (None for no metadata); with
+    ``MESSAGE_METADATA_KEYS``, of the recorded timings too."""
     metadata = protocol_metadata or {}
 
-    return {
-        key: str(metadata[key]) for key in PROTOCOL_MESSAGE_KEYS if metadata.get(key)
-    }
+    return {key: str(metadata[key]) for key in keys if metadata.get(key)}
 
 
-def set_protocol_messages(manager, messages):
-    """Make ``messages`` (``{key: text}``; a missing or empty one is cleared)
-    the messages of ``manager``'s protocol, firing ``rows_changed`` if that
-    changes them."""
-    wanted = protocol_messages(messages)
+def set_protocol_messages(manager, messages, keys=PROTOCOL_MESSAGE_KEYS):
+    """Make ``messages`` (``{key: text}``; a missing or empty one of ``keys``
+    is cleared) the messages of ``manager``'s protocol, firing
+    ``rows_changed`` if that changes them."""
+    wanted = protocol_messages(messages, keys)
 
-    if wanted == protocol_messages(manager.protocol_metadata):
+    if wanted == protocol_messages(manager.protocol_metadata, keys):
         return
 
     # Item writes: reassigning the dict means another protocol was loaded.
-    for key in PROTOCOL_MESSAGE_KEYS:
+    for key in keys:
         if key in wanted:
             manager.protocol_metadata[key] = wanted[key]
         else:
             manager.protocol_metadata.pop(key, None)
 
     manager.rows_changed = True
+
+
+def record_message_timings(manager, step_timing, group_timing):
+    """Record when ``manager``'s step and group messages are meant to show:
+    the timing given here for a kind that has messages but no record yet. A
+    kind without messages loses its record. Return whether anything changed.
+
+    Fires nothing: this follows an edit that already did, and
+    ``rows_changed`` would reset the grid under the user's cursor."""
+    metadata = manager.protocol_metadata
+    before = protocol_messages(metadata, MESSAGE_METADATA_KEYS)
+    has_message = {True: False, False: False}
+
+    for row in manager.iter_all_rows():
+        if getattr(row, "message_prompt", ""):
+            has_message[isinstance(row, GroupRow)] = True
+
+    for is_group, key, timing in (
+        (False, STEP_MESSAGE_TIMING_KEY, step_timing),
+        (True, GROUP_MESSAGE_TIMING_KEY, group_timing),
+    ):
+        if not has_message[is_group]:
+            metadata.pop(key, None)
+        elif not metadata.get(key):
+            metadata[key] = timing
+
+    return protocol_messages(metadata, MESSAGE_METADATA_KEYS) != before

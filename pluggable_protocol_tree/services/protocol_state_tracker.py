@@ -46,7 +46,10 @@ from traits.api import Any, Bool, Dict, File, HasTraits, Instance, Str, observe
 
 # Microdrop package imports.
 from pluggable_protocol_tree.consts import PKG_name
-from pluggable_protocol_tree.models.protocol_messages import protocol_messages
+from pluggable_protocol_tree.models.protocol_messages import (
+    MESSAGE_METADATA_KEYS,
+    protocol_messages,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -103,8 +106,8 @@ class PluggableProtocolStateTracker(HasTraits):
     # on_structure_changed clears it via a full rescan once paths
     # re-align with baseline.
     structure_dirty = Bool(False)
-    #: The protocol's own messages at the baseline; they live in the protocol
-    #: metadata, which the table does not cover.
+    #: The protocol's own messages and recorded message timings at the baseline;
+    #: they live in the protocol metadata, which the table does not cover.
     baseline_messages = Dict(Str, Str)
     #: True when the protocol's messages differ from the baseline's.
     messages_dirty = Bool(False)
@@ -140,7 +143,9 @@ class PluggableProtocolStateTracker(HasTraits):
         """
         self.baseline_table = manager.table.copy()
         self.baseline_paths = frozenset(self.baseline_table.index)
-        self.baseline_messages = protocol_messages(manager.protocol_metadata)
+        self.baseline_messages = protocol_messages(
+            manager.protocol_metadata, MESSAGE_METADATA_KEYS
+        )
         self.dirty_cells = set()
         self.structure_dirty = False
         self.messages_dirty = False
@@ -204,7 +209,8 @@ class PluggableProtocolStateTracker(HasTraits):
             self.structure_dirty = True
 
         self.messages_dirty = (
-            protocol_messages(manager.protocol_metadata) != self.baseline_messages
+            protocol_messages(manager.protocol_metadata, MESSAGE_METADATA_KEYS)
+            != self.baseline_messages
         )
         self._recompute_is_modified()
 

@@ -40,16 +40,19 @@ from traits.api import Instance, Str
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import YES, confirm
 from pluggable_protocol_tree.consts import (
+    GROUP_MESSAGE_TIMING_KEY,
     MESSAGE_AFTER_GROUP,
     MESSAGE_AFTER_STEP,
     MESSAGE_BEFORE_GROUP,
     MESSAGE_BEFORE_STEP,
+    STEP_MESSAGE_TIMING_KEY,
 )
 from pluggable_protocol_tree.models.column import (
     BaseColumnHandler,
     BaseColumnModel,
     Column,
 )
+from pluggable_protocol_tree.preflight.checks import ColumnCheck, Result
 from pluggable_protocol_tree.services.preferences import ProtocolPreferences
 from pluggable_protocol_tree.views.columns.string_edit import StringEditColumnView
 
@@ -57,6 +60,10 @@ from pluggable_protocol_tree.views.columns.string_edit import StringEditColumnVi
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
+
+#: Ids of the pre-flight checks of the step and the group messages' timing.
+STEP_TIMING_CHECK = "message_timing:step"
+GROUP_TIMING_CHECK = "message_timing:group"
 
 
 class MsgPromptColumnModel(BaseColumnModel):
@@ -86,6 +93,32 @@ class MsgPromptColumnHandler(BaseColumnHandler):
 
     def _preferences_default(self):
         return ProtocolPreferences()
+
+    def preflight_checks(self, context):
+        """Warn when this computer shows the run's messages at another time
+        than the protocol was written for."""
+        return [
+            _timing_check(
+                check_id, noun, context.protocol_metadata.get(timing_key), current
+            )
+            for check_id, noun, rows, timing_key, current in (
+                (
+                    STEP_TIMING_CHECK,
+                    "step",
+                    context.run_steps(),
+                    STEP_MESSAGE_TIMING_KEY,
+                    self.preferences.step_message_timing,
+                ),
+                (
+                    GROUP_TIMING_CHECK,
+                    "group",
+                    context.groups,
+                    GROUP_MESSAGE_TIMING_KEY,
+                    self.preferences.group_message_timing,
+                ),
+            )
+            if any(row.get("message_prompt") for row in rows)
+        ]
 
     def on_pre_step(self, row, ctx):
         if self.preferences.step_message_timing == MESSAGE_BEFORE_STEP:
@@ -153,6 +186,36 @@ class MsgPromptColumnHandler(BaseColumnHandler):
             GUI.invoke_later(_user_prompt)
 
         ctx.wait(events=[continued, protocol.stop_event])
+
+
+def _timing_check(check_id, noun, intended, current):
+    """Whether the ``noun`` ("step" or "group") messages show when the
+    protocol means them to: ``intended`` against ``current``, both worded as
+    the preferences list them."""
+    if not intended or intended == current:
+        result = Result(status="pass")
+
+    else:
+        # "Before the step" -> "before"
+        meant, now = (timing.split()[0].lower() for timing in (intended, current))
+        result = Result(
+            status="warn",
+            problem=f"{noun.capitalize()} message",
+            detail=f"{meant}, not {now}",
+            tooltip=(
+                f"This protocol was written to show its {noun} messages "
+                f"{meant} the {noun}. This computer is set to show them {now} "
+                f'the {noun}. To change that, use "Show a {noun}\'s message" in '
+                f"Protocol Settings."
+            ),
+        )
+
+    return ColumnCheck(
+        id=check_id,
+        label=f"{noun.capitalize()} messages",
+        result=result,
+        category="Protocol",
+    )
 
 
 def make_message_prompt_column():

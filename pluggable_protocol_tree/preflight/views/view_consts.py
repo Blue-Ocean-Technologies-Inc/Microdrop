@@ -55,6 +55,7 @@ CHECK_GLYPHS = {
     "disabled_channels": "block",
     "unused_column": "view_column",
     "ack_wait_off": "timer_off",
+    "message_timing": "mail",
     "frequency": "tune",
     "video": "photo_camera",
     "heater": "thermostat",

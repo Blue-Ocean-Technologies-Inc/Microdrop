@@ -93,6 +93,9 @@ from pluggable_protocol_tree.services.legacy_protocol_import import (
     read_device_svg_channel_map,
     read_legacy_protocol,
 )
+from pluggable_protocol_tree.services.message_timing_recorder import (
+    MessageTimingRecorder,
+)
 from pluggable_protocol_tree.services.persistence import (
     _RESERVED_ROW_METADATA_FIELDS,
     read_valid_protocol_file,
@@ -231,6 +234,11 @@ class ProtocolTreePane(QWidget):
             protocol_state_tracker=self.protocol_state_tracker,
             schedule_flush=GUI.invoke_later,
         )
+
+        self.message_timing_recorder = MessageTimingRecorder(
+            manager=self.manager, preferences=self.preferences
+        )
+        self.protocol_history.before_record = self.message_timing_recorder.record_edit
 
         self.widget = ProtocolTreeWidget(
             self.manager, preferences=self.preferences, parent=self
