@@ -150,7 +150,7 @@ def test_browsing_a_custom_folder_hides_the_sessions(monkeypatch, tmp_path):
     _controller, model = _viewer_over(monkeypatch, tmp_path / "Photos")
 
     assert not model.has_capture_sessions
-    assert model.image_group_names == [
+    assert model.subdirectory_names == [
         IMAGE_GROUP_ALL,
         NO_IMAGE_GROUP,
         "2024/trip",
@@ -159,7 +159,7 @@ def test_browsing_a_custom_folder_hides_the_sessions(monkeypatch, tmp_path):
     assert model.burst_names == [BURST_FILTER_ALL, UNGROUPED_BURST]
     assert model.session_of(photos["hike"]) == UNGROUPED_BURST
 
-    model.selected_image_group = "2024/trip"
+    model.selected_subdirectory = "2024/trip"
 
     assert model.paths == [photos["beach"], photos["hike"]]
 
@@ -182,7 +182,7 @@ def test_switching_from_an_experiment_to_a_custom_folder(monkeypatch, tmp_path):
     photos = _photos(tmp_path / "Photos")
     controller, model = _viewer_over(monkeypatch, experiment)
 
-    model.selected_image_group = "16bit_raw"
+    model.selected_subdirectory = "16bit_raw"
     model.selected_burst = "Mix_1"
 
     assert model.has_capture_sessions
@@ -192,6 +192,6 @@ def test_switching_from_an_experiment_to_a_custom_folder(monkeypatch, tmp_path):
     controller.rescan()
 
     assert not model.has_capture_sessions
-    assert model.selected_image_group in model.image_group_names
+    assert model.selected_subdirectory in model.subdirectory_names
     assert model.selected_burst in model.burst_names
     assert model.current_path in [str(path) for path in photos.values()]

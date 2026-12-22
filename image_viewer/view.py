@@ -1174,11 +1174,11 @@ bursts_group = VGroup(
         "Combines with Folder depth, File type and Image name",
     ),
     Item(
-        "selected_image_group",
-        label="Image Group",
-        editor=HoverScrollEnumEditor(values_name="image_group_names", expand=True),
-        tooltip="Pick the Image Group: the subfolder the captures sit in "
-        "('All' spans every Image Group; 'None' holds images saved directly "
+        "selected_subdirectory",
+        label="Subdirectory",
+        editor=HoverScrollEnumEditor(values_name="subdirectory_names", expand=True),
+        tooltip="Pick the subdirectory the captures sit in "
+        "('All' spans every subdirectory; 'None' holds images saved directly "
         "into a session or the browsed folder)",
     ),
     Item(

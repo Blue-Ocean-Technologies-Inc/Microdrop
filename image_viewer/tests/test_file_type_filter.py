@@ -217,21 +217,21 @@ def test_unticking_a_type_hides_its_group_and_moves_off_its_image(
 ):
     _controller, model, paths = _viewer(monkeypatch, tmp_path)
 
-    assert model.image_group_names == [IMAGE_GROUP_ALL, "16bit_raw", "display"]
+    assert model.subdirectory_names == [IMAGE_GROUP_ALL, "16bit_raw", "display"]
     assert model.file_type_choices == [
         (FILE_TYPE_PNG_16_BIT, "PNG 16-bit (2)"),
         (FILE_TYPE_PNG_8_BIT, "PNG 8-bit (1)"),
     ]
     assert model.shown_file_types == [FILE_TYPE_PNG_16_BIT, FILE_TYPE_PNG_8_BIT]
 
-    model.selected_image_group = "16bit_raw"
+    model.selected_subdirectory = "16bit_raw"
     model.current_path = str(paths["raw_2"])
     model.shown_file_types = [FILE_TYPE_PNG_8_BIT]
 
     assert model.hidden_file_types == [FILE_TYPE_PNG_16_BIT]
     assert model.preferences.hidden_file_types == [FILE_TYPE_PNG_16_BIT]
-    assert model.image_group_names == [IMAGE_GROUP_ALL, "display"]
-    assert model.selected_image_group == IMAGE_GROUP_ALL
+    assert model.subdirectory_names == [IMAGE_GROUP_ALL, "display"]
+    assert model.selected_subdirectory == IMAGE_GROUP_ALL
     assert model.paths == [paths["display"]]
     assert model.current_path == str(paths["display"])
     assert model.experiment_filters_title == "Filter by (1 active)"
@@ -241,7 +241,7 @@ def test_unticking_a_type_hides_its_group_and_moves_off_its_image(
     model.shown_file_types = [FILE_TYPE_PNG_16_BIT, FILE_TYPE_PNG_8_BIT]
 
     assert model.hidden_file_types == []
-    assert model.image_group_names == [IMAGE_GROUP_ALL, "16bit_raw", "display"]
+    assert model.subdirectory_names == [IMAGE_GROUP_ALL, "16bit_raw", "display"]
     assert model.current_path == str(paths["display"])
 
 

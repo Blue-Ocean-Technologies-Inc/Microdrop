@@ -324,12 +324,22 @@ def test_burst_slider_drives_selection(monkeypatch, tmp_path):
     assert model.selected_burst == "Mix_1.2_a"
 
 
+def test_subdirectory_selector_label():
+    from image_viewer.view import bursts_group
+
+    selector = next(
+        item for item in bursts_group.content if item.name == "selected_subdirectory"
+    )
+
+    assert selector.label == "Subdirectory"
+
+
 def test_image_group_switch_keeps_the_session(monkeypatch, tmp_path):
     ctrl, model, paths = _viewer(monkeypatch, tmp_path)
     display = _make_raw(paths["old_blue"].parent.parent, "Blue_460_nm_1_t1.png", 1_100)
     ctrl.rescan()
-    assert model.image_group_names == ["All", "None", "16bit_raw"]
-    assert model.selected_image_group == "All"  # the default
+    assert model.subdirectory_names == ["All", "None", "16bit_raw"]
+    assert model.selected_subdirectory == "All"  # the default
 
     model.selected_burst = "Mix_1.2_a"
     assert [p.name for p in model.paths] == [
@@ -338,7 +348,7 @@ def test_image_group_switch_keeps_the_session(monkeypatch, tmp_path):
         "Green_540_nm_2_t2_raw.png",
     ]
 
-    model.selected_image_group = "None"
+    model.selected_subdirectory = "None"
     assert model.burst_names == ["All", "Mix_1.2_a"]
     assert model.selected_burst == "Mix_1.2_a"
     assert model.current_path == str(display)
