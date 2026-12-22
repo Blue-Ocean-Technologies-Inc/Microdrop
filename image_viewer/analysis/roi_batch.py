@@ -198,9 +198,20 @@ class RoiBatchRunner(HasTraits):
 
     def compute_single(self, path, effective_rois, correction):
         """Instant feedback for a freshly drawn/edited ROI on the shown
-        image: one off-thread compute, reported on the instant queue. The
-        payload carries the ``effective_rois`` and ``correction`` it was
-        dispatched with, so a superseded one can be told apart."""
+        image: one off-thread compute, reported on the instant queue."""
+        try:
+            mtime = os.stat(path).st_mtime
+        except OSError:
+            mtime = 0.0
+
+        keys = {
+            roi_id: (str(path), mtime, roi_id, kind, tuple(geometry), correction)
+            for roi_id, (kind, geometry) in effective_rois.items()
+        }
+        self._compute_single(path, effective_rois, correction, keys)
+
+    def _compute_single(self, path, effective_rois, correction, keys):
+        """Carry the caller's dispatch keys across the worker boundary."""
         results = self.instant_results
 
         def compute():
@@ -212,6 +223,7 @@ class RoiBatchRunner(HasTraits):
                         **payload,
                         "effective_rois": effective_rois,
                         "correction": correction,
+                        "cache_keys": keys,
                     },
                 )
             )

@@ -696,12 +696,40 @@ class AiRoiController(HasTraits):
 
     def _handle_result(self, kind, payload, from_rim_tracer=False):
         model = self.analysis_model
+        results = self.runner.results
+        running_trait = {
+            PICK_RESULT: "ai_pick_running",
+            DETECT_RESULT: "ai_detect_running",
+        }.get(kind)
+
+        if kind == AI_FAILED and not from_rim_tracer:
+            running_trait = {
+                "pick": "ai_pick_running",
+                "detect": "ai_detect_running",
+            }.get(payload.get("stage"))
+
+        try:
+            self._apply_result(kind, payload, from_rim_tracer)
+        finally:
+            # Synchronous result observers can launch another job.
+            if running_trait and self.runner.results is results:
+                setattr(model, running_trait, False)
+
+            if kind == TRACK_FINISHED and not (
+                self.runner.track_running or self.rim_runner.track_running
+            ):
+                model.ai_track_running = False
+
+    def _apply_result(self, kind, payload, from_rim_tracer):
+        model = self.analysis_model
+
         if kind == PICK_RESULT:
-            model.ai_pick_running = False
             candidate = payload["candidate"]
+
             if candidate is None:
                 model.progress_text = "No droplet found there"
                 return
+
             # Anchor to the launch-time frame (payload["image_id"]), not
             # viewer_model.current_path: the frame can have changed during
             # the encode (slideshow advance or user navigation) by the
@@ -716,7 +744,6 @@ class AiRoiController(HasTraits):
         elif kind == DETECT_PROGRESS:
             model.progress_text = f"AI detect {payload['done']}/{payload['total']}"
         elif kind == DETECT_RESULT:
-            model.ai_detect_running = False
             self._detect_anchor = payload["capture_time"]
             model.ai_candidates = payload["candidates"]
             model.progress_text = (
@@ -749,7 +776,6 @@ class AiRoiController(HasTraits):
                 if candidate is not None:
                     model.ai_roi_tracked = (roi_id, payload["capture_time"], candidate)
         elif kind == TRACK_FINISHED:
-            model.ai_track_running = False
             # frames_done counts segmented frames actually processed (every
             # interval-th frame, plus the last); total counts every later
             # frame including the skipped ones the segmenter never touches
@@ -774,18 +800,13 @@ class AiRoiController(HasTraits):
             )
             model.progress_text = f"{summary}{detail_text}"
         elif kind == AI_FAILED:
-            if not from_rim_tracer and payload.get("stage") == "pick":
-                model.ai_pick_running = False
-
-            if not from_rim_tracer and payload.get("stage") == "detect":
-                model.ai_detect_running = False
-
             # Already logged (with more detail) by the runner itself.
             model.progress_text = (
                 f"Rim trace failed: {payload['error']}"
                 if from_rim_tracer
                 else f"AI {payload['stage']} failed: {payload['error']}"
             )
+
             if model.interaction_mode == "ai_pick":
                 # Disarm the pick tool: a failed pick left it armed, so the
                 # next canvas click would just relaunch into the same

@@ -1085,16 +1085,8 @@ class RoiAnalysisController(HasTraits):
 
     @staticmethod
     def _is_superseded(payload, roi_id, key):
-        """Whether an instant ``payload`` measured ``roi_id`` with another
-        geometry or correction than ``key``, the pair's latest dispatch.
-        Never so for a batch result: its queue dies with its batch."""
-        if "effective_rois" not in payload:
-            return False
-
-        _path, _mtime, _roi_id, *measured_with = key
-        dispatched_with = [*payload["effective_rois"][roi_id], payload["correction"]]
-
-        return dispatched_with != measured_with
+        """Compare instant dispatches across batches, whose queues are separate."""
+        return "cache_keys" in payload and payload["cache_keys"][roi_id] != key
 
     def _update_progress_text(self, finished=False):
         model = self.analysis_model
@@ -1116,6 +1108,7 @@ class RoiAnalysisController(HasTraits):
 
         stat_cache = {}
         missing = {}
+        keys = {}
 
         for roi in rois:
             # Deleted from this image alone: nothing to measure.
@@ -1127,10 +1120,11 @@ class RoiAnalysisController(HasTraits):
 
             if not stats_are_current(session.stats.get(key)):
                 missing[roi.roi_id] = (roi.kind, tuple(key[4]))
+                keys[roi.roi_id] = key
 
         if missing:
-            self.runner.compute_single(
-                current, missing, session.correction_for(current, stat_cache)
+            self.runner._compute_single(
+                current, missing, session.correction_for(current, stat_cache), keys
             )
 
     # ------------------------------------------------------------------ #

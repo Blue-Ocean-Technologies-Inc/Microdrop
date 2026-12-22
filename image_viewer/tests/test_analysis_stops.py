@@ -12,8 +12,10 @@
 drift tracking, a ROI batch, an AI pick and a Detect all."""
 
 # Standard library imports.
+import os
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 # Third-party imports.
@@ -205,6 +207,55 @@ def test_drained_pick_and_detect_results_clear_their_running_flags():
     assert analysis.ai_detect_running is False
 
 
+def test_pick_completion_follows_the_accept_event():
+    controller, analysis = _ai_controller()
+    analysis.ai_pick_running = True
+    events = []
+    analysis.observe(lambda event: events.append("accepted"), "ai_rois_accepted")
+    analysis.observe(lambda event: events.append(event.new), "ai_pick_running")
+    controller.runner.results.put(
+        (PICK_RESULT, {"image_id": "f1.png", "candidate": _candidate()})
+    )
+
+    controller.drain_results()
+
+    assert events == ["accepted", False]
+
+
+def test_detect_completion_exposes_the_applied_candidates_and_anchor():
+    controller, analysis = _ai_controller()
+    analysis.ai_detect_running = True
+    candidates = [_candidate()]
+    observed = []
+    analysis.observe(
+        lambda event: observed.append(
+            (event.new, list(analysis.ai_candidates), controller._detect_anchor)
+        ),
+        "ai_detect_running",
+    )
+    controller.runner.results.put(
+        (DETECT_RESULT, {"capture_time": 42.0, "candidates": candidates})
+    )
+
+    controller.drain_results()
+
+    assert observed == [(False, candidates, 42.0)]
+
+
+@pytest.mark.parametrize(
+    "kind, running_trait",
+    [(PICK_RESULT, "ai_pick_running"), (DETECT_RESULT, "ai_detect_running")],
+)
+def test_result_application_failure_still_clears_the_running_flag(kind, running_trait):
+    controller, analysis = _ai_controller()
+    setattr(analysis, running_trait, True)
+    controller.runner.results.put((kind, {}))
+
+    controller.drain_results()
+
+    assert getattr(analysis, running_trait) is False
+
+
 class _FailingRefiner(_BlockingRefiner):
     """Fails its encode once released, so the job ends in AI_FAILED."""
 
@@ -355,6 +406,42 @@ def test_a_failed_launch_leaves_no_status_text(
 
     assert analysis.progress_text == ""
     assert analysis.ai_track_running is False
+
+
+@pytest.mark.parametrize(
+    "runner_name, handler",
+    [
+        ("runner", "_on_canvas_ai_pick"),
+        ("runner", "_on_detect"),
+        ("runner", "_on_track"),
+        ("rim_runner", "_on_trace_rims"),
+    ],
+)
+def test_thread_start_failure_leaves_the_runner_idle(monkeypatch, runner_name, handler):
+    controller, analysis = _launchable_ai_controller(monkeypatch, _BlockingRefiner())
+    _add_roi_with_later_frame(controller, analysis, monkeypatch)
+    runner = getattr(controller, runner_name)
+    launch = getattr(controller, handler)
+    event = SimpleNamespace(new=(4.0, 4.0))
+    retry = []
+
+    with monkeypatch.context() as patch:
+        patch.setattr(threading.Thread, "start", _broken_launch)
+
+        with pytest.raises(RuntimeError, match="can't start new thread"):
+            launch(event)
+
+    assert controller.stop_drift_tracking() is False
+    assert runner.track_running is False
+    assert runner.active is False
+    assert runner._thread is None
+    assert _flags(analysis) == (False, False)
+    assert analysis.ai_track_running is False
+
+    monkeypatch.setattr(threading.Thread, "start", lambda thread: retry.append(thread))
+    launch(event)
+
+    assert len(retry) == 1
 
 
 _RELAUNCHES = [
@@ -664,6 +751,30 @@ def test_an_instant_result_for_unchanged_geometry_survives_a_batch_stop(
 
     assert _drain_until_measured(controller, key)
     assert controller.session.stats[key]["mean"] == 10.0
+
+
+def test_an_instant_result_for_an_overwritten_image_cannot_fill_the_new_key(
+    tmp_path, monkeypatch
+):
+    controller, roi, image, release = _controller_with_held_instant(
+        tmp_path, monkeypatch
+    )
+    old_key = controller.session.cache_key(image, roi)
+    Path(image).write_bytes(b"new image")
+    mtime = old_key[1] + 10
+    os.utime(image, (mtime, mtime))
+    new_key = controller.session.cache_key(image, roi)
+
+    assert old_key[1] != new_key[1]
+    assert old_key[2:] == new_key[2:]
+
+    monkeypatch.setattr(controller.runner, "start", lambda *args: None)
+    controller._start_batch()
+    release.set()
+    _wait_for(lambda: not controller.runner.instant_results.empty())
+    controller.drain_results()
+
+    assert new_key not in controller.session.stats
 
 
 def test_stop_batch_counts_and_logs_the_failures_it_absorbs(monkeypatch):
