@@ -37,6 +37,7 @@ from microdrop_utils.mcp_contract import (
     ToolArgs,
     ToolDefinition,
     collect_tool_definitions,
+    image_tool_result,
     mcp_tool,
     tier_allows,
 )
@@ -108,6 +109,28 @@ def test_result_wrappers_hold_their_fields():
     )
     assert ImageToolResult({}, "", "image/jpeg").mime_type == "image/jpeg"
     assert structured.data == {"rows": []}
+
+
+def test_image_tool_result_extracts_inline_image_data_from_metadata():
+    metadata = {"w": 2, "data_base64": "AAAA", "mime_type": "image/png"}
+
+    result = image_tool_result(metadata)
+
+    assert result == ImageToolResult(metadata, "AAAA")
+    assert result.metadata is metadata
+    assert metadata == {"w": 2, "mime_type": "image/png"}
+
+
+def test_image_tool_result_extracts_separate_image_data():
+    image = {"data_base64": "AAAA", "mime_type": "image/jpeg"}
+    metadata = {"w": 2, "preview": image}
+
+    result = image_tool_result(metadata, image)
+
+    assert result == ImageToolResult(metadata, "AAAA", "image/jpeg")
+    assert result.metadata is metadata
+    assert metadata == {"w": 2, "preview": {"mime_type": "image/jpeg"}}
+    assert image == {"mime_type": "image/jpeg"}
 
 
 def test_mcp_tool_builds_and_tags_a_definition():
