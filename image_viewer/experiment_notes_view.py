@@ -102,7 +102,7 @@ experiment_filters_group = VGroup(
         style="custom",
         editor=CheckListEditor(name="file_type_choices", cols=3),
         tooltip="Show only images of the ticked file types (the count is the "
-        "experiment's images of that type); an Image Group left without "
+        "experiment's images of that type); a subdirectory left without "
         "images is hidden",
         visible_when="file_type_choices",
     ),

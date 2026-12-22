@@ -541,7 +541,7 @@ ul.iv-tree .tag.b16 { border-color: var(--accent); color: var(--accent); }
     <ol>
       <li><a href="#browser">Try it: the four choices</a></li>
       <li><a href="#experiment">Experiment</a></li>
-      <li><a href="#image-group">Image Group</a></li>
+      <li><a href="#image-group">Subdirectory</a></li>
       <li><a href="#capture-session">Capture Session</a></li>
       <li><a href="#image-seek">Image, Seek and the counter</a></li>
       <li><a href="#filter">Filter (for example Wavelength)</a></li>
@@ -621,7 +621,7 @@ the first-launch layout, so you open it once from the <span class="ui">View</spa
   <text x="32" y="28" style="fill:var(--ink);font-weight:700">Sidebar</text>
   <text x="32" y="52">› Experiments</text>
   <text x="32" y="76" style="fill:var(--ink)">⌄ Image Groups</text>
-  <text x="44" y="94" style="font-size:11px">Image Group · Session</text>
+  <text x="44" y="94" style="font-size:11px">Subdirectory · Session</text>
   <text x="32" y="120" style="fill:var(--ink)">⌄ Images</text>
   <text x="44" y="138" style="font-size:11px">(Filter) · Image · Seek</text>
   <text x="32" y="164">› Analysis Exclusion</text>
@@ -665,9 +665,9 @@ sections marked › start folded: click a section title to open it. The tools do
     stays empty until the first one is saved.</p></div>
   </li>
   <li class="step">
-    <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Schematic: the Image Groups section with Image Group set to 16bit_raw and Capture Session set to a session folder, and the Images section with an Image dropdown and a Seek slider"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="14" y="22" style="fill:var(--ink)">⌄ Image Groups</text><text x="22" y="44">Image Group</text><rect x="120" y="32" width="164" height="18" rx="3" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="128" y="45" style="fill:var(--ink)">16bit_raw</text><text x="22" y="66">Capture Session</text><rect x="120" y="54" width="164" height="18" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="128" y="67" style="fill:var(--ink)">flu_run2_…</text><text x="14" y="96" style="fill:var(--ink)">⌄ Images</text><text x="22" y="116">Image</text><rect x="120" y="104" width="164" height="18" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="128" y="117" style="fill:var(--ink)">Green_540_nm_1_…_raw.png</text><text x="22" y="140">Seek</text><line x1="120" y1="136" x2="284" y2="136" stroke="var(--line)" stroke-width="3"/><circle cx="150" cy="136" r="6" fill="var(--accent)"/></svg></figure>
+    <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Schematic: the Image Groups section with Subdirectory set to 16bit_raw and Capture Session set to a session folder, and the Images section with an Image dropdown and a Seek slider"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="14" y="22" style="fill:var(--ink)">⌄ Image Groups</text><text x="22" y="44">Subdirectory</text><rect x="120" y="32" width="164" height="18" rx="3" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="128" y="45" style="fill:var(--ink)">16bit_raw</text><text x="22" y="66">Capture Session</text><rect x="120" y="54" width="164" height="18" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="128" y="67" style="fill:var(--ink)">flu_run2_…</text><text x="14" y="96" style="fill:var(--ink)">⌄ Images</text><text x="22" y="116">Image</text><rect x="120" y="104" width="164" height="18" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="128" y="117" style="fill:var(--ink)">Green_540_nm_1_…_raw.png</text><text x="22" y="140">Seek</text><line x1="120" y1="136" x2="284" y2="136" stroke="var(--line)" stroke-width="3"/><circle cx="150" cy="136" r="6" fill="var(--accent)"/></svg></figure>
     <div class="step-text"><h4><span class="step-n">2</span>Pick the images you want</h4>
-    <p>In the sidebar, <span class="ui">Image Groups</span> holds two choices. <a href="#image-group">Image Group</a> is the
+    <p>In the sidebar, <span class="ui">Image Groups</span> holds two choices. <a href="#image-group">Subdirectory</a> is the
     kind of image (the subfolder it was saved in, such as <code>16bit_raw</code>); <a href="#capture-session">Capture
     Session</a> is one capture run. Then pick an image under <span class="ui">Images</span>, or drag its
     <span class="ui">Seek</span> slider.</p>
@@ -773,7 +773,7 @@ once you have clicked the image. The ROI, calculation and AI buttons are explain
 <h2>Finding images</h2>
 <p class="intro">Images are found by where they sit on disk. Each experiment folder has a <code>captures</code> folder; inside
 it, a capture run may make a folder of its own (a capture session), and a session may sort its files into subfolders by kind
-(image groups). The viewer reads that layout back as four choices: experiment, image group, capture session, image.</p>
+(image groups). The viewer reads that layout back as four choices: experiment, subdirectory, capture session, image.</p>
 
 <article class="term" id="browser">
   <h3>Try it: the four choices <span class="where">try it</span></h3>
@@ -783,7 +783,7 @@ it, a capture run may make a folder of its own (a capture session), and a sessio
       <div>
         <div class="iv-form">
           <label class="lbl" for="iv-exp">Experiment</label><select id="iv-exp"></select>
-          <label class="lbl" for="iv-group">Image Group</label><select id="iv-group"></select>
+          <label class="lbl" for="iv-group">Subdirectory</label><select id="iv-group"></select>
           <label class="lbl" for="iv-session">Capture Session</label><select id="iv-session"></select>
           <label class="lbl row-filter" for="iv-filter">Wavelength</label><select id="iv-filter" class="row-filter"></select>
           <label class="lbl" for="iv-image">Image</label><select id="iv-image"></select>
@@ -822,7 +822,7 @@ it, a capture run may make a folder of its own (a capture session), and a sessio
 </dl></article>
 
 <article class="term" id="image-group">
-  <h3>Image Group <span class="where">Image Groups section</span></h3>
+  <h3>Subdirectory <span class="where">Image Groups section</span></h3>
   <p>The kind of image: the subfolder of a capture session that the files were saved in.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>The list holds <em>All</em> (the start), then <em>None</em> for images saved straight into a session
   or into the <code>captures</code> folder, then each subfolder name found, for example <code>16bit_raw</code> for the raw
@@ -1060,10 +1060,10 @@ number.</p>
   <h3>Which images get measured <span class="where">Image Groups and Images sections</span></h3>
   <p><span class="tbtn tbtn-inline" role="img" aria-label="Calculate"><svg class="ic" aria-hidden="true"><use href="#ic-show_chart"/></svg></span> <em>Calculate</em> (<kbd>Ctrl</kbd>+<kbd>Return</kbd>)
   measures exactly the images the sidebar lists.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>That is the chosen Image Group, Capture Session and Filter, less any image marked as excluded. Set the
+  <dl class="facts"><dt>What it is</dt><dd><p>That is the chosen Subdirectory, Capture Session and Filter, less any image marked as excluded. Set the
   choices first: usually <code>16bit_raw</code> and the session you want, or <em>All</em> sessions for the whole
   experiment.</p></dd>
-  <dt>How to read it</dt><dd><p>With the Image Group on <em>All</em>, raw frames and 8-bit copies are measured together, which mixes two
+  <dt>How to read it</dt><dd><p>With Subdirectory set to <em>All</em>, raw frames and 8-bit copies are measured together, which mixes two
   brightness scales in one curve. While a protocol is running, Calculate asks first: <em>A protocol is running; this can stall
   the app and delay captures. Continue?</em></p></dd>
 </dl></article>
@@ -1104,7 +1104,7 @@ Intensities plot and its Histogram view, and exporting the numbers.</div>
 <h2>Caveats and limits</h2>
 <div class="callout warn">
   <ul class="uses">
-    <li><strong>Image Group "All" mixes kinds.</strong> Raw 16-bit frames and their 8-bit copies alternate, and both are
+    <li><strong>Subdirectory set to "All" mixes kinds.</strong> Raw 16-bit frames and their 8-bit copies alternate, and both are
     measured. Pick one group before comparing or calculating.</li>
     <li><strong>Auto contrast is per image.</strong> Do not judge brightness changes by eye with it on; use Min and Max, or
     measure.</li>
@@ -2481,7 +2481,7 @@ Tutorial.demo("levels", function (figure, T) {
     }
     if (eight.checked && !auto.checked && r.s.low < 255 && r.s.high > 1000) {
       notes.push('<span class="bad">The 8-bit copy holds nothing above 255,</span> so with Max at ' + Math.round(r.s.high) +
-        " it is almost black. This is what Image Group <em>All</em> looks like with manual contrast.");
+        " it is almost black. This is what Subdirectory set to <em>All</em> looks like with manual contrast.");
     } else if (!eight.checked && r.white < 0.2 && r.s.high > 30000) {
       notes.push('<span class="bad">Nearly black:</span> the white point is far above the droplets, as when a raw frame is shown over its full range.');
     } else if (r.white > 5) {
