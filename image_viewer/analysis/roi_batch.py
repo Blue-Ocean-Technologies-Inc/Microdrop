@@ -42,6 +42,7 @@ from traits.api import Any, HasTraits
 
 # Local imports.
 from .roi_compute import compute_image_stats
+from .roi_model import _image_mtime, _measurement_cache_key
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -196,37 +197,23 @@ class RoiBatchRunner(HasTraits):
         except queue.Empty:
             return self.results.get_nowait()
 
-    def compute_single(self, path, effective_rois, correction):
+    def compute_single(self, path, effective_rois, correction, *, keys=None):
         """Instant feedback for a freshly drawn/edited ROI on the shown
-        image: one off-thread compute, reported on the instant queue."""
-        try:
-            mtime = os.stat(path).st_mtime
-        except OSError:
-            mtime = 0.0
+        image: one off-thread compute, reported with its dispatch keys."""
+        if keys is None:
+            mtime = _image_mtime(path)
+            keys = {
+                roi_id: _measurement_cache_key(
+                    path, mtime, roi_id, kind, tuple(geometry), correction
+                )
+                for roi_id, (kind, geometry) in effective_rois.items()
+            }
 
-        keys = {
-            roi_id: (str(path), mtime, roi_id, kind, tuple(geometry), correction)
-            for roi_id, (kind, geometry) in effective_rois.items()
-        }
-        self._compute_single(path, effective_rois, correction, keys)
-
-    def _compute_single(self, path, effective_rois, correction, keys):
-        """Carry the caller's dispatch keys across the worker boundary."""
         results = self.instant_results
 
         def compute():
             payload = compute_image_stats(path, effective_rois, *correction)
-            results.put(
-                (
-                    INSTANT_RESULT,
-                    {
-                        **payload,
-                        "effective_rois": effective_rois,
-                        "correction": correction,
-                        "cache_keys": keys,
-                    },
-                )
-            )
+            results.put((INSTANT_RESULT, {**payload, "cache_keys": keys}))
 
         thread = threading.Thread(target=compute, daemon=True)
         thread.start()

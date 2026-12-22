@@ -33,7 +33,7 @@ from image_viewer.analysis.roi_compute import ROI_SHAPE_KEYS
 from image_viewer.analysis.roi_controller import RoiAnalysisController
 from image_viewer.analysis.roi_model import Roi, RoiAnalysisModel
 from image_viewer.analysis.sam_detect import Candidate, SamRefiner
-from image_viewer.analysis.sam_jobs import DETECT_RESULT, PICK_RESULT
+from image_viewer.analysis.sam_jobs import DETECT_RESULT, PICK_RESULT, TRACK_FINISHED
 from image_viewer.model import ImageViewerModel
 from image_viewer.preferences import ImageViewerPreferences
 from image_viewer.tests.test_ai_tracking_lifecycle import (
@@ -242,6 +242,24 @@ def test_detect_completion_exposes_the_applied_candidates_and_anchor():
     assert observed == [(False, candidates, 42.0)]
 
 
+@pytest.mark.parametrize("from_rim_tracer", [False, True])
+def test_track_completion_follows_the_status_update(from_rim_tracer):
+    controller, analysis = _ai_controller()
+    runner = controller.rim_runner if from_rim_tracer else controller.runner
+    runner.track_running = True
+    analysis.ai_track_running = True
+    observed = []
+    analysis.observe(
+        lambda event: observed.append(analysis.ai_track_running), "progress_text"
+    )
+
+    controller._handle_result(TRACK_FINISHED, {"frames_done": 1}, from_rim_tracer)
+
+    assert observed == [True]
+    assert runner.track_running is False
+    assert analysis.ai_track_running is False
+
+
 @pytest.mark.parametrize(
     "kind, running_trait",
     [(PICK_RESULT, "ai_pick_running"), (DETECT_RESULT, "ai_detect_running")],
@@ -290,6 +308,29 @@ def _finish_job(controller, refiner):
 
 def _flags(analysis):
     return analysis.ai_pick_running, analysis.ai_detect_running
+
+
+def test_pick_completion_keeps_a_pick_launched_by_an_accept_observer_running(
+    monkeypatch,
+):
+    refiner = _BlockingRefiner()
+    controller, analysis = _launchable_ai_controller(monkeypatch, refiner)
+    analysis.ai_pick_running = True
+    analysis.observe(
+        lambda event: setattr(analysis, "canvas_ai_pick", (4.0, 4.0)),
+        "ai_rois_accepted",
+    )
+
+    try:
+        controller._handle_result(
+            PICK_RESULT, {"image_id": "f1.png", "candidate": _candidate()}
+        )
+
+        assert refiner.started.wait(timeout=5)
+        assert analysis.ai_pick_running is True
+    finally:
+        if controller.runner._thread is not None:
+            _finish_job(controller, refiner)
 
 
 def test_pick_launch_sets_its_flag_until_the_result_drains(monkeypatch):
@@ -437,6 +478,7 @@ def test_thread_start_failure_leaves_the_runner_idle(monkeypatch, runner_name, h
     assert runner._thread is None
     assert _flags(analysis) == (False, False)
     assert analysis.ai_track_running is False
+    assert analysis.progress_text == ""
 
     monkeypatch.setattr(threading.Thread, "start", lambda thread: retry.append(thread))
     launch(event)

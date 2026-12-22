@@ -737,6 +737,17 @@ class CustomPoint(HasTraits):
     expected = Float(math.nan)
 
 
+def _image_mtime(path):
+    try:
+        return Path(path).stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def _measurement_cache_key(path, mtime, roi_id, kind, geometry, correction):
+    return (str(path), mtime, roi_id, kind, geometry, correction)
+
+
 class AnalysisSession(HasTraits):
     """Everything belonging to one experiment's analysis, swapped
     wholesale when the browsed experiment changes: the ROI set, the
@@ -910,15 +921,15 @@ class AnalysisSession(HasTraits):
         the same pass (a rebuild calls this once per image, cache_key()
         once per image per ROI)."""
         key = str(path)
+
         if stat_cache is not None and key in stat_cache:
             return stat_cache[key]
-        try:
-            mtime = Path(path).stat().st_mtime
-        except OSError:
-            mtime = 0.0
-        info = (mtime, capture_timestamp(path))
+
+        info = (_image_mtime(path), capture_timestamp(path))
+
         if stat_cache is not None:
             stat_cache[key] = info
+
         return info
 
     def cache_key(self, path, roi, stat_cache=None):
@@ -939,8 +950,8 @@ class AnalysisSession(HasTraits):
             else None
         )
 
-        return (
-            str(path),
+        return _measurement_cache_key(
+            path,
             mtime,
             roi.roi_id,
             roi.kind,

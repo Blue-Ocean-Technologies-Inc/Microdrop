@@ -1085,7 +1085,7 @@ class RoiAnalysisController(HasTraits):
 
     @staticmethod
     def _is_superseded(payload, roi_id, key):
-        """Compare instant dispatches across batches, whose queues are separate."""
+        """Check only instant results, since batch results are never superseded."""
         return "cache_keys" in payload and payload["cache_keys"][roi_id] != key
 
     def _update_progress_text(self, finished=False):
@@ -1123,8 +1123,8 @@ class RoiAnalysisController(HasTraits):
                 keys[roi.roi_id] = key
 
         if missing:
-            self.runner._compute_single(
-                current, missing, session.correction_for(current, stat_cache), keys
+            self.runner.compute_single(
+                current, missing, session.correction_for(current, stat_cache), keys=keys
             )
 
     # ------------------------------------------------------------------ #

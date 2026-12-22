@@ -677,9 +677,6 @@ class AiRoiController(HasTraits):
                     self._safe_handle(DETECT_PROGRESS, latest_detect_progress, from_rim)
                     latest_detect_progress = None
 
-                if kind == TRACK_FINISHED:
-                    runner.finish_track()
-
                 self._safe_handle(kind, payload, from_rim)
 
                 if kind == TRACK_FRAME:
@@ -707,6 +704,10 @@ class AiRoiController(HasTraits):
                 "pick": "ai_pick_running",
                 "detect": "ai_detect_running",
             }.get(payload.get("stage"))
+
+        if kind == TRACK_FINISHED:
+            runner = self.rim_runner if from_rim_tracer else self.runner
+            runner.finish_track()
 
         try:
             self._apply_result(kind, payload, from_rim_tracer)
