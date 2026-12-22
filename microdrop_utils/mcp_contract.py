@@ -78,7 +78,7 @@ GUI_CALL_TIMEOUT_S = 10.0
 #: Job group shared by tools that operate on the Image Viewer.
 JOB_GROUP_IMAGE_VIEWER = "image_viewer"
 
-#: Confinement policies for ``IToolContext.confine_path``.
+#: Confinement policies for ``IToolPaths.confine_path``.
 PATH_KIND_DEVICE_SVG = "device_svg"
 PATH_KIND_PROTOCOL_SAVE = "protocol_save"
 PATH_KIND_EXPERIMENT = "experiment"
@@ -138,12 +138,13 @@ def image_tool_result(metadata, image=None):
     the source mapping and include it in the result.
     """
     image = metadata if image is None else image
+    mime_type = image["mime_type"]
     data_base64 = image.pop("data_base64")
 
     return ImageToolResult(
         metadata=metadata,
         data_base64=data_base64,
-        mime_type=image["mime_type"],
+        mime_type=mime_type,
     )
 
 
@@ -333,27 +334,17 @@ class ICallControl(Interface):
         """
 
 
-class IToolContext(Interface):
-    """What a tool handler receives as ``ctx``; the MCP plugin provides it."""
+class IToolBus(Interface):
+    """Message bus and app-globals access of the tool handlers."""
 
-    #: The running Envisage application.
-    application = Any()
-
-    #: The running call's ``ICallControl``.
-    call_control = Instance(ICallControl)
-
-    #: The experiments root the tools are confined to, or None for the
-    #: default one.
-    experiments_root = Union(None, Str, Instance(Path))
-
-    #: Publish live protocol edits through the bus instead of the protocol tree
-    #: publishers when running out of process.
+    #: Whether live protocol edits go through ``publish`` (the out-of-process
+    #: server) instead of the protocol tree publishers.
     use_direct_protocol_publish = Bool(False)
 
     def read_global(self, key, default=None):
         """Read an app-globals value or return the default on absence or error."""
 
-    def disabled_channels(self):
+    def get_disabled_channels(self):
         """Return ``(user_disabled, hardware_disabled, union)`` as sorted int
         lists."""
 
@@ -383,17 +374,9 @@ class IToolContext(Interface):
         none matches within ``timeout_s``.
         """
 
-    def run_on_gui(self, fn, timeout_s=None):
-        """Run ``fn()`` on the Qt GUI thread and return its result or raise its error.
 
-        Run it inline when already on the GUI thread, without a time limit.
-        Otherwise run it in a copy of the caller's ``contextvars`` context, so
-        it sees the caller's ``call_control``, and block for up to
-        ``timeout_s`` (``GUI_CALL_TIMEOUT_S`` when None).
-
-        Raise TimeoutError on expiry: a callable still queued never runs, but
-        one already running keeps running.
-        """
+class IToolPaths(Interface):
+    """Filesystem policy for the paths a client supplies."""
 
     def confine_path(self, path, kind, label=None):
         """Resolve a path strictly inside a root allowed for its kind.
@@ -409,4 +392,36 @@ class IToolContext(Interface):
         ``label`` is the argument name the error gives. It defaults to
         "svg_path" for device SVGs and "save_path" for protocol output; pass
         it for experiment paths ("image_path", "experiment_id").
+        """
+
+
+class IToolContext(Interface):
+    """What a tool handler receives as ``ctx``; the MCP plugin provides it."""
+
+    #: The running Envisage application.
+    application = Any()
+
+    #: The running call's ``ICallControl``.
+    call_control = Instance(ICallControl)
+
+    #: The message bus and the state read through it.
+    bus = Instance(IToolBus)
+
+    #: Confinement of client-supplied paths.
+    paths = Instance(IToolPaths)
+
+    #: The experiments root the tools are confined to, or None for the
+    #: default one.
+    experiments_root = Union(None, Str, Instance(Path))
+
+    def run_on_gui(self, fn, timeout_s=None):
+        """Run ``fn()`` on the Qt GUI thread and return its result or raise its error.
+
+        Run it inline when already on the GUI thread, without a time limit.
+        Otherwise run it in a copy of the caller's ``contextvars`` context, so
+        it sees the caller's ``call_control``, and block for up to
+        ``timeout_s`` (``GUI_CALL_TIMEOUT_S`` when None).
+
+        Raise TimeoutError on expiry: a callable still queued never runs, but
+        one already running keeps running.
         """
