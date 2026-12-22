@@ -39,12 +39,14 @@ from traits.api import Instance, Str
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import YES, confirm
+from microdrop_application.helpers import get_microdrop_redis_globals_manager
 from pluggable_protocol_tree.consts import (
     GROUP_MESSAGE_TIMING_KEY,
     MESSAGE_AFTER_GROUP,
     MESSAGE_AFTER_STEP,
     MESSAGE_BEFORE_GROUP,
     MESSAGE_BEFORE_STEP,
+    MESSAGE_TIMINGS_KEY,
     STEP_MESSAGE_TIMING_KEY,
 )
 from pluggable_protocol_tree.models.column import (
@@ -55,6 +57,9 @@ from pluggable_protocol_tree.models.column import (
 from pluggable_protocol_tree.preflight.checks import ColumnCheck, Result
 from pluggable_protocol_tree.services.preferences import ProtocolPreferences
 from pluggable_protocol_tree.views.columns.string_edit import StringEditColumnView
+
+# Microdrop utils imports.
+from microdrop_utils.remote_join import is_joined_remote
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -95,29 +100,36 @@ class MsgPromptColumnHandler(BaseColumnHandler):
         return ProtocolPreferences()
 
     def preflight_checks(self, context):
-        """Warn when this computer shows the run's messages at another time
-        than the protocol was written for."""
+        """Warn when the run's messages will show at another time than the
+        protocol was written for. A joined laptop's runs happen on the
+        portable, by the portable's timings."""
+        joined = is_joined_remote()
+        kinds = [
+            (STEP_TIMING_CHECK, "step", context.run_steps(), STEP_MESSAGE_TIMING_KEY),
+            (GROUP_TIMING_CHECK, "group", context.groups, GROUP_MESSAGE_TIMING_KEY),
+        ]
+        kinds = [
+            kind for kind in kinds if any(row.get("message_prompt") for row in kind[2])
+        ]
+
+        if not kinds:
+            return []
+
+        if joined:
+            app_globals = get_microdrop_redis_globals_manager()
+            timings = app_globals.get(MESSAGE_TIMINGS_KEY) or {}
+        else:
+            timings = self.preferences.message_timings()
+
         return [
             _timing_check(
-                check_id, noun, context.protocol_metadata.get(timing_key), current
+                check_id,
+                noun,
+                intended=context.protocol_metadata.get(key),
+                actual=timings.get(key),
+                computer="The portable" if joined else "This computer",
             )
-            for check_id, noun, rows, timing_key, current in (
-                (
-                    STEP_TIMING_CHECK,
-                    "step",
-                    context.run_steps(),
-                    STEP_MESSAGE_TIMING_KEY,
-                    self.preferences.step_message_timing,
-                ),
-                (
-                    GROUP_TIMING_CHECK,
-                    "group",
-                    context.groups,
-                    GROUP_MESSAGE_TIMING_KEY,
-                    self.preferences.group_message_timing,
-                ),
-            )
-            if any(row.get("message_prompt") for row in rows)
+            for check_id, noun, _rows, key in kinds
         ]
 
     def on_pre_step(self, row, ctx):
@@ -188,31 +200,43 @@ class MsgPromptColumnHandler(BaseColumnHandler):
         ctx.wait(events=[continued, protocol.stop_event])
 
 
-def _timing_check(check_id, noun, intended, current):
+def _timing_check(check_id, noun, intended, actual, computer):
     """Whether the ``noun`` ("step" or "group") messages show when the
-    protocol means them to: ``intended`` against ``current``, both worded as
-    the preferences list them."""
-    if not intended or intended == current:
+    protocol means them to: ``intended`` against the ``actual`` timing of the
+    ``computer`` that runs it (None: not known), worded as the preferences
+    list them."""
+    if not intended or intended == actual:
         result = Result(status="pass")
 
     else:
         # "Before the step" -> "before"
-        meant, now = (timing.split()[0].lower() for timing in (intended, current))
+        meant = intended.split()[0].lower()
+        written_for = (
+            f"This protocol was written to show its {noun} messages {meant} the {noun}."
+        )
+
+        if actual:
+            shows = actual.split()[0].lower()
+            problem = f"Shows {shows} {noun}"
+            tooltip = (
+                f"{written_for} {computer} is set to show them {shows} the {noun}. "
+                f'To change that, use "Show a {noun}\'s message" in its Protocol '
+                f"Settings."
+            )
+        else:
+            problem = f"{noun.capitalize()} message"
+            tooltip = (
+                f"{written_for} {computer} does not say when it shows them; it may "
+                f"run an older MicroDrop."
+            )
+
         result = Result(
-            status="warn",
-            problem=f"{noun.capitalize()} message",
-            detail=f"{meant}, not {now}",
-            tooltip=(
-                f"This protocol was written to show its {noun} messages "
-                f"{meant} the {noun}. This computer is set to show them {now} "
-                f'the {noun}. To change that, use "Show a {noun}\'s message" in '
-                f"Protocol Settings."
-            ),
+            status="warn", problem=problem, detail=f"meant {meant}", tooltip=tooltip
         )
 
     return ColumnCheck(
         id=check_id,
-        label=f"{noun.capitalize()} messages",
+        label=f"{noun.capitalize()} message",
         result=result,
         category="Protocol",
     )

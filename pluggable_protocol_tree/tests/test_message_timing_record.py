@@ -18,6 +18,7 @@ import pytest
 from apptools.preferences.api import Preferences
 
 # Microdrop package imports.
+from pluggable_protocol_tree.builtins import message_prompt_column
 from pluggable_protocol_tree.builtins.message_prompt_column import (
     MsgPromptColumnHandler,
     make_message_prompt_column,
@@ -29,14 +30,16 @@ from pluggable_protocol_tree.consts import (
     MESSAGE_AFTER_STEP,
     MESSAGE_BEFORE_GROUP,
     MESSAGE_BEFORE_STEP,
+    MESSAGE_TIMINGS_KEY,
     STEP_MESSAGE_TIMING_KEY,
 )
+from pluggable_protocol_tree.models.protocol_messages import record_message_timings
 from pluggable_protocol_tree.models.row_manager import RowManager
 from pluggable_protocol_tree.preflight.models import PreflightContext
-from pluggable_protocol_tree.services.message_timing_recorder import (
-    MessageTimingRecorder,
+from pluggable_protocol_tree.services.preferences import (
+    MessageTimingsPublisher,
+    ProtocolPreferences,
 )
-from pluggable_protocol_tree.services.preferences import ProtocolPreferences
 from pluggable_protocol_tree.services.protocol_history import ProtocolHistory
 from pluggable_protocol_tree.services.protocol_state_tracker import (
     PluggableProtocolStateTracker,
@@ -53,13 +56,14 @@ class _Editor:
         self.manager = RowManager(columns=self.columns)
         self.path = self.manager.add_step()
         self.tracker = PluggableProtocolStateTracker()
-        self.recorder = MessageTimingRecorder(
-            manager=self.manager, preferences=self.preferences
-        )
         self.history = ProtocolHistory(
             manager=self.manager,
             protocol_state_tracker=self.tracker,
-            before_record=self.recorder.record_edit,
+            before_record=lambda: record_message_timings(
+                self.manager,
+                self.preferences.step_message_timing,
+                self.preferences.group_message_timing,
+            ),
         )
 
     def write(self, message):
@@ -95,6 +99,29 @@ def test_undo_and_redo_bring_the_record_of_the_edit():
     assert editor.recorded is None
 
     editor.history.redo()
+    assert editor.recorded == MESSAGE_AFTER_STEP
+
+
+def test_undo_keeps_the_timing_of_a_message_added_during_a_run():
+    editor = _Editor(MESSAGE_AFTER_STEP)
+    second = editor.manager.add_step()
+    editor.write("Add buffer")
+
+    editor.tracker.is_active = True
+    editor.manager.set_value(second, "message_prompt", "Check the droplet")
+    editor.tracker.is_active = False
+    editor.history.undo()
+
+    assert editor.manager.get_row(editor.path).message_prompt == ""
+    assert editor.recorded == MESSAGE_AFTER_STEP
+
+
+def test_a_first_message_added_during_a_run_is_recorded_at_once():
+    editor = _Editor(MESSAGE_AFTER_STEP)
+    editor.tracker.is_active = True
+
+    editor.write("Add buffer")
+
     assert editor.recorded == MESSAGE_AFTER_STEP
 
 
@@ -136,7 +163,11 @@ def test_a_mismatch_warns_with_both_timings(handler):
     checks = _timing_checks(handler, metadata, "Add buffer", "Load the chip")
 
     assert [check.result.status for check in checks] == ["warn", "warn"]
-    assert [check.result.detail for check in checks] == ["after, not before"] * 2
+    assert [check.result.detail for check in checks] == ["meant after"] * 2
+    assert [check.result.problem for check in checks] == [
+        "Shows before step",
+        "Shows before group",
+    ]
     assert "after the step" in checks[0].result.tooltip
     assert "after the group" in checks[1].result.tooltip
 
@@ -149,3 +180,50 @@ def test_a_match_passes_and_a_run_without_messages_has_no_check(handler):
     checks = _timing_checks(handler, metadata, step_message="Add buffer")
 
     assert [check.result.status for check in checks] == ["pass"]
+
+
+@pytest.mark.parametrize(
+    "app_globals, status, problem",
+    [
+        (
+            {MESSAGE_TIMINGS_KEY: {STEP_MESSAGE_TIMING_KEY: MESSAGE_AFTER_STEP}},
+            "pass",
+            "",
+        ),
+        (
+            {MESSAGE_TIMINGS_KEY: {STEP_MESSAGE_TIMING_KEY: MESSAGE_BEFORE_STEP}},
+            "warn",
+            "Shows before step",
+        ),
+        ({}, "warn", "Step message"),
+    ],
+)
+def test_a_joined_laptop_judges_by_the_portables_timings(
+    monkeypatch, handler, app_globals, status, problem
+):
+    monkeypatch.setattr(message_prompt_column, "is_joined_remote", lambda: True)
+    monkeypatch.setattr(
+        message_prompt_column,
+        "get_microdrop_redis_globals_manager",
+        lambda: app_globals,
+    )
+    metadata = {STEP_MESSAGE_TIMING_KEY: MESSAGE_AFTER_STEP}
+
+    (check,) = _timing_checks(handler, metadata, step_message="Add buffer")
+
+    assert (check.result.status, check.result.problem) == (status, problem)
+
+
+def test_the_timings_are_published_when_they_change():
+    app_globals = {}
+    preferences = ProtocolPreferences(preferences=Preferences())
+    publisher = MessageTimingsPublisher(
+        preferences=preferences, app_globals=app_globals
+    )
+    publisher.publish()
+    publisher.preferences.step_message_timing = MESSAGE_AFTER_STEP
+
+    assert app_globals[MESSAGE_TIMINGS_KEY] == {
+        STEP_MESSAGE_TIMING_KEY: MESSAGE_AFTER_STEP,
+        GROUP_MESSAGE_TIMING_KEY: MESSAGE_BEFORE_GROUP,
+    }

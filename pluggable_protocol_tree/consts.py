@@ -548,6 +548,12 @@ NOTIFICATION_CATEGORY_SPECS = [
 #: preferences.
 PROTOCOL_REPO_DIR_KEY = "microdrop.protocol_repo.dir"
 
+#: When this instrument's runs show step and group messages (its message timing
+#: preferences), as ``{STEP_MESSAGE_TIMING_KEY: ..., GROUP_MESSAGE_TIMING_KEY:
+#: ...}``: a joined laptop's runs follow these, not the laptop's own.
+MESSAGE_TIMINGS_KEY = "microdrop.protocol.message_timings"
+
 APP_GLOBALS_KEYS = [
     PROTOCOL_REPO_DIR_KEY,
+    MESSAGE_TIMINGS_KEY,
 ]

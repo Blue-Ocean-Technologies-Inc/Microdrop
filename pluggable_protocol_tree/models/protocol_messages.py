@@ -20,6 +20,8 @@ from traits.api import HasTraits, Str
 # Microdrop package imports.
 from pluggable_protocol_tree.consts import (
     GROUP_MESSAGE_TIMING_KEY,
+    MESSAGE_BEFORE_GROUP,
+    MESSAGE_BEFORE_STEP,
     PROTOCOL_END_MESSAGE_KEY,
     PROTOCOL_START_MESSAGE_KEY,
     STEP_MESSAGE_TIMING_KEY,
@@ -75,6 +77,17 @@ def set_protocol_messages(manager, messages, keys=PROTOCOL_MESSAGE_KEYS):
     manager.rows_changed = True
 
 
+def needed_timing_keys(manager):
+    """The timing keys of the kinds of row (step, group) with a message."""
+    return {
+        GROUP_MESSAGE_TIMING_KEY
+        if isinstance(row, GroupRow)
+        else STEP_MESSAGE_TIMING_KEY
+        for row in manager.iter_all_rows()
+        if getattr(row, "message_prompt", "")
+    }
+
+
 def record_message_timings(manager, step_timing, group_timing):
     """Record when ``manager``'s step and group messages are meant to show:
     the timing given here for a kind that has messages but no record yet. A
@@ -84,19 +97,21 @@ def record_message_timings(manager, step_timing, group_timing):
     ``rows_changed`` would reset the grid under the user's cursor."""
     metadata = manager.protocol_metadata
     before = protocol_messages(metadata, MESSAGE_METADATA_KEYS)
-    has_message = {True: False, False: False}
+    needed = needed_timing_keys(manager)
 
-    for row in manager.iter_all_rows():
-        if getattr(row, "message_prompt", ""):
-            has_message[isinstance(row, GroupRow)] = True
-
-    for is_group, key, timing in (
-        (False, STEP_MESSAGE_TIMING_KEY, step_timing),
-        (True, GROUP_MESSAGE_TIMING_KEY, group_timing),
+    for key, timing in (
+        (STEP_MESSAGE_TIMING_KEY, step_timing),
+        (GROUP_MESSAGE_TIMING_KEY, group_timing),
     ):
-        if not has_message[is_group]:
+        if key not in needed:
             metadata.pop(key, None)
         elif not metadata.get(key):
             metadata[key] = timing
 
     return protocol_messages(metadata, MESSAGE_METADATA_KEYS) != before
+
+
+def record_timings_of_loaded_messages(manager):
+    """Record the timings of a protocol just loaded where its file has none:
+    it is from before they were a choice, when messages showed first."""
+    record_message_timings(manager, MESSAGE_BEFORE_STEP, MESSAGE_BEFORE_GROUP)

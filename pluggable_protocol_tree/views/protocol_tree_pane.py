@@ -84,6 +84,7 @@ from pluggable_protocol_tree.consts import (
     PROTOCOL_UNDO_SHORTCUT,
 )
 from pluggable_protocol_tree.models.protocol_autosave import ProtocolAutosaveModel
+from pluggable_protocol_tree.models.protocol_messages import record_message_timings
 from pluggable_protocol_tree.models.row import GroupRow
 from pluggable_protocol_tree.models.row_manager import RowManager
 from pluggable_protocol_tree.services.legacy_protocol_import import (
@@ -92,9 +93,6 @@ from pluggable_protocol_tree.services.legacy_protocol_import import (
     legacy_device_display_name,
     read_device_svg_channel_map,
     read_legacy_protocol,
-)
-from pluggable_protocol_tree.services.message_timing_recorder import (
-    MessageTimingRecorder,
 )
 from pluggable_protocol_tree.services.persistence import (
     _RESERVED_ROW_METADATA_FIELDS,
@@ -235,10 +233,11 @@ class ProtocolTreePane(QWidget):
             schedule_flush=GUI.invoke_later,
         )
 
-        self.message_timing_recorder = MessageTimingRecorder(
-            manager=self.manager, preferences=self.preferences
+        self.protocol_history.before_record = lambda: record_message_timings(
+            self.manager,
+            self.preferences.step_message_timing,
+            self.preferences.group_message_timing,
         )
-        self.protocol_history.before_record = self.message_timing_recorder.record_edit
 
         self.widget = ProtocolTreeWidget(
             self.manager, preferences=self.preferences, parent=self

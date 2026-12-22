@@ -48,6 +48,7 @@ from traits.api import (
 from pluggable_protocol_tree.consts import PROTOCOL_HISTORY_MAX_ENTRIES
 from pluggable_protocol_tree.models.protocol_messages import (
     MESSAGE_METADATA_KEYS,
+    needed_timing_keys,
     protocol_messages,
     set_protocol_messages,
 )
@@ -129,14 +130,32 @@ def apply_protocol_change(manager, source, target):
     the live rows (creating those ``target`` has and the tree lost) and fires
     ``rows_changed`` once. Changed protocol messages fire it too.
     """
+    _apply_row_changes(manager, source, target)
+    _apply_message_changes(manager, source, target)
+
+
+def _apply_message_changes(manager, source, target):
+    """Write the protocol's messages and recorded timings where the snapshots
+    differ; follows the row changes, whose messages the timings belong to."""
     source_messages, target_messages = (
         protocol_messages(snapshot.get("protocol_metadata"), MESSAGE_METADATA_KEYS)
         for snapshot in (source, target)
     )
 
-    if source_messages != target_messages:
-        set_protocol_messages(manager, target_messages, MESSAGE_METADATA_KEYS)
+    if source_messages == target_messages:
+        return
 
+    # A message the snapshots do not know (added during a run) keeps its timing.
+    live_messages = protocol_messages(manager.protocol_metadata, MESSAGE_METADATA_KEYS)
+
+    for key in needed_timing_keys(manager) & live_messages.keys():
+        target_messages.setdefault(key, live_messages[key])
+
+    set_protocol_messages(manager, target_messages, MESSAGE_METADATA_KEYS)
+
+
+def _apply_row_changes(manager, source, target):
+    """Write the row changes of ``apply_protocol_change``."""
     live_rows = {}
 
     for row in manager.iter_all_rows():
@@ -436,8 +455,9 @@ class ProtocolHistory(HasTraits):
     #: edit event, so a multi-row action records one entry per event.
     schedule_flush = Callable()
 
-    #: Called before an edit is recorded, to add what follows from it to the
-    #: protocol in the same entry; returns whether it changed anything.
+    #: Called after each edit of this user's, before it is recorded, to add
+    #: what follows from it to the protocol; returns whether it changed
+    #: anything. During a run too, when nothing is recorded.
     before_record = Callable()
 
     #: Name of the edit Undo would revert ("" when there is none).
@@ -487,7 +507,14 @@ class ProtocolHistory(HasTraits):
 
     @observe("manager:rows_changed, manager:cell_changed")
     def _on_protocol_edited(self, event):
-        if self._restoring or self._is_running():
+        if self._restoring:
+            return
+
+        if self._is_running():
+            # Now, not at the run's end: a joined computer is sent the edit
+            # meanwhile.
+            self._run_before_record()
+
             return
 
         self._mark_pending()
@@ -582,8 +609,6 @@ class ProtocolHistory(HasTraits):
 
             return
 
-        # Edits made during the run were not recorded as they came.
-        self._run_before_record()
         self._pending = False
         self._pending_name = ""
         self._action_depth = 0
