@@ -41,6 +41,17 @@ def _mock_redis_for_dock_pane_import():
         yield
 
 
+@pytest.fixture(scope="session")
+def qapp():
+    """Session-scoped QApplication so Qt widget tests can construct widgets."""
+    from pyface.qt.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+
+    # Don't quit, so later test modules reuse the same QApplication.
+    yield app
+
+
 @pytest.fixture(autouse=True)
 def _isolate_app_globals_writes(monkeypatch):
     """Route the device models' app-globals writes to plain dicts.

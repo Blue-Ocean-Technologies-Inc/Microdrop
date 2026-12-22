@@ -50,6 +50,7 @@ from microdrop_style.helpers import (
 from microdrop_utils.application_home import configure_application_home
 from microdrop_utils.deferred_plugins import DeferredPlugin
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+from microdrop_utils.file_drop_filter import install_text_input_file_drop_guard
 from microdrop_utils.isolating_plugin_manager import IsolatingPluginManager
 from microdrop_utils.splash_screen import MicrodropSplashScreen
 from microdrop_utils.system_config import is_rpi
@@ -320,6 +321,11 @@ class MicrodropApplication(TasksApplication):
                 is_rpi(),
             )
         )
+
+    @observe("started")
+    def _install_text_input_file_drop_guard(self, event):
+        """Keep file drags from typing their path into any text input."""
+        install_text_input_file_drop_guard(QtWidgets.QApplication.instance())
 
     @observe("started, preferences_helper:touch_mode")
     def _apply_touch_mode_preference(self, event):

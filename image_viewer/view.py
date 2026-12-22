@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 
 # Enthought library imports.
 from pyface.qt import QtWidgets
-from traits.api import Enum, Float, HasTraits, observe
+from traits.api import Enum, Float, HasTraits, Str, observe
 from traitsui.api import (
     BasicEditorFactory,
     ButtonEditor,
@@ -211,6 +211,43 @@ class ProgressReadoutEditor(BasicEditorFactory):
     """Factory for the batch progress readout over a Str trait."""
 
     klass = _ProgressReadoutEditor
+
+
+class _SearchLineEditor(QtEditor):
+    """Single-line filter input with placeholder text and a built-in clear
+    button, updating the trait on every edit."""
+
+    def init(self, parent):
+        line_edit = QtWidgets.QLineEdit()
+        line_edit.setPlaceholderText(self.factory.placeholder)
+        line_edit.setClearButtonEnabled(True)
+        line_edit.textChanged.connect(self._on_text_changed)
+        self.control = line_edit
+        self.set_tooltip()
+        self.update_editor()
+
+    def dispose(self):
+        if self.control is not None:
+            self.control.textChanged.disconnect(self._on_text_changed)
+
+        super().dispose()
+
+    def update_editor(self):
+        if self.control.text() != self.value:
+            self.control.setText(self.value)
+
+    def _on_text_changed(self, text):
+        self.value = text
+
+
+class SearchLineEditor(BasicEditorFactory):
+    """Factory for a single-line filter input with placeholder text and a
+    built-in clear button."""
+
+    klass = _SearchLineEditor
+
+    #: Grey hint shown inside the box while it is empty.
+    placeholder = Str()
 
 
 class ScaleEntry(HasTraits):
@@ -1115,11 +1152,33 @@ experiments_group = VGroup(
 # any other folder of pictures shows just its Image Groups (the subfolders).
 bursts_group = VGroup(
     Item(
+        "image_name_filter",
+        label="Image name",
+        editor=SearchLineEditor(placeholder="Name, *glob*, or /regex/"),
+        tooltip="Filter the image lists by filename; every word must match. "
+        "A plain word matches anywhere in the name; * and ? are wildcards "
+        "over the whole name (2026_11* starts with 2026_11, *raw* contains "
+        "raw); /regex/ is a regular expression. Combines with Folder depth, "
+        "File type and Metadata",
+    ),
+    Item(
+        "image_metadata_filter",
+        label="Metadata",
+        editor=SearchLineEditor(placeholder="Text, key:value, or key>=N"),
+        tooltip="Filter the image lists by embedded metadata (all Qt-readable "
+        "formats, e.g. PNG, TIFF, JPEG, BMP; not JPEG 2000); every term must "
+        "match. Use plain text (e.g. FAM), key:value (e.g. filter:FAM "
+        "exposure:50000), numeric comparisons (>, >=, <, <=; e.g. "
+        "exposure>=50000, blue:>0, or ranges like gain>=5 gain<20), quotes "
+        'for spaces (e.g. note:"spot 3"), * and ? wildcards, or /regex/. '
+        "Combines with Folder depth, File type and Image name",
+    ),
+    Item(
         "selected_image_group",
         label="Image Group",
         editor=HoverScrollEnumEditor(values_name="image_group_names", expand=True),
-        tooltip="Pick the image type: the subfolder the captures sit in "
-        "('All' spans every type; 'None' holds images saved directly "
+        tooltip="Pick the Image Group: the subfolder the captures sit in "
+        "('All' spans every Image Group; 'None' holds images saved directly "
         "into a session or the browsed folder)",
     ),
     Item(
@@ -1568,7 +1627,10 @@ analysis_toolbar = VGroup(
 sidebar_group = VGroup(
     _collapse_header("show_experiments", "Experiments"),
     experiments_group,
-    _collapse_header("show_bursts", "Image Groups"),
+    HGroup(
+        UItem("show_bursts", editor=IconToggleEditor()),
+        UItem("image_groups_title", style="readonly"),
+    ),
     bursts_group,
     _collapse_header("show_images", "Images"),
     images_group,

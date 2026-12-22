@@ -95,6 +95,8 @@ from pluggable_protocol_tree.services.legacy_protocol_import import (
 )
 from pluggable_protocol_tree.services.persistence import (
     _RESERVED_ROW_METADATA_FIELDS,
+    read_valid_protocol_file,
+    validate_protocol_schema,
 )
 from pluggable_protocol_tree.services.preferences import ProtocolPreferences
 from pluggable_protocol_tree.services.protocol_autosave_controller import (
@@ -123,10 +125,12 @@ from pluggable_protocol_tree.views.tree_widget import ProtocolTreeWidget
 
 # Microdrop style imports.
 from microdrop_style.button_styles import ICON_FONT_FAMILY
+from microdrop_style.icons.icons import ICON_FOLDER_OPEN
 
 # Microdrop utils imports.
 from microdrop_utils.decorators import attempt_func_execution_with_error_dialog
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+from microdrop_utils.file_drop_filter import FileDropFilter
 from microdrop_utils.file_handler import next_free_numbered_path, safe_copy_file
 from microdrop_utils.pyside_helpers import LoadingOverlay
 
@@ -270,6 +274,19 @@ class ProtocolTreePane(QWidget):
         self.touch_tree_tools = TouchTreeTools(self.widget, parent=self)
 
         self._build_layout()
+
+        self._file_drop_filter = FileDropFilter(
+            self,
+            prepare_file=read_valid_protocol_file,
+            can_accept=self.widget.can_show_row_menu,
+            on_drop=lambda path, data: self.load_protocol_from_path(
+                path, preloaded_data=data
+            ),
+            extra_targets=(self.widget.tree, self.widget.tree.viewport()),
+            drop_title="Drop to Open Protocol",
+            loading_title="Checking Protocol…",
+            icon=ICON_FOLDER_OPEN,
+        )
 
         # The flush_scheduler shows a "Generating Run Report..." progress
         # dialog around the report build (legacy parity, mirrors
@@ -693,6 +710,59 @@ class ProtocolTreePane(QWidget):
             return None
         return path
 
+    def _show_load_progress(self, path, status: str) -> None:
+        """Display the pane's loading overlay and flush one paint cycle."""
+        self._file_drop_filter.show_loading(path, status=status)
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+
+    def _read_protocol_json(self, path, parent=None):
+        """Read and schema-validate a protocol JSON file; show Load error on failure."""
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+
+            validate_protocol_schema(data)
+        except Exception as e:
+            error_dialog(parent=parent or self, title="Load error", message=str(e))
+
+            return None
+
+        return data
+
+    def _apply_protocol_data(self, data, columns_factory, path="", parent=None) -> bool:
+        """Validate against live columns/device and replace the manager state."""
+        try:
+            columns = columns_factory()
+            # Device's current electrode->channel map (from
+            # DEVICE_VIEWER_GEOMETRY_CHANGED); None when no device/sync is
+            # wired -> validator skips device-dependent checks.
+            device_map = None
+
+            if self.device_viewer_sync is not None:
+                device_map = dict(self.device_viewer_sync.electrode_ids_channels_map)
+
+            report = validate_protocol(data, columns, device_map)
+
+            if not report.is_empty:
+                self._show_load_progress(path, "Waiting for Confirmation…")
+
+                if confirm_report(report, parent=parent or self) != YES:
+                    return False
+
+            self._show_load_progress(path, "Loading Protocol…")
+            # report already shown in the dialog -> don't re-log it
+            self.manager.set_state_from_json(
+                data,
+                columns=columns,
+                report_findings=False,
+            )
+        except Exception as e:
+            error_dialog(parent=parent or self, title="Load error", message=str(e))
+
+            return False
+
+        return True
+
     @attempt_func_execution_with_error_dialog
     def load_from_dialog(self, columns_factory, parent=None):
         """Open a file dialog and replace the manager's state from JSON.
@@ -708,32 +778,64 @@ class ProtocolTreePane(QWidget):
             self._default_protocol_dir(),
             PROTOCOL_FILE_DIALOG_FILTER,
         )
+
         if not path:
             return None
+
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            columns = columns_factory()
-            # Device's current electrode->channel map (from
-            # DEVICE_VIEWER_GEOMETRY_CHANGED); None when no device/sync is
-            # wired -> validator skips device-dependent checks.
-            device_map = None
-            if self.device_viewer_sync is not None:
-                device_map = dict(self.device_viewer_sync.electrode_ids_channels_map)
-            report = validate_protocol(data, columns, device_map)
-            if not report.is_empty:
-                if confirm_report(report, parent=parent or self) != YES:
-                    return None
-            # report already shown in the dialog -> don't re-log it
-            self.manager.set_state_from_json(
-                data,
-                columns=columns,
-                report_findings=False,
-            )
-        except Exception as e:
-            error_dialog(parent=parent or self, title="Load error", message=str(e))
+            self._show_load_progress(path, "Checking Protocol…")
+            data = self._read_protocol_json(path, parent=parent)
+
+            if data is None:
+                return None
+
+            if not self._apply_protocol_data(
+                data, columns_factory, path=path, parent=parent
+            ):
+                return None
+
+            return path
+        finally:
+            self._file_drop_filter.hide_overlay()
+
+    @attempt_func_execution_with_error_dialog
+    def load_protocol_from_path(self, path, columns_factory=None, preloaded_data=None):
+        """Load a protocol JSON file at ``path``, respecting locks and dirty state."""
+        if not self.widget.can_show_row_menu():
             return None
-        return path
+
+        try:
+            self._show_load_progress(path, "Checking Protocol…")
+            # A dialog centres on its parent's geometry: global for windows only.
+            parent = self.window()
+            data = (
+                preloaded_data
+                if preloaded_data is not None
+                else self._read_protocol_json(path, parent=parent)
+            )
+
+            if data is None:
+                return None
+
+            if not self._confirm_proceed_or_abort():
+                return None
+
+            factory = (
+                columns_factory
+                if columns_factory is not None
+                else (lambda: list(self.manager.columns))
+            )
+
+            if not self._apply_protocol_data(data, factory, path=path, parent=parent):
+                return None
+
+            self.protocol_state_tracker.set_loaded(path)
+            self.protocol_state_tracker.reseed_baseline(self.manager)
+            self.protocol_history.reset()
+
+            return path
+        finally:
+            self._file_drop_filter.hide_overlay()
 
     # --- file menu actions ------------------------------------------
     def _confirm_proceed_or_abort(self) -> bool:
@@ -751,7 +853,7 @@ class ProtocolTreePane(QWidget):
         if tracker.is_modified:
             logger.warning("Attempting to overwrite unsaved protocol.")
             user_choice = confirm(
-                self,
+                self.window(),
                 "Current protocol has unsaved changes.\nProceed without saving?",
                 title="Unsaved Protocol Changes",
                 cancel=False,
@@ -765,7 +867,7 @@ class ProtocolTreePane(QWidget):
         ):
             logger.warning("Loaded protocol file no longer exists on disk.")
             user_choice = confirm(
-                self,
+                self.window(),
                 "Current protocol file has been deleted.\nProceed without saving?",
                 title="Protocol File Not Found",
                 cancel=False,
@@ -835,7 +937,7 @@ class ProtocolTreePane(QWidget):
             if columns_factory is not None
             else (lambda: list(self.manager.columns))
         )
-        path = self.load_from_dialog(factory, parent=self)
+        path = self.load_from_dialog(factory, parent=self.window())
         if path:
             self.protocol_state_tracker.set_loaded(path)
             self.protocol_state_tracker.reseed_baseline(self.manager)

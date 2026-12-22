@@ -23,17 +23,169 @@ open row at depth-1 during reconstruction. Group membership is derived
 from sequence + depth — no separate shape structure is stored.
 """
 
-from typing import Iterator, List
+# Standard library imports.
+import importlib.util
+import json
+import stat as stat_module
+from pathlib import Path
+from typing import Iterator
 
-from pluggable_protocol_tree.consts import PERSISTENCE_SCHEMA_VERSION
-from pluggable_protocol_tree.models.row import BaseRow, GroupRow
+# Microdrop package imports.
+from pluggable_protocol_tree.consts import (
+    PERSISTENCE_SCHEMA_VERSION,
+    PROTOCOL_DROP_MAX_BYTES,
+    PROTOCOL_FILE_EXTENSIONS,
+)
 from pluggable_protocol_tree.models._compound_adapters import _CompoundFieldAdapter
+from pluggable_protocol_tree.models.row import GroupRow
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
 
 # These four fields are written per-row from node.row_type / node.name /
 # node.uuid / nesting depth directly. The builtin type/name columns share
 # those col_ids — serializing them again would duplicate both the field name
 # in `fields` and the value in every row (a real bug observed in saved files).
-_RESERVED_ROW_METADATA_FIELDS = frozenset({"depth", "uuid", "type", "name"})
+_FIXED_ROW_METADATA_FIELDS = ("depth", "uuid", "type", "name")
+_RESERVED_ROW_METADATA_FIELDS = frozenset(_FIXED_ROW_METADATA_FIELDS)
+_VALID_ROW_TYPES = frozenset({"step", "group"})
+
+
+def _is_exact_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def validate_protocol_schema(data) -> None:
+    """Validate that ``data`` has the structure written by ``serialize_tree``.
+
+    Raises ``ValueError`` with a user-facing reason when ``data`` is not a
+    MicroDrop protocol payload.
+    """
+    if not isinstance(data, dict):
+        raise ValueError("Not a MicroDrop protocol file (expected a JSON object).")
+
+    version = data.get("schema_version")
+
+    if not _is_exact_int(version):
+        raise ValueError("Not a MicroDrop protocol file (missing schema_version).")
+
+    if version != PERSISTENCE_SCHEMA_VERSION:
+        raise ValueError(
+            f"Unsupported protocol schema version {version} "
+            f"(expected {PERSISTENCE_SCHEMA_VERSION})."
+        )
+
+    columns = data.get("columns")
+
+    if not isinstance(columns, list):
+        raise ValueError("Not a MicroDrop protocol file (invalid columns list).")
+
+    col_ids = []
+
+    for spec in columns:
+        if not isinstance(spec, dict):
+            raise ValueError("Not a MicroDrop protocol file (invalid column spec).")
+
+        col_id = spec.get("id")
+        cls_path = spec.get("cls")
+
+        if not isinstance(col_id, str) or not col_id:
+            raise ValueError("Not a MicroDrop protocol file (invalid column id).")
+
+        if not isinstance(cls_path, str) or not cls_path:
+            raise ValueError("Not a MicroDrop protocol file (invalid column class).")
+
+        col_ids.append(col_id)
+
+    fields = data.get("fields")
+    expected_fields = list(_FIXED_ROW_METADATA_FIELDS) + col_ids
+
+    if not isinstance(fields, list) or fields != expected_fields:
+        raise ValueError("Not a MicroDrop protocol file (invalid fields list).")
+
+    rows = data.get("rows")
+
+    if not isinstance(rows, list):
+        raise ValueError("Not a MicroDrop protocol file (invalid rows list).")
+
+    expected_row_len = len(fields)
+    max_depth = 0
+
+    for row in rows:
+        if not isinstance(row, list) or len(row) != expected_row_len:
+            raise ValueError("Not a MicroDrop protocol file (malformed row entry).")
+
+        depth, uuid_, row_type, name = row[0], row[1], row[2], row[3]
+
+        if not _is_exact_int(depth) or depth < 0 or depth > max_depth:
+            raise ValueError("Not a MicroDrop protocol file (invalid row depth).")
+
+        if not isinstance(uuid_, str):
+            raise ValueError("Not a MicroDrop protocol file (invalid row uuid).")
+
+        if row_type not in _VALID_ROW_TYPES:
+            raise ValueError("Not a MicroDrop protocol file (invalid row type).")
+
+        if not isinstance(name, str):
+            raise ValueError("Not a MicroDrop protocol file (invalid row name).")
+
+        max_depth = depth + 1 if row_type == "group" else depth
+
+    metadata = data.get("protocol_metadata")
+
+    if metadata is not None and not isinstance(metadata, dict):
+        raise ValueError("Not a MicroDrop protocol file (invalid protocol_metadata).")
+
+    row_flags = data.get("row_flags")
+
+    if row_flags is not None and not isinstance(row_flags, dict):
+        raise ValueError("Not a MicroDrop protocol file (invalid row_flags).")
+
+
+def read_valid_protocol_file(
+    path,
+    *,
+    extensions=PROTOCOL_FILE_EXTENSIONS,
+    max_bytes=PROTOCOL_DROP_MAX_BYTES,
+) -> dict | None:
+    """Read and schema-validate ``path``, returning its dict or ``None``."""
+    file_path = Path(path)
+
+    if file_path.suffix.lower() not in extensions:
+        return None
+
+    try:
+        st = file_path.stat()
+    except OSError:
+        return None
+
+    if not stat_module.S_ISREG(st.st_mode) or st.st_size <= 0 or st.st_size > max_bytes:
+        return None
+
+    try:
+        with open(file_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        validate_protocol_schema(data)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return None
+
+    return data
+
+
+def is_valid_protocol_file(
+    path,
+    *,
+    extensions=PROTOCOL_FILE_EXTENSIONS,
+    max_bytes=PROTOCOL_DROP_MAX_BYTES,
+) -> bool:
+    """Return whether ``path`` is a readable, schema-valid MicroDrop protocol."""
+    return (
+        read_valid_protocol_file(path, extensions=extensions, max_bytes=max_bytes)
+        is not None
+    )
 
 
 def _persisted_cls_qualname(model) -> str:
@@ -59,8 +211,9 @@ def serialize_tree(root: GroupRow, columns: list, protocol_metadata=None) -> dic
     # field. Those values are already written from node.row_type / node.name /
     # node.uuid / depth — serializing them as ordinary columns duplicates the
     # field name in `fields` and the value in every row.
-    columns = [c for c in columns
-               if c.model.col_id not in _RESERVED_ROW_METADATA_FIELDS]
+    columns = [
+        c for c in columns if c.model.col_id not in _RESERVED_ROW_METADATA_FIELDS
+    ]
 
     col_specs = []
     for c in columns:
@@ -88,7 +241,9 @@ def serialize_tree(root: GroupRow, columns: list, protocol_metadata=None) -> dic
     }
 
 
-def _walk_with_depth(node, columns: list, depth: int, skip_root: bool) -> Iterator[list]:
+def _walk_with_depth(
+    node, columns: list, depth: int, skip_root: bool
+) -> Iterator[list]:
     if not skip_root:
         vals = [depth, node.uuid, node.row_type, node.name]
         for col in columns:
@@ -97,8 +252,9 @@ def _walk_with_depth(node, columns: list, depth: int, skip_root: bool) -> Iterat
         yield vals
     if isinstance(node, GroupRow):
         for child in node.children:
-            yield from _walk_with_depth(child, columns, depth + (0 if skip_root else 1),
-                                         skip_root=False)
+            yield from _walk_with_depth(
+                child, columns, depth + (0 if skip_root else 1), skip_root=False
+            )
 
 
 def _collect_row_flags(node, out: dict, skip_root: bool) -> None:
@@ -110,12 +266,6 @@ def _collect_row_flags(node, out: dict, skip_root: bool) -> None:
     if isinstance(node, GroupRow):
         for child in node.children:
             _collect_row_flags(child, out, skip_root=False)
-
-
-import importlib
-import logging
-
-logger = logging.getLogger(__name__)
 
 
 def deserialize_tree(data: dict, columns: list, step_type, group_type):
@@ -132,7 +282,6 @@ def deserialize_tree(data: dict, columns: list, step_type, group_type):
     """
     live_by_col_id = {c.model.col_id: c for c in columns}
     col_specs: list = data["columns"]
-    fields: list = data["fields"]
     row_flags: dict = data.get("row_flags") or {}
 
     # Per-saved-column resolution: (col_id, live_col_or_None)
@@ -142,26 +291,30 @@ def deserialize_tree(data: dict, columns: list, step_type, group_type):
         cls_path = spec["cls"]
         live = live_by_col_id.get(col_id)
         if live is None:
-            # Try to import the class to distinguish orphan-present-but-unused
-            # from missing-plugin — in PPT-1 we just warn in both cases.
+            # Check spec availability without importing the module — actually
+            # importing an unloaded plugin here can stall protocol load for
+            # seconds just to pick a warning message.
             try:
-                importlib.import_module(cls_path.rsplit(".", 1)[0])
+                spec = importlib.util.find_spec(cls_path.rsplit(".", 1)[0])
+            except (ImportError, ValueError):
+                spec = None
+
+            if spec is not None:
                 logger.warning(
-                    "Column '%s' exists in save but not in live column set — "
-                    "its values will be skipped.", col_id,
+                    f"Column '{col_id}' exists in save but not in live column "
+                    f"set — its values will be skipped."
                 )
-            except ImportError:
+            else:
                 logger.warning(
-                    "Column '%s' class '%s' could not be imported — "
-                    "plugin missing? Values will be skipped.",
-                    col_id, cls_path,
+                    f"Column '{col_id}' class '{cls_path}' could not be "
+                    f"found — plugin missing? Values will be skipped."
                 )
         resolved.append((col_id, live))
 
     root = group_type(name="Root")
     stack: list = [root]
 
-    first_value_idx = 4   # fields = depth, uuid, type, name, *col_ids
+    first_value_idx = 4  # fields = depth, uuid, type, name, *col_ids
     for row_tuple in data["rows"]:
         depth = int(row_tuple[0])
         uuid_ = str(row_tuple[1])
@@ -169,7 +322,7 @@ def deserialize_tree(data: dict, columns: list, step_type, group_type):
         name = str(row_tuple[3])
         values = row_tuple[first_value_idx:]
 
-        stack = stack[: depth + 1]   # trim to the right ancestor
+        stack = stack[: depth + 1]  # trim to the right ancestor
         parent = stack[-1]
 
         row_cls = step_type if row_type == "step" else group_type

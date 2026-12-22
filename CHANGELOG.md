@@ -1,3 +1,31 @@
+## [v1.67.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.67.0) (2026-12-21)
+
+### Feat
+
+- **image_viewer**: filter images by name and metadata ([`3252f98`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/3252f987debbbe9e584b18ca17c5d2ec90c42536))
+
+### Fix
+
+- **image_viewer**: reset a filter whose images are gone ([`57de077`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/57de077b08a21bb923c268f914fb06798eb18720))
+
+## [v1.66.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.66.0) (2026-12-21)
+
+### Feat
+
+- **device-viewer**: open device SVG files via drag and drop ([`5eeef0f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/5eeef0f11cacfff3809dd0a7c9e00bf13470ec49))
+- **protocol-tree**: open protocol JSON files via drag and drop ([`f28caba`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/f28caba2f305baa544d4d47170b80da2562a48ba))
+
+### Fix
+
+- **file-drop**: open drop dialogs over the window ([`d1da5db`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/d1da5db20eabc76c1c3032c5486d774db9723ccf))
+- **file-drop**: keep file drags out of text inputs ([`0d4fa35`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/0d4fa35fc8483d248debae86e7622575926b1da9))
+- **device-viewer**: load SVG from menu during run ([`bc135a6`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/bc135a60f4802cf06d3521ad41be618930a7a49f))
+
+### Test
+
+- **protocol-tree**: send drag-enter before drops ([`8d63a12`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/8d63a120f68d39e1a185041edb82c1c349ff3adb))
+- remove flaky DropBot HTML report test ([`3d4e891`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/3d4e8911bc2dfcc523fc4de2d45c9861a335aacc))
+
 ## [v1.65.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.65.0) (2026-12-16)
 
 ### Feat
