@@ -275,7 +275,7 @@ def resolve_device_geometry(
 
 
 def read_zones(read_global, *, zones_key):
-    """Read and parse the zone snapshot using the supplied app-global key."""
+    """Read the zone-ID-keyed snapshot using the supplied app-global key."""
     raw = read_global(zones_key, None)
 
     if isinstance(raw, str) and raw.strip():
@@ -289,8 +289,38 @@ def read_zones(read_global, *, zones_key):
     return raw
 
 
+def _zone_electrode_ids(name, zones, geometry):
+    """Collect the mapped electrode IDs of the zones or regions matching a name."""
+    name = name.casefold()
+    electrode_ids = []
+
+    for zone_id, zone in zones.items():
+        if not isinstance(zone, dict):
+            continue
+
+        regions = zone.get("regions")
+
+        if not isinstance(regions, list):
+            continue
+
+        matches_zone = name in (zone_id.casefold(), zone.get("name", "").casefold())
+
+        for region in regions:
+            if not isinstance(region, dict):
+                continue
+
+            if matches_zone or name == region.get("id", "").casefold():
+                electrode_ids.extend(
+                    eid
+                    for eid in region.get("electrode_ids", [])
+                    if eid in geometry.id_to_channel
+                )
+
+    return list(dict.fromkeys(electrode_ids))
+
+
 def resolve_endpoint(spec, geometry, zones=None):
-    """Resolve an electrode ID, channel int/str, or zone name into candidate IDs."""
+    """Resolve an electrode, channel, zone, or region into candidate electrode IDs."""
     if isinstance(spec, int):
         ids = geometry.channel_to_ids.get(spec, [])
 
@@ -310,32 +340,44 @@ def resolve_endpoint(spec, geometry, zones=None):
         if ids:
             return list(ids)
 
-    if isinstance(zones, dict):
-        regions = zones.get("regions", [])
+    if text and isinstance(zones, dict):
+        electrode_ids = _zone_electrode_ids(text, zones, geometry)
 
-        for region in regions if isinstance(regions, list) else []:
-            if not isinstance(region, dict):
-                continue
-
-            names = [
-                str(region.get("name", "")).casefold(),
-                str(region.get("id", "")).casefold(),
-                str(region.get("type_id", "")).casefold(),
-            ]
-
-            if text.casefold() in names:
-                eids = [
-                    e
-                    for e in region.get("electrode_ids", [])
-                    if e in geometry.id_to_channel
-                ]
-
-                if eids:
-                    return eids
+        if electrode_ids:
+            return electrode_ids
 
     raise ValueError(
         f"Could not resolve {spec!r} to an electrode ID, channel, or zone name."
     )
+
+
+def _filter_route_endpoint(spec, label, candidates, blocked, id_to_channel):
+    """Keep mapped, unblocked candidates or report why the endpoint is unusable."""
+    mapped = [eid for eid in candidates if id_to_channel.get(eid) is not None]
+
+    if not mapped:
+        raise ValueError(f"{label} {spec!r} has no channel mapping.")
+
+    valid = [eid for eid in mapped if eid not in blocked]
+
+    if not valid:
+        raise ValueError(f"{label} {spec!r} is blocked or disabled.")
+
+    return valid
+
+
+def _reconstruct_path(goal, parent):
+    """Return the path from the start to the reached goal."""
+    path = []
+    node = goal
+
+    while node is not None:
+        path.append(node)
+        node = parent[node]
+
+    path.reverse()
+
+    return path
 
 
 def find_route(
@@ -350,11 +392,11 @@ def find_route(
     """Find a shortest path on ``geometry.neighbours`` using A* search.
 
     ``start`` and ``goal`` may each be an electrode ID, a channel number, or a
-    zone name from ``zones``. Disabled channels and ``avoid_electrodes`` are
-    excluded from traversal.
+    zone or region from ``zones``. Traversal excludes unmapped electrodes,
+    disabled channels, and ``avoid_electrodes``.
     """
     start_ids = resolve_endpoint(start, geometry, zones=zones)
-    goal_ids = set(resolve_endpoint(goal, geometry, zones=zones))
+    goal_ids = resolve_endpoint(goal, geometry, zones=zones)
 
     blocked = set(avoid_electrodes or [])
     disabled_set = {int(c) for c in (disabled_channels or [])}
@@ -363,14 +405,12 @@ def find_route(
         if ch is not None and int(ch) in disabled_set:
             blocked.add(eid)
 
-    valid_starts = [s for s in start_ids if s not in blocked]
-    valid_goals = {g for g in goal_ids if g not in blocked}
-
-    if not valid_starts:
-        raise ValueError(f"Start {start!r} is blocked or disabled.")
-
-    if not valid_goals:
-        raise ValueError(f"Goal {goal!r} is blocked or disabled.")
+    valid_starts = _filter_route_endpoint(
+        start, "Start", start_ids, blocked, geometry.id_to_channel
+    )
+    valid_goals = set(
+        _filter_route_endpoint(goal, "Goal", goal_ids, blocked, geometry.id_to_channel)
+    )
 
     def _heuristic(eid):
         if eid not in geometry.centroids:
@@ -414,7 +454,7 @@ def find_route(
             continue
 
         for nbr in geometry.neighbours.get(current, []):
-            if nbr in blocked:
+            if nbr in blocked or geometry.id_to_channel.get(nbr) is None:
                 continue
 
             next_cost = g_cost + 1.0
@@ -436,23 +476,11 @@ def find_route(
             "reason": "No contiguous path exists avoiding blocked/disabled electrodes.",
         }
 
-    path = []
-    node = found_goal
-
-    while node is not None:
-        path.append(node)
-        node = parent[node]
-
-    path.reverse()
-    channels = [
-        geometry.id_to_channel[eid]
-        for eid in path
-        if geometry.id_to_channel.get(eid) is not None
-    ]
+    path = _reconstruct_path(found_goal, parent)
 
     return {
         "found": True,
         "electrodes": path,
-        "channels": channels,
+        "channels": [geometry.id_to_channel[eid] for eid in path],
         "hops": max(0, len(path) - 1),
     }

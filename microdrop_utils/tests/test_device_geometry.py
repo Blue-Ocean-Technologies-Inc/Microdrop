@@ -10,6 +10,9 @@
 
 """Check device geometry and routing without a GUI or app-globals backend."""
 
+# Standard library imports.
+import json
+
 # Third-party imports.
 import pytest
 
@@ -110,20 +113,35 @@ def test_resolve_device_geometry_handles_unavailable_devices(tmp_path):
         resolve_device_geometry(snapshot.get, device_svg_path_key=key, required=True)
 
 
-def test_resolve_route_from_zone_snapshot_and_channel(device_svg):
-    key = "test_zones"
+@pytest.mark.parametrize("serialize", [False, True])
+def test_resolve_route_from_zone_snapshot_and_channel(device_svg, serialize):
+    key = "microdrop.device.zones"
     geometry = load_device_geometry(device_svg)
-    snapshot = {
-        key: '{"regions": [{"name": "Source", "electrode_ids": ["a", "unknown"]}]}'
+    zone_data = {
+        "source-pad": {
+            "name": "Source",
+            "color": "#f5e050",
+            "regions": [
+                {
+                    "id": "source-pad-1",
+                    "electrode_ids": ["a", "unknown"],
+                    "channels": [0],
+                },
+                {"id": "source-pad-2", "electrode_ids": ["a", "b"], "channels": [0, 1]},
+            ],
+        },
     }
+    snapshot = {key: json.dumps(zone_data) if serialize else zone_data}
     zones = read_zones(snapshot.get, zones_key=key)
 
-    assert resolve_endpoint("source", geometry, zones) == ["a"]
+    assert resolve_endpoint("source", geometry, zones) == ["a", "b"]
+    assert resolve_endpoint("SOURCE-PAD", geometry, zones) == ["a", "b"]
+    assert resolve_endpoint("source-pad-1", geometry, zones) == ["a"]
     assert find_route(geometry, "source", "2", zones=zones) == {
         "found": True,
-        "electrodes": ["a", "b", "c"],
-        "channels": [0, 1, 2],
-        "hops": 2,
+        "electrodes": ["b", "c"],
+        "channels": [1, 2],
+        "hops": 1,
     }
     assert not find_route(geometry, "a", 2, disabled_channels=["1"])["found"]
 
@@ -148,7 +166,7 @@ def test_resolve_route_from_zone_snapshot_and_channel(device_svg):
 )
 def test_resolve_endpoint_rejects_invalid_specs(device_svg, spec, message):
     geometry = load_device_geometry(device_svg)
-    zones = {"regions": [{"name": "Empty", "electrode_ids": ["unknown"]}]}
+    zones = {"empty": {"name": "Empty", "color": "#f5e050", "regions": []}}
 
     with pytest.raises(ValueError) as error:
         resolve_endpoint(spec, geometry, zones)
@@ -172,6 +190,38 @@ def test_find_route_rejects_blocked_endpoints(device_svg, blocking, message):
         find_route(geometry, "a", "c", **blocking)
 
     assert str(error.value) == message
+
+
+@pytest.mark.parametrize(
+    ("start", "goal", "message"),
+    [
+        ("d", "c", "Start 'd' has no channel mapping."),
+        ("a", "d", "Goal 'd' has no channel mapping."),
+    ],
+)
+def test_find_route_rejects_unmapped_endpoints(device_svg, start, goal, message):
+    geometry = load_device_geometry(device_svg)
+
+    with pytest.raises(ValueError) as error:
+        find_route(geometry, start, goal)
+
+    assert str(error.value) == message
+
+
+def test_find_route_cannot_cross_an_unmapped_electrode(device_svg):
+    connections = (
+        '<g inkscape:label="Connections">'
+        '<line x1="0.5" y1="0.5" x2="6.5" y2="0.5"/>'
+        '<line x1="6.5" y1="0.5" x2="2.9" y2="0.5"/>'
+        "</g>"
+    )
+    device_svg.write_text(
+        SVG_TEMPLATE.replace("{connections}", connections), encoding="utf-8"
+    )
+    geometry = load_device_geometry(device_svg)
+
+    assert geometry.neighbours["d"] == ["a", "c"]
+    assert not find_route(geometry, "a", "c")["found"]
 
 
 def test_find_route_reports_when_no_route_exists(device_svg):
