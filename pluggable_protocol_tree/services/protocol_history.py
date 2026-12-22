@@ -46,6 +46,10 @@ from traits.api import (
 
 # Microdrop package imports.
 from pluggable_protocol_tree.consts import PROTOCOL_HISTORY_MAX_ENTRIES
+from pluggable_protocol_tree.models.protocol_messages import (
+    protocol_messages,
+    set_protocol_messages,
+)
 from pluggable_protocol_tree.models.row import GroupRow
 from pluggable_protocol_tree.models.row_manager import RowManager
 from pluggable_protocol_tree.services.protocol_state_tracker import (
@@ -66,10 +70,13 @@ _ROW_IDENTITY_FIELDS = ("depth", "uuid", "type")
 
 
 def snapshot_protocol(manager):
-    """Return the tree as a compact JSON string: the save format without the
-    protocol metadata."""
+    """Return the tree as a compact JSON string: the save format, its protocol
+    metadata cut down to the protocol's messages (left out when it has none)."""
     payload = manager.to_json()
-    payload.pop("protocol_metadata", None)
+    messages = protocol_messages(payload.pop("protocol_metadata", None))
+
+    if messages:
+        payload["protocol_metadata"] = messages
 
     return json.dumps(payload, separators=(",", ":"))
 
@@ -116,8 +123,13 @@ def apply_protocol_change(manager, source, target):
     A change that keeps the tree's shape is written cell by cell, each firing
     ``cell_changed`` like an edit from the grid; one that reshapes it re-parents
     the live rows (creating those ``target`` has and the tree lost) and fires
-    ``rows_changed`` once.
+    ``rows_changed`` once. Changed protocol messages fire it too.
     """
+    target_messages = protocol_messages(target.get("protocol_metadata"))
+
+    if protocol_messages(source.get("protocol_metadata")) != target_messages:
+        set_protocol_messages(manager, target_messages)
+
     live_rows = {}
 
     for row in manager.iter_all_rows():

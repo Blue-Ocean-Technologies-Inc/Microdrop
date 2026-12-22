@@ -52,6 +52,8 @@ from pluggable_protocol_tree.consts import (
     PHASE_NAVIGATION_REQUEST,
     PKG,
     PORTABLE_IN_CONTROL_TOOLTIP,
+    PROTOCOL_END_MESSAGE_KEY,
+    PROTOCOL_START_MESSAGE_KEY,
     RUN_ACTION_PAUSE,
     RUN_ACTION_START,
     RUN_ACTION_STOP,
@@ -67,6 +69,7 @@ from pluggable_protocol_tree.execution.lifecycle.realtime_mode import (
 )
 from pluggable_protocol_tree.execution.signals import ExecutorSignals
 from pluggable_protocol_tree.interfaces.i_column import IColumn
+from pluggable_protocol_tree.models.protocol_messages import protocol_messages
 from pluggable_protocol_tree.models.row_manager import RowManager
 from pluggable_protocol_tree.preflight.host import PreflightHost
 from pluggable_protocol_tree.services.device_viewer_sync import (
@@ -370,6 +373,10 @@ class PluggableProtocolDockPane(TraitsDockPane):
         q.observe(
             self._on_protocol_wait_finished, "protocol_wait_finished", dispatch="ui"
         )
+        q.observe(
+            self._on_protocol_wait_elapsed, "protocol_wait_elapsed", dispatch="ui"
+        )
+        pane.loading_overlay.acknowledged.connect(self.executor.acknowledge_start)
         q.observe(self._on_protocol_started, "protocol_started", dispatch="ui")
         q.observe(self._on_error, "protocol_error", dispatch="ui")
         # Button state machine: running on start AND during the pre-protocol
@@ -1101,7 +1108,11 @@ class PluggableProtocolDockPane(TraitsDockPane):
             advanced_mode=advanced_mode,
             repeats=repeats,
             run_paths=run_paths,
+            start_message=self._protocol_message(PROTOCOL_START_MESSAGE_KEY),
         )
+
+    def _protocol_message(self, key):
+        return protocol_messages(self.manager.protocol_metadata).get(key, "")
 
     def _toggle_pause(self):
         if self._forward_run(RUN_ACTION_TOGGLE_PAUSE):
@@ -1238,7 +1249,13 @@ class PluggableProtocolDockPane(TraitsDockPane):
         total_ms = event.new
         self._start_pending = False
         self._wait_active = True
-        self._pane.show_loading("Preparing protocol run…", total_ms)
+        # A joined laptop's executor holds no message: the portable asks.
+        self._pane.show_loading(
+            "Preparing protocol run…", total_ms, self.executor.start_message
+        )
+
+    def _on_protocol_wait_elapsed(self, event=None):
+        self._pane.loading_overlay.allow_acknowledgement()
 
     def _on_protocol_wait_finished(self, event=None):
         self._wait_active = False
@@ -1332,11 +1349,31 @@ class PluggableProtocolDockPane(TraitsDockPane):
         if outcome != RUN_OUTCOME_ERROR:
             self._run_completion_flow(outcome)
 
+    def _show_end_message(self):
+        """Show the protocol's end message, if it has one. The electrodes are
+        already cleared, so "remove the chip" is safe to act on."""
+        message = self._protocol_message(PROTOCOL_END_MESSAGE_KEY)
+
+        if not message:
+            return
+
+        try:
+            information(
+                parent=None,
+                message=escape_html_multiline(message),
+                title="Protocol Finished",
+            )
+        except Exception as e:
+            logger.warning(f"protocol end-message dialog failed: {e}")
+
     def _run_completion_flow(self, outcome):
         """End-of-run UX: auto-save the protocol, prompt per outcome, and stop
         logging (which schedules the deferred flush). ``outcome`` is one of
         "finished", "aborted", "error". Every dialog is best-effort — failures
         are logged, never raised, so terminal cleanup is unaffected."""
+        if outcome == RUN_OUTCOME_FINISHED:
+            self._show_end_message()
+
         # Preview runs produce no artifacts; just confirm completion.
         if self.current_run_preview_mode:
             try:
@@ -1772,6 +1809,8 @@ class PluggableProtocolDockPane(TraitsDockPane):
         """Set the tree's editability from ``_tree_edit_policy``."""
         editable, structural = self._tree_edit_policy()
         self._pane.widget.set_editable(editable=editable, structural=structural)
+        # Protocol-wide, so locked for a run like the structure.
+        self._pane.protocol_messages_controller.editable = structural
 
     def _column_by_id(self, col_id):
         for col in self.manager.columns:

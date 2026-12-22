@@ -27,6 +27,7 @@ from traits.api import (
     Bool,
     Dict,
     Directory,
+    Enum,
     Float,
     HasTraits,
     Instance,
@@ -60,6 +61,10 @@ from ..consts import (
     ACK_WAIT_FOREVER,
     DEFAULT_LOGS_SETTLING_SECONDS,
     DEFAULT_REALTIME_SETTLING_SECONDS,
+    MESSAGE_AFTER_GROUP,
+    MESSAGE_AFTER_STEP,
+    MESSAGE_BEFORE_GROUP,
+    MESSAGE_BEFORE_STEP,
     PROTOCOL_REPO_DIR_KEY,
     PROTOCOL_TREE_PREFERENCES_PANE_ID,
     PROTOCOL_TREE_PREFERENCES_TAB_ID,
@@ -106,6 +111,12 @@ class ProtocolPreferences(PreferencesHelper):
 
     prompt_to_restore_realtime_mode = Bool(True)
     keep_realtime_mode_after_protocol = Bool(True)
+
+    #: When the Message column shows a step's message.
+    step_message_timing = Enum(MESSAGE_BEFORE_STEP, MESSAGE_AFTER_STEP)
+
+    #: When it shows a group's: once around all of the group's repetitions.
+    group_message_timing = Enum(MESSAGE_BEFORE_GROUP, MESSAGE_AFTER_GROUP)
 
     #: Hide the pre-flight check's unused-column warnings (columns whose
     #: protocol start/end actions a run skips because none of its steps
@@ -377,6 +388,14 @@ class ProtocolPreferencesPane(PreferencesPane):
         group_style_sheet=preferences_group_style_sheet,
     )
 
+    message_settings_grid = create_grid_group(
+        items=["step_message_timing", "group_message_timing"],
+        label_text=["Show a step's message", "Show a group's message"],
+        group_label="Message Column",
+        group_show_border=True,
+        group_style_sheet=preferences_group_style_sheet,
+    )
+
     dialog_settings = Group(
         Item("suppress_unused_column_hooks_information"),
         Item("preflight_enabled", label="Pre-flight check before runs"),
@@ -390,6 +409,8 @@ class ProtocolPreferencesPane(PreferencesPane):
         general_protocol_settings_grid,
         Item("_"),
         realtime_mode_settings_grid,
+        Item("_"),
+        message_settings_grid,
         Item("_"),
         dialog_settings,
         Item("_"),

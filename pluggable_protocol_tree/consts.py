@@ -109,6 +109,18 @@ DEFAULT_LOGS_SETTLING_SECONDS = 3.0
 SETTLING_TIME_MIN_S = 0.5
 SETTLING_TIME_MAX_S = 15.0
 
+# When the Message column shows a step's or a group's message: the
+# ProtocolPreferences values, worded as the Settings dialog lists them.
+MESSAGE_BEFORE_STEP = "Before the step"
+MESSAGE_AFTER_STEP = "After the step"
+MESSAGE_BEFORE_GROUP = "Before the group"
+MESSAGE_AFTER_GROUP = "After the group"
+
+# protocol_metadata keys of the protocol's own operator messages, shown once
+# per run: before its first step and after it finishes.
+PROTOCOL_START_MESSAGE_KEY = "protocol_start_message"
+PROTOCOL_END_MESSAGE_KEY = "protocol_end_message"
+
 # Quiet period after the last protocol edit before AutoSave writes the file
 # (#966): long enough to batch a burst of edits into one write.
 PROTOCOL_AUTOSAVE_DEBOUNCE_S = 1.5

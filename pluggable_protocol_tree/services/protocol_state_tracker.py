@@ -42,10 +42,11 @@ from pathlib import Path
 import pandas as pd
 
 # Enthought library imports.
-from traits.api import Any, Bool, File, HasTraits, Instance, Str, observe
+from traits.api import Any, Bool, Dict, File, HasTraits, Instance, Str, observe
 
 # Microdrop package imports.
 from pluggable_protocol_tree.consts import PKG_name
+from pluggable_protocol_tree.models.protocol_messages import protocol_messages
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -102,6 +103,11 @@ class PluggableProtocolStateTracker(HasTraits):
     # on_structure_changed clears it via a full rescan once paths
     # re-align with baseline.
     structure_dirty = Bool(False)
+    #: The protocol's own messages at the baseline; they live in the protocol
+    #: metadata, which the table does not cover.
+    baseline_messages = Dict(Str, Str)
+    #: True when the protocol's messages differ from the baseline's.
+    messages_dirty = Bool(False)
 
     def traits_init(self):
         self.dirty_cells = set()
@@ -134,8 +140,10 @@ class PluggableProtocolStateTracker(HasTraits):
         """
         self.baseline_table = manager.table.copy()
         self.baseline_paths = frozenset(self.baseline_table.index)
+        self.baseline_messages = protocol_messages(manager.protocol_metadata)
         self.dirty_cells = set()
         self.structure_dirty = False
+        self.messages_dirty = False
         self.is_modified = False
 
     def on_cell_changed(self, path, col_id, manager) -> None:
@@ -194,6 +202,10 @@ class PluggableProtocolStateTracker(HasTraits):
             self.structure_dirty = False
         else:
             self.structure_dirty = True
+
+        self.messages_dirty = (
+            protocol_messages(manager.protocol_metadata) != self.baseline_messages
+        )
         self._recompute_is_modified()
 
     def _rescan_dirty_cells(self, manager) -> None:
@@ -213,7 +225,9 @@ class PluggableProtocolStateTracker(HasTraits):
         self.dirty_cells = dirty
 
     def _recompute_is_modified(self) -> None:
-        self.is_modified = bool(self.dirty_cells) or self.structure_dirty
+        self.is_modified = (
+            bool(self.dirty_cells) or self.structure_dirty or self.messages_dirty
+        )
 
     # --- file lifecycle (filename + path only; baseline reseed is
     # done by the caller alongside these so a single manager.table
@@ -244,6 +258,7 @@ class PluggableProtocolStateTracker(HasTraits):
         state are reset separately via ``reseed_baseline`` (which needs
         the manager handle)."""
         self.reset_traits(["protocol_name", "loaded_protocol_path"])
+        self.messages_dirty = False
         self.dirty_cells = set()
         self.structure_dirty = False
         self.is_modified = False

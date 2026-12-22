@@ -250,13 +250,14 @@ moved, copied and repeated together.</p>
 
 <section data-term id="message" data-where="Message column">
   <h3>Message</h3>
-  <p>A note for the operator, shown before the step runs.</p>
-  <div data-what><p>If filled in, the run pauses at the start of this step and shows a <em>Message Prompt</em> dialog with your
+  <p>A note for the operator, shown before or after a step or a group.</p>
+  <div data-what><p>If filled in, the run pauses at this step and shows a dialog titled <em>Before Step</em> with your
   text and two buttons: <span class="ui">Continue</span> resumes the run, <span class="ui">Stay Paused</span> (or closing
-  the dialog) leaves it parked on this step.</p></div>
+  the dialog) leaves it parked on this step. On a group the dialog shows once, before the group's first step, however many
+  Reps it has. <a href="#message-prefs">Protocol Settings</a> can move both to after the step or group.</p></div>
   <div data-when><p>Anything a person must do mid-protocol: pipette, insert a chip, check a droplet.</p></div>
-  <div data-read><p>While the dialog is up, the step and phase timers are frozen. A step left parked can only be ended with
-  <i data-glyph="ICON_STOP" data-inline></i> Stop.</p></div>
+  <div data-read><p>While the dialog is up, the step and phase timers are frozen. Leave a parked run with
+  <i data-glyph="ICON_RESUME" data-inline></i> Resume or <i data-glyph="ICON_STOP" data-inline></i> Stop.</p></div>
   <div data-typical><p>Empty: no pause.</p></div>
   <figure class="still">
   <div class="still-wrap"><img data-media data-simulated="Message Prompt dialog (sim_toolkit shots/pt_dialog_stills.py)" src="protocol_tree_media/message-prompt.webp" width="416" height="357" alt="Simulated still of the Message Prompt dialog: the step's message, Pipette 2 µL of buffer onto the left reservoir, then click Continue, with the buttons Stay Paused and Continue"></div>
@@ -702,6 +703,20 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <div data-typical><p>1 (1 to 999).</p></div>
 </section>
 
+<section data-term id="protocol-messages" data-where="status row ▸ envelope after Repeat Protocol">
+  <h3>Protocol Messages</h3>
+  <p>One message before the whole protocol and one after it.</p>
+  <div data-what><p>Click the envelope <i data-glyph="ICON_MAIL" data-inline></i> after
+  <span class="ui">Repeat Protocol</span> and fill in either box; the envelope is coloured once a message is set. The first
+  shows on the <em>Preparing protocol run…</em> screen, whose <span class="ui">OK</span> is greyed out until the
+  <a href="#settings">settling time</a> is over; the first step runs when you click it. The second shows when the run
+  finishes, with the electrodes off.</p></div>
+  <div data-when><p>Load the chip, close the lid; at the end, remove the chip.</p></div>
+  <div data-read><p>Each shows once per run, whatever Repeat Protocol says. A run that is stopped or fails skips the second.
+  Both are saved in the protocol file.</p></div>
+  <div data-typical><p>Empty: no message, and no OK to click.</p></div>
+</section>
+
 <section data-term id="step-phase-rep" data-where="Step Rep and Phase Rep under the timeline">
   <h3>Step repetition and phase repetition</h3>
   <p>Two different kinds of repeat, with a jump box each.</p>
@@ -1008,7 +1023,7 @@ electrodes off, then shows its dialogs.</p>
   <table class="small">
     <thead><tr><th>Dialog</th><th>Why</th><th>Choices</th></tr></thead>
     <tbody>
-      <tr><td class="lbl">Message Prompt</td><td>The step has a <a href="#message">Message</a>.</td><td><span class="ui">Continue</span> resumes; <span class="ui">Stay Paused</span> parks the step (only Stop gets out).</td></tr>
+      <tr><td class="lbl">Before Step, After Step, Before Group or After Group</td><td>The step or group has a <a href="#message">Message</a>.</td><td><span class="ui">Continue</span> resumes; <span class="ui">Stay Paused</span> parks the run: Resume or Stop.</td></tr>
       <tr><td class="lbl">Droplet Detection Failed</td><td><a href="#check-droplets">Check Droplets</a> found channels missing, or the DropBot reported an error.</td><td><span class="ui">Continue</span> goes on; <span class="ui">Stay Paused</span> leaves the run paused: fix the droplet, then Resume.</td></tr>
       <tr><td class="lbl">Volume Threshold Not Reached</td><td>The <a href="#volume-threshold">threshold</a> was not met within the phase's Duration.</td><td>Set <span class="ui">Extend time by:</span> (5 s) and/or <span class="ui">Change coverage to:</span>, then <span class="ui">Apply &amp; retry</span>; <span class="ui">Proceed anyway</span>; <span class="ui">Rewind</span> (steps without Route Reps Dur) finds the droplet and goes back to that phase; <span class="ui">Pause Protocol</span>. Closing it proceeds.</td></tr>
       <tr><td class="lbl">Route-rep time expired</td><td>Route Reps Dur ran out before the route was back at its start.</td><td><span class="ui">Complete</span> finishes the loop then moves on; <span class="ui">Skip</span> goes to the next step now; <span class="ui">Pause</span> lets you decide.</td></tr>
@@ -1077,6 +1092,14 @@ electrodes off, then shows its dialogs.</p>
   <div data-what><p>With <span class="ui">Prompt to keep Realtime Mode?</span> ticked, Play asks each time. Unticked, the
   answer is <span class="ui">Keep Realtime Mode active?</span>. Ticking <em>Don't ask again</em> in the question sets both.</p></div>
   <div data-typical><p>Both on. A run that started with Realtime off always switches it off again.</p></div>
+</section>
+
+<section data-term id="message-prefs" data-where="Message Column">
+  <h3>Show a step's message and Show a group's message</h3>
+  <p>When the <a href="#message">Message</a> column's dialogs show.</p>
+  <div data-what><p>Before or after the step, and before or after the group. The choice covers every step, or every group, of
+  every protocol run on this computer; it is not saved in the protocol.</p></div>
+  <div data-typical><p><em>Before the step</em> and <em>Before the group</em>.</p></div>
 </section>
 
 <section data-term id="dialog-settings" data-where="Dialog Settings">

@@ -522,6 +522,7 @@ table.mini td.in { padding-left: 22px; }
   <symbol id="ic-file_open" viewBox="0 5 48 48" data-text="file_open"><path d="M12 49C10.90 49 9.95 48.61 9.17 47.83C8.39 47.05 8 46.10 8 45L8 13C8 11.90 8.39 10.95 9.17 10.17C9.95 9.39 10.90 9 12 9L28 9L40 21L40 33L36 33L36 23L26 23L26 13L12 13L12 45L30 45L30 49L12 49M43.91 49.75L38 43.84L38 48.30L34 48.30L34 37L45.30 37L45.30 41L40.80 41L46.70 46.91L43.91 49.75M12 45L12 33L12 23L12 13L12 45"/></symbol>
   <symbol id="ic-first" viewBox="0 5 48 48" data-text=""><path d="M11 41L11 17L15 17L15 41L11 41M37 41L19 29L37 17L37 41M33 33.50L33 24.50L26.20 29L33 33.50"/></symbol>
   <symbol id="ic-last" viewBox="0 5 48 48" data-text=""><path d="M33 41L33 17L37 17L37 41L33 41M11 41L11 17L29 29L11 41M15 33.50L21.80 29L15 24.50L15 33.50"/></symbol>
+  <symbol id="ic-mail" viewBox="0 5 48 48" data-text="mail"><path d="M8 45C6.90 45 5.95 44.61 5.17 43.83C4.39 43.05 4 42.10 4 41L4 17C4 15.90 4.39 14.95 5.17 14.17C5.95 13.39 6.90 13 8 13L40 13C41.10 13 42.05 13.39 42.83 14.17C43.61 14.95 44 15.90 44 17L44 41C44 42.10 43.61 43.05 42.83 43.83C42.05 44.61 41.10 45 40 45L8 45M24 31L8 21L8 41L40 41L40 21L24 31M24 27L40 17L8 17L24 27M8 21L8 17L8 21L8 41L8 21"/></symbol>
   <symbol id="ic-new_window" viewBox="0 5 48 48" data-text="new_window"><path d="M10 47C8.90 47 7.95 46.61 7.17 45.83C6.39 45.05 6 44.10 6 43L6 15C6 13.90 6.39 12.95 7.17 12.17C7.95 11.39 8.90 11 10 11L22 11L22 15L10 15L10 43L38 43L38 31L42 31L42 43C42 44.10 41.61 45.05 40.83 45.83C40.05 46.61 39.10 47 38 47L10 47M32 27L32 21L26 21L26 17L32 17L32 11L36 11L36 17L42 17L42 21L36 21L36 27L32 27"/></symbol>
   <symbol id="ic-next" viewBox="0 5 48 48" data-text=""><path d="M5 41L5 17L23 29L5 41M25 41L25 17L43 29L25 41M9 33.50L15.80 29L9 24.50L9 33.50M29 33.50L35.80 29L29 24.50L29 33.50"/></symbol>
   <symbol id="ic-next_phase" viewBox="0 5 48 48" data-text=""><path d="M25.20 29L16 19.80L18.80 17L30.80 29L18.80 41L16 38.20L25.20 29"/></symbol>
@@ -595,6 +596,7 @@ table.mini td.in { padding-left: 22px; }
       <li><a href="#tree-demo-card">Reps, groups and total time</a></li>
       <li><a href="#route-demo">Route Reps or Route Reps Dur</a></li>
       <li><a href="#repeat-protocol">Repeat Protocol</a></li>
+      <li><a href="#protocol-messages">Protocol Messages</a></li>
       <li><a href="#step-phase-rep">Step repetition and phase repetition</a></li>
     </ol>
   </li>
@@ -632,6 +634,7 @@ table.mini td.in { padding-left: 22px; }
     <ol>
       <li><a href="#settings">Realtime Mode Pre-Protocol (s) and Logs Accepted Post-Protocol (s)</a></li>
       <li><a href="#realtime-prefs">Prompt to keep Realtime Mode? and Keep Realtime Mode active?</a></li>
+      <li><a href="#message-prefs">Show a step's message and Show a group's message</a></li>
       <li><a href="#dialog-settings">Unused columns notice</a></li>
       <li><a href="#ack-times">Column Ack Wait Times</a></li>
       <li><a href="#setters-config">Protocol Setters Config</a></li>
@@ -832,13 +835,14 @@ moved, copied and repeated together.</p>
 
 <article class="term" id="message">
   <h3>Message <span class="where">Message column</span></h3>
-  <p>A note for the operator, shown before the step runs.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>If filled in, the run pauses at the start of this step and shows a <em>Message Prompt</em> dialog with your
+  <p>A note for the operator, shown before or after a step or a group.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>If filled in, the run pauses at this step and shows a dialog titled <em>Before Step</em> with your
   text and two buttons: <span class="ui">Continue</span> resumes the run, <span class="ui">Stay Paused</span> (or closing
-  the dialog) leaves it parked on this step.</p></dd>
+  the dialog) leaves it parked on this step. On a group the dialog shows once, before the group's first step, however many
+  Reps it has. <a href="#message-prefs">Protocol Settings</a> can move both to after the step or group.</p></dd>
   <dt>When to use it</dt><dd><p>Anything a person must do mid-protocol: pipette, insert a chip, check a droplet.</p></dd>
-  <dt>How to read it</dt><dd><p>While the dialog is up, the step and phase timers are frozen. A step left parked can only be ended with
-  <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-stop"/></svg></span> Stop.</p></dd>
+  <dt>How to read it</dt><dd><p>While the dialog is up, the step and phase timers are frozen. Leave a parked run with
+  <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-resume"/></svg></span> Resume or <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-stop"/></svg></span> Stop.</p></dd>
   <dt>Typical value</dt><dd><p>Empty: no pause.</p></dd>
   </dl><figure class="still">
   <div class="still-wrap"><img data-media data-simulated="Message Prompt dialog (sim_toolkit shots/pt_dialog_stills.py)" src="protocol_tree_media/message-prompt.webp" width="416" height="357" alt="Simulated still of the Message Prompt dialog: the step&#x27;s message, Pipette 2 µL of buffer onto the left reservoir, then click Continue, with the buttons Stay Paused and Continue"></div>
@@ -1284,6 +1288,20 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <dt>Typical value</dt><dd><p>1 (1 to 999).</p></dd>
 </dl></article>
 
+<article class="term" id="protocol-messages">
+  <h3>Protocol Messages <span class="where">status row ▸ envelope after Repeat Protocol</span></h3>
+  <p>One message before the whole protocol and one after it.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Click the envelope <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-mail"/></svg></span> after
+  <span class="ui">Repeat Protocol</span> and fill in either box; the envelope is coloured once a message is set. The first
+  shows on the <em>Preparing protocol run…</em> screen, whose <span class="ui">OK</span> is greyed out until the
+  <a href="#settings">settling time</a> is over; the first step runs when you click it. The second shows when the run
+  finishes, with the electrodes off.</p></dd>
+  <dt>When to use it</dt><dd><p>Load the chip, close the lid; at the end, remove the chip.</p></dd>
+  <dt>How to read it</dt><dd><p>Each shows once per run, whatever Repeat Protocol says. A run that is stopped or fails skips the second.
+  Both are saved in the protocol file.</p></dd>
+  <dt>Typical value</dt><dd><p>Empty: no message, and no OK to click.</p></dd>
+</dl></article>
+
 <article class="term" id="step-phase-rep">
   <h3>Step repetition and phase repetition <span class="where">Step Rep and Phase Rep under the timeline</span></h3>
   <p>Two different kinds of repeat, with a jump box each.</p>
@@ -1590,7 +1608,7 @@ electrodes off, then shows its dialogs.</p>
   <table class="small">
     <thead><tr><th>Dialog</th><th>Why</th><th>Choices</th></tr></thead>
     <tbody>
-      <tr><td class="lbl">Message Prompt</td><td>The step has a <a href="#message">Message</a>.</td><td><span class="ui">Continue</span> resumes; <span class="ui">Stay Paused</span> parks the step (only Stop gets out).</td></tr>
+      <tr><td class="lbl">Before Step, After Step, Before Group or After Group</td><td>The step or group has a <a href="#message">Message</a>.</td><td><span class="ui">Continue</span> resumes; <span class="ui">Stay Paused</span> parks the run: Resume or Stop.</td></tr>
       <tr><td class="lbl">Droplet Detection Failed</td><td><a href="#check-droplets">Check Droplets</a> found channels missing, or the DropBot reported an error.</td><td><span class="ui">Continue</span> goes on; <span class="ui">Stay Paused</span> leaves the run paused: fix the droplet, then Resume.</td></tr>
       <tr><td class="lbl">Volume Threshold Not Reached</td><td>The <a href="#volume-threshold">threshold</a> was not met within the phase's Duration.</td><td>Set <span class="ui">Extend time by:</span> (5 s) and/or <span class="ui">Change coverage to:</span>, then <span class="ui">Apply &amp; retry</span>; <span class="ui">Proceed anyway</span>; <span class="ui">Rewind</span> (steps without Route Reps Dur) finds the droplet and goes back to that phase; <span class="ui">Pause Protocol</span>. Closing it proceeds.</td></tr>
       <tr><td class="lbl">Route-rep time expired</td><td>Route Reps Dur ran out before the route was back at its start.</td><td><span class="ui">Complete</span> finishes the loop then moves on; <span class="ui">Skip</span> goes to the next step now; <span class="ui">Pause</span> lets you decide.</td></tr>
@@ -1659,6 +1677,14 @@ electrodes off, then shows its dialogs.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>With <span class="ui">Prompt to keep Realtime Mode?</span> ticked, Play asks each time. Unticked, the
   answer is <span class="ui">Keep Realtime Mode active?</span>. Ticking <em>Don't ask again</em> in the question sets both.</p></dd>
   <dt>Typical value</dt><dd><p>Both on. A run that started with Realtime off always switches it off again.</p></dd>
+</dl></article>
+
+<article class="term" id="message-prefs">
+  <h3>Show a step's message and Show a group's message <span class="where">Message Column</span></h3>
+  <p>When the <a href="#message">Message</a> column's dialogs show.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Before or after the step, and before or after the group. The choice covers every step, or every group, of
+  every protocol run on this computer; it is not saved in the protocol.</p></dd>
+  <dt>Typical value</dt><dd><p><em>Before the step</em> and <em>Before the group</em>.</p></dd>
 </dl></article>
 
 <article class="term" id="dialog-settings">

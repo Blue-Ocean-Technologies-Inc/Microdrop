@@ -103,6 +103,9 @@ from pluggable_protocol_tree.services.protocol_autosave_controller import (
     ProtocolAutosaveController,
 )
 from pluggable_protocol_tree.services.protocol_history import ProtocolHistory
+from pluggable_protocol_tree.services.protocol_messages_controller import (
+    ProtocolMessagesController,
+)
 from pluggable_protocol_tree.services.protocol_state_tracker import (
     PluggableProtocolStateTracker,
 )
@@ -119,6 +122,7 @@ from pluggable_protocol_tree.views.protocol_validator_presenter import (
     confirm_report,
 )
 from pluggable_protocol_tree.views.quick_action_bar import QuickActionBar
+from pluggable_protocol_tree.views.run_start_overlay import RunStartOverlay
 from pluggable_protocol_tree.views.timeline_bar import TimelineBar
 from pluggable_protocol_tree.views.touch_tree_tools import TouchTreeTools
 from pluggable_protocol_tree.views.tree_widget import ProtocolTreeWidget
@@ -132,7 +136,6 @@ from microdrop_utils.decorators import attempt_func_execution_with_error_dialog
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 from microdrop_utils.file_drop_filter import FileDropFilter
 from microdrop_utils.file_handler import next_free_numbered_path, safe_copy_file
-from microdrop_utils.pyside_helpers import LoadingOverlay
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -235,7 +238,8 @@ class ProtocolTreePane(QWidget):
 
         # Loading screen shown over the tree during the executor's pre-protocol
         # wait (realtime settle, etc.). Same widget the old protocol_grid used.
-        self.loading_overlay = LoadingOverlay(self.widget.tree)
+        # It also carries the protocol's start message and the operator's OK.
+        self.loading_overlay = RunStartOverlay(self.widget.tree)
 
         self.device_viewer_sync = device_viewer_sync
         if self.device_viewer_sync is not None:
@@ -254,6 +258,10 @@ class ProtocolTreePane(QWidget):
         self.widget.run_selected_requested.connect(self.run_selected_requested)
 
         self._build_status_bar()
+        self.protocol_messages_controller = ProtocolMessagesController(
+            manager=self.manager,
+            button=self.status_bar.btn_protocol_messages,
+        )
         self._build_navigation_bar()
         self._install_navigation_shortcuts()
         self._install_history_shortcuts()
@@ -566,8 +574,8 @@ class ProtocolTreePane(QWidget):
 
     # --- loading overlay (view) --------------------------------------
 
-    def show_loading(self, msg, ms):
-        self.loading_overlay.show_loading(msg, duration_ms=ms, auto_stop=False)
+    def show_loading(self, msg, ms, start_message=""):
+        self.loading_overlay.show_run_start(msg, ms, start_message)
 
     def stop_loading(self):
         self.loading_overlay.stop_loading()

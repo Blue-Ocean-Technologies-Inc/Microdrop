@@ -8,48 +8,59 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Per-step user message-prompt column.
+"""Operator-message column.
 
-Stores a free-text message on each row (Str trait). When a step carries a
-non-empty message, the handler pauses the protocol at the *start* of that
-step (``on_pre_step``) and shows a modal confirm dialog with the message
-and two choices, "Continue" and "Stay Paused". The protocol stays paused —
-its step/phase timers frozen via ``protocol_paused`` — until the operator
-picks Continue, then resumes. Choosing Stay Paused (or dismissing the
-dialog) leaves the step parked; from there the run can only be cleared with
-the toolbar Stop. An empty message is a no-op, so the column is free on
-steps that don't need an operator gate.
+Stores a free-text message on each row. A step's message pauses the run and
+shows it in a dialog with "Continue" and "Stay Paused", before or after the
+step; a group's does so once around all of its repetitions, before its first
+step or after its last. Which side is the operator's choice in Protocol
+Settings (``step_message_timing`` / ``group_message_timing``), read when the
+row is reached. An empty message is a no-op.
 
-This mirrors the legacy ``user_prompt_plugin`` "message" step setting: a
-manual checkpoint the operator must clear before the run continues (e.g.
-"Load 100uL", "Place chip", "Inspect droplet").
+The run's step/phase timers stay frozen until the operator picks Continue.
+Choosing Stay Paused (or dismissing the dialog) leaves the run parked, for the
+toolbar's Resume or Stop.
 
-Threading: the handler runs on the executor's worker thread, but Qt
-dialogs must be created on the GUI thread. The confirm() call is therefore
-marshaled onto the GUI thread with ``GUI.invoke_later`` (pyface posts it to
-the toolkit event loop), while the worker thread blocks in ``ctx.wait`` on
-a ``threading.Event`` the dialog callback sets. Priority is the default
-(50); ordering relative to other on_pre_step hooks doesn't matter because
-the prompt gates the whole step.
+The protocol's own start and end messages are not rows of this column: see
+``models/protocol_messages.py``.
+
+Threading: the hooks run on the executor's worker threads, but Qt dialogs must
+be created on the GUI thread. The confirm() call is therefore marshaled there
+with ``GUI.invoke_later`` while the worker blocks in ``ctx.wait`` on a
+``threading.Event`` the dialog callback sets.
 """
 
+# Standard library imports.
 import threading
 
+# Enthought library imports.
 from pyface.api import GUI
-from traits.api import Str
+from traits.api import Instance, Str
 
-from logger.logger_service import get_logger
-from microdrop_application.dialogs.pyface_wrapper import confirm, YES
-from pluggable_protocol_tree.models.column import (
-    BaseColumnHandler, BaseColumnModel, Column,
+# Microdrop package imports.
+from microdrop_application.dialogs.pyface_wrapper import YES, confirm
+from pluggable_protocol_tree.consts import (
+    MESSAGE_AFTER_GROUP,
+    MESSAGE_AFTER_STEP,
+    MESSAGE_BEFORE_GROUP,
+    MESSAGE_BEFORE_STEP,
 )
+from pluggable_protocol_tree.models.column import (
+    BaseColumnHandler,
+    BaseColumnModel,
+    Column,
+)
+from pluggable_protocol_tree.services.preferences import ProtocolPreferences
 from pluggable_protocol_tree.views.columns.string_edit import StringEditColumnView
+
+# Logger import.
+from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
 
 class MsgPromptColumnModel(BaseColumnModel):
-    """Free-text message shown to the operator when the step starts.
+    """Free-text message shown to the operator at the row's step or group.
 
     Empty string (the default) means "no prompt" — the handler skips the
     pause entirely.
@@ -60,71 +71,96 @@ class MsgPromptColumnModel(BaseColumnModel):
 
 
 class MsgPromptColumnHandler(BaseColumnHandler):
-    """Pauses the protocol and prompts the operator at step start.
+    """Pauses the protocol and prompts the operator around a step or group."""
 
-    Holds a single reusable ``_wait_for_dialog_event`` (one handler
-    instance is shared across all steps, since execution is serial) that
-    the dialog callback sets once the operator acknowledges.
-    """
+    #: After every other column's hooks, so a message after a step shows once
+    #: its captures and checks are done.
+    priority = 95
 
-    def traits_init(self):
-        # Reused across steps; cleared at the start of every prompting
-        # step before the dialog is shown.
-        self._wait_for_dialog_event = threading.Event()
+    #: Where the message timings are read from.
+    preferences = Instance(ProtocolPreferences)
+
+    #: Set once the operator picks Continue. One serves every row: execution
+    #: is serial, and it is cleared before each prompt.
+    _wait_for_dialog_event = Instance(threading.Event, ())
+
+    def _preferences_default(self):
+        return ProtocolPreferences()
 
     def on_pre_step(self, row, ctx):
-        """Block this step behind an operator-acknowledged dialog.
+        if self.preferences.step_message_timing == MESSAGE_BEFORE_STEP:
+            self._prompt(row, ctx, ctx.protocol, "Before Step")
 
-        No-op when the step has no message. Otherwise the worker thread
-        parks until the operator picks Continue (resume) or the run is
-        stopped; the step/phase timers stay frozen while parked.
-        """
-        val = row.message_prompt
-        signals = ctx.protocol.signals
-
-        if ctx.protocol.stop_event.is_set():
-            logger.warning("Message prompt skipped since protocol stopped")
+    def on_post_step(self, row, ctx):
+        # A seek cut the step short: the operator moved on from it.
+        if ctx.protocol.cursor.resume_target is not None:
             return
 
-        if val:
-            self._wait_for_dialog_event.clear()
+        if self.preferences.step_message_timing == MESSAGE_AFTER_STEP:
+            self._prompt(row, ctx, ctx.protocol, "After Step")
 
-            def _user_prompt():
-                # Runs on the GUI thread (see module docstring). The worker
-                # thread is parked in ctx.wait below; only "Continue" sets
-                # the dialog event and releases it. "Stay Paused" (or any
-                # dismissal, which confirm() reports as NO/CANCEL) leaves the
-                # step parked until the toolbar Stop trips stop_event.
-                usr_choice = confirm(
-                    None,
-                    message=val,
-                    yes_label="Continue",
-                    no_label="Stay Paused",
-                    title="Message Prompt",
+    def on_group_start(self, row, ctx):
+        if self.preferences.group_message_timing == MESSAGE_BEFORE_GROUP:
+            self._prompt(row, ctx, ctx, "Before Group")
+
+    def on_group_end(self, row, ctx):
+        if self.preferences.group_message_timing == MESSAGE_AFTER_GROUP:
+            self._prompt(row, ctx, ctx, "After Group")
+
+    def _prompt(self, row, ctx, protocol, moment):
+        """Hold the run behind ``row``'s message until the operator continues.
+
+        No-op without a message. ``ctx`` is the hook's own context and
+        ``protocol`` the run's; ``moment`` opens the dialog's title."""
+        message = row.message_prompt
+
+        if not message:
+            return
+
+        if protocol.stop_event.is_set():
+            logger.warning("Message prompt skipped since protocol stopped")
+
+            return
+
+        self._wait_for_dialog_event.clear()
+        title = f"{moment} {row.dotted_path()}: {row.name}"
+
+        def _user_prompt():
+            # Only "Continue" releases the worker parked in ctx.wait below;
+            # "Stay Paused" and any dismissal leave the run paused.
+            choice = confirm(
+                None,
+                message=message,
+                yes_label="Continue",
+                no_label="Stay Paused",
+                title=title,
+            )
+
+            if choice == YES:
+                logger.info(f"Message prompt ({title}): operator chose Continue")
+                self._wait_for_dialog_event.set()
+            else:
+                logger.info(
+                    f"Message prompt ({title}): operator left the run paused "
+                    f"(choice={choice})"
                 )
 
-                if usr_choice == YES:
-                    logger.info("Message prompt: operator chose Continue; resuming")
-                    self._wait_for_dialog_event.set()
-                else:
-                    logger.info("Message prompt: operator left the step paused "
-                                f"(choice={usr_choice})")
+        # Headless/test runs have no event loop: run inline, matching
+        # ProtocolContext.prompt_gui.
+        if protocol.signals is None:
+            _user_prompt()
+        else:
+            GUI.invoke_later(_user_prompt)
 
-            # Marshal onto the GUI thread (headless/test runs have no event
-            # loop -> run inline, matching ProtocolContext.prompt_gui).
-            if signals is None:
-                _user_prompt()
-            else:
-                GUI.invoke_later(_user_prompt)
-            # Park the worker thread until the operator acknowledges
-            # (event set) or the run is stopped (stop_event).
-            ctx.wait(events=[self._wait_for_dialog_event, ctx.protocol.stop_event])
+        ctx.wait(events=[self._wait_for_dialog_event, protocol.stop_event])
 
 
 def make_message_prompt_column():
     return Column(
         model=MsgPromptColumnModel(
-            col_id="message_prompt", col_name="Message", default_value="",
+            col_id="message_prompt",
+            col_name="Message",
+            default_value="",
         ),
         handler=MsgPromptColumnHandler(),
         view=StringEditColumnView(),
