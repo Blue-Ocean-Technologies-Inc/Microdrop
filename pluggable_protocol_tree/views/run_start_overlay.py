@@ -102,13 +102,13 @@ class RunStartOverlay(LoadingOverlay):
         self._show_message(start_message)
         self.show_loading(heading, duration_ms=warmup_ms, auto_stop=False)
 
-    def allow_acknowledgement(self):
+    def allow_acknowledgement(self, heading="Ready to start"):
         """The warm-up is over: the OK now starts the run."""
         self.update_timer.stop()
         self._total_duration_ms = 0
         self.progress_bar.hide()
         self.lbl_timer.hide()
-        self.lbl_message.setText("Ready to start")
+        self.lbl_message.setText(heading)
 
         self.btn_ok.setEnabled(True)
         self.btn_ok.setToolTip(OK_READY_TOOLTIP)

@@ -490,10 +490,15 @@ class ProtocolExecutor(HasTraits):
             else:
                 return  # skip target absent -> nothing to run
 
+        # (first frame, path) of each group begun and not ended yet: a seek
+        # back to its first step is no new start, one to before it is.
+        begun_groups = set()
+
         while i < len(frames):
             if self.stop_event.is_set():
                 break
             row, rep_chain = frames[i]
+            begun_groups = {begun for begun in begun_groups if begun[0] <= i}
 
             if self.pause_event.is_set():
                 logger.info(f"Protocol paused at step {step_index + 1}")
@@ -516,7 +521,11 @@ class ProtocolExecutor(HasTraits):
 
             if i in group_starts:
                 for group in group_starts[i]:
-                    self._run_hooks("on_group_start", handlers, proto_ctx, group)
+                    begun = (i, group.path)
+
+                    if begun not in begun_groups:
+                        begun_groups.add(begun)
+                        self._run_hooks("on_group_start", handlers, proto_ctx, group)
 
                 if self.stop_event.is_set():
                     break
@@ -544,6 +553,9 @@ class ProtocolExecutor(HasTraits):
 
             if resolved is None and i in group_ends and not self.stop_event.is_set():
                 for group in group_ends[i]:
+                    begun_groups = {
+                        begun for begun in begun_groups if begun[1] != group.path
+                    }
                     self._run_hooks("on_group_end", handlers, proto_ctx, group)
 
                 resolved = cursor.frame_for_seek(frame_paths)

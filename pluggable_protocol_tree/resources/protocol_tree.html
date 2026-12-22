@@ -836,7 +836,7 @@ moved, copied and repeated together.</p>
 <article class="term" id="message">
   <h3>Message <span class="where">Message column</span></h3>
   <p>A note for the operator, shown before or after a step or a group.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>If filled in, the run pauses at this step and shows a dialog titled <em>Before Step</em> with your
+  <dl class="facts"><dt>What it is</dt><dd><p>If filled in, the run pauses at this step and shows a dialog, titled for example <em>Before Step 2: Wash</em>, with your
   text and two buttons: <span class="ui">Continue</span> resumes the run, <span class="ui">Stay Paused</span> (or closing
   the dialog) leaves it parked on this step. On a group the dialog shows once, before the group's first step, however many
   Reps it has. <a href="#message-prefs">Protocol Settings</a> can move both to after the step or group.</p></dd>
@@ -845,7 +845,7 @@ moved, copied and repeated together.</p>
   <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-resume"/></svg></span> Resume or <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-stop"/></svg></span> Stop.</p></dd>
   <dt>Typical value</dt><dd><p>Empty: no pause.</p></dd>
   </dl><figure class="still">
-  <div class="still-wrap"><img data-media data-simulated="Message Prompt dialog (sim_toolkit shots/pt_dialog_stills.py)" src="protocol_tree_media/message-prompt.webp" width="416" height="357" alt="Simulated still of the Message Prompt dialog: the step&#x27;s message, Pipette 2 µL of buffer onto the left reservoir, then click Continue, with the buttons Stay Paused and Continue"></div>
+  <div class="still-wrap"><img data-media data-simulated="Message Prompt dialog (sim_toolkit shots/pt_dialog_stills.py)" src="protocol_tree_media/message-prompt.webp" width="416" height="357" alt="Simulated still of a step&#x27;s message dialog: the step&#x27;s message, Pipette 2 µL of buffer onto the left reservoir, then click Continue, with the buttons Stay Paused and Continue"></div>
   <figcaption>The dialog a step with a
   Message opens; the text is the step's own.</figcaption>
   </figure>
@@ -1295,7 +1295,8 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <span class="ui">Repeat Protocol</span> and fill in either box; the envelope is coloured once a message is set. The first
   shows on the <em>Preparing protocol run…</em> screen, whose <span class="ui">OK</span> is greyed out until the
   <a href="#settings">settling time</a> is over; the first step runs when you click it. The second shows when the run
-  finishes, with the electrodes off.</p></dd>
+  finishes. It waits for the electrodes to be confirmed off, and warns you when they were not (unless the electrode wait in
+  <a href="#ack-times">Column Ack Wait Times</a> is 0).</p></dd>
   <dt>When to use it</dt><dd><p>Load the chip, close the lid; at the end, remove the chip.</p></dd>
   <dt>How to read it</dt><dd><p>Each shows once per run, whatever Repeat Protocol says. A run that is stopped or fails skips the second.
   Both are saved in the protocol file.</p></dd>

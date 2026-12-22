@@ -24,6 +24,10 @@ from pluggable_protocol_tree.builtins.repetitions_column import (
 )
 from pluggable_protocol_tree.execution.executor import ProtocolExecutor
 from pluggable_protocol_tree.execution.group_boundaries import group_boundaries
+from pluggable_protocol_tree.execution.listener import (
+    next_message_event,
+    route_to_active_step,
+)
 from pluggable_protocol_tree.models.column import BaseColumnHandler
 from pluggable_protocol_tree.models.row_manager import RowManager
 
@@ -193,3 +197,43 @@ def test_run_without_a_start_message_asks_for_no_acknowledgement():
 
     assert elapsed == []
     assert recorder.log
+
+
+def test_seek_back_to_a_groups_first_step_does_not_start_it_again():
+    manager = RowManager(columns=[make_name_column()])
+    manager.add_step(values={"name": "A"})
+    group = manager.add_group(name="G")
+    manager.add_step(group, values={"name": "B"})
+    manager.add_step(group, values={"name": "C"})
+    executor, recorder = _executor(manager)
+    recorder.actions["step C"] = lambda ctx: ctx.cursor.request_seek((1, 0), 0)
+    executor.run()
+
+    assert recorder.log == [
+        "step A",
+        "start G",
+        "step B",
+        "step C",
+        "step B",
+        "step C",
+        "end G",
+    ]
+
+
+def test_seek_to_before_a_group_starts_it_again():
+    executor, recorder = _executor(_nested_manager())
+    recorder.actions["step C"] = lambda ctx: ctx.cursor.request_seek((0,), 0)
+    executor.run()
+
+    assert recorder.log.count("start Outer") == 2
+    assert recorder.log.count("end Outer") == 1
+
+
+def test_next_message_event_waits_for_its_payload():
+    applied = next_message_event("electrodes/applied", "0")
+
+    route_to_active_step("electrodes/applied", "3")
+    assert not applied.is_set()
+
+    route_to_active_step("electrodes/applied", "0")
+    assert applied.is_set()

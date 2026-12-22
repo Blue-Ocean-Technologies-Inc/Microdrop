@@ -329,6 +329,7 @@ MIRRORED_EXECUTOR_EVENTS = (
     "protocol_aborted",
     "protocol_error",
     "protocol_wait_started",
+    "protocol_wait_elapsed",
     "protocol_wait_finished",
     "ack_wait_started",
     "ack_wait_finished",
@@ -353,7 +354,7 @@ class ProtocolTreeMirrorMessage(BaseModel):
     # protocol only while that computer holds its input lock.
     host: str = ""
 
-    # SHA-256 of the protocol's rows (the save format without its metadata):
+    # SHA-256 of the protocol's rows and messages (``snapshot_protocol``):
     # a tree already showing that revision applies nothing.
     revision: str
 

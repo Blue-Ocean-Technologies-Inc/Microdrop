@@ -47,6 +47,7 @@ from microdrop_application.helpers import is_advanced_mode
 from notifications.consts import LOG_RECORDED_EXTRA
 from pluggable_protocol_tree.consts import (
     ACK_WAIT_FOREVER,
+    ELECTRODES_STATE_APPLIED,
     ELECTRODES_STATE_CHANGE,
     PHASE_NAVIGATION_MODE,
     PHASE_NAVIGATION_REQUEST,
@@ -67,6 +68,7 @@ from pluggable_protocol_tree.execution.lifecycle.logging import LoggingHandler
 from pluggable_protocol_tree.execution.lifecycle.realtime_mode import (
     RealtimeModeHandler,
 )
+from pluggable_protocol_tree.execution.listener import next_message_event
 from pluggable_protocol_tree.execution.signals import ExecutorSignals
 from pluggable_protocol_tree.interfaces.i_column import IColumn
 from pluggable_protocol_tree.models.protocol_messages import protocol_messages
@@ -95,6 +97,11 @@ from pluggable_protocol_tree.services.repeat_duration_reconciler import (
     reconcile_repeat_duration_for_row,
 )
 from pluggable_protocol_tree.views.navigation_bar import STATUS_POLL_INTERVAL_MS
+from pluggable_protocol_tree.views.protocol_message_dialogs import (
+    StartMessageDialog,
+    show_end_message,
+    wait_for_electrode_clear,
+)
 from pluggable_protocol_tree.views.protocol_tree_pane import (
     PREVIEW_COMPLETE_TOAST_MS,
     RUN_OUTCOME_ABORTED,
@@ -188,6 +195,13 @@ class PluggableProtocolDockPane(TraitsDockPane):
     _start_pending = Bool(False)
     #: True while the pre-protocol wait loading screen is up.
     _wait_active = Bool(False)
+    #: True while the run waits for the OK on its start message.
+    _awaiting_start_ok = Bool(False)
+    #: Asks for that OK while a joined laptop locks this window's input.
+    _start_message_dialog = Instance(StartMessageDialog, ())
+    #: Set by the hardware once the last run's electrodes are off; None when
+    #: that run actuated nothing or no confirmation is expected.
+    _electrodes_cleared = Instance(threading.Event)
 
     #: The AutoSave glyph, step navigator and protocol chip contributed to
     #: the app status bar; None until the pane mounts in an app.
@@ -1249,17 +1263,45 @@ class PluggableProtocolDockPane(TraitsDockPane):
         total_ms = event.new
         self._start_pending = False
         self._wait_active = True
-        # A joined laptop's executor holds no message: the portable asks.
-        self._pane.show_loading(
-            "Preparing protocol run…", total_ms, self.executor.start_message
-        )
+        self._recompute_tree_editable()
+        # The portable asks for the OK, not the laptop following its run.
+        message = "" if self._follows_remote_run() else self.executor.start_message
+        self._pane.show_loading("Preparing protocol run…", total_ms, message)
 
     def _on_protocol_wait_elapsed(self, event=None):
+        if self._follows_remote_run():
+            self._pane.loading_overlay.allow_acknowledgement(
+                "Waiting for OK on the portable"
+            )
+
+            return
+
+        self._awaiting_start_ok = True
         self._pane.loading_overlay.allow_acknowledgement()
+        self._ask_start_while_input_locked()
+
+    @observe("protocol_mirror:lock_watch:lock_host", dispatch="ui", post_init=True)
+    def _ask_start_while_input_locked(self, event=None):
+        """Portable, its input locked by a laptop: ask for the start message's
+        OK in a dialog, the lock leaving the overlay's button dead."""
+        mirror = self.protocol_mirror
+        locked = mirror is not None and bool(mirror.lock_watch.lock_host)
+
+        if self._awaiting_start_ok and locked:
+            self._start_message_dialog.ask(
+                self.executor.start_message, self.executor.acknowledge_start
+            )
+
+    def _end_start_wait(self):
+        """Take the warm-up screen down, its OK given or the run over."""
+        self._wait_active = False
+        self._awaiting_start_ok = False
+        self._start_message_dialog.dismiss()
+        self._pane.stop_loading()
+        self._recompute_tree_editable()
 
     def _on_protocol_wait_finished(self, event=None):
-        self._wait_active = False
-        self._pane.stop_loading()
+        self._end_start_wait()
 
     def _on_protocol_paused(self, event=None):
         logger.info("Protocol paused")
@@ -1298,9 +1340,8 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # protocol_wait_finished, but make sure it's never left up. Also clear
         # the start guard + nav cursor in case the run was stopped before
         # protocol_started fired (which is what normally clears them).
-        self._wait_active = False
         self._start_pending = False
-        self._pane.stop_loading()
+        self._end_start_wait()
         self._pane.clear_highlights()
         self._current_row = None
         self._set_idle_button_state()
@@ -1317,12 +1358,20 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # nothing to clear.
         device_connected = self.sync is None or self.sync.connected
 
+        self._electrodes_cleared = None
+
         if self.current_run_preview_mode and not device_connected:
             logger.info(
                 "Protocol terminated: electrode clear not sent; reasons: "
                 "Preview run; Device not connected;"
             )
         else:
+            # The backend answers with the number of channels left on.
+            if self._electrode_ack_time_s() > 0:
+                self._electrodes_cleared = next_message_event(
+                    ELECTRODES_STATE_APPLIED, "0"
+                )
+
             try:
                 publish_message(
                     topic=ELECTRODES_STATE_CHANGE,
@@ -1349,19 +1398,38 @@ class PluggableProtocolDockPane(TraitsDockPane):
         if outcome != RUN_OUTCOME_ERROR:
             self._run_completion_flow(outcome)
 
+    def _electrode_ack_time_s(self):
+        """Seconds the hardware gets to confirm an electrode change, from
+        Column Ack Wait Times; 0 where no confirmation is expected."""
+        return max(
+            (
+                column.handler.ack_time_s
+                for column in self.manager.columns
+                if ELECTRODES_STATE_APPLIED in (column.handler.wait_for_topics or [])
+            ),
+            default=0,
+        )
+
     def _show_end_message(self):
-        """Show the protocol's end message, if it has one. The electrodes are
-        already cleared, so "remove the chip" is safe to act on."""
+        """Show the protocol's end message, if it has one, once the hardware
+        confirms the electrodes are off: it may say to remove the chip. The
+        dialog says so when they could not be confirmed off."""
         message = self._protocol_message(PROTOCOL_END_MESSAGE_KEY)
 
         if not message:
             return
 
+        cleared = self._electrodes_cleared
+        connected = self.sync is None or self.sync.connected
+
         try:
-            information(
-                parent=None,
-                message=escape_html_multiline(message),
-                title="Protocol Finished",
+            show_end_message(
+                message,
+                electrodes_off=cleared is None
+                or (
+                    connected
+                    and wait_for_electrode_clear(cleared, self._electrode_ack_time_s())
+                ),
             )
         except Exception as e:
             logger.warning(f"protocol end-message dialog failed: {e}")
@@ -1371,15 +1439,16 @@ class PluggableProtocolDockPane(TraitsDockPane):
         logging (which schedules the deferred flush). ``outcome`` is one of
         "finished", "aborted", "error". Every dialog is best-effort — failures
         are logged, never raised, so terminal cleanup is unaffected."""
-        if outcome == RUN_OUTCOME_FINISHED:
-            self._show_end_message()
-
         # Preview runs produce no artifacts; just confirm completion.
         if self.current_run_preview_mode:
             try:
                 self.logging_controller.stop_logging()
             except Exception as e:
                 logger.warning(f"stop_logging (preview) failed: {e}")
+
+            if outcome == RUN_OUTCOME_FINISHED:
+                self._show_end_message()
+
             try:
                 information(
                     parent=None,
@@ -1408,6 +1477,10 @@ class PluggableProtocolDockPane(TraitsDockPane):
                     self.logging_controller.log_metadata({"Protocol Path": str(saved)})
             except Exception as e:
                 logger.warning(f"protocol auto-save failed: {e}")
+
+        # After the protocol is saved, should nobody be there to answer.
+        if outcome == RUN_OUTCOME_FINISHED:
+            self._show_end_message()
 
         # Only offer / build a report if the run actually logged step data.
         # A run stopped before any step ran (e.g. Stop on the loading screen)
@@ -1809,8 +1882,11 @@ class PluggableProtocolDockPane(TraitsDockPane):
         """Set the tree's editability from ``_tree_edit_policy``."""
         editable, structural = self._tree_edit_policy()
         self._pane.widget.set_editable(editable=editable, structural=structural)
-        # Protocol-wide, so locked for a run like the structure.
-        self._pane.protocol_messages_controller.editable = structural
+        # Protocol-wide, so locked for a run like the structure, and already
+        # while its start message is on the warm-up screen.
+        self._pane.protocol_messages_controller.editable = (
+            structural and not self._wait_active
+        )
 
     def _column_by_id(self, col_id):
         for col in self.manager.columns:
