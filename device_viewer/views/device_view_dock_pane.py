@@ -9,12 +9,13 @@
 # Thanks for using Microdrop open source!
 
 # Standard library imports.
+import os
 from functools import partial
 from pathlib import Path
 
 # Enthought library imports.
 from pyface.api import GUI
-from pyface.qt.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer
+from pyface.qt.QtCore import QEventLoop, QPointF, QRectF, QSizeF, Qt, QTimer
 from pyface.qt.QtGui import QBrush, QColor, QFont, QGraphicsScene, QImage, QPainter
 from pyface.qt.QtMultimediaWidgets import QGraphicsVideoItem
 from pyface.qt.QtWidgets import (
@@ -57,9 +58,11 @@ from microdrop_style.helpers import (
     is_dark_mode,
 )
 from microdrop_style.icon_styles import STATUSBAR_ICON_POINT_SIZE
+from microdrop_style.icons.icons import ICON_DEVELOPER_BOARD
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+from microdrop_utils.file_drop_filter import FileDropFilter
 from microdrop_utils.file_handler import safe_copy_file
 from microdrop_utils.first_paint import call_after_first_paint
 from microdrop_utils.keyboard_shortcuts_view import show_keyboard_shortcuts
@@ -67,6 +70,10 @@ from microdrop_utils.lazy_dock_pane import LazyContentDockPane
 from microdrop_utils.pyface_helpers import app_statusbar_message_from_dock_pane
 from microdrop_utils.pyside_helpers import (
     PulsingLabel,
+)
+from microdrop_utils.svg_outline import (
+    is_valid_device_svg_file,
+    validate_device_svg_file,
 )
 
 # Local imports.
@@ -228,6 +235,9 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
     #: True once ``create_contents`` has built the view; a device load
     #: rebuilds the view only then.
     device_view_built = Bool(False)
+
+    #: Accepts external device SVG drops over the viewer and shows progress.
+    _file_drop_filter = Instance(FileDropFilter)
 
     # Variables
     _last_applied_step_id = Instance(
@@ -998,6 +1008,18 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
         main_container = QWidget()
         main_container.setLayout(main_layout)
 
+        self._file_drop_filter = FileDropFilter(
+            main_container,
+            overlay_parent=self.device_view.viewport(),
+            validate_file=is_valid_device_svg_file,
+            can_accept=lambda: not self.model.protocol_running,
+            on_drop=self._on_device_file_dropped,
+            extra_targets=(self.device_view,),
+            drop_title="Drop to Open Device",
+            loading_title="Checking Device…",
+            icon=ICON_DEVELOPER_BOARD,
+        )
+
         for widget in (self.scroll_content, self.reveal_button):
             widget.setContextMenuPolicy(Qt.CustomContextMenu)
             widget.customContextMenuRequested.connect(self._show_sidebar_context_menu)
@@ -1201,6 +1223,17 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
     ###### SVG file loading / saving / other handling ########
     ###################################################################################################################
 
+    def _dialog_parent(self):
+        """Return the canvas's top-level window for dialogs to centre over.
+
+        A dialog centres on its parent's geometry, which is in screen
+        coordinates only for a top-level window.
+        """
+        if self.device_view is None:
+            return None
+
+        return self.device_view.window()
+
     def _proceed_despite_unsaved_changes(self):
         """Ask before discarding unsaved device edits; True to go ahead."""
 
@@ -1208,7 +1241,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             return True
 
         user_choice = confirm(
-            None,
+            self._dialog_parent(),
             "Current device svg has unsaved changes.\nProceed without saving?",
             title="Unsaved Device SVG Changes",
             cancel=False,
@@ -1227,16 +1260,23 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
         if self._proceed_despite_unsaved_changes():
             self._set_device_view_from_svg(str(MASTER_SVG_FILE))
 
+    def _show_device_load_progress(self, path, status):
+        """Show the loading-progress overlay on the canvas and flush paint."""
+        if self._file_drop_filter is None:
+            return
+
+        self._file_drop_filter.show_loading(str(path), status=status)
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+
+    def _hide_device_load_progress(self):
+        if self._file_drop_filter is not None:
+            self._file_drop_filter.hide_overlay()
+
     @app_statusbar_message_from_dock_pane("...Loading Svg")
     def load_svg_dialog(self):
-
-        # -- 0. Make sure user saves existing changes if file modified:
-
         if not self._proceed_despite_unsaved_changes():
             return
 
-        # --- 1. Open a dialog for the user to select a source file ---
-        # This is decoupled from self.file to allow loading any file at any time.
         default_path = self.device_viewer_preferences.DEFAULT_SVG_FILE
 
         # Browse the user's devices rather than the install's resources folder.
@@ -1244,6 +1284,7 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             default_path = self.device_viewer_preferences.DEVICE_REPO_DIR
 
         dialog = FileDialog(
+            parent=self._dialog_parent(),
             action="open",
             default_path=str(default_path),
             wildcard="SVG Files (*.svg)|*.svg|All Files (*.*)|*.*",
@@ -1253,43 +1294,67 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             logger.info("File selection cancelled by user.")
             return None
 
-        src_file = Path(dialog.path)
-        repo_dir = Path(self.device_viewer_preferences.DEVICE_REPO_DIR)
+        return self.load_svg_from_path(dialog.path, check_unsaved=False)
 
-        # --- 3. Handle case where the selected file is already in the repo ---
-        # We just select it in the UI and do not need to copy anything. A
-        # bundled device is loaded in place too: it is read-only.
-        logger.debug("Checking for chosen file in repo...")
+    def _on_device_file_dropped(self, svg_path):
+        """Load a dropped device SVG unless a protocol run started meanwhile."""
+        # The drop filter defers this call, so a run can start after the drop.
+        if self.model.protocol_running:
+            logger.warning(f"Ignoring dropped device {svg_path}: protocol running.")
 
-        if src_file.parent == repo_dir or is_bundled_device(src_file):
-            logger.debug(
-                f"File '{src_file.name}' is in the repo or bundled. Selecting it."
+            return None
+
+        return self.load_svg_from_path(svg_path)
+
+    def load_svg_from_path(self, svg_path, check_unsaved=True):
+        """Validate, copy into the device repo if external, and load ``svg_path``."""
+        src_file = Path(svg_path)
+
+        try:
+            self._show_device_load_progress(src_file, "Checking Device…")
+
+            try:
+                validate_device_svg_file(src_file)
+            except ValueError as e:
+                error(
+                    self._dialog_parent(),
+                    f"Could not load device SVG: {src_file.name}<br><br>Reason: {e}",
+                    title="Error: Cannot Load Device SVG",
+                )
+                return None
+
+            if check_unsaved:
+                if self.svg_persistence.modified:
+                    self._show_device_load_progress(
+                        src_file, "Waiting for Confirmation…"
+                    )
+
+                if not self._proceed_despite_unsaved_changes():
+                    return None
+
+            repo_dir = Path(self.device_viewer_preferences.DEVICE_REPO_DIR)
+            same_repo = os.path.normcase(src_file.resolve().parent) == os.path.normcase(
+                repo_dir.resolve()
             )
-            self._set_device_view_from_svg(src_file)
-            return OK
 
-        logger.info("\n--- Loading external svg file into device repo ---")
+            if same_repo or is_bundled_device(src_file):
+                self._show_device_load_progress(src_file, "Loading Device…")
+                self._set_device_view_from_svg(src_file)
+                return OK
 
-        dst_file = Path(repo_dir) / src_file.name
+            logger.info("\n--- Loading external svg file into device repo ---")
+            dst_file = repo_dir / src_file.name
 
-        if not dst_file.exists():
-            # --- 4a. No conflict: The file doesn't exist, copy it directly.
+            if not dst_file.exists():
+                self._show_device_load_progress(src_file, "Loading Device…")
+                self._set_device_view_from_svg(safe_copy_file(src_file, dst_file))
+                return OK
 
-            self._set_device_view_from_svg(safe_copy_file(src_file, dst_file))
-
-            logger.info(
-                f"{dst_file.name} has been copied to {src_file.name}. It was "
-                f"not found in the repo before."
-            )
-
-            return OK
-
-        else:
-            # --- 4b. Conflict: File exists. Ask the user what to do. ---
             logger.info(f"File '{dst_file.name}' already exists. Confirm Overwriting.")
+            self._show_device_load_progress(src_file, "Waiting for Confirmation…")
 
             confirm_overwrite = confirm(
-                parent=None,
+                parent=self._dialog_parent(),
                 message=f"A file named '{dst_file.name}' already exists in "
                 "the repository. What would you like to do?",
                 title="Warning: File Already Exists",
@@ -1299,41 +1364,32 @@ class DeviceViewerDockPane(LazyContentDockPane, TraitsDockPane):
             )
 
             if confirm_overwrite == YES:
-                # --- Overwrite the existing file ---
-                logger.debug(f"User chose to overwrite '{dst_file.name}'.")
-
+                self._show_device_load_progress(src_file, "Loading Device…")
                 self._set_device_view_from_svg(safe_copy_file(src_file, dst_file))
-
                 return OK
 
-            elif confirm_overwrite == NO:
-                # --- Open a 'Save As' dialog to choose a new name ---
-                logger.debug("User chose 'Save As...'. Opening save dialog.")
-
+            if confirm_overwrite == NO:
                 dialog = FileDialog(
+                    parent=self._dialog_parent(),
                     action="save as",
                     default_directory=str(repo_dir),
                     default_filename=src_file.stem + " - Copy",
                     wildcard="SVG Files (*.svg)|*.svg",
                 )
 
-                ###### Handle Save As Dialog ######################
                 if dialog.open() == OK:
                     dst_file = dialog.path
-
+                    self._show_device_load_progress(dst_file, "Loading Device…")
                     self._set_device_view_from_svg(safe_copy_file(src_file, dst_file))
-
                     return OK
 
-                else:
-                    logger.debug("Save As dialog cancelled by user.")
-                    return None
-
-                ####################################################
-
-            else:  # result == CANCEL
-                logger.debug("Load operation cancelled by user.")
+                logger.debug("Save As dialog cancelled by user.")
                 return None
+
+            logger.debug("Load operation cancelled by user.")
+            return None
+        finally:
+            self._hide_device_load_progress()
 
     @app_statusbar_message_from_dock_pane("...Saving Svg")
     def save_as_svg_dialog(self):
