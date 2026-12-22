@@ -48,11 +48,9 @@ of this tree.
 The environment is managed by **pixi** from `microdrop-py/` in the outer
 repo (`pyproject.toml` is the pixi manifest, `pixi.lock` the lockfile).
 Run everything through it — the interpreter in `.pixi/envs/default` has
-the right Qt/numpy DLL setup that a bare `python` does not. Start Redis with
-`redis-server` or `python examples/start_redis_server.py`. Close MicroDrop
-first rather than borrowing its Redis: tests use the same default endpoint
-and can overwrite the app's state, and some Redis-partition tests flush
-the database.
+the right Qt/numpy DLL setup that a bare `python` does not. Redis must be
+running before the app starts (`redis-server`, or
+`python examples/start_redis_server.py`).
 
 ```bash
 cd microdrop-py
@@ -254,8 +252,10 @@ Windows laptop `pluggable_protocol_tree/tests` took 42 s with Redis up and
 almost 9 minutes without it, and `image_viewer/tests` took 29 s against
 3.5 minutes, with the test process nearly idle throughout. If a local run
 crawls while CPU use stays low, check Redis first: start it with
-`redis-server` or `python examples/start_redis_server.py`. A running
-MicroDrop already has one up.
+`redis-server` or `python examples/start_redis_server.py`. Close MicroDrop
+first rather than borrowing its Redis: tests use the same default endpoint
+and can overwrite the app's state, and some Redis-partition tests flush
+the database.
 
 **Agent guidance — keep verification light.** The maintainer evaluates
 changes quickly in the running GUI. The standard check for touched files is
