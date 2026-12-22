@@ -475,7 +475,7 @@ class ImageViewerController(Controller):
         self._jump_to_burst(group_index + 1, show)
 
     # ------------------------------------------------------------------ #
-    # Subdirectory dropdown                                            #
+    # Subdirectory dropdown                                                #
     # ------------------------------------------------------------------ #
     @observe("model:selected_subdirectory")
     def _subdirectory_selected(self, event):
