@@ -77,13 +77,13 @@ def set_protocol_messages(manager, messages, keys=PROTOCOL_MESSAGE_KEYS):
     manager.rows_changed = True
 
 
-def needed_timing_keys(manager):
+def needed_timing_keys(rows):
     """The timing keys of the kinds of row (step, group) with a message."""
     return {
         GROUP_MESSAGE_TIMING_KEY
         if isinstance(row, GroupRow)
         else STEP_MESSAGE_TIMING_KEY
-        for row in manager.iter_all_rows()
+        for row in rows
         if getattr(row, "message_prompt", "")
     }
 
@@ -97,7 +97,7 @@ def record_message_timings(manager, step_timing, group_timing):
     ``rows_changed`` would reset the grid under the user's cursor."""
     metadata = manager.protocol_metadata
     before = protocol_messages(metadata, MESSAGE_METADATA_KEYS)
-    needed = needed_timing_keys(manager)
+    needed = needed_timing_keys(manager.iter_all_rows())
 
     for key, timing in (
         (STEP_MESSAGE_TIMING_KEY, step_timing),

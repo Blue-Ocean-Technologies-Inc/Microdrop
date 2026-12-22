@@ -145,10 +145,16 @@ def _apply_message_changes(manager, source, target):
     if source_messages == target_messages:
         return
 
-    # A message the snapshots do not know (added during a run) keeps its timing.
+    # A message the target does not know (added during a run) keeps its timing.
+    target_rows = _rows_by_uuid(target)
+    unknown = [
+        row
+        for row in manager.iter_all_rows()
+        if not target_rows.get(row.uuid, {}).get("message_prompt")
+    ]
     live_messages = protocol_messages(manager.protocol_metadata, MESSAGE_METADATA_KEYS)
 
-    for key in needed_timing_keys(manager) & live_messages.keys():
+    for key in needed_timing_keys(unknown) & live_messages.keys():
         target_messages.setdefault(key, live_messages[key])
 
     set_protocol_messages(manager, target_messages, MESSAGE_METADATA_KEYS)

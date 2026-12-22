@@ -33,6 +33,9 @@ with ``GUI.invoke_later`` while the worker blocks in ``ctx.wait`` on a
 # Standard library imports.
 import threading
 
+# Third-party imports.
+from redis.exceptions import RedisError
+
 # Enthought library imports.
 from pyface.api import GUI
 from traits.api import Instance, Str
@@ -115,11 +118,7 @@ class MsgPromptColumnHandler(BaseColumnHandler):
         if not kinds:
             return []
 
-        if joined:
-            app_globals = get_microdrop_redis_globals_manager()
-            timings = app_globals.get(MESSAGE_TIMINGS_KEY) or {}
-        else:
-            timings = self.preferences.message_timings()
+        timings = _portable_timings() if joined else self.preferences.message_timings()
 
         return [
             _timing_check(
@@ -198,6 +197,17 @@ class MsgPromptColumnHandler(BaseColumnHandler):
             GUI.invoke_later(_user_prompt)
 
         ctx.wait(events=[continued, protocol.stop_event])
+
+
+def _portable_timings():
+    """The message timings the joined portable publishes; empty, so warned
+    about as unknown, where they cannot be read."""
+    try:
+        return get_microdrop_redis_globals_manager().get(MESSAGE_TIMINGS_KEY) or {}
+    except RedisError as error:
+        logger.error(f"Pre-flight cannot read the portable's timings: {error}")
+
+        return {}
 
 
 def _timing_check(check_id, noun, intended, actual, computer):

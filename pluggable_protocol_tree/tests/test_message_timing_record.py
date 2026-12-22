@@ -11,8 +11,12 @@
 """Tests for the recorded message timings and the pre-flight warning that this
 computer shows a protocol's messages at another time."""
 
+# Standard library imports.
+import json
+
 # Third-party imports.
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 # Enthought library imports.
 from apptools.preferences.api import Preferences
@@ -40,7 +44,11 @@ from pluggable_protocol_tree.services.preferences import (
     MessageTimingsPublisher,
     ProtocolPreferences,
 )
-from pluggable_protocol_tree.services.protocol_history import ProtocolHistory
+from pluggable_protocol_tree.services.protocol_history import (
+    ProtocolHistory,
+    apply_protocol_change,
+    snapshot_protocol,
+)
 from pluggable_protocol_tree.services.protocol_state_tracker import (
     PluggableProtocolStateTracker,
 )
@@ -114,6 +122,20 @@ def test_undo_keeps_the_timing_of_a_message_added_during_a_run():
 
     assert editor.manager.get_row(editor.path).message_prompt == ""
     assert editor.recorded == MESSAGE_AFTER_STEP
+
+
+def test_a_received_protocol_without_a_record_does_not_get_the_old_ones():
+    editor = _Editor(MESSAGE_AFTER_STEP)
+    editor.write("Add buffer")
+    source = json.loads(snapshot_protocol(editor.manager))
+    target = json.loads(snapshot_protocol(editor.manager))
+    target.pop("protocol_metadata")
+    column = target["fields"].index("message_prompt")
+    target["rows"][0][column] = "Another protocol's message"
+
+    apply_protocol_change(editor.manager, source, target)
+
+    assert editor.recorded is None
 
 
 def test_a_first_message_added_during_a_run_is_recorded_at_once():
@@ -212,6 +234,21 @@ def test_a_joined_laptop_judges_by_the_portables_timings(
     (check,) = _timing_checks(handler, metadata, step_message="Add buffer")
 
     assert (check.result.status, check.result.problem) == (status, problem)
+
+
+def test_unreadable_portable_timings_still_warn(monkeypatch, handler):
+    def unreachable():
+        raise RedisConnectionError("Redis unreachable")
+
+    monkeypatch.setattr(message_prompt_column, "is_joined_remote", lambda: True)
+    monkeypatch.setattr(
+        message_prompt_column, "get_microdrop_redis_globals_manager", unreachable
+    )
+    metadata = {STEP_MESSAGE_TIMING_KEY: MESSAGE_AFTER_STEP}
+
+    (check,) = _timing_checks(handler, metadata, step_message="Add buffer")
+
+    assert check.result.status == "warn"
 
 
 def test_the_timings_are_published_when_they_change():
