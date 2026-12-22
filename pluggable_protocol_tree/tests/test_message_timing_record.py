@@ -133,7 +133,8 @@ def test_a_received_protocol_without_a_record_does_not_get_the_old_ones():
     column = target["fields"].index("message_prompt")
     target["rows"][0][column] = "Another protocol's message"
 
-    apply_protocol_change(editor.manager, source, target)
+    with editor.history.external_change():
+        apply_protocol_change(editor.manager, source, target)
 
     assert editor.recorded is None
 
