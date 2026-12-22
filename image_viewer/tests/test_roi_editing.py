@@ -216,7 +216,7 @@ class _RecordingRunner(RoiBatchRunner):
         super().__init__(**traits)
         self.instant = []
 
-    def compute_single(self, path, effective_rois, correction):
+    def compute_single(self, path, effective_rois, correction, *, keys=None):
         self.instant.append((path, dict(effective_rois), correction))
 
 

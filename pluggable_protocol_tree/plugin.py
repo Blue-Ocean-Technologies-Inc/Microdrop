@@ -79,6 +79,7 @@ from pluggable_protocol_tree.interfaces.i_column import IColumn
 from pluggable_protocol_tree.interfaces.i_compound_column import ICompoundColumn
 from pluggable_protocol_tree.interfaces.i_quick_action import IQuickAction
 from pluggable_protocol_tree.models._compound_adapters import _expand_compound
+from pluggable_protocol_tree.services.repo_dir_publishing import RepoDirPublishing
 from user_help_plugin.consts import TUTORIAL_ORDER_PROTOCOLS, TUTORIALS, TutorialEntry
 
 # Local imports.
@@ -93,7 +94,7 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
-class PluggableProtocolTreePlugin(Plugin):
+class PluggableProtocolTreePlugin(RepoDirPublishing, Plugin):
     id = f"{PKG}.plugin"
     name = PKG_name
 
@@ -354,6 +355,7 @@ class PluggableProtocolTreePlugin(Plugin):
             )
 
         self._declare_listeners()
+        self._start_protocol_repo_dir_publisher()
 
         try:
             # The executor's wait topics depend on the assembled column set,
@@ -380,6 +382,8 @@ class PluggableProtocolTreePlugin(Plugin):
 
         if self.protocol_mirror is not None:
             self.protocol_mirror.stop()
+
+        self._stop_protocol_repo_dir_publisher()
 
         super().stop()
 

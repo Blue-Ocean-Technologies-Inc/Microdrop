@@ -24,6 +24,7 @@ because the blocking cancellable download progress dialog lives there."""
 # Standard library imports.
 import queue
 import time
+from contextlib import contextmanager
 
 # Enthought library imports.
 from traits.api import (
@@ -311,7 +312,11 @@ class AiRoiController(HasTraits):
         self.rim_runner.cancel(discard=discard)
 
         if self.analysis_model is not None:
-            self.analysis_model.ai_track_running = False
+            self.analysis_model.trait_set(
+                ai_track_running=False,
+                ai_pick_running=False,
+                ai_detect_running=False,
+            )
 
             if discard:
                 self.analysis_model.ai_candidates = []
@@ -325,6 +330,25 @@ class AiRoiController(HasTraits):
     # ------------------------------------------------------------------ #
     # Launchers                                                            #
     # ------------------------------------------------------------------ #
+    @contextmanager
+    def _launching(self, running_trait):
+        """Wrap the runner call that starts ``running_trait``'s job, and the
+        status text that follows it. The launch supersedes a running pick
+        or Detect all, so their flags clear first; ``running_trait`` itself
+        never reads False on a relaunch. A launch that raises leaves no
+        flag and no status text claiming a job."""
+        model = self.analysis_model
+        superseded = {"ai_pick_running", "ai_detect_running"} - {running_trait}
+        model.trait_set(**dict.fromkeys(superseded, False))
+
+        try:
+            yield
+        except Exception:
+            model.trait_set(**{running_trait: False, "progress_text": ""})
+            raise
+
+        model.trait_set(**{running_trait: True})
+
     @observe("analysis_model:canvas_ai_pick")
     def _on_canvas_ai_pick(self, event):
         if not self._ensure_model_ready():
@@ -340,18 +364,16 @@ class AiRoiController(HasTraits):
         x, y = event.new
         settings = self._snapshot_settings()
         refiner = self._refiner_for_current_model(settings)
-        self.analysis_model.progress_text = "Segmenting…"
         perspective = self.session.perspective.effective_matrix()
         self._record_run_settings("pick", settings)
-        self.runner.pick(
-            refiner,
-            str(current),
-            warp_frame(self.viewer_model.array, perspective),
-            x,
-            y,
-            cache_id=embedding_id(current, perspective),
-            settings=settings,
-        )
+        frame = warp_frame(self.viewer_model.array, perspective)
+        cache_id = embedding_id(current, perspective)
+
+        with self._launching("ai_pick_running"):
+            self.runner.pick(
+                refiner, str(current), frame, x, y, cache_id=cache_id, settings=settings
+            )
+            self.analysis_model.progress_text = "Segmenting…"
 
     @observe("analysis_model:ai_detect_button")
     def _on_detect(self, event):
@@ -371,17 +393,21 @@ class AiRoiController(HasTraits):
         self.analysis_model.ai_candidates = []
         settings = self._snapshot_settings()
         refiner = self._refiner_for_current_model(settings)
-        self.analysis_model.progress_text = "AI detecting…"
         perspective = self.session.perspective.effective_matrix()
         self._record_run_settings("detect_all", settings)
-        self.runner.detect_all(
-            refiner,
-            str(current),
-            warp_frame(self.viewer_model.array, perspective),
-            capture_timestamp(current),
-            cache_id=embedding_id(current, perspective),
-            settings=settings,
-        )
+        frame = warp_frame(self.viewer_model.array, perspective)
+        cache_id = embedding_id(current, perspective)
+
+        with self._launching("ai_detect_running"):
+            self.runner.detect_all(
+                refiner,
+                str(current),
+                frame,
+                capture_timestamp(current),
+                cache_id=cache_id,
+                settings=settings,
+            )
+            self.analysis_model.progress_text = "AI detecting…"
 
     @observe("analysis_model:ai_track_button")
     def _on_track(self, event):
@@ -419,21 +445,23 @@ class AiRoiController(HasTraits):
 
         settings = self._snapshot_settings()
         refiner = self._refiner_for_current_model(settings)
-
-        # Say something immediately: the first frame's encode takes
-        # seconds, and until it finishes no TRACK_FRAME arrives.
-        self._start_track_progress(f"Drift check starting ({len(frames)} frames)…")
         self._record_run_settings("track", settings)
-        self.runner.track(
-            refiner,
-            drift_steps(frames, rois, self.analysis_model.ai_drift_interval),
-            start_geometries,
-            self.analysis_model.ai_min_size,
-            self.analysis_model.ai_max_size,
-            self.session.perspective.effective_matrix(),
-            start_shapes=start_shapes,
-            settings=settings,
-        )
+        steps = drift_steps(frames, rois, self.analysis_model.ai_drift_interval)
+
+        with self._launching("ai_track_running"):
+            self.runner.track(
+                refiner,
+                steps,
+                start_geometries,
+                self.analysis_model.ai_min_size,
+                self.analysis_model.ai_max_size,
+                self.session.perspective.effective_matrix(),
+                start_shapes=start_shapes,
+                settings=settings,
+            )
+            # The first frame's encode takes seconds, and until it finishes
+            # no TRACK_FRAME arrives to say anything.
+            self._start_track_progress(f"Drift check starting ({len(frames)} frames)…")
 
     @observe("analysis_model:trace_rims_button")
     def _on_trace_rims(self, event):
@@ -465,7 +493,6 @@ class AiRoiController(HasTraits):
             return
 
         settings = self._snapshot_settings()
-        self._start_track_progress(f"Rim trace starting ({len(frames)} frames)…")
         self._record_run_settings("rim", settings)
         self.rim_runner.track(
             rim_steps(frames, rois),
@@ -478,6 +505,8 @@ class AiRoiController(HasTraits):
             start_frame=(str(current), start_time),
             settings=settings,
         )
+        self._start_track_progress(f"Rim trace starting ({len(frames)} frames)…")
+        model.ai_track_running = True
 
     def _stop_running_tracker(self, discard=False):
         """Stop whichever tracker runs, Track's or Trace rims': either
@@ -493,6 +522,40 @@ class AiRoiController(HasTraits):
             self.analysis_model.ai_track_running = False
 
         return bool(running)
+
+    def stop_drift_tracking(self):
+        """Stop drift tracking, Track's or Trace rims', without pressing
+        either toggle; frames it finishes later are discarded. Whether one
+        was running."""
+        if not self._stop_running_tracker(discard=True):
+            return False
+
+        self.analysis_model.progress_text = "Tracking stopped"
+
+        return True
+
+    def cancel_ai_pick(self):
+        """Cancel a running AI pick, leaving a running Detect all alone;
+        its late result is discarded. Whether one was running."""
+        return self._cancel_sam_job("ai_pick_running", "AI pick stopped")
+
+    def cancel_detect_all(self):
+        """Cancel a running Detect all, leaving a running AI pick alone;
+        its late candidates are discarded. Whether one was running."""
+        return self._cancel_sam_job("ai_detect_running", "AI detect stopped")
+
+    def _cancel_sam_job(self, running_trait, stopped_text):
+        """Cancel the SAM runner's job when ``running_trait`` says it is
+        the one running, swapping its queue so late results never drain."""
+        model = self.analysis_model
+
+        if model is None or not getattr(model, running_trait):
+            return False
+
+        self.runner.cancel(discard=True)
+        model.trait_set(**{running_trait: False, "progress_text": stopped_text})
+
+        return True
 
     def _later_frames(self):
         """[(path, capture_time), ...] of the frames after the shown one
@@ -517,14 +580,14 @@ class AiRoiController(HasTraits):
 
     def _start_track_progress(self, text):
         """Zero the tracking progress counts and show ``text`` while the
-        first frame is worked on."""
+        first frame is worked on; the launcher sets ai_track_running once
+        its job is launched."""
         model = self.analysis_model
         model.ai_track_done = 0
         model.ai_track_total = 0
         model.ai_track_rejected = 0
         self._track_clipped = 0
         model.progress_text = text
-        model.ai_track_running = True
 
     # ------------------------------------------------------------------ #
     # Candidate review                                                     #
@@ -614,9 +677,6 @@ class AiRoiController(HasTraits):
                     self._safe_handle(DETECT_PROGRESS, latest_detect_progress, from_rim)
                     latest_detect_progress = None
 
-                if kind == TRACK_FINISHED:
-                    runner.finish_track()
-
                 self._safe_handle(kind, payload, from_rim)
 
                 if kind == TRACK_FRAME:
@@ -633,11 +693,44 @@ class AiRoiController(HasTraits):
 
     def _handle_result(self, kind, payload, from_rim_tracer=False):
         model = self.analysis_model
+        results = self.runner.results
+        running_trait = {
+            PICK_RESULT: "ai_pick_running",
+            DETECT_RESULT: "ai_detect_running",
+        }.get(kind)
+
+        if kind == AI_FAILED and not from_rim_tracer:
+            running_trait = {
+                "pick": "ai_pick_running",
+                "detect": "ai_detect_running",
+            }.get(payload.get("stage"))
+
+        if kind == TRACK_FINISHED:
+            runner = self.rim_runner if from_rim_tracer else self.runner
+            runner.finish_track()
+
+        try:
+            self._apply_result(kind, payload, from_rim_tracer)
+        finally:
+            # Synchronous result observers can launch another job.
+            if running_trait and self.runner.results is results:
+                setattr(model, running_trait, False)
+
+            if kind == TRACK_FINISHED and not (
+                self.runner.track_running or self.rim_runner.track_running
+            ):
+                model.ai_track_running = False
+
+    def _apply_result(self, kind, payload, from_rim_tracer):
+        model = self.analysis_model
+
         if kind == PICK_RESULT:
             candidate = payload["candidate"]
+
             if candidate is None:
                 model.progress_text = "No droplet found there"
                 return
+
             # Anchor to the launch-time frame (payload["image_id"]), not
             # viewer_model.current_path: the frame can have changed during
             # the encode (slideshow advance or user navigation) by the
@@ -684,7 +777,6 @@ class AiRoiController(HasTraits):
                 if candidate is not None:
                     model.ai_roi_tracked = (roi_id, payload["capture_time"], candidate)
         elif kind == TRACK_FINISHED:
-            model.ai_track_running = False
             # frames_done counts segmented frames actually processed (every
             # interval-th frame, plus the last); total counts every later
             # frame including the skipped ones the segmenter never touches
@@ -715,6 +807,7 @@ class AiRoiController(HasTraits):
                 if from_rim_tracer
                 else f"AI {payload['stage']} failed: {payload['error']}"
             )
+
             if model.interaction_mode == "ai_pick":
                 # Disarm the pick tool: a failed pick left it armed, so the
                 # next canvas click would just relaunch into the same

@@ -145,6 +145,36 @@ class FitResult(HasTraits):
     #: converge, so this fit came from the automatic seeds instead.
     auto_seeded = Bool(False)
 
+    def as_plain_data(self):
+        """This fit as JSON-safe plain data, without its callables; a
+        value that is not a finite number is None (a parameter, left out).
+        Numbers are unrounded: a consumer rounds them for display."""
+        return {
+            "method": self.method,
+            "equation": self.equation,
+            "expression": self.expression,
+            "r_squared": _finite_or_none(self.r_squared),
+            "inflection": _finite_or_none(self.inflection),
+            "params": {
+                str(name): float(value)
+                for name, value in self.params.items()
+                if _finite_or_none(value) is not None
+            },
+            "fitted_start": _finite_or_none(self.fitted_start),
+            "fitted_end": _finite_or_none(self.fitted_end),
+            "auto_seeded": self.auto_seeded,
+        }
+
+
+def _finite_or_none(value):
+    """``value`` as a float when it is a finite real number, else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.number)):
+        return None
+
+    value = float(value)
+
+    return value if math.isfinite(value) else None
+
 
 def _signed(value):
     """Equation-term join: ' + 3.21' / ' - 3.21' (3 sig-figs)."""

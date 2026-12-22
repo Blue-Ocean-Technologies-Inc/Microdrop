@@ -96,10 +96,10 @@ class RimJobRunner(_JobRunnerBase):
         were drawn in. ``start_frame`` is (path, capture_time) of the
         image the start shapes were drawn on: they are traced there first,
         so the first later frame chains from a rim rather than a shape."""
-        cancel, discarded, results = self._start_job(is_track=True)
-        thread = threading.Thread(
-            target=self._run_track,
-            args=(
+        cancel, discarded, results = self._start_job()
+        self._start_thread(
+            self._run_track,
+            (
                 steps,
                 start_shapes,
                 min_size,
@@ -113,10 +113,8 @@ class RimJobRunner(_JobRunnerBase):
                 discarded,
                 settings,
             ),
-            daemon=True,
+            is_track=True,
         )
-        self._thread = thread
-        thread.start()
 
     def _run_track(
         self,

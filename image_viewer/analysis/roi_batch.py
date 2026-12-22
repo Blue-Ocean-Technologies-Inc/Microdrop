@@ -23,7 +23,9 @@ app's self-update and leaving stray processes behind.
 The pool is created once (module-level, lock-guarded) and reused, so
 it is never shut down. One batch at a time:
 start() cancels any running one and swaps in a fresh queue, so a
-superseded batch's stragglers die with the old queue."""
+superseded batch's stragglers die with the old queue. Instant
+(single-image) results travel on a queue of their own, so stopping a
+batch never loses one."""
 
 # Standard library imports.
 import os
@@ -40,6 +42,7 @@ from traits.api import Any, HasTraits
 
 # Local imports.
 from .roi_compute import compute_image_stats
+from .roi_model import _image_mtime, _measurement_cache_key
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -111,14 +114,22 @@ def _discard_executor(executor):
 class RoiBatchRunner(HasTraits):
     """Runs compute_image_stats over a work list off the GUI thread."""
 
-    #: GUI-drained result queue of (kind, payload) tuples; replaced on
-    #: every start() so a cancelled batch's late results are discarded.
+    #: GUI-drained batch result queue of (kind, payload) tuples; replaced
+    #: on every start() so a cancelled batch's late results are discarded.
     results = Any()
+
+    #: GUI-drained queue of (INSTANT_RESULT, payload) tuples, apart from
+    #: the batch's so cancelling a batch leaves instant results alone;
+    #: replaced only by discard_instant_results().
+    instant_results = Any()
 
     _thread = Any()
     _cancel = Any()
 
     def _results_default(self):
+        return queue.SimpleQueue()
+
+    def _instant_results_default(self):
         return queue.SimpleQueue()
 
     def __cancel_default(self):
@@ -144,19 +155,67 @@ class RoiBatchRunner(HasTraits):
         )
         self._thread.start()
 
-    def cancel(self):
+    def cancel(self, discard=False):
+        """Cancel the running batch. With ``discard=True`` also swap in a
+        fresh batch queue, so its late results never drain, and return
+        the payloads of the batch results it had already queued, so the
+        caller can keep finished work. Instant results are unaffected."""
         self._cancel.set()
 
-    def compute_single(self, path, effective_rois, correction):
+        if not discard:
+            return []
+
+        old_results = self.results
+        self.results = queue.SimpleQueue()
+        finished = []
+
+        while True:
+            try:
+                kind, payload = old_results.get_nowait()
+            except queue.Empty:
+                break
+
+            if kind == BATCH_RESULT:
+                finished.append(payload)
+
+        return finished
+
+    def discard_instant_results(self):
+        """Drop every queued and in-flight instant result: their workers
+        report to the queue this abandons."""
+        self.instant_results = queue.SimpleQueue()
+
+    def next_result(self):
+        """The next queued (kind, payload), instant results first; raises
+        queue.Empty when neither queue holds one."""
+        # Each queue is FIFO, so BATCH_FINISHED follows every result of its
+        # batch. Nothing orders an instant result against a batch: one may
+        # arrive after a batch dispatched later has finished, so the drain
+        # must check what it was dispatched with before storing it.
+        try:
+            return self.instant_results.get_nowait()
+        except queue.Empty:
+            return self.results.get_nowait()
+
+    def compute_single(self, path, effective_rois, correction, *, keys=None):
         """Instant feedback for a freshly drawn/edited ROI on the shown
-        image: one off-thread compute, reported on the same queue."""
-        results = self.results
-        thread = threading.Thread(
-            target=lambda: results.put(
-                (INSTANT_RESULT, compute_image_stats(path, effective_rois, *correction))
-            ),
-            daemon=True,
-        )
+        image: one off-thread compute, reported with its dispatch keys."""
+        if keys is None:
+            mtime = _image_mtime(path)
+            keys = {
+                roi_id: _measurement_cache_key(
+                    path, mtime, roi_id, kind, tuple(geometry), correction
+                )
+                for roi_id, (kind, geometry) in effective_rois.items()
+            }
+
+        results = self.instant_results
+
+        def compute():
+            payload = compute_image_stats(path, effective_rois, *correction)
+            results.put((INSTANT_RESULT, {**payload, "cache_keys": keys}))
+
+        thread = threading.Thread(target=compute, daemon=True)
         thread.start()
 
     @staticmethod

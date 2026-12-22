@@ -306,11 +306,16 @@ class _JobRunnerBase(HasTraits):
         """Mark tracking inactive once the GUI consumes TRACK_FINISHED."""
         self.track_running = False
 
-    def _start_job(self, is_track=False):
+    def _start_job(self):
         self.cancel(discard=True)
-        self.track_running = is_track
 
         return self._cancel, self._discard, self.results
+
+    def _start_thread(self, target, args, is_track=False):
+        thread = threading.Thread(target=target, args=args, daemon=True)
+        thread.start()
+        self._thread = thread
+        self.track_running = is_track
 
 
 class SamJobRunner(_JobRunnerBase):
@@ -326,9 +331,9 @@ class SamJobRunner(_JobRunnerBase):
         None). ``cache_id`` keys the encoder's cache when the pixels are
         not the file's own (perspective-warped); ``image_id`` otherwise."""
         cancel, discarded, results = self._start_job()
-        thread = threading.Thread(
-            target=self._run_pick,
-            args=(
+        self._start_thread(
+            self._run_pick,
+            (
                 refiner,
                 image_id,
                 cache_id or image_id,
@@ -340,10 +345,7 @@ class SamJobRunner(_JobRunnerBase):
                 results,
                 settings,
             ),
-            daemon=True,
         )
-        self._thread = thread
-        thread.start()
 
     def _run_pick(
         self,
@@ -414,9 +416,9 @@ class SamJobRunner(_JobRunnerBase):
         """Point-grid sweep -> every droplet on this frame (``cache_id``
         as for pick)."""
         cancel, discarded, results = self._start_job()
-        thread = threading.Thread(
-            target=self._run_detect_all,
-            args=(
+        self._start_thread(
+            self._run_detect_all,
+            (
                 refiner,
                 image_id,
                 cache_id or image_id,
@@ -427,10 +429,7 @@ class SamJobRunner(_JobRunnerBase):
                 results,
                 settings,
             ),
-            daemon=True,
         )
-        self._thread = thread
-        thread.start()
 
     def _run_detect_all(
         self,
@@ -551,10 +550,10 @@ class SamJobRunner(_JobRunnerBase):
         were drawn in. Optional ``start_shapes`` = {roi_id: (kind, geometry)}
         sizes each ROI's clipping inspection window to cover its expected
         footprint plus border."""
-        cancel, discarded, results = self._start_job(is_track=True)
-        thread = threading.Thread(
-            target=self._run_track,
-            args=(
+        cancel, discarded, results = self._start_job()
+        self._start_thread(
+            self._run_track,
+            (
                 refiner,
                 steps,
                 start_geometries,
@@ -567,10 +566,8 @@ class SamJobRunner(_JobRunnerBase):
                 start_shapes,
                 settings,
             ),
-            daemon=True,
+            is_track=True,
         )
-        self._thread = thread
-        thread.start()
 
     def _run_track(
         self,

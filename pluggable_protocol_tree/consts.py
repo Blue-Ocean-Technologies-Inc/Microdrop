@@ -521,3 +521,15 @@ NOTIFICATION_CATEGORY_SPECS = [
         tone=TONE_NONE,
     ),
 ]
+
+# ---------------------------------------------------------------------------
+# app_globals keys (stored in APP_GLOBALS_REDIS_HASH via the redis client)
+# ---------------------------------------------------------------------------
+#: The effective protocols folder (the PROTOCOL_REPO_DIR preference), so
+#: other plugins can find saved protocols without reading this plugin's
+#: preferences.
+PROTOCOL_REPO_DIR_KEY = "microdrop.protocol_repo.dir"
+
+APP_GLOBALS_KEYS = [
+    PROTOCOL_REPO_DIR_KEY,
+]

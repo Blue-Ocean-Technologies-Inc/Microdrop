@@ -847,18 +847,13 @@ class RoiAnalysisController(HasTraits):
         )
         if result not in (YES, NO):
             return
-        session = self.session
-        self.runner.cancel()
-        self._pending_export = False
-        session.stats = {}
-        session.stats_revision += 1
-        self._mark_stats_dirty()
-        self.flush_stats(force=True)
-        self.analysis_model.batch_running = False
-        self.analysis_model.progress_text = ""
+
+        self.clear_stats()
+
         if result == NO:
-            for roi in session.rois:
+            for roi in self.session.rois:
                 roi.clear_overrides()
+
             self._save_config()
 
     # ------------------------------------------------------------------ #
@@ -974,6 +969,30 @@ class RoiAnalysisController(HasTraits):
         if self.analysis_model.batch_running:
             self._start_batch()
 
+    def stop_batch(self):
+        """Stop the running ROI batch calculation, an export's included,
+        keeping and persisting the stats it already finished; results it
+        finishes later are discarded, instant results are kept. Whether
+        one was running."""
+        if not self.analysis_model.batch_running:
+            return False
+
+        absorbed = False
+
+        for payload in self.runner.cancel(discard=True):
+            absorbed = self._absorb_batch_result(payload) or absorbed
+
+        if absorbed:
+            self.session.stats_revision += 1
+            self._mark_stats_dirty()
+
+        self._pending_export = False
+        self.analysis_model.batch_running = False
+        self.analysis_model.progress_text = "ROI stats stopped"
+        self.flush_stats(force=True)
+
+        return True
+
     def drain_results(self):
         """Called by the dock pane's drain QTimer (GUI thread): move
         finished results from the runner's queue into the model.
@@ -999,21 +1018,15 @@ class RoiAnalysisController(HasTraits):
                 break
 
             try:
-                kind, payload = self.runner.results.get_nowait()
+                kind, payload = self.runner.next_result()
             except queue.Empty:
                 break
 
             drained += 1
 
             if kind == BATCH_RESULT:
-                absorbed = self._absorb(payload) or absorbed
-                self.analysis_model.batch_done += 1
+                absorbed = self._absorb_batch_result(payload) or absorbed
                 batch_advanced = True
-                if payload["error"]:
-                    self.analysis_model.batch_failed += 1
-                    logger.warning(
-                        f"ROI stats failed for {payload['path']}: {payload['error']}"
-                    )
             elif kind == INSTANT_RESULT:
                 absorbed = self._absorb(payload) or absorbed
             elif kind == BATCH_FINISHED:
@@ -1039,16 +1052,41 @@ class RoiAnalysisController(HasTraits):
                 self._write_export()
         self.flush_ai_config()
 
+    def _absorb_batch_result(self, payload):
+        """Absorb one image's batch result, counting it done and, when it
+        carries an error, failed. Whether anything landed."""
+        absorbed = self._absorb(payload)
+        self.analysis_model.batch_done += 1
+
+        if payload["error"]:
+            self.analysis_model.batch_failed += 1
+            logger.warning(
+                f"ROI stats failed for {payload['path']}: {payload['error']}"
+            )
+
+        return absorbed
+
     def _absorb(self, payload):
         """True when anything landed — the caller bumps the revision
-        once per drain instead of once per result."""
+        once per drain instead of once per result. An instant result
+        superseded since its dispatch is dropped."""
         absorbed = False
+
         for roi_id, stats in payload["stats"].items():
             key = self._dispatched_keys.get((payload["path"], roi_id))
-            if key is not None:
-                self.session.stats[key] = stats
-                absorbed = True
+
+            if key is None or self._is_superseded(payload, roi_id, key):
+                continue
+
+            self.session.stats[key] = stats
+            absorbed = True
+
         return absorbed
+
+    @staticmethod
+    def _is_superseded(payload, roi_id, key):
+        """Check only instant results, since batch results are never superseded."""
+        return "cache_keys" in payload and payload["cache_keys"][roi_id] != key
 
     def _update_progress_text(self, finished=False):
         model = self.analysis_model
@@ -1070,6 +1108,7 @@ class RoiAnalysisController(HasTraits):
 
         stat_cache = {}
         missing = {}
+        keys = {}
 
         for roi in rois:
             # Deleted from this image alone: nothing to measure.
@@ -1081,10 +1120,11 @@ class RoiAnalysisController(HasTraits):
 
             if not stats_are_current(session.stats.get(key)):
                 missing[roi.roi_id] = (roi.kind, tuple(key[4]))
+                keys[roi.roi_id] = key
 
         if missing:
             self.runner.compute_single(
-                current, missing, session.correction_for(current, stat_cache)
+                current, missing, session.correction_for(current, stat_cache), keys=keys
             )
 
     # ------------------------------------------------------------------ #
@@ -1114,6 +1154,28 @@ class RoiAnalysisController(HasTraits):
             self._ai_config_dirty = False
         except Exception as error:
             logger.warning(f"Could not save ROI config: {error}")
+
+    def save_configuration(self):
+        """Persist the ROI configuration (ROIs, styles, figure settings) to
+        the browsed experiment's folder, off the GUI thread."""
+        self._save_config()
+
+    def clear_stats(self):
+        """Drop every cached ROI statistic and persist the empty store, so
+        the next calculation measures every image again. A running batch
+        is stopped and every queued or in-flight result discarded, so
+        nothing computed before the call lands afterwards."""
+        self.runner.cancel(discard=True)
+        self.runner.discard_instant_results()
+        self._dispatched_keys = {}
+        self._pending_export = False
+        self.analysis_model.batch_running = False
+        self.analysis_model.progress_text = ""
+
+        self.session.stats = {}
+        self.session.stats_revision += 1
+        self._mark_stats_dirty()
+        self.flush_stats(force=True)
 
     def _mark_stats_dirty(self):
         self._stats_dirty_since = time.monotonic()

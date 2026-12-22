@@ -2922,6 +2922,26 @@ class RoiPlotCanvas(FigureCanvasQTAgg):
 
         return []  # nothing fitted: no trimmed tail to shade
 
+    def fits_snapshot(self):
+        """The current redraw's ROI fits as plain data: {curve key as str:
+        {"roi_id", "roi_name", plus ``FitResult.as_plain_data``}}. Holds
+        only the curves already fitted; ones that could not be are left
+        out."""
+        snapshot = {}
+
+        for key, entry in self._fits.items():
+            if entry is None:
+                continue
+
+            roi, name, fit, _finite_t = entry
+            snapshot[str(key)] = {
+                "roi_id": roi.roi_id,
+                "roi_name": str(name),
+                **fit.as_plain_data(),
+            }
+
+        return snapshot
+
     def _fitted_rois(self, series, figure_settings):
         """(roi, name, fit, finite_t) per curve of ``series`` the chosen
         method fits, finite_t being its x at the finite values — never
