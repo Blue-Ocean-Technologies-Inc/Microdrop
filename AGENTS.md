@@ -244,6 +244,17 @@ Tests use plain **pytest** functions and are partitioned by external needs:
 GUI imports construct a `QApplication`; run headless with
 `QT_QPA_PLATFORM=offscreen pixi run pytest <path>`.
 
+**On Windows, start Redis before running the unit tests.** The pure-unit
+tests pass without Redis, but code that reaches for it and finds nothing
+listening waits a second or two per attempt on Windows before the
+connection is refused. Linux refuses at once, so CI is unaffected. On a
+Windows laptop `pluggable_protocol_tree/tests` took 42 s with Redis up and
+almost 9 minutes without it, and `image_viewer/tests` took 29 s against
+3.5 minutes, with the test process nearly idle throughout. If a local run
+crawls while CPU use stays low, check Redis first: start it with
+`redis-server` or `python examples/start_redis_server.py`. A running
+MicroDrop already has one up.
+
 **Agent guidance — keep verification light.** The maintainer evaluates
 changes quickly in the running GUI. The standard check for touched files is
 compile + format:
