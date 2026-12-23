@@ -1228,23 +1228,27 @@ images_group = VGroup(
 )
 
 # Which images the ROI analysis skips: the shown one, or every image on
-# one side of it.
+# one side of it. Every child is a plain Group (no bare Item and no
+# child visible_when): TraitsUI wraps bare items mixed with groups, or a
+# visible_when group, in a QWidget whose unzeroed layout margins indent
+# and pad that row.
 exclusion_group = VGroup(
-    Item(
-        "object.roi_analysis.current_image_excluded",
-        label="Exclude current image from analysis",
-        tooltip=_tooltip_with_shortcut(
-            "Ignore the shown image in the ROI calculations "
-            "(stats batch, plot, export, drift tracking). Viewing "
-            "and ROI drawing on it still work; the mark is saved "
-            "with the experiment.",
-            "toggle_exclude_image",
+    VGroup(
+        Label("Exclude current image from analysis:"),
+        UItem(
+            "object.roi_analysis.current_image_excluded",
+            tooltip=_tooltip_with_shortcut(
+                "Ignore the shown image in the ROI calculations "
+                "(stats batch, plot, export, drift tracking). Viewing "
+                "and ROI drawing on it still work; the mark is saved "
+                "with the experiment.",
+                "toggle_exclude_image",
+            ),
         ),
-    ),
-    HGroup(
-        Item(
+        Label(""),
+        Label("Exclude current image from area fit:"),
+        UItem(
             "object.roi_analysis.current_image_area_fit_excluded",
-            label="Exclude current image from area fit",
             tooltip="Leave the shown image out of the area fit "
             "(Cleanup tab, Area fit) while it "
             "stays in the analysis. Shift+click a plot point does "
@@ -1255,14 +1259,20 @@ exclusion_group = VGroup(
             enabled_when="object.roi_analysis.has_area_fit_exclusions",
             tooltip="Put every image back into the area fit",
         ),
+        columns=3,
+        show_labels=False,
     ),
     HGroup(
-        UItem("absent_roi_text", style="readonly"),
+        UItem(
+            "absent_roi_text",
+            style="readonly",
+            visible_when="absent_roi_count",
+        ),
         UItem(
             "object.roi_analysis.restore_absent_rois_button",
             tooltip="Put back every ROI deleted from the shown image alone",
+            visible_when="absent_roi_count",
         ),
-        visible_when="absent_roi_count",
     ),
     VGroup(
         Label("Exclude all images:"),
@@ -1289,6 +1299,7 @@ exclusion_group = VGroup(
             tooltip="Clear the exclusion mark from every image",
         ),
         columns=4,
+        show_labels=False,
     ),
     visible_when="show_exclusion",
     show_border=True,
