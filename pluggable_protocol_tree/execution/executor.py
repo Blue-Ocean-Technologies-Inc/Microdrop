@@ -33,6 +33,7 @@ default dispatch and run on the worker thread.
 # Standard library imports.
 import threading
 import time
+import uuid
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Optional
@@ -150,6 +151,9 @@ class ProtocolExecutor(HasTraits):
     # truth rather than keeping its own copy. Set by start(), cleared once
     # the run terminates.
     run_paths = Union(None, List)
+    #: Id of the current run, or of the last one between runs; new on every
+    #: start(), set before the run's first event.
+    run_id = Str()
     # Live ProtocolContext for the current run; seek() drives its cursor.
     # None between runs.
     _active_proto_ctx = Any
@@ -271,6 +275,7 @@ class ProtocolExecutor(HasTraits):
         self._repeats = max(1, int(repeats))
         self.start_message = start_message
         self._start_acknowledged.clear()
+        self.run_id = uuid.uuid4().hex
         self._thread = threading.Thread(
             target=self.run,
             name="pluggable_protocol_tree_executor",
@@ -382,11 +387,13 @@ class ProtocolExecutor(HasTraits):
                 self._wait_pre_protocol(total_wait)
 
                 if self.start_message and not self.stop_event.is_set():
+                    self.signals.operator_wait_started = self.start_message
                     self.signals.protocol_wait_elapsed = True
                     wait_first(
                         [self._start_acknowledged, self.stop_event],
                         timeout=float("inf"),
                     )
+                    self.signals.operator_wait_finished = self.start_message
 
                 self.signals.protocol_wait_finished = True
 

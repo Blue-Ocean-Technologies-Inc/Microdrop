@@ -743,3 +743,136 @@ def test_quick_actions_contributed_after_the_pane_was_built_fill_its_bar(
 
     assert bar.buttons == {}
     assert bar.isHidden()
+
+
+# --- starts asked for from outside the pane ------------------------------
+
+
+@pytest.mark.parametrize("passes", [True, False])
+def test_a_requested_run_is_gated_and_keeps_the_operators_preview_mode(
+    build_dock_pane, monkeypatch, passes
+):
+    from pluggable_protocol_tree.preflight.host import PreflightHost
+    from pluggable_protocol_tree.services.protocol_run_service import (
+        ProtocolRunService,
+    )
+    from pluggable_protocol_tree.views import dock_pane as dp
+
+    gated, started = [], []
+
+    def gate(self, preview_mode, run_paths=None, start_path=None, anyway=False):
+        self.preview_mode = preview_mode
+        gated.append((preview_mode, anyway))
+
+        return passes
+
+    monkeypatch.setattr(PreflightHost, "gate", gate)
+    monkeypatch.setattr(dp, "is_advanced_mode", lambda: False)
+    monkeypatch.setattr(
+        dp.ProtocolExecutor, "start", lambda self, **kwargs: started.append(kwargs)
+    )
+
+    service = ProtocolRunService(publish_event=lambda payload: None)
+    dock_pane = build_dock_pane(run_service=service)
+    operator_preview = dock_pane._pane.navigation_bar.is_preview_mode()
+
+    result = service.start(preview_mode=not operator_preview, run_anyway=True)
+
+    assert result["started"] is passes
+    assert gated == [(not operator_preview, True)]
+    assert [run["preview_mode"] for run in started] == (
+        [not operator_preview] if passes else []
+    )
+    assert dock_pane.preflight.preview_mode == operator_preview
+
+
+@pytest.mark.parametrize("ticked", [True, False])
+def test_a_requested_run_without_a_preview_mode_follows_the_checkbox(
+    build_dock_pane, ticked
+):
+    dock_pane = build_dock_pane()
+    dock_pane._pane.navigation_bar.action_preview.setChecked(ticked)
+    asked = []
+    dock_pane._start_protocol_run = lambda preview_mode, anyway: asked.append(
+        preview_mode
+    )
+
+    dock_pane._start_requested_run(None, anyway=False)
+
+    assert asked == [ticked]
+
+
+def test_a_run_is_finishing_until_its_completion_flow_ends(
+    build_dock_pane, monkeypatch
+):
+    import pluggable_protocol_tree.views.dock_pane as dp
+
+    seen = []
+    monkeypatch.setattr(dp, "publish_message", lambda **kwargs: None)
+    dock_pane = build_dock_pane()
+    tracker = dock_pane.protocol_state_tracker
+    monkeypatch.setattr(
+        dp, "error_dialog", lambda **kwargs: seen.append(tracker.is_finishing)
+    )
+
+    def flow(outcome):
+        seen.append(tracker.is_finishing)
+
+        raise RuntimeError("flow failed")
+
+    dock_pane._run_completion_flow = flow
+
+    with pytest.raises(RuntimeError):
+        dock_pane._on_error(SimpleNamespace(new="boom"))
+
+    assert seen == [True, True]
+    assert tracker.is_finishing is False
+
+
+def test_a_destroyed_pane_leaves_the_run_service(build_dock_pane):
+    from pluggable_protocol_tree.services.protocol_run_service import (
+        ProtocolRunService,
+    )
+
+    service = ProtocolRunService(publish_event=lambda payload: None)
+    dock_pane = build_dock_pane(run_service=service)
+
+    assert service.tracker is dock_pane.protocol_state_tracker
+
+    dock_pane.destroy()
+
+    assert service.tracker is None
+
+
+def test_the_force_finish_confirm_is_the_operators_to_answer(
+    build_dock_pane, monkeypatch
+):
+    import pluggable_protocol_tree.views.dock_pane as dp
+
+    dock_pane = build_dock_pane()
+    run = dock_pane.protocol_state_tracker.run
+    dock_pane.executor.signals.protocol_started = True
+    asked = []
+    monkeypatch.setattr(
+        dp, "confirm", lambda *args, **kwargs: asked.append(run.state) or dp.NO
+    )
+    button = dock_pane._pane.navigation_bar.btn_stop
+    button.setEnabled(True)
+
+    button.click()
+
+    assert asked == ["awaiting_operator"]
+    assert run.operator_prompts == []
+
+
+def test_a_laptops_start_waits_for_the_completion_flow(build_dock_pane):
+    from pluggable_protocol_tree.consts import RUN_ACTION_START
+
+    dock_pane = build_dock_pane()
+    started = []
+    dock_pane._execute_run = lambda *args: started.append(args)
+    dock_pane.protocol_state_tracker.is_finishing = True
+
+    dock_pane._run_requested_action(SimpleNamespace(action=RUN_ACTION_START))
+
+    assert started == []

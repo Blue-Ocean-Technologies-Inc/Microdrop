@@ -15,23 +15,32 @@ dialog via topic round-trip. Mirrors PPT-7's force_column.py single-file
 layout: pure helper + model + view + factory + handler.
 """
 
+# Standard library imports.
 import json
 
+# Enthought library imports.
 from traits.api import Bool, Str
 
-from logger.logger_service import get_logger
-from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+# Microdrop package imports.
+from dropbot_controller.consts import DETECT_DROPLETS, DROPLETS_DETECTED
 from pluggable_protocol_tree.models.column import (
-    BaseColumnHandler, BaseColumnModel, Column,
+    BaseColumnHandler,
+    BaseColumnModel,
+    Column,
 )
 from pluggable_protocol_tree.views.columns.checkbox import CheckboxColumnView
-from dropbot_controller.consts import DETECT_DROPLETS, DROPLETS_DETECTED
 
+# Microdrop utils imports.
+from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+
+# Local imports.
 from ..consts import (
     DROPLET_CHECK_DECISION_REQUEST,
     DROPLET_CHECK_DECISION_RESPONSE,
 )
 
+# Logger import.
+from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
@@ -47,11 +56,11 @@ def expected_channels_for_step(row, electrode_to_channel: dict) -> list:
     rather than raising — same behavior as legacy.
     """
     expected = set()
-    for eid in (row.electrodes or []):
+    for eid in row.electrodes or []:
         ch = electrode_to_channel.get(eid)
         if ch is not None:
             expected.add(int(ch))
-    for route in (row.routes or []):
+    for route in row.routes or []:
         if route:
             ch = electrode_to_channel.get(route[-1])
             if ch is not None:
@@ -64,8 +73,8 @@ class DropletCheckColumnModel(BaseColumnModel):
     Default False; user can disable per-step via header right-click on the
     hidden column."""
 
-    col_id        = Str("check_droplets")
-    col_name      = Str("Check Droplets")
+    col_id = Str("check_droplets")
+    col_name = Str("Check Droplets")
     default_value = Bool(False)
 
     def trait_for_row(self):
@@ -76,14 +85,14 @@ class DropletCheckColumnView(CheckboxColumnView):
     """Hidden by default — surfaces via header right-click. Same posture
     as PPT-3's trail/loop knob columns."""
 
-    renders_on_group  = False
+    renders_on_group = False
     hidden_by_default = True
 
 
 class DropletCheckHandler(BaseColumnHandler):
     """Per-step droplet detection handler — runs in `on_post_step`."""
 
-    priority        = 80
+    priority = 80
     wait_for_topics = [DROPLETS_DETECTED, DROPLET_CHECK_DECISION_RESPONSE]
     default_ack_time_s = 12.0
 
@@ -136,6 +145,22 @@ class DropletCheckHandler(BaseColumnHandler):
         if not missing:
             return
 
+        # The operator decides, so the run's followers must not take this for an
+        # ordinary pause they may resume.
+        signals = ctx.protocol.signals
+        prompt = f"Droplet check: no droplet detected on channels {missing}"
+
+        if signals is not None:
+            signals.operator_wait_started = prompt
+
+        try:
+            self._ask_decision(row, ctx, expected, detected, missing)
+        finally:
+            if signals is not None:
+                signals.operator_wait_finished = prompt
+
+    def _ask_decision(self, row, ctx, expected, detected, missing):
+        """Hold the run until the operator picks Continue or Stay Paused."""
         # Failure path: fire protocol_paused BEFORE the dialog wait so the
         # UI freezes step/phase timers immediately. Without this the
         # tick timer keeps incrementing while the dialog is up because
@@ -147,12 +172,14 @@ class DropletCheckHandler(BaseColumnHandler):
 
         publish_message(
             topic=DROPLET_CHECK_DECISION_REQUEST,
-            message=json.dumps({
-                "step_uuid": row.uuid,
-                "expected":  expected,
-                "detected":  detected,
-                "missing":   missing,
-            }),
+            message=json.dumps(
+                {
+                    "step_uuid": row.uuid,
+                    "expected": expected,
+                    "detected": detected,
+                    "missing": missing,
+                }
+            ),
         )
         # Wait forever for the user's decision — float("inf") is the
         # wait_for convention for that (PPT-18); stop_event is the
@@ -185,7 +212,7 @@ class DropletCheckHandler(BaseColumnHandler):
 
 def make_droplet_check_column() -> Column:
     return Column(
-        model   = DropletCheckColumnModel(),
-        view    = DropletCheckColumnView(),
-        handler = DropletCheckHandler(),
+        model=DropletCheckColumnModel(),
+        view=DropletCheckColumnView(),
+        handler=DropletCheckHandler(),
     )

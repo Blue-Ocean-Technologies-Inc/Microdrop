@@ -54,7 +54,7 @@ class _FakeCtx:
         self.protocol = protocol
         self.waited = None
 
-    def wait(self, events, timeout=float("inf")):
+    def wait(self, events, timeout=float("inf"), prompt=""):
         self.waited = events
 
 
@@ -194,11 +194,11 @@ def test_the_dialog_closes_when_the_run_goes_on_without_it(qapp, monkeypatch, st
     )
     proto = _make_proto()
     proto.signals = types.SimpleNamespace()
-    ctx = types.SimpleNamespace(protocol=proto, wait=lambda events: None)
+    ctx = types.SimpleNamespace(protocol=proto, wait=lambda events, prompt: None)
 
     if stopped:
 
-        def _abort(events):
+        def _abort(events, prompt):
             raise AbortError("stopped")
 
         ctx.wait = _abort
@@ -231,3 +231,35 @@ def _exec_running(dialog, queued):
         QtCore.QTimer.singleShot(0, call)
 
     return QtWidgets.QDialog.exec(dialog)
+
+
+@pytest.mark.parametrize("stays_paused", [True, False])
+def test_stay_paused_ends_the_operator_wait(monkeypatch, stays_paused):
+    """Answered "Stay Paused", the run is in an ordinary pause while it waits."""
+    from pluggable_protocol_tree.builtins import message_prompt_column as module
+
+    queued, finished_in_wait = [], []
+    monkeypatch.setattr(
+        module, "GUI", types.SimpleNamespace(invoke_later=queued.append)
+    )
+    monkeypatch.setattr(
+        module, "confirm", lambda parent, **kwargs: None if stays_paused else module.YES
+    )
+    proto = _make_proto()
+    proto.signals = types.SimpleNamespace(operator_wait_finished=None)
+
+    def _wait(events, prompt):
+        queued.pop(0)()
+        finished_in_wait.append(proto.signals.operator_wait_finished == prompt)
+
+    ctx = types.SimpleNamespace(protocol=proto, wait=_wait)
+    row = types.SimpleNamespace(
+        message_prompt="Load 100uL", name="Wash", dotted_path=lambda: "2"
+    )
+    handler = MsgPromptColumnHandler(
+        preferences=ProtocolPreferences(preferences=Preferences())
+    )
+
+    handler.on_pre_step(row, ctx)
+
+    assert finished_in_wait == [stays_paused]

@@ -169,9 +169,12 @@ class MsgPromptColumnHandler(BaseColumnHandler):
 
         continued = self._wait_for_dialog_event = threading.Event()
         title = f"{moment} {row.dotted_path()}: {row.name}"
+        prompt = f"{title}: {message}"
 
         #: The open dialog, touched on the GUI thread only.
         open_dialogs = []
+        #: Set once the run went on, so closing the dialog answers nothing.
+        run_went_on = threading.Event()
 
         def _user_prompt():
             # Only "Continue" releases the worker parked in ctx.wait below;
@@ -195,6 +198,10 @@ class MsgPromptColumnHandler(BaseColumnHandler):
                     f"(choice={choice})"
                 )
 
+                # Answered: from here on it is an ordinary pause.
+                if protocol.signals is not None and not run_went_on.is_set():
+                    protocol.signals.operator_wait_finished = prompt
+
         def _close_prompt():
             for dialog in open_dialogs:
                 logger.info(f"Message prompt ({title}): closed, the run went on")
@@ -204,15 +211,17 @@ class MsgPromptColumnHandler(BaseColumnHandler):
         # ProtocolContext.prompt_gui.
         if protocol.signals is None:
             _user_prompt()
-            ctx.wait(events=[continued, protocol.stop_event])
+            ctx.wait(events=[continued, protocol.stop_event], prompt=prompt)
 
             return
 
         GUI.invoke_later(_user_prompt)
 
         try:
-            ctx.wait(events=[continued, protocol.stop_event])
+            ctx.wait(events=[continued, protocol.stop_event], prompt=prompt)
         finally:
+            run_went_on.set()
+
             # A joined computer can resume or stop the run under the dialog.
             # Queued after the prompt, so it finds the dialog open.
             GUI.invoke_later(_close_prompt)

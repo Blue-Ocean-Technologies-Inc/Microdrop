@@ -171,6 +171,29 @@ def test_start_message_holds_the_run_until_acknowledged():
     assert recorder.log[0] == "step A"
 
 
+@pytest.mark.parametrize("answer", ["acknowledge_start", "stop"])
+def test_the_start_message_hold_is_an_operator_wait(answer):
+    executor, _ = _executor(_nested_manager())
+    waiting = threading.Event()
+    asked = []
+
+    for name in ("operator_wait_started", "operator_wait_finished"):
+        executor.signals.observe(
+            lambda event: asked.append((event.name, event.new)), name
+        )
+
+    executor.signals.observe(lambda event: waiting.set(), "protocol_wait_elapsed")
+    executor.start(start_message="Load the chip")
+
+    assert waiting.wait(5)
+    assert asked == [("operator_wait_started", "Load the chip")]
+
+    getattr(executor, answer)()
+
+    assert executor.wait(5)
+    assert asked[1:] == [("operator_wait_finished", "Load the chip")]
+
+
 def test_stop_releases_a_run_held_on_its_start_message():
     executor, recorder = _executor(_nested_manager())
     waiting = threading.Event()

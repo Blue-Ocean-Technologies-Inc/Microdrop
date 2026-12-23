@@ -42,14 +42,16 @@ from pathlib import Path
 import pandas as pd
 
 # Enthought library imports.
-from traits.api import Any, Bool, Dict, File, HasTraits, Instance, Str, observe
+from traits.api import Any, Bool, Dict, Event, File, HasTraits, Instance, Str, observe
 
 # Microdrop package imports.
-from pluggable_protocol_tree.consts import PKG_name
+from pluggable_protocol_tree.consts import MIRRORED_EXECUTOR_EVENTS, PKG_name
+from pluggable_protocol_tree.execution.executor import ProtocolExecutor
 from pluggable_protocol_tree.models.protocol_messages import (
     MESSAGE_METADATA_KEYS,
     protocol_messages,
 )
+from pluggable_protocol_tree.models.protocol_run_state import ProtocolRunState
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -84,6 +86,21 @@ class PluggableProtocolStateTracker(HasTraits):
     # non-view collaborators — e.g. the dock pane's repeat-duration
     # reconciliation — can gate on run state without touching Qt.
     is_active = Bool(False)
+
+    #: True from a run's end until its end-of-run dialogs are answered and its
+    #: logging stopped; set by the pane, on the GUI thread.
+    is_finishing = Bool(False)
+
+    #: The executor whose runs ``run`` follows; None until the pane sets it.
+    executor = Instance(ProtocolExecutor)
+
+    #: Where the run stands, from the executor's own events: ahead of
+    #: ``is_active``, which follows the buttons on the GUI thread.
+    run = Instance(ProtocolRunState, ())
+
+    #: Fired with an executor event's name once ``run`` has taken it in, on
+    #: the thread that set it.
+    run_event = Event(Str)
 
     modified_tag = Str(" [modified]")
     pkg_display_name = Str(PKG_name)
@@ -133,6 +150,17 @@ class PluggableProtocolStateTracker(HasTraits):
     @observe("protocol_name, is_modified, dock_pane")
     def _on_display_relevant_change(self, event):
         self.update_display_name()
+
+    # --- run state ---
+
+    @observe("executor:run_id")
+    def _on_run_started(self, event):
+        self.run.begin(event.new)
+
+    @observe(f"executor:signals:[{', '.join(MIRRORED_EXECUTOR_EVENTS)}]")
+    def _on_executor_event(self, event):
+        self.run.apply(event.name, event.new)
+        self.run_event = event.name
 
     # --- baseline + incremental API ---
 

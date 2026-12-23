@@ -59,6 +59,13 @@ class ExecutorSignals(HasTraits):
     ack_wait_started = Event()
     ack_wait_finished = Event()
 
+    #: The run waits for the operator to answer a prompt or decision dialog:
+    #: set before the wait blocks, and again once it is over. Unlike an
+    #: ordinary pause, only the operator may end it. Both carry the same
+    #: payload: what is asked, as text.
+    operator_wait_started = Event()
+    operator_wait_finished = Event()
+
     # Per-step. step_started carries the executor's AUTHORITATIVE 1-based
     # position so the status model can SET (never increment) its step index —
     # robust across a mid-run seek (issue #471).
