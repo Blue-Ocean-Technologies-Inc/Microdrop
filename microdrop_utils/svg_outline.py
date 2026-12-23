@@ -349,6 +349,12 @@ def is_device_layer(element: ET.Element) -> bool:
     return "device" in [value.casefold() for value in element.attrib.values()]
 
 
+def is_connections_layer(element: ET.Element) -> bool:
+    """Whether ``element`` is the SVG's Connections layer, matched as
+    ``is_device_layer`` matches the Device layer."""
+    return "connections" in [value.casefold() for value in element.attrib.values()]
+
+
 def device_electrode_polygons(svg_path) -> List[Polygon]:
     """The electrode polygons of the device SVG at ``svg_path``, in mm and
     SVG orientation (y down); [] when it has no Device layer."""

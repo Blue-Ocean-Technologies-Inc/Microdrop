@@ -15,7 +15,6 @@ import re
 import xml.etree.ElementTree as ET
 
 # Third-party imports.
-import numpy as np
 from shapely.geometry import Polygon
 
 # Enthought library imports.
@@ -37,14 +36,19 @@ from traits.api import (
 # Microdrop package imports.
 from device_viewer.consts import ZONES_SVG_LAYER_LABEL
 from device_viewer.utils.device_warnings import warn_once_per_device
-from device_viewer.utils.dmf_utils_helpers import (
-    AlgorithmError,
-    PolygonNeighborFinder,
-    create_adjacency_dict,
-)
+from device_viewer.utils.dmf_utils_helpers import show_sort_failure
 
 # Microdrop utils imports.
-from microdrop_utils.svg_outline import ElectrodeData, SVGProcessor, is_device_layer
+from microdrop_utils.electrode_neighbours import (
+    electrode_neighbours,
+    neighbours_from_polygons,
+)
+from microdrop_utils.svg_outline import (
+    ElectrodeData,
+    SVGProcessor,
+    is_connections_layer,
+    is_device_layer,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -153,7 +157,7 @@ class SvgUtil(HasTraits):
                 self.electrodes = svg_processor.svg_to_electrodes(child)
                 self.polygons = self.get_electrode_polygons()
 
-            elif "connections" in [val.casefold() for val in child.attrib.values()]:
+            elif is_connections_layer(child):
                 connection_lines = svg_processor.extract_connections(child)
 
             elif ZONES_SVG_LAYER_LABEL.casefold() in [
@@ -180,24 +184,21 @@ class SvgUtil(HasTraits):
             self.electrode_centers = self.find_electrode_centroids()
             self.electrode_areas = self.find_electrode_areas()
 
-            if connection_lines is not None:
-                try:
-                    self.neighbours = self.find_neighbours_all_from_connections(
-                        connection_lines
-                    )
-                except AlgorithmError as e:
-                    logger.error(e)
-                    # publish this to have a popup inform user about this
+            neighbours, inferred = electrode_neighbours(
+                self.polygons, connection_lines, on_sort_failure=show_sort_failure
+            )
 
-            if len(self.neighbours.items()) == 0:
+            if inferred:
                 warn_once_per_device(
                     logger,
                     self.filename,
                     f"{self.filename} does not have extractable connection "
                     "elements. Will auto find the connections",
                 )
-                self.generate_connections_from_neighbouring_electrodes()
 
+            self.neighbours = neighbours
+
+            if inferred:
                 # Electrodes with no neighbours generate no connections, which
                 # is what the file already holds: nothing to write on save.
                 self.connections_modified = bool(self.neighbours)
@@ -336,55 +337,8 @@ class SvgUtil(HasTraits):
     def find_neighbours_all(
         self, buffer_distance: float = None
     ) -> dict[str, list[str]]:
-
-        if buffer_distance is None:
-            buffer_distance = (
-                sum(self.electrode_areas.values()) / len(self.electrodes.values()) / 100
-            )
-
-        neighbors = []
-        for electrode_id_i, poly_i in self.polygons.items():
-            poly_i = poly_i.buffer(buffer_distance).convex_hull
-
-            for electrode_id_j, poly_j in self.polygons.items():
-                poly_j = self.polygons[electrode_id_j]
-                poly_j = poly_j.buffer(buffer_distance).convex_hull
-
-                if electrode_id_i != electrode_id_j and (
-                    poly_i.touches(poly_j) or poly_i.intersects(poly_j)
-                ):
-                    angle = np.arctan2(
-                        poly_i.centroid.x - poly_j.centroid.x,
-                        poly_i.centroid.y - poly_j.centroid.y,
-                    )
-
-                    angle = abs(np.degrees(angle))
-                    if angle > 90:
-                        angle = 180 - angle
-                    # if the angle is between 30 and 70 degrees, the polygons
-                    # are connected diagonally so the connections are excluded
-                    if angle < 30 or angle > 70:
-                        neighbors.append((electrode_id_i, electrode_id_j))
-
-        return create_adjacency_dict(neighbors)
-
-    def find_neighbours_all_from_connections(self, connection_lines) -> dict:
-        """
-        Parses <line> and <path> elements from a layer to find connections
-        (neighbours) between electrodes. Returns a dictionary mapping each
-        electrode ID to a list of its neighbours.
-        """
-
-        _polygons_names = list(self.polygons.keys())
-        _polygons = list(self.polygons.values())
-
-        tree_query = PolygonNeighborFinder(
-            polygons=_polygons,
-            polygon_names=_polygons_names,
-            lines=connection_lines,
-        )
-
-        return tree_query.get_polygon_neighbours()
+        """Infer the neighbours of every electrode from the geometry."""
+        return neighbours_from_polygons(self.polygons, buffer_distance)
 
     @observe("neighbours")
     def neighbours_to_points(self, event):
@@ -499,7 +453,7 @@ class SvgUtil(HasTraits):
 
             ### Remove pre-existing connections layer if it exists
             for child in root:
-                if "connections" in [val.casefold() for val in child.attrib.values()]:
+                if is_connections_layer(child):
                     root.remove(child)
 
             connection_lines = self.get_connection_lines()
