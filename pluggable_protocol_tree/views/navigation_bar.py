@@ -34,11 +34,6 @@ from pyface.qt.QtWidgets import (
     QWidget,
 )
 
-# Microdrop package imports.
-from pluggable_protocol_tree.views.protocol_messages_view import (
-    ProtocolMessagesButton,
-)
-
 # Microdrop style imports.
 from microdrop_style.button_styles import (
     BUTTON_SPACING,
@@ -516,13 +511,9 @@ class StatusBar(QScrollArea):
         repeat_layout.addWidget(self.lbl_repeat_protocol_status)
         repeat_layout.addWidget(self.edit_repeat_protocol)
 
-        # The protocol's own messages; ProtocolMessagesController drives it.
-        self.btn_protocol_messages = ProtocolMessagesButton()
-        repeat_layout.addWidget(self.btn_protocol_messages)
-
         repeat_widget = QWidget()
         repeat_widget.setLayout(repeat_layout)
-        repeat_widget.setFixedWidth(190 + self.btn_protocol_messages.width() + 2)
+        repeat_widget.setFixedWidth(190)
         repeat_widget.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         repeat_widget.setFixedHeight(20)
 

@@ -12,6 +12,7 @@
 messages when it is pressed."""
 
 # Enthought library imports.
+from pyface.qt import QtWidgets
 from traits.api import Bool, HasTraits, Instance, observe
 
 # Microdrop package imports.
@@ -27,6 +28,7 @@ from pluggable_protocol_tree.models.protocol_messages import (
 from pluggable_protocol_tree.models.row_manager import RowManager
 from pluggable_protocol_tree.views.protocol_messages_view import (
     ProtocolMessagesButton,
+    ProtocolMessagesDialogHandler,
     protocol_messages_view,
 )
 
@@ -43,6 +45,9 @@ class ProtocolMessagesController(HasTraits):
     #: The glyph that shows and opens them.
     button = Instance(ProtocolMessagesButton)
 
+    #: The protocol pane; the dialog opens over it.
+    pane = Instance(QtWidgets.QWidget)
+
     #: Off while a run or a remote screen holds the protocol.
     editable = Bool(True)
 
@@ -57,7 +62,11 @@ class ProtocolMessagesController(HasTraits):
             start_message=messages.get(PROTOCOL_START_MESSAGE_KEY, ""),
             end_message=messages.get(PROTOCOL_END_MESSAGE_KEY, ""),
         )
-        ui = model.edit_traits(view=protocol_messages_view, parent=self.button.window())
+        ui = model.edit_traits(
+            view=protocol_messages_view,
+            parent=self.pane.window(),
+            handler=ProtocolMessagesDialogHandler(pane=self.pane),
+        )
 
         if not ui.result:
             return

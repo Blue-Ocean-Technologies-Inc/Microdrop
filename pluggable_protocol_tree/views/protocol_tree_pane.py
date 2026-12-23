@@ -119,6 +119,9 @@ from pluggable_protocol_tree.views.navigation_bar import (
     StatusBar,
     make_separator,
 )
+from pluggable_protocol_tree.views.protocol_messages_view import (
+    ProtocolMessagesButton,
+)
 from pluggable_protocol_tree.views.protocol_validator_presenter import (
     confirm_report,
 )
@@ -265,9 +268,11 @@ class ProtocolTreePane(QWidget):
         self.widget.run_selected_requested.connect(self.run_selected_requested)
 
         self._build_status_bar()
+        self.btn_protocol_messages = ProtocolMessagesButton()
         self.protocol_messages_controller = ProtocolMessagesController(
             manager=self.manager,
-            button=self.status_bar.btn_protocol_messages,
+            button=self.btn_protocol_messages,
+            pane=self,
         )
         self._build_navigation_bar()
         self._install_navigation_shortcuts()
@@ -428,7 +433,8 @@ class ProtocolTreePane(QWidget):
 
     def _build_timeline_controls(self):
         """Step-rep and phase-rep selectors (side by side) + the 'show full
-        timeline', 'phase navigation' and AutoSave toggles, shown beneath the
+        timeline', 'phase navigation' and AutoSave toggles and the protocol
+        messages button, shown beneath the
         timeline when the current step has repetitions or the protocol is
         idle. The dock-pane controller populates, shows/hides, wires."""
         row = QWidget()
@@ -458,6 +464,8 @@ class ProtocolTreePane(QWidget):
         )
         layout.addWidget(self.phase_nav_check)
         layout.addWidget(self.autosave_checkbox.control)
+        layout.addSpacing(6)
+        layout.addWidget(self.btn_protocol_messages)
         layout.addStretch()
         row.setVisible(False)
         return row
