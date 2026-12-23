@@ -180,6 +180,7 @@ def confirm(
     detail_visible_lines: Optional[int] = None,
     informative: Optional[str] = None,
     text_format: Optional[str] = None,
+    on_created=None,
     **kwargs,
 ):
     """
@@ -189,6 +190,9 @@ def confirm(
     dialog and the return value becomes a ``(result, checked)`` tuple.
     Otherwise the return value is a plain ``int`` (YES / NO / CANCEL) for
     full backward compatibility.
+
+    ``on_created`` is called with the dialog before it opens, for a caller
+    that may have to close it (``close_with_result``).
     """
     # Build buttons for a styled question dialog
     dialog_ref = [None]  # Use list for mutable closure reference
@@ -231,6 +235,9 @@ def confirm(
         **kwargs,
     )
     dialog_ref[0] = dialog
+
+    if on_created is not None:
+        on_created(dialog)
 
     # Show dialog and get result
     result = dialog.exec()

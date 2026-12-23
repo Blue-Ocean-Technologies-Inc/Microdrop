@@ -25,6 +25,9 @@ is not.
 """
 
 # Microdrop package imports.
+from pluggable_protocol_tree.models.protocol_messages import (
+    record_timings_of_loaded_messages,
+)
 from pluggable_protocol_tree.services.protocol_validator import (
     log_report,
     validate_protocol,
@@ -79,6 +82,7 @@ class RowManagerPersistenceMixin:
         )
         manager.root = root
         manager.protocol_metadata = metadata
+        record_timings_of_loaded_messages(manager)
 
         return manager
 
@@ -122,6 +126,7 @@ class RowManagerPersistenceMixin:
         # 3. Apply the new state
         self.root = root
         self.protocol_metadata = metadata
+        record_timings_of_loaded_messages(self)
 
         # 4. Clear any dangling selection paths, as the old tree structure is gone
         self.selection = []

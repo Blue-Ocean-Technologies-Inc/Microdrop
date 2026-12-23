@@ -45,6 +45,7 @@ from traits.api import (
     Instance,
     Int,
     List,
+    Str,
     Tuple,
     Union,
 )
@@ -59,6 +60,7 @@ from pluggable_protocol_tree.execution.exceptions import (
     AbortError,
     StepExecutionError,
 )
+from pluggable_protocol_tree.execution.group_boundaries import group_boundaries
 from pluggable_protocol_tree.execution.listener import (
     clear_active_step,
     set_active_step,
@@ -68,6 +70,7 @@ from pluggable_protocol_tree.execution.signals import ExecutorSignals
 from pluggable_protocol_tree.execution.step_context import (
     ProtocolContext,
     StepContext,
+    wait_first,
 )
 from pluggable_protocol_tree.interfaces.i_column import IColumnHandler
 from pluggable_protocol_tree.models._compound_adapters import (
@@ -163,6 +166,10 @@ class ProtocolExecutor(HasTraits):
     # repeat loop: on_pre_protocol_start / on_post_protocol_end bracket all
     # repetitions, while on_protocol_start / on_protocol_end fire per rep.
     _repeats = Int(1)
+    #: The protocol's message for the operator before the current run's first
+    #: step; empty for none. The run holds until acknowledge_start().
+    start_message = Str()
+    _start_acknowledged = Instance(threading.Event, ())
     # Injectable for tests (e.g. a synchronous executor for determinism).
     bucket_pool_factory = CallableTrait
 
@@ -212,6 +219,7 @@ class ProtocolExecutor(HasTraits):
         advanced_mode: bool = False,
         repeats: int = 1,
         run_paths: Optional[list] = None,
+        start_message: str = "",
     ) -> None:
         """Spawn a worker thread and call run() on it. Idempotent —
         a second call while already running is ignored.
@@ -242,6 +250,10 @@ class ProtocolExecutor(HasTraits):
         only those subtrees execute, each as an independent execution root
         (see ``RowManager.iter_execution_frames``). ``repeats`` still loops
         the whole scoped sequence. None runs the entire protocol.
+
+        A ``start_message`` holds the run after the pre-protocol wait until
+        ``acknowledge_start()``, so pass one only where an operator can give
+        that OK.
         """
         if self._thread is not None and self._thread.is_alive():
             return
@@ -257,6 +269,8 @@ class ProtocolExecutor(HasTraits):
         self._preview_mode = bool(preview_mode)
         self._advanced_mode = bool(advanced_mode)
         self._repeats = max(1, int(repeats))
+        self.start_message = start_message
+        self._start_acknowledged.clear()
         self._thread = threading.Thread(
             target=self.run,
             name="pluggable_protocol_tree_executor",
@@ -283,6 +297,10 @@ class ProtocolExecutor(HasTraits):
         """Clear pause_event so the main loop unblocks."""
         self.pause_event.clear()
         self.signals.protocol_resumed = True
+
+    def acknowledge_start(self) -> None:
+        """Release a run held on its ``start_message``."""
+        self._start_acknowledged.set()
 
     def seek(self, step_path, phase_index, frame_index=None) -> None:
         """Record a mid-run resume target (issue #471). Only meaningful while
@@ -354,10 +372,22 @@ class ProtocolExecutor(HasTraits):
             # Pre-protocol wait: hooks contributed settle seconds via
             # ctx.add_pre_protocol_wait(); wait the total once here (shown as a
             # loading screen), pausable and stop-aware, before the first step.
+            # A start message shares that screen and holds the run on it until
+            # the operator's OK.
             total_wait = proto_ctx.pre_protocol_wait_s
-            if total_wait > 0 and not self.stop_event.is_set():
+            holds_start = total_wait > 0 or bool(self.start_message)
+
+            if holds_start and not self.stop_event.is_set():
                 self.signals.protocol_wait_started = int(total_wait * 1000)
                 self._wait_pre_protocol(total_wait)
+
+                if self.start_message and not self.stop_event.is_set():
+                    self.signals.protocol_wait_elapsed = True
+                    wait_first(
+                        [self._start_acknowledged, self.stop_event],
+                        timeout=float("inf"),
+                    )
+
                 self.signals.protocol_wait_finished = True
 
             # Don't announce "started" if the run was already stopped during
@@ -447,6 +477,7 @@ class ProtocolExecutor(HasTraits):
         frames = list(self.row_manager.iter_execution_frames(self.run_paths))
         frame_paths = [tuple(row.path) for row, _ in frames]
         cursor = proto_ctx.cursor
+        group_starts, group_ends = group_boundaries(self.row_manager, self.run_paths)
 
         i = 0
         step_index = 0
@@ -459,10 +490,15 @@ class ProtocolExecutor(HasTraits):
             else:
                 return  # skip target absent -> nothing to run
 
+        # (first frame, path) of each group begun and not ended yet: a seek
+        # back to its first step is no new start, one to before it is.
+        begun_groups = set()
+
         while i < len(frames):
             if self.stop_event.is_set():
                 break
             row, rep_chain = frames[i]
+            begun_groups = {begun for begun in begun_groups if begun[0] <= i}
 
             if self.pause_event.is_set():
                 logger.info(f"Protocol paused at step {step_index + 1}")
@@ -475,20 +511,31 @@ class ProtocolExecutor(HasTraits):
                     break
                 self.signals.protocol_resumed = True
                 logger.info("Protocol resumed")
-                # Different-step seek redirect at the step boundary (same-step
-                # seeks are handled inside the routes phase loop).
-                resolved = cursor.frame_for_seek(frame_paths)
-                # A step-rep seek (resume_frame set) redirects to a different
-                # frame even within the same path; a path seek redirects only
-                # to a different step.
-                if resolved is not None and (
-                    (cursor.resume_frame is not None and resolved[0] != i)
-                    or (
-                        cursor.resume_frame is None
-                        and tuple(cursor.resume_target[0]) != tuple(row.path)
-                    )
-                ):
-                    i, start_phase_index = resolved
+                redirect = self._boundary_redirect(cursor, frame_paths, i)
+
+                if redirect is not None:
+                    i, start_phase_index = redirect
+                    cursor.clear_seek()
+                    step_index = i
+                    continue
+
+            if i in group_starts:
+                for group in group_starts[i]:
+                    begun = (i, group.path)
+
+                    if begun not in begun_groups:
+                        begun_groups.add(begun)
+                        self._run_hooks("on_group_start", handlers, proto_ctx, group)
+
+                if self.stop_event.is_set():
+                    break
+
+                # A hook that pauses the run (the Message column) gives the
+                # operator the chance to seek before the group's first step.
+                redirect = self._boundary_redirect(cursor, frame_paths, i)
+
+                if redirect is not None:
+                    i, start_phase_index = redirect
                     cursor.clear_seek()
                     step_index = i
                     continue
@@ -503,12 +550,42 @@ class ProtocolExecutor(HasTraits):
             # A seek raised during the step (different step aborted the phase
             # loop) -> redirect from here.
             resolved = cursor.frame_for_seek(frame_paths)
+
+            if resolved is None and i in group_ends and not self.stop_event.is_set():
+                for group in group_ends[i]:
+                    begun_groups = {
+                        begun for begun in begun_groups if begun[1] != group.path
+                    }
+                    self._run_hooks("on_group_end", handlers, proto_ctx, group)
+
+                resolved = cursor.frame_for_seek(frame_paths)
+
             if resolved is not None:
                 i, start_phase_index = resolved
                 cursor.clear_seek()
                 step_index = i
                 continue
             i += 1
+
+    @staticmethod
+    def _boundary_redirect(cursor, frame_paths, frame_index):
+        """Return the ``(frame, phase)`` a pending seek redirects to from the
+        boundary before ``frame_index``, or None.
+
+        A step-rep seek (resume_frame set) redirects to a different frame even
+        within the same path; a path seek redirects only to a different step.
+        Same-step seeks are handled inside the routes phase loop."""
+        resolved = cursor.frame_for_seek(frame_paths)
+
+        if resolved is None:
+            return None
+
+        if cursor.resume_frame is not None:
+            return resolved if resolved[0] != frame_index else None
+
+        same_step = tuple(cursor.resume_target[0]) == frame_paths[frame_index]
+
+        return None if same_step else resolved
 
     def _run_one_frame(
         self, handlers, cols, proto_ctx, row, rep_chain, step_index, step_total
@@ -623,7 +700,7 @@ class ProtocolExecutor(HasTraits):
                 step_ctx.open_mailbox(topic, col.model.col_name)
         return step_ctx
 
-    # Protocol-level hooks take (ctx); per-step hooks take (row, ctx).
+    # Protocol-level hooks take (ctx); step and group hooks take (row, ctx).
     _PROTOCOL_HOOKS = (
         "on_pre_protocol_start",
         "on_protocol_start",

@@ -154,6 +154,16 @@ class IColumnHandler(Interface):
     def on_protocol_start(self, ctx):
         pass
 
+    def on_group_start(self, row, ctx):
+        """Before the first step of the group ``row``, once for all of the
+        group's repetitions. ``ctx`` is the ProtocolContext: no step is
+        active. Not called when the run starts or seeks past that step."""
+
+    def on_group_end(self, row, ctx):
+        """After the last step of the group ``row``'s last repetition. Not a
+        teardown hook: a run stopped, failed or moved out of the group never
+        reaches it."""
+
     def on_pre_step(self, row, ctx):
         pass
 

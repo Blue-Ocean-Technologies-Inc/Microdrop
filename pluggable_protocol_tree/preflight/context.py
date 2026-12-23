@@ -27,6 +27,7 @@ from device_viewer.consts import user_disabled_channels_mirror
 from microdrop_application.helpers import get_current_experiment_directory
 from pluggable_protocol_tree.consts import ELECTRODE_TO_CHANNEL_KEY
 from pluggable_protocol_tree.execution.executor import has_protocol_level_hooks
+from pluggable_protocol_tree.execution.group_boundaries import group_boundaries
 
 # Local imports.
 from .consts import BYTES_PER_GB, NON_SETTING_COLUMN_IDS
@@ -84,6 +85,8 @@ def build_preflight_context(
         steps=steps,
         # Resolved here, in execution order: an empty list runs nothing.
         run_paths=list(repeats),
+        groups=_entered_groups(manager, run_paths, list(repeats)),
+        protocol_metadata=dict(manager.protocol_metadata),
         preview_mode=preview_mode,
         columns=columns,
         unused_column_ids=unused,
@@ -140,6 +143,25 @@ def _step(manager, row, repeats):
     )
 
     return step
+
+
+def _entered_groups(manager, scope_paths, step_paths):
+    """The groups a run over ``scope_paths`` enters on its way through the
+    steps at ``step_paths``: a dict of cell values and path each."""
+    starts, _ = group_boundaries(manager, scope_paths)
+    groups = {tuple(row.path): row for rows in starts.values() for row in rows}
+
+    return [
+        {
+            **{
+                column.model.col_id: column.model.get_value(row)
+                for column in manager.columns
+            },
+            "path": path,
+        }
+        for path, row in sorted(groups.items())
+        if any(step_path[: len(path)] == path for step_path in step_paths)
+    ]
 
 
 def _set_column_ids(columns, values):
