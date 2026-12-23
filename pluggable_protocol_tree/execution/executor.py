@@ -170,6 +170,8 @@ class ProtocolExecutor(HasTraits):
     #: step; empty for none. The run holds until acknowledge_start().
     start_message = Str()
     _start_acknowledged = Instance(threading.Event, ())
+    #: The widget the hooks' dialogs open over, handed to each run's context.
+    dialog_parent = Any()
     # Injectable for tests (e.g. a synchronous executor for determinism).
     bucket_pool_factory = CallableTrait
 
@@ -336,6 +338,7 @@ class ProtocolExecutor(HasTraits):
             signals=self.signals,
             preview_mode=self._preview_mode,
             advanced_mode=self._advanced_mode,
+            dialog_parent=self.dialog_parent,
         )
         self._active_proto_ctx = proto_ctx
         # PPT-3: hydrate per-protocol metadata (e.g. electrode_to_channel)

@@ -275,6 +275,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
             protocol_history=self.protocol_history,
             parent=parent,
         )
+        self.executor.dialog_parent = pane
 
         # The dock pane is the composition root: it owns the executor, the
         # status controller (executor signals -> status model), the logging
@@ -1289,7 +1290,9 @@ class PluggableProtocolDockPane(TraitsDockPane):
 
         if self._awaiting_start_ok and locked:
             self._start_message_dialog.ask(
-                self.executor.start_message, self.executor.acknowledge_start
+                self.executor.start_message,
+                self.executor.acknowledge_start,
+                parent=self._pane,
             )
 
     def _end_start_wait(self):
@@ -1430,6 +1433,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
                     connected
                     and wait_for_electrode_clear(cleared, self._electrode_ack_time_s())
                 ),
+                parent=self._pane,
             )
         except Exception as e:
             logger.warning(f"protocol end-message dialog failed: {e}")
@@ -1451,7 +1455,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
 
             try:
                 information(
-                    parent=None,
+                    parent=self._pane,
                     message="Preview run completed successfully.",
                     title="Preview Complete",
                     timeout=PREVIEW_COMPLETE_TOAST_MS,
@@ -1494,7 +1498,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
             try:
                 if (
                     confirm(
-                        parent=None,
+                        parent=self._pane,
                         message=(
                             "Protocol was stopped before completion."
                             "<br><br>Press <b>YES</b> to create run "
@@ -1512,7 +1516,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
             try:
                 if (
                     confirm(
-                        parent=None,
+                        parent=self._pane,
                         message="Would you like to start a new experiment?",
                         title="Create New Experiment?",
                         cancel=False,

@@ -38,13 +38,15 @@ class StartMessageDialog(HasTraits):
 
     _dialog = Any()
 
-    def ask(self, message, on_ok):
-        """Show ``message`` unless it is up already; OK calls ``on_ok``."""
+    def ask(self, message, on_ok, parent=None):
+        """Show ``message`` over ``parent`` unless it is up already; OK calls
+        ``on_ok``."""
 
         if self._dialog is not None:
             return
 
         self._dialog = InformationDialog(
+            parent=parent,
             title="Ready to Start",
             message=escape_html_multiline(message),
             exit=False,
@@ -92,12 +94,12 @@ def wait_for_electrode_clear(cleared, timeout_s):
     return cleared.is_set()
 
 
-def show_end_message(message, electrodes_off):
-    """Show the protocol's end message, with a warning unless
+def show_end_message(message, electrodes_off, parent=None):
+    """Show the protocol's end message over ``parent``, with a warning unless
     ``electrodes_off``."""
     text = escape_html_multiline(message)
 
     if not electrodes_off:
         text = f"{text}<br><br>{ELECTRODES_UNCONFIRMED_WARNING}"
 
-    information(parent=None, message=text, title="Protocol Finished", cancel=False)
+    information(parent=parent, message=text, title="Protocol Finished", cancel=False)

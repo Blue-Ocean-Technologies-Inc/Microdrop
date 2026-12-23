@@ -177,13 +177,18 @@ class MsgPromptColumnHandler(BaseColumnHandler):
             # Only "Continue" releases the worker parked in ctx.wait below;
             # "Stay Paused" and any dismissal leave the run paused.
             choice = confirm(
-                None,
+                protocol.dialog_parent,
                 message=message,
                 yes_label="Continue",
                 no_label="Stay Paused",
                 title=title,
                 on_created=open_dialogs.append,
             )
+
+            # The pane would keep every answered dialog for as long as it lives.
+            for dialog in open_dialogs:
+                dialog.deleteLater()
+
             open_dialogs.clear()
 
             if choice == YES:

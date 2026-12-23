@@ -231,3 +231,21 @@ def _exec_running(dialog, queued):
         QtCore.QTimer.singleShot(0, call)
 
     return QtWidgets.QDialog.exec(dialog)
+
+
+def test_the_dialog_opens_over_the_runs_dialog_parent(monkeypatch):
+    from pluggable_protocol_tree.builtins import message_prompt_column as module
+
+    parents = []
+    monkeypatch.setattr(
+        module, "confirm", lambda parent, **kwargs: parents.append(parent) or module.YES
+    )
+    proto = _make_proto()
+    proto.dialog_parent = pane = object()
+    handler = MsgPromptColumnHandler(
+        preferences=ProtocolPreferences(preferences=Preferences())
+    )
+
+    _run_every_hook(handler, proto)
+
+    assert parents == [pane, pane]
