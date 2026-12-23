@@ -111,6 +111,18 @@ def record_message_timings(manager, step_timing, group_timing):
     return protocol_messages(metadata, MESSAGE_METADATA_KEYS) != before
 
 
+def set_message_timings(manager, timings):
+    """Make ``timings`` (``{key: timing}``) what ``manager``'s messages are
+    meant for, whatever was recorded; a kind of row without messages gets no
+    record."""
+    needed = needed_timing_keys(manager.iter_all_rows())
+    set_protocol_messages(
+        manager,
+        {key: timing for key, timing in timings.items() if key in needed},
+        keys=(STEP_MESSAGE_TIMING_KEY, GROUP_MESSAGE_TIMING_KEY),
+    )
+
+
 def record_timings_of_loaded_messages(manager):
     """Record the timings of a protocol just loaded where its file has none:
     it is from before they were a choice, when messages showed first."""
