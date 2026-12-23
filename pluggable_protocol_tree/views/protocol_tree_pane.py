@@ -107,6 +107,9 @@ from pluggable_protocol_tree.services.protocol_history import ProtocolHistory
 from pluggable_protocol_tree.services.protocol_messages_controller import (
     ProtocolMessagesController,
 )
+from pluggable_protocol_tree.services.protocol_run_settings_controller import (
+    ProtocolRunSettingsController,
+)
 from pluggable_protocol_tree.services.protocol_state_tracker import (
     PluggableProtocolStateTracker,
 )
@@ -121,6 +124,9 @@ from pluggable_protocol_tree.views.navigation_bar import (
 )
 from pluggable_protocol_tree.views.protocol_messages_view import (
     ProtocolMessagesButton,
+)
+from pluggable_protocol_tree.views.protocol_run_settings_view import (
+    ProtocolRunSettingsButton,
 )
 from pluggable_protocol_tree.views.protocol_validator_presenter import (
     confirm_report,
@@ -272,6 +278,13 @@ class ProtocolTreePane(QWidget):
         self.protocol_messages_controller = ProtocolMessagesController(
             manager=self.manager,
             button=self.btn_protocol_messages,
+            pane=self,
+        )
+        self.btn_protocol_run_settings = ProtocolRunSettingsButton()
+        self.protocol_run_settings_controller = ProtocolRunSettingsController(
+            manager=self.manager,
+            preferences=self.preferences,
+            button=self.btn_protocol_run_settings,
             pane=self,
         )
         self._build_navigation_bar()
@@ -434,7 +447,7 @@ class ProtocolTreePane(QWidget):
     def _build_timeline_controls(self):
         """Step-rep and phase-rep selectors (side by side) + the 'show full
         timeline', 'phase navigation' and AutoSave toggles and the protocol
-        messages button, shown beneath the
+        messages and run settings buttons, shown beneath the
         timeline when the current step has repetitions or the protocol is
         idle. The dock-pane controller populates, shows/hides, wires."""
         row = QWidget()
@@ -466,6 +479,7 @@ class ProtocolTreePane(QWidget):
         layout.addWidget(self.autosave_checkbox.control)
         layout.addSpacing(6)
         layout.addWidget(self.btn_protocol_messages)
+        layout.addWidget(self.btn_protocol_run_settings)
         layout.addStretch()
         row.setVisible(False)
         return row

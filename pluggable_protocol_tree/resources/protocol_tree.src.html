@@ -254,7 +254,7 @@ moved, copied and repeated together.</p>
   <div data-what><p>If filled in, the run pauses at this step and shows a dialog, titled for example <em>Before Step 2: Wash</em>, with your
   text and two buttons: <span class="ui">Continue</span> resumes the run, <span class="ui">Stay Paused</span> (or closing
   the dialog) leaves it parked on this step. On a group the dialog shows once, before the group's first step, however many
-  Reps it has. <a href="#message-prefs">Protocol Settings</a> can move both to after the step or group.</p></div>
+  Reps it has. The <a href="#protocol-run-settings">gear</a> beside AutoSave can move both to after the step or group.</p></div>
   <div data-when><p>Anything a person must do mid-protocol: pipette, insert a chip, check a droplet.</p></div>
   <div data-read><p>While the dialog is up, the step and phase timers are frozen. Leave a parked run with
   <i data-glyph="ICON_RESUME" data-inline></i> Resume or <i data-glyph="ICON_STOP" data-inline></i> Stop.</p></div>
@@ -718,6 +718,17 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <div data-typical><p>Empty: no message, and no OK to click.</p></div>
 </section>
 
+<section data-term id="protocol-run-settings" data-where="gear beside the envelope">
+  <h3>Protocol Run Settings</h3>
+  <p>When the <a href="#message">Message</a> column's dialogs show.</p>
+  <div data-what><p>Click the gear <i data-glyph="ICON_SETTINGS" data-inline></i> beside the envelope and choose before or
+  after for steps and for groups. <span class="ui">OK</span> makes the choice your preference, for every protocol run on
+  this computer, and records it in the open protocol.</p></div>
+  <div data-read><p>Point at the gear to see the choice in force. It is greyed out during a run, and not shown on a laptop
+  joined to a portable, whose runs follow the portable's choice.</p></div>
+  <div data-typical><p>See <a href="#message-prefs">Protocol Settings</a>, which holds the same two choices.</p></div>
+</section>
+
 <section data-term id="step-phase-rep" data-where="Step Rep and Phase Rep under the timeline">
   <h3>Step repetition and phase repetition</h3>
   <p>Two different kinds of repeat, with a jump box each.</p>
@@ -1102,7 +1113,8 @@ electrodes off, then shows its dialogs.</p>
   every protocol run on this computer.</p></div>
   <div data-read><p>A protocol remembers the choice in force when it got its first message. When the computer that runs it is
   set otherwise, the pre-flight check warns, for example <em>Shows after step, meant before</em>; that computer's choice
-  still applies. On a laptop joined to a portable, the portable's choice counts. To record a new choice, clear those messages and enter them again.</p></div>
+  still applies. On a laptop joined to a portable, the portable's choice counts. To record a new choice, set it with the
+  <a href="#protocol-run-settings">gear</a> beside AutoSave.</p></div>
   <div data-typical><p><em>Before the step</em> and <em>Before the group</em>.</p></div>
 </section>
 

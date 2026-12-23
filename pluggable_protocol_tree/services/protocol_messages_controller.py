@@ -26,9 +26,9 @@ from pluggable_protocol_tree.models.protocol_messages import (
     set_protocol_messages,
 )
 from pluggable_protocol_tree.models.row_manager import RowManager
+from pluggable_protocol_tree.views.protocol_dialog_button import PaneDialogHandler
 from pluggable_protocol_tree.views.protocol_messages_view import (
     ProtocolMessagesButton,
-    ProtocolMessagesDialogHandler,
     protocol_messages_view,
 )
 
@@ -65,7 +65,7 @@ class ProtocolMessagesController(HasTraits):
         ui = model.edit_traits(
             view=protocol_messages_view,
             parent=self.pane.window(),
-            handler=ProtocolMessagesDialogHandler(pane=self.pane),
+            handler=PaneDialogHandler(pane=self.pane),
         )
 
         if not ui.result:

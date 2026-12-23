@@ -1888,9 +1888,9 @@ class PluggableProtocolDockPane(TraitsDockPane):
         self._pane.widget.set_editable(editable=editable, structural=structural)
         # Protocol-wide, so locked for a run like the structure, and already
         # while its start message is on the warm-up screen.
-        self._pane.protocol_messages_controller.editable = (
-            structural and not self._wait_active
-        )
+        dialogs_editable = structural and not self._wait_active
+        self._pane.protocol_messages_controller.editable = dialogs_editable
+        self._pane.protocol_run_settings_controller.editable = dialogs_editable
 
     def _column_by_id(self, col_id):
         for col in self.manager.columns:
