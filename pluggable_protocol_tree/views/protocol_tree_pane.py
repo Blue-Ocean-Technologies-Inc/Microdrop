@@ -94,9 +94,6 @@ from pluggable_protocol_tree.services.legacy_protocol_import import (
     read_device_svg_channel_map,
     read_legacy_protocol,
 )
-from pluggable_protocol_tree.services.message_timing_controller import (
-    MessageTimingController,
-)
 from pluggable_protocol_tree.services.persistence import (
     _RESERVED_ROW_METADATA_FIELDS,
     read_valid_protocol_file,
@@ -117,7 +114,6 @@ from pluggable_protocol_tree.services.protocol_validator import validate_protoco
 from pluggable_protocol_tree.views.autosave_checkbox import AutosaveCheckbox
 from pluggable_protocol_tree.views.experiment_label import ExperimentLabel
 from pluggable_protocol_tree.views.legacy_import_dialog import LegacyImportDialog
-from pluggable_protocol_tree.views.message_timing_switch import MessageTimingSwitch
 from pluggable_protocol_tree.views.navigation_bar import (
     NavigationBar,
     StatusBar,
@@ -278,12 +274,6 @@ class ProtocolTreePane(QWidget):
             button=self.btn_protocol_messages,
             pane=self,
         )
-        self.message_timing_switch = MessageTimingSwitch()
-        self.message_timing_controller = MessageTimingController(
-            manager=self.manager,
-            preferences=self.preferences,
-            switch=self.message_timing_switch,
-        )
         self._build_navigation_bar()
         self._install_navigation_shortcuts()
         self._install_history_shortcuts()
@@ -443,8 +433,8 @@ class ProtocolTreePane(QWidget):
 
     def _build_timeline_controls(self):
         """Step-rep and phase-rep selectors (side by side) + the 'show full
-        timeline', 'phase navigation' and AutoSave toggles, the protocol
-        messages button and the message timing switch, shown beneath the
+        timeline', 'phase navigation' and AutoSave toggles and the protocol
+        messages button, shown beneath the
         timeline when the current step has repetitions or the protocol is
         idle. The dock-pane controller populates, shows/hides, wires."""
         row = QWidget()
@@ -476,8 +466,6 @@ class ProtocolTreePane(QWidget):
         layout.addWidget(self.autosave_checkbox.control)
         layout.addSpacing(6)
         layout.addWidget(self.btn_protocol_messages)
-        layout.addSpacing(18)
-        layout.addWidget(self.message_timing_switch)
         layout.addStretch()
         row.setVisible(False)
         return row
