@@ -54,7 +54,11 @@ from traits.api import (
     Union,
 )
 
-#: Envisage extension point the MCP plugin serves contributed tools from.
+#: Envisage extension point the MCP plugin serves contributed tools from. The
+#: host refuses a contribution whose name it reserves, that is marked always
+#: allowed, that replaces a host tool with a lower safety tier or a different
+#: job group, or whose name is contributed more than once; an invalid
+#: contribution is logged and skipped.
 MCP_TOOLS = "mcp_server.tools"
 
 #: Safety tiers, least to most powerful: reads, edits that drive no
@@ -180,7 +184,8 @@ class ToolDefinition(HasTraits):
     #: Run the handler on the Qt GUI thread.
     on_gui = Bool(False)
 
-    #: Allowed in every safety tier (like an emergency halt).
+    #: Allowed in every safety tier (like an emergency halt); only for the
+    #: host's own tools, a contribution marked so is refused.
     always_allowed = Bool(False)
 
     #: MCP tool annotations (``readOnlyHint`` ...).
@@ -215,7 +220,6 @@ def mcp_tool(
     requires=(),
     on_gui=False,
     annotations=None,
-    always_allowed=False,
     raw_result=False,
     description=None,
     cancel=None,
@@ -256,7 +260,6 @@ def mcp_tool(
             requires=tuple(requires),
             args_model=args,
             on_gui=on_gui,
-            always_allowed=always_allowed,
             annotations=dict(TIER_HINTS[tier] if annotations is None else annotations),
             raw_result=raw_result,
             handler=fn,
@@ -342,7 +345,11 @@ class IToolBus(Interface):
     use_direct_protocol_publish = Bool(False)
 
     def read_global(self, key, default=None):
-        """Read an app-globals value or return the default on absence or error."""
+        """Read an app-globals value or return the default on absence or error.
+
+        The value is decoded from the bus: the strings "True" and "False"
+        become booleans and other non-JSON text is returned as a string.
+        """
 
     def get_disabled_channels(self):
         """Return ``(user_disabled, hardware_disabled, union)`` as sorted int
@@ -370,8 +377,9 @@ class IToolBus(Interface):
         raises counts as no match.
 
         Return the matching event: ``.topic``, and ``.payload`` decoded from
-        JSON (left as received when it is not JSON). Raise TimeoutError when
-        none matches within ``timeout_s``.
+        the bus, where the strings "True" and "False" become booleans and other
+        non-JSON text stays a string. Raise TimeoutError when none matches
+        within ``timeout_s``.
         """
 
 
@@ -423,5 +431,7 @@ class IToolContext(Interface):
         ``timeout_s`` (``GUI_CALL_TIMEOUT_S`` when None).
 
         Raise TimeoutError on expiry: a callable still queued never runs, but
-        one already running keeps running.
+        one already running keeps running. Raise RuntimeError when the host
+        runs without a GUI; a tool that needs it lists ``REQUIRES_GUI`` in
+        ``requires``.
         """
