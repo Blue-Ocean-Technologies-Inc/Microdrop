@@ -40,9 +40,9 @@ name: Unit tests and import contract
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev/mcp]
   push:
-    branches: [main]
+    branches: [main, dev/mcp]
 
 permissions:
   contents: read

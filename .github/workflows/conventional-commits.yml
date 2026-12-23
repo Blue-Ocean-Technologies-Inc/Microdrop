@@ -7,7 +7,7 @@ name: Conventional commits
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev/mcp]
 
 jobs:
   check:
