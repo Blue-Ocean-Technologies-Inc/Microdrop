@@ -1,0 +1,701 @@
+<!--
+  (C) Copyright 2026 Blue Ocean Technologies, Inc., Toronto, ON
+  All rights reserved.
+
+  This software is provided without warranty under the terms of the AGPL-3.0
+  license included in LICENSE and may be redistributed only under the
+  conditions described in the aforementioned license. The license is also
+  available online at https://www.gnu.org/licenses/agpl-3.0.txt
+
+  Thanks for using Microdrop open source!
+-->
+<title>Portable Fluorescence &amp; PMT Capture Tutorial</title>
+<nav data-contents></nav>
+<style>
+  .capture-map { display: grid; gap: .6rem; }
+  .capture-map div { border: 1px solid var(--line); border-radius: .4rem;
+    background: var(--surface-2); padding: .6rem .8rem; }
+  .capture-map strong { display: block; color: var(--ink); }
+  .capture-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+  .capture-controls label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .capture-controls input[type="range"] { max-width: 100%; }
+  .capture-table td { overflow-wrap: anywhere; }
+  .status.bad { color: var(--warn); }
+  .table-wrap { overflow-x: auto; }
+  .capture-wheel { display: block; width: 100%; max-width: 300px; margin: .5rem auto; }
+  .capture-wheel text { fill: var(--ink); font-size: 13px; }
+  .capture-wheel .pointer { transform-origin: 150px 104px; }
+  .capture-wheel .pointer.motion { transition: transform .2s ease; }
+  @media (prefers-reduced-motion: reduce) { .capture-wheel .pointer.motion { transition: none; } }
+</style>
+
+<header data-hero>
+  <h1>Portable Fluorescence &amp; PMT Capture Tutorial</h1>
+  <p>Fluorescence is light a sample gives off after you shine light on it. Use
+    <span class="ui">Fluorescence Capture</span> when you need a picture showing where the light comes
+    from. A motor turns a wheel to put a filter in the camera’s light path. A filter lets selected
+    colours through. Use <span class="ui">PMT Capture</span> when you need a series of light readings
+    at a spot. A PMT (photomultiplier tube) turns faint light into a measurable electrical signal.
+    Either pane can take a capture now or set one up for a protocol step.</p>
+</header>
+
+<section data-part id="walkthrough">
+<h2>Take your first capture</h2>
+<ol class="steps">
+  <li>Connect the Portable DropBot. For a picture, check that the camera is showing a live view in
+    Device Viewer. Open <span class="ui">Portable Dropbot Fluorescence Capture</span> or
+    <span class="ui">Portable Dropbot PMT Capture</span> from <span class="ui">View</span>.</li>
+  <li>Select a group in the protocol tree or clear the step selection. Check that
+    <span class="ui">Mode</span> says <span class="ui">Manual capture</span>. In the camera pane,
+    keep <span class="ui">Capture</span> ticked for one filter that suits your sample and leave
+    <span class="ui">Auto exposure</span> on for a first image. In the PMT pane, click
+    <span class="ui">Refresh spots</span> if needed and keep <span class="ui">Capture</span>
+    ticked for one configured spot. Clear the other rows’ ticks.</li>
+  <li>Click <span class="ui">Start capture</span>. Watch <span class="ui">Status</span> for the
+    current filter or spot and its progress. In the PMT pane, click <span class="ui">Stop live</span>
+    first if the live stream is running.</li>
+  <li>When the save count appears, expand <span class="ui">Results</span>.
+    <span class="ui">Saved to</span> gives the folder. Click the <span class="ui">File</span> name
+    to open the result in your system’s default app, or <a href="#image-viewer">find the picture in
+    Image Viewer</a>. A PMT capture produces a data table in a CSV file.</li>
+</ol>
+</section>
+
+<section data-part id="pane-map">
+<h2>What you see</h2>
+<figure>
+  <div class="capture-map" role="img" aria-label="Schematic from top to bottom. Both panes start with Mode and Exposure range, a row table, run buttons, Status and Saved to. Fluorescence has Manual controls then Results. PMT has Results, Live stream and acquire, then Conversion.">
+    <div><strong>Both panes · header</strong>Mode · Exposure range</div>
+    <div><strong>Both panes · capture table and run controls</strong>Filter or Spot · Capture or Start/End · settings<br>
+      Start capture · Abort · Refresh spots (PMT) · Park Filter or Park PMT<br>Status · Saved to</div>
+    <div><strong>Fluorescence Capture · below the run controls</strong>Manual controls → Results</div>
+    <div><strong>PMT Capture · below the run controls</strong>Results → Live stream &amp; acquire → Conversion</div>
+  </div>
+  <figcaption>The panels share a layout at the top. Use the chevrons to open the sections below.</figcaption>
+</figure>
+</section>
+
+<section data-part id="icons">
+<h2>Buttons with icons</h2>
+<table class="small icons-table">
+<thead><tr><th scope="col">Icon</th><th scope="col">Where and what it does</th></tr></thead>
+<tbody>
+  <tr><td class="icons"><i data-glyph="chevron_right" data-label="Collapsed"></i> <i data-glyph="expand_more" data-label="Expanded"></i></td>
+    <td>Show or hide <span class="ui">Manual controls</span>, <span class="ui">Results</span>,
+      <span class="ui">Live stream &amp; acquire</span> or <span class="ui">Conversion</span>.</td></tr>
+  <tr><td class="icons"><i data-glyph="ICON_CHEVRON_LEFT" data-label="Previous run"></i> <i data-glyph="ICON_CHEVRON_RIGHT" data-label="Next run"></i></td>
+    <td><span class="ui">Previous run</span> and <span class="ui">Next run</span> page through Results.</td></tr>
+  <tr><td class="icons"><i data-glyph="ICON_HOME" data-label="Home filter or Home PMT"></i></td>
+    <td><span class="ui">Home filter</span> moves the wheel to HEX. <span class="ui">Home PMT</span> homes
+      the PMT motor and returns it to Park.</td></tr>
+  <tr><td class="icons"><i data-glyph="ICON_FOLDER_OPEN" data-label="Choose the image folder"></i> <i data-glyph="ICON_HOME" data-label="Back to current experiment"></i></td>
+    <td>In Image Viewer, choose an image folder or return to the current experiment’s captures.</td></tr>
+</tbody>
+</table>
+</section>
+
+<section data-part id="shared-controls">
+<h2>Controls shared by both panes</h2>
+<section data-term id="mode" data-where="header">
+  <h3>Mode</h3>
+  <p><span class="ui">Manual capture</span> uses your own setup. Select a protocol step and the line
+    changes to <span class="ui">Editing step</span> followed by its number and name when available.
+    Select a group or clear the selection to recover your manual setup.</p>
+</section>
+<section data-term id="exposure-range" data-where="header">
+  <h3>Exposure range</h3>
+  <p>Changes the span of the exposure slider. A shorter span makes small changes easier. The step size
+    stays 0.1 in the pane’s units.</p>
+  <div data-typical><p>Fluorescence offers 0.1–20 ms and 0.1–200 ms (default). PMT offers 1–10 s,
+    1–60 s (default) and 1–600 s.</p></div>
+</section>
+<section data-term id="capture-tick" data-where="manual capture table">
+  <h3>Capture</h3>
+  <p>Tick a row to include it. New manual rows start ticked. Drag rows to change the order in which
+    they run.</p>
+</section>
+<section data-term id="start-capture" data-where="below the table">
+  <h3>Start capture</h3>
+  <p>Runs the ticked rows top to bottom. With a step selected, it tests the rows ticked in either
+    <span class="ui">Start</span> or <span class="ui">End</span> in one capture. A row ticked in both
+    runs once in this test. Run the protocol to capture at the two separate times.</p>
+</section>
+<section data-term id="abort" data-where="below the table">
+  <h3>Abort</h3>
+  <p>Stops a running capture. Files already saved stay on disk.</p>
+</section>
+<section data-term id="park" data-where="below the table">
+  <h3>Park Filter and Park PMT</h3>
+  <p>Tick to request a move at the end of a capture. <span class="ui">Park Filter</span> moves to
+    position 3 (White). <span class="ui">Park PMT</span> sends the PMT motor to Park.</p>
+  <div data-typical><p>Both start off.</p></div>
+</section>
+<section data-term id="status" data-where="below the run controls">
+  <h3>Status</h3>
+  <p>Shows the current stage or the last outcome. In progress, the highlighted row is the active filter
+    or spot. The fraction is its place among the rows in this run. PMT shows seconds left during the
+    recording at each spot.</p>
+</section>
+<section data-term id="saved-to" data-where="below Status">
+  <h3>Saved to</h3>
+  <p>Gives the folder recorded for the latest capture with a save location. A refused capture can
+    leave the previous folder here. Check <span class="ui">Status</span> for the latest outcome.</p>
+</section>
+<section data-term id="results" data-where="Results section, closed at first">
+  <h3>Run number, time and label</h3>
+  <p>Open <span class="ui">Results</span> to see one run at a time. <span class="ui">Run 2 / 3</span>
+    means you are looking at the second of three runs in this pane. The time is when the result was
+    added. A run label follows when available. Use the arrows to see older or newer runs.</p>
+</section>
+<section data-term id="result-file" data-where="Results table">
+  <h3>File</h3>
+  <p>Click the saved PNG or CSV filename to open it in the system’s default application.
+    Paging through results changes which run’s files you can click.</p>
+</section>
+</section>
+
+<section data-part id="fluorescence-settings">
+<h2>Fluorescence Capture</h2>
+<section data-term id="filter" data-where="capture table, Manual controls and Results">
+  <h3>Filter</h3>
+  <p>Each row is a place on the wheel. Choose the named filter for the light you want to record.
+    The Results table shows which filter was used for each frame.</p>
+  <div data-read><p>1 HEX, 2 CY5, 3 White (park), 4 FAM, 5 Empty. In
+    <span class="ui">Manual controls</span>, choosing a filter moves the wheel immediately.
+    <span class="ui">Home filter</span> sends it back to position 1, HEX.</p></div>
+  <figure data-demo="capture-wheel" data-title="Filter wheel and park" aria-label="Simulate choosing, homing and parking the filter wheel">
+    <div class="capture-controls">
+      <label>Filter <select data-filter aria-label="Choose a filter position">
+        <option value="1">1 · HEX</option><option value="2">2 · CY5</option>
+        <option value="3">3 · White</option><option value="4">4 · FAM</option>
+        <option value="5">5 · Empty</option>
+      </select></label>
+      <button type="button" data-home aria-label="Home filter to HEX">Home filter</button>
+      <label><input type="checkbox" data-park aria-label="Park Filter after the capture"> Park Filter</label>
+      <button type="button" data-capture aria-label="Simulate finishing the filter capture">Finish capture</button>
+    </div>
+    <svg class="capture-wheel" viewBox="0 0 300 208" aria-hidden="true">
+      <circle cx="150" cy="104" r="80" fill="var(--surface-2)" stroke="var(--line)"/>
+      <g class="pointer">
+        <path d="M150 104V42M143 50l7-8 7 8" fill="none" stroke="var(--accent)" stroke-width="4"/>
+      </g>
+      <circle cx="150" cy="104" r="6" fill="var(--accent)"/>
+      <text x="150" y="17" text-anchor="middle">1 HEX</text>
+      <text x="234" y="81">2 CY5</text>
+      <text x="205" y="183">3 White</text>
+      <text x="49" y="183">4 FAM</text>
+      <text x="65" y="81" text-anchor="end">5 Empty</text>
+    </svg>
+    <p class="status" data-status role="status">Position 1 · HEX</p>
+    <figcaption>Pick FAM, then tick Park Filter and finish the capture. The wheel ends at White.
+      The drawing skips motor travel and camera timing.</figcaption>
+  </figure>
+</section>
+<section data-term id="led-percent" data-where="capture table">
+  <h3>LED %</h3>
+  <p>Sets the lamp level while this row is captured. Higher settings send more light from the lamp.
+    A value of 0 commands zero output. The setting runs from 0 to 100% and starts at 50%.</p>
+</section>
+<section data-term id="auto-exposure" data-where="capture table and Manual controls">
+  <h3>Auto exposure</h3>
+  <p>Lets the camera choose how long to collect light. While ticked, the camera ignores the
+    <span class="ui">Exposure (ms)</span> slider. Auto starts on for each row and for Manual controls.</p>
+</section>
+<section data-term id="fluorescence-exposure" data-where="capture table and Manual controls">
+  <h3>Exposure (ms)</h3>
+  <p>How long the camera collects light for one image. Turn off Auto exposure to set it yourself.
+    The slider starts at 50.0 ms and has a full span of 0.1–200.0 ms. A millisecond is one thousandth of a second.
+    The camera can clamp short settings, so check <span class="ui">Camera</span> for the actual value.</p>
+</section>
+<section data-term id="camera-readback" data-where="Manual controls">
+  <h3>Camera</h3>
+  <p>Shows what the camera last reported, for example <span class="ui">exposure auto (50.0 ms)</span>
+    if it reports that value while in auto. At first it shows a dash. When you turn off auto in
+    Manual controls, MicroDrop tries to keep the exposure auto just chose if the camera reported it.</p>
+</section>
+<section data-term id="capture-frame" data-where="Manual controls, closed at first">
+  <h3>Capture frame</h3>
+  <p>Saves one image with the current filter and camera settings. Set illumination with
+    <span class="ui">Light</span> in the Portable Dropbot status pane. The per-row LED setting
+    takes effect during <span class="ui">Start capture</span>.</p>
+</section>
+</section>
+
+<section data-part id="pmt-settings">
+<h2>PMT Capture</h2>
+<section data-term id="spot" data-where="capture table, Results and Move to">
+  <h3>Spot</h3>
+  <p>A numbered motor position where the PMT reads light. The table shows the slot and its position in
+    millimetres along the PMT’s travel.</p>
+</section>
+<section data-term id="pmt-refresh-spots" data-where="below the capture table">
+  <h3>Refresh spots</h3>
+  <p>Re-read the positions from the motor board. This keeps the settings and order of spots that
+    still exist, drops removed spots and adds new ones at the end.</p>
+</section>
+<section data-term id="pmt-gain" data-where="capture table and Live stream &amp; acquire">
+  <h3>Gain</h3>
+  <p>Changes the PMT’s output signal. The value is a setting from 0 to 255, with 128 the default.
+    The capture table has a separate gain for each spot. The Gain field and preset buttons in
+    <span class="ui">Live stream &amp; acquire</span> set the gain for those two tools. The starting
+    presets are 64, 128, 192 and 255. Edit them under <span class="ui">Gain presets</span> in the
+    <span class="ui">Presets</span> group of <span class="ui">Portable DropBot Settings</span> in Preferences.
+    Enter up to eight gains separated by commas.</p>
+</section>
+<section data-term id="pmt-exposure" data-where="capture table and Results">
+  <h3>Exposure (s)</h3>
+  <p>Seconds to record at the spot. The default is 10.0 s, and the full range is 1.0–600.0 s.
+    A longer recording can collect more samples and include more changes in the signal.</p>
+</section>
+<section data-term id="pmt-avg" data-where="Live stream &amp; acquire">
+  <h3>Avg</h3>
+  <p>Number of consecutive samples the stream averages into one value. Choices are 1, 2, 4, 8, 16,
+    32, 64 and 128. The number in parentheses is the displayed rate in hertz (values per second),
+    based on a 1,000-sample-per-second stream. The default is <span class="ui">16 (62 Hz)</span>.
+    Larger groups smooth brief fluctuations and send fewer values per second. The setting applies
+    to live streaming and spot captures.</p>
+</section>
+<section data-term id="pmt-osr" data-where="Live stream &amp; acquire">
+  <h3>OSR</h3>
+  <p>Oversampling inside the chip that turns the signal into counts. It lets the chip take several
+    readings for one result. The choices are Off, 2x, 4x, 8x, 16x, 32x, 64x and 128x. The default
+    is 64x. It applies to live streaming and spot captures.</p>
+</section>
+<section data-term id="pmt-move-to" data-where="Live stream &amp; acquire">
+  <h3>Move to and Home PMT</h3>
+  <p><span class="ui">Move to</span> starts at Park. Pick a spot to move there immediately, even
+    during a live stream. <span class="ui">Home PMT</span> homes the motor and sets the picker to Park.</p>
+</section>
+<section data-term id="pmt-live" data-where="Live stream &amp; acquire, open at first">
+  <h3>Start live and Stop live</h3>
+  <p><span class="ui">Start live</span> clears the old plot, powers the PMT and plots readings as they
+    arrive. <span class="ui">Stop live</span> ends the stream and powers off the PMT. Use live mode
+    to check a signal before saving a spot capture.</p>
+</section>
+<section data-term id="pmt-units" data-where="Live stream &amp; acquire">
+  <h3>Units</h3>
+  <p>Changes the live plot and summary between Current (default), Volts and Counts. Counts are
+    the raw numbers from the chip. Volts (V) and current in amperes (A) are calculated from counts.
+    Current may appear with a prefix such as µA (microamperes).</p>
+</section>
+<section data-term id="pmt-live-summary" data-where="Live and the plot below it">
+  <h3>Live</h3>
+  <p>The plot keeps up to the latest 3,000 streamed values. The summary gives the mean, minimum and
+    maximum of those values. The packet total counts batches of data received since
+    <span class="ui">Start live</span>. Before there are readings it says <span class="ui">no data</span>.</p>
+</section>
+<section data-term id="pmt-buffered-acquire" data-where="Live stream &amp; acquire">
+  <h3>Buffered acquire and Acquire</h3>
+  <p>Records about 10 seconds at 1 kHz (1,000 samples per second) at the current position and gain.
+    This uses its own sample rate. Stop the live stream first.
+    <span class="ui">Acquire</span> shows <span class="ui">acquiring (~20 s)...</span> while the
+    operation is in progress. When it finishes, <span class="ui">n=</span> gives the sample count,
+    followed by the mean in counts and current, and the CSV filename. Look in <code>captures/pmt</code>
+    for the file.</p>
+</section>
+<section data-term id="pmt-rf" data-where="Conversion, closed at first">
+  <h3>Rf (Ω)</h3>
+  <p>Feedback resistance in ohms used to convert volts to current. The default is 499,000 Ω and
+    the control accepts 1–10,000,000 Ω. Use your board’s measured value if known. A larger Rf
+    gives a smaller calculated current for the same counts.</p>
+</section>
+<section data-term id="pmt-adc" data-where="Conversion">
+  <h3>ADC</h3>
+  <p>The analog-to-digital converter is the chip that turns voltage into counts. The pane assumes
+    <span class="ui">ADS7076 (16-bit), assumed</span> until it hears from the board. The supported
+    ADS7076 uses 65,536 as the conversion scale and the ADC128S052 (12-bit) uses 4,096.</p>
+</section>
+<section data-term id="pmt-vref" data-where="Conversion">
+  <h3>Vref</h3>
+  <p>The reference used for voltage conversion is 4.98 V (nominal, untrimmed). Multiply counts
+    by Vref and divide by the ADC scale to get volts. Divide volts by Rf to get current.
+    Gain already changed the signal before it reached the converter.</p>
+</section>
+<section data-term id="pmt-sample-count" data-where="Results table">
+  <h3>N</h3>
+  <p>Number of values received for the spot. With stream averaging, each value can represent
+    several hardware samples.</p>
+</section>
+<section data-term id="pmt-mean" data-where="Results table">
+  <h3>Mean (counts)</h3>
+  <p>Average of the spot’s recorded values before conversion to volts or current.</p>
+</section>
+<section data-term id="pmt-sd" data-where="Results table">
+  <h3>SD (counts)</h3>
+  <p>Standard deviation measures the spread among the recorded values. A small SD can mean a
+    steady signal. If readings hit the converter’s ceiling, they can also bunch up there and give
+    a small SD.</p>
+  <figure data-demo="pmt-readout" data-title="PMT gain, exposure and averaging" aria-label="Simulate PMT measurements with exposure, gain and stream averaging">
+    <div class="capture-controls">
+      <label>Exposure (s) <input data-exposure type="range" min="1" max="20" value="10" aria-label="Simulated exposure in seconds">
+        <output data-seconds aria-hidden="true">10</output></label>
+      <label>Gain <input data-gain type="range" min="0" max="255" value="128" aria-label="Simulated PMT gain">
+        <output data-gain-value aria-hidden="true">128</output></label>
+      <label>Avg <select data-avg aria-label="Simulated samples averaged per value">
+        <option>1</option><option>2</option><option>4</option><option>8</option>
+        <option selected>16</option><option>32</option><option>64</option><option>128</option>
+      </select></label>
+    </div>
+    <div class="table-wrap"><table class="small" data-readout aria-label="Simulated PMT results compared with starting values"></table></div>
+    <p class="status" role="status" data-status></p>
+    <figcaption>Raise Gain until readings hit the ceiling, then lower Gain and raise Avg to see the
+      spread shrink. Extend Exposure past 10 s to include a change in the sample. These are made-up
+      counts with a simplified gain response, clipping and averaging.</figcaption>
+  </figure>
+</section>
+<section data-term id="pmt-mean-voltage" data-where="Results table">
+  <h3>Mean voltage</h3>
+  <p>The mean counts converted with the ADC scale used for this capture and the nominal Vref.
+    A failed spot shows a dash.</p>
+</section>
+<section data-term id="pmt-mean-current" data-where="Results table">
+  <h3>Mean current</h3>
+  <p>The mean voltage divided by the Rf used for the capture. Changing Rf later changes live
+    conversion and leaves the saved result as it was. A failed spot shows a dash.</p>
+</section>
+<section data-term id="pmt-error" data-where="Results table">
+  <h3>Error</h3>
+  <p>Read this cell when a spot fails. MicroDrop can continue to the next spot after a spot error.
+    Check <span class="ui">Status</span> for the first failure or a message about the whole run.</p>
+</section>
+</section>
+
+<section data-part id="protocol-captures">
+<h2>Put a capture into a protocol</h2>
+<section data-term id="protocol-timing" data-where="capture table with a step selected">
+  <h3>Start and End</h3>
+  <p>With <span class="ui">Editing step</span> showing, tick <span class="ui">Start</span> for a
+    reading before the step’s actions and <span class="ui">End</span> for a reading after its
+    actions. Tick both to read before and after. The pane writes these edits to the selected step
+    as you make them. Use another step for a capture of the other kind.</p>
+</section>
+<section data-term id="fluorescence-column" data-where="protocol tree">
+  <h3>Fluorescence Capture column</h3>
+  <p>Shows the number of selected filters and how many are due at start and end. For instance,
+    <span class="ui">1 filter · 1 start / 1 end</span> means the same filter is due twice.
+    Select the step and edit it in the Fluorescence Capture pane.</p>
+</section>
+<section data-term id="pmt-column" data-where="protocol tree">
+  <h3>PMT Capture column</h3>
+  <p>Shows the number of selected spots and their start and end counts. Select the step and edit
+    it in the PMT Capture pane. PMT steps keep the spot gain and exposure and the shared Avg,
+    OSR and Rf for the capture. Each column is blank when it has no capture.</p>
+</section>
+<section data-term id="capture-exclusivity" data-where="both panes and the protocol tree">
+  <h3>One method per step</h3>
+  <p>A step can use the camera or the PMT. A fluorescence capture changes the LED level for the
+    camera. PMT capture requests that the fluorescence LED be turned off. Choosing one method
+    locks the other pane’s table for that step. Clear every Start and End tick in the first pane
+    to free the other. A saved step with both methods set is rejected during a real run, even
+    if one is set for Start and the other for End.</p>
+  <figure data-demo="capture-rule" data-title="One capture method per protocol step" aria-label="Simulate choosing one method on a protocol row">
+    <table class="small capture-table" aria-label="Example protocol step 1">
+      <thead><tr><th scope="col">Fluorescence Capture</th><th scope="col">PMT Capture</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><label><input type="checkbox" data-flu-start aria-label="Fluorescence Start"> Start</label>
+            <label><input type="checkbox" data-flu-end aria-label="Fluorescence End"> End</label></td>
+          <td><label><input type="checkbox" data-pmt-start aria-label="PMT Start"> Start</label>
+            <label><input type="checkbox" data-pmt-end aria-label="PMT End"> End</label></td>
+        </tr>
+        <tr><td data-flu-cell></td><td data-pmt-cell></td></tr>
+      </tbody>
+    </table>
+    <div class="capture-controls">
+      <button type="button" data-both aria-label="Load an example saved step with both methods set">Load step with both set</button>
+      <button type="button" data-run aria-label="Simulate running the protocol step">Run step</button>
+    </div>
+    <p class="status" role="status" data-status>Both capture columns are empty.</p>
+    <figcaption>Tick Fluorescence Start and see PMT lock. Then load a step with both set and see
+      why Run step refuses it. This example uses one filter and one spot.</figcaption>
+  </figure>
+</section>
+</section>
+
+<section data-part id="cause-and-effect">
+<h2>What happens when you…</h2>
+<dl class="glossary">
+  <dt>Start a fluorescence capture</dt>
+  <dd>For each ticked row, MicroDrop moves the wheel, sets the LED and camera, waits for them to
+    settle and saves one picture. When the run ends it restores the status pane’s light setting
+    and requests auto exposure. If Park Filter is ticked, it also moves back to White.</dd>
+  <dt>Start a PMT capture</dt>
+  <dd>MicroDrop requests that the fluorescence LED turn off and powers the PMT. At each ticked
+    spot it moves the motor, sets the gain and records for the exposure time. It saves the
+    samples and a summary. At the end of the run, it requests PMT power off, restores the status
+    pane’s light setting and moves to Park if you ticked Park PMT.</dd>
+  <dt>Change Gain, Avg or OSR during a live stream</dt>
+  <dd>The running stream receives the new settings. Its summary still covers the values already
+    in the rolling window until new values replace them.</dd>
+  <dt>Run the protocol</dt>
+  <dd>The selected Start captures run before the step’s actions, and End captures after.
+    The PMT step can stop an active live stream before its capture. Protocol preview skips the
+    captures. During a real run the capture table is locked for editing.</dd>
+</dl>
+</section>
+
+<section data-part id="capture-files">
+<h2>Find and open what you saved</h2>
+<section data-term id="fluorescence-files" data-where="Saved to and Results">
+  <h3>Fluorescence images</h3>
+  <p>The PNG images go into the current experiment’s <code>captures</code> folder. Find names
+    beginning with <code>flu_</code>. They include the filter position and name. The label comes
+    from the manual capture or the protocol step and phase.</p>
+</section>
+<section data-term id="pmt-files" data-where="Saved to, Results and Acquire">
+  <h3>PMT data</h3>
+  <p>Spot captures and buffered acquisitions write CSV files under the current experiment’s
+    <code>captures/pmt</code> folder. A spot filename includes its spot number and gain.
+    The CSV contains sample index, time in seconds, counts, volts and amps. Open the CSV from
+    Results or find it in the folder and open it in a spreadsheet or text editor.</p>
+</section>
+<section data-term id="image-viewer" data-where="Image Viewer">
+  <h3>Open the PNG inside MicroDrop</h3>
+  <ol>
+    <li>Open <span class="ui">Image Viewer</span> from <span class="ui">View</span>. Use the home
+      icon to return to the current experiment’s captures, or choose the folder where
+      <span class="ui">Saved to</span> says the image was written.</li>
+    <li>Under <span class="ui">Image Groups</span>, use <span class="ui">All</span> for
+      <span class="ui">Subdirectory</span> and <span class="ui">Capture Session</span> (when shown) if you
+    need to widen the list. In <span class="ui">Images</span>, choose the PNG by filename from
+    <span class="ui">Image</span>.</li>
+  </ol>
+  <p>Image Viewer lists images. Use the PMT CSV in a spreadsheet or text editor.</p>
+</section>
+</section>
+
+<section data-part id="troubleshooting">
+<h2>If something goes wrong</h2>
+<div class="table-wrap">
+<table class="small capture-table">
+<thead><tr><th scope="col">What you see</th><th scope="col">Why</th><th scope="col">What to do</th></tr></thead>
+<tbody>
+  <tr><td><span class="ui">No filter ticked</span> or <span class="ui">No spot ticked</span></td>
+    <td>The pane found no selected rows.</td><td>Tick Capture in manual mode or Start/End for the selected step.</td></tr>
+  <tr><td><span class="ui">This step captures PMT</span> or <span class="ui">This step captures fluorescence</span></td>
+    <td>The other capture pane already owns this step.</td><td>Clear all Start and End ticks in the other pane or select a different step.</td></tr>
+  <tr><td><span class="ui">Step 1 sets both PMT and fluorescence capture; a step can run only one — clear one of them</span></td>
+    <td>The saved step has both capture cells filled. The step number will vary.</td><td>Select the step and clear all Start and End ticks for one method.</td></tr>
+  <tr><td><span class="ui">FAILED: busy</span> (fluorescence) or a PMT failure mentioning
+    <span class="ui">the live stream is running</span> or <span class="ui">a buffered acquire is running</span></td>
+    <td>A run or stream already holds the capture hardware for that pane.</td>
+    <td>Wait for the run to finish, or click Stop live if the live stream is the blocker.</td></tr>
+  <tr><td><span class="ui">FAILED: camera: controls not applied</span> or <span class="ui">camera: no reply</span> at the camera stage</td>
+    <td>The camera refused the controls or failed to reply before the deadline.</td>
+    <td>Check the live camera view and the Camera readback. Restore the camera connection or try Auto exposure, then retry.</td></tr>
+  <tr><td><span class="ui">frame: no reply</span> in a fluorescence failure</td>
+    <td>MicroDrop did not receive a matching saved-image reply in time.</td>
+    <td>Check the live view and experiment folder. Look for images already saved before retrying.</td></tr>
+  <tr><td><span class="ui">no stream frames received</span> in the PMT Error column</td>
+    <td>The spot’s recording ended without receiving any readings.</td>
+    <td>Check the device connection and use Start live at the spot to see whether data arrive. Stop live before retrying.</td></tr>
+  <tr><td><span class="ui">FAILED: aborted</span> or <span class="ui">Aborted after 1 spot(s)</span></td>
+    <td>The run stopped early. The number of saved PMT spots can vary.</td>
+    <td>Open Results to see what was saved. Check the connection if you did not press Abort.</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section data-part id="caveats">
+<h2>Caveats</h2>
+<ul>
+  <li>Filter changes, Move to, homing and parking can move hardware immediately. Keep clear
+    of the wheel and PMT travel while they move.</li>
+  <li>After a motor firmware update across DroDri_1.0.0.25, re-check saved PMT steps and
+    re-teach the positions. On earlier firmware, location 1 was park and spot numbers were
+    offset by one.</li>
+  <li>Count readings at the converter’s upper limit have lost any detail above that limit.
+    Use a lower gain and check the raw readings again. Vref is a nominal value and the
+    converted voltage and current depend on it.</li>
+  <li>The live PMT stream is for inspection. Use a spot capture or Buffered acquire to save
+    readings. Check Results or Acquire to confirm that a file was saved.</li>
+</ul>
+</section>
+
+<section data-part id="glossary">
+<h2>Glossary</h2>
+<dl class="glossary">
+  <dt id="glossary-fluorescence">Fluorescence</dt><dd>Light a sample gives off after it absorbs light.</dd>
+  <dt id="glossary-filter">Filter</dt><dd>An optical part that lets selected colours of light reach the camera.</dd>
+  <dt id="glossary-frame">Frame</dt><dd>One camera image.</dd>
+  <dt id="glossary-exposure">Exposure</dt><dd>How long the camera collects light or the PMT records the signal.</dd>
+  <dt id="glossary-pmt">PMT</dt><dd>Photomultiplier tube, a detector that turns faint light into an electrical signal.</dd>
+  <dt id="glossary-counts">Counts</dt><dd>The raw numbers from the chip that digitizes the PMT voltage.</dd>
+  <dt id="glossary-saturation">Saturation</dt><dd>A signal reaches the highest value the converter can record.</dd>
+  <dt id="glossary-csv">CSV</dt><dd>A text file with values separated by commas, often opened in a spreadsheet.</dd>
+</dl>
+</section>
+
+<script>
+Tutorial.demo("capture-wheel", function (figure, T) {
+  const filter = figure.querySelector("[data-filter]");
+  const park = figure.querySelector("[data-park]");
+  const pointer = figure.querySelector(".pointer");
+  const status = figure.querySelector("[data-status]");
+  const positions = ["HEX", "CY5", "White", "FAM", "Empty"];
+
+  function move(position, note) {
+    filter.value = position;
+    pointer.style.transform = "rotate(" + (position - 1) * 72 + "deg)";
+    status.textContent = note + "Position " + position + " · " + positions[position - 1];
+  }
+
+  if (!T.reduceMotion) {
+    pointer.classList.add("motion");
+  }
+
+  filter.addEventListener("change", function () { move(Number(filter.value), ""); });
+  figure.querySelector("[data-home]").addEventListener("click", function () {
+    move(1, "Homed. ");
+  });
+  figure.querySelector("[data-capture]").addEventListener("click", function () {
+    const position = Number(filter.value);
+    const note = "Captured through " + positions[position - 1] + ". ";
+    move(park.checked ? 3 : position, note + (park.checked ? "Parked. " : ""));
+  });
+  move(1, "");
+});
+
+Tutorial.demo("pmt-readout", function (figure, T) {
+  const exposure = figure.querySelector("[data-exposure]");
+  const gain = figure.querySelector("[data-gain]");
+  const avg = figure.querySelector("[data-avg]");
+  const seconds = figure.querySelector("[data-seconds]");
+  const gainValue = figure.querySelector("[data-gain-value]");
+  const table = figure.querySelector("[data-readout]");
+  const status = figure.querySelector("[data-status]");
+  const ceiling = 65535;
+  let start;
+
+  function update() {
+    const duration = Number(exposure.value);
+    const gainSetting = Number(gain.value);
+    const group = Number(avg.value);
+    const noise = T.random(823);
+    const samples = [];
+    let groupTotal = 0;
+    let clipped = 0;
+    seconds.textContent = duration;
+    gainValue.textContent = gainSetting;
+
+    for (let i = 0; i < duration * 1000; i += 1) {
+      const brightness = i < 10000 ? 26000 : 34000;
+      const reading = Math.round((brightness + (noise() - 0.5) * 11000) * (0.3 + gainSetting / 125));
+      clipped += Number(reading >= ceiling);
+      groupTotal += Math.min(ceiling, reading);
+
+      if ((i + 1) % group === 0) {
+        samples.push(Math.round(groupTotal / group));
+        groupTotal = 0;
+      }
+    }
+
+    const n = samples.length;
+    const mean = samples.reduce(function (sum, x) { return sum + x; }, 0) / n;
+    const variance = samples.reduce(function (sum, x) { return sum + (x - mean) ** 2; }, 0) / (n - 1);
+    const sd = Math.sqrt(variance);
+    const max = Math.max(...samples);
+    if (!start) {
+      start = { n, mean, sd, max };
+    }
+
+    T.readout(table, [
+      { label: "N", now: n, start: start.n },
+      { label: "Mean (counts)", now: mean, start: start.mean, digits: 1 },
+      { label: "SD (counts)", now: sd, start: start.sd, digits: 1 },
+      { label: "Highest saved value (counts)", now: max, start: start.max }
+    ], { headers: ["Result", "Now", "Initial settings"] });
+    status.textContent = clipped
+      ? "Saturation: " + (100 * clipped / (duration * 1000)).toFixed(1)
+        + "% of readings hit the ceiling of 65,535 before averaging."
+      : "Readings are below the 16-bit ceiling of 65,535.";
+    status.classList.toggle("bad", clipped > 0);
+  }
+
+  exposure.addEventListener("input", update);
+  gain.addEventListener("input", update);
+  avg.addEventListener("change", update);
+  update();
+});
+
+Tutorial.demo("capture-rule", function (figure) {
+  const flu = {
+    start: figure.querySelector("[data-flu-start]"),
+    end: figure.querySelector("[data-flu-end]"),
+    cell: figure.querySelector("[data-flu-cell]"),
+    noun: "filter"
+  };
+  const pmt = {
+    start: figure.querySelector("[data-pmt-start]"),
+    end: figure.querySelector("[data-pmt-end]"),
+    cell: figure.querySelector("[data-pmt-cell]"),
+    noun: "spot"
+  };
+  const status = figure.querySelector("[data-status]");
+
+  function ticked(method) {
+    return method.start.checked || method.end.checked;
+  }
+
+  function showMethod(method, locked) {
+    method.start.disabled = method.end.disabled = locked;
+    method.cell.textContent = ticked(method)
+      ? "1 " + method.noun + " · " + Number(method.start.checked) + " start / "
+        + Number(method.end.checked) + " end"
+      : "—";
+  }
+
+  function update() {
+    const hasFlu = ticked(flu);
+    const hasPmt = ticked(pmt);
+    showMethod(flu, hasPmt && !hasFlu);
+    showMethod(pmt, hasFlu && !hasPmt);
+    status.classList.toggle("bad", hasFlu && hasPmt);
+
+    if (hasFlu && hasPmt) {
+      status.textContent = "Both capture cells are set. Clear all ticks for one method.";
+    } else if (hasFlu) {
+      status.textContent = "This step captures fluorescence. PMT ticks are locked.";
+    } else if (hasPmt) {
+      status.textContent = "This step captures PMT. Fluorescence ticks are locked.";
+    } else {
+      status.textContent = "Both capture columns are empty.";
+    }
+  }
+
+  figure.querySelectorAll("input").forEach(function (input) {
+    input.addEventListener("change", update);
+  });
+  figure.querySelector("[data-both]").addEventListener("click", function () {
+    flu.start.checked = true;
+    flu.end.checked = false;
+    pmt.start.checked = false;
+    pmt.end.checked = true;
+    update();
+  });
+  figure.querySelector("[data-run]").addEventListener("click", function () {
+    if (ticked(flu) && ticked(pmt)) {
+      status.textContent = "Step 1 sets both PMT and fluorescence capture; a step can run only one — clear one of them";
+      return;
+    }
+
+    const method = ticked(flu) ? flu : pmt;
+    const name = method === flu ? "Fluorescence" : "PMT";
+    const actions = [];
+
+    if (method.start.checked) {
+      actions.push(name + " capture at Start");
+    }
+
+    actions.push("Step actions");
+
+    if (method.end.checked) {
+      actions.push(name + " capture at End");
+    }
+
+    status.textContent = actions.join(" → ");
+  });
+  update();
+});
+</script>
