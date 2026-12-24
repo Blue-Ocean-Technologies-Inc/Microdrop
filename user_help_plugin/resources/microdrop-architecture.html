@@ -1035,7 +1035,7 @@ a.tag-link:hover {
                 </div>
                 <div class="layer-info">
                     <h3>Frontend &mdash; PySide6 / Qt6 GUI</h3>
-                    <p>Interactive SVG device viewer, protocol grid, plugin-based UI</p>
+                    <p>Interactive SVG device viewer, protocol tree, plugin-based UI</p>
                 </div>
                 <a href="https://docs.enthought.com/envisage/" target="_blank" rel="noopener" class="tag" style="margin-left: auto; text-decoration: none; cursor: pointer; transition: background 0.2s;">Envisage Plugins</a>
             </div>
@@ -1080,14 +1080,14 @@ a.tag-link:hover {
                     </div>
                     <h3>Device Viewer</h3>
                 </div>
-                <p>Renders the chip as an interactive SVG. Click electrodes to select and actuate them in real time.</p>
+                <p>Renders the chip as an interactive SVG. Click electrodes to switch them on or off; realtime mode drives them live.</p>
             </div>
             <div class="plugin-card reveal reveal-delay-3">
                 <div class="card-header">
                     <div class="card-icon" style="background: rgba(160, 207, 165, 0.12); color: var(--green-light);">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
                     </div>
-                    <h3>Protocol Grid</h3>
+                    <h3>Protocol Tree</h3>
                 </div>
                 <p>Define and run multi-step droplet movement sequences. Coordinates automated electrode actuation.</p>
             </div>
@@ -1105,9 +1105,9 @@ a.tag-link:hover {
                     <div class="card-icon" style="background: rgba(209, 209, 209, 0.1); color: var(--alto);">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
                     </div>
-                    <h3>Peripheral UI</h3>
+                    <h3>DropBot Status &amp; Controls</h3>
                 </div>
-                <p>Hardware status, voltage controls, and self-test interface for the connected DropBot.</p>
+                <p>Hardware status, realtime mode, voltage and frequency controls for the connected DropBot.</p>
             </div>
         </div>
         <div class="framework-note reveal reveal-delay-6">
@@ -1132,7 +1132,7 @@ a.tag-link:hover {
                 <div class="flow-node router-node">Message Router</div>
                 <span class="flow-arrow">&rarr;</span>
                 <div class="flow-node backend-node">Backend Worker</div>
-                <span class="flow-label">&ensp;hardware/requests/*</span>
+                <span class="flow-label">&ensp;hardware/requests/#</span>
             </div>
             <p class="reveal reveal-delay-3" style="font-size: var(--small-size); color: var(--green-bright); font-weight: 700; margin-top: clamp(0.4rem, 1vw, 0.6rem); margin-bottom: 2px;">SIGNAL FLOW (Backend &rarr; Frontend)</p>
             <div class="flow-row reveal reveal-delay-3">
@@ -1141,7 +1141,7 @@ a.tag-link:hover {
                 <div class="flow-node router-node">Message Router</div>
                 <span class="flow-arrow">&rarr;</span>
                 <div class="flow-node frontend-node">Frontend</div>
-                <span class="flow-label">&ensp;dropbot/signals/*</span>
+                <span class="flow-label">&ensp;dropbot/signals/#</span>
             </div>
             <div class="reveal reveal-delay-4" style="margin-top: clamp(0.4rem, 1vw, 0.6rem);">
                 <p style="font-size: var(--small-size); color: var(--text-muted); margin-bottom: clamp(0.15rem, 0.4vw, 0.25rem);">Example topics:</p>
@@ -1377,7 +1377,7 @@ a.tag-link:hover {
             <div class="flow-direction reveal reveal-delay-1">&darr;</div>
             <div class="flow-step reveal reveal-delay-2">
                 <span class="step-num down">2</span>
-                <span class="step-text">Frontend publishes <code class="mono" style="color: var(--green-light);">electrodes_state_change</code> &mdash; toggles on/off state</span>
+                <span class="step-text">Frontend publishes <code class="mono" style="color: var(--green-light);">electrodes_state_change</code> &mdash; toggles on/off state (sent while realtime mode is on)</span>
             </div>
             <div class="flow-direction reveal reveal-delay-2">&darr;</div>
             <div class="flow-step reveal reveal-delay-3">
@@ -1392,7 +1392,7 @@ a.tag-link:hover {
             <div class="flow-direction reveal reveal-delay-4">&darr;</div>
             <div class="flow-step reveal reveal-delay-5">
                 <span class="step-num hw">5</span>
-                <span class="step-text"><strong>DropBot firmware</strong> applies high voltage to selected electrodes</span>
+                <span class="step-text"><strong>DropBot firmware</strong> applies high voltage (enabled by realtime mode) to selected electrodes</span>
             </div>
             <div class="flow-direction reveal reveal-delay-5">&uarr; feedback</div>
             <div class="flow-step reveal reveal-delay-6">
