@@ -163,17 +163,20 @@ def empty_experiment_switch(qapp, monkeypatch, tmp_path):
     monkeypatch.setattr(worker, "submit", requests.append)
     monkeypatch.setattr(controller, "_ensure_load_worker", lambda: None)
 
+    def discover_next():
+        return controller._discover_request(requests.pop(0))
+
     def finish_discovery():
-        worker._results.put(controller._discover_request(requests.pop(0)))
+        worker._results.put(discover_next())
         controller.drain_discovered()
 
     controller.request_rescan()
 
-    return controller, outside, finish_discovery
+    return controller, outside, finish_discovery, discover_next
 
 
 def test_switch_to_empty_experiment_clears_unlisted_image(empty_experiment_switch):
-    controller, outside, finish_discovery = empty_experiment_switch
+    controller, outside, finish_discovery, _ = empty_experiment_switch
     model = controller.model
 
     finish_discovery()
@@ -190,7 +193,7 @@ def test_switch_to_empty_experiment_clears_unlisted_image(empty_experiment_switc
 
 
 def test_first_open_keeps_outside_image_after_initial_listing(empty_experiment_switch):
-    controller, outside, finish_discovery = empty_experiment_switch
+    controller, outside, finish_discovery, _ = empty_experiment_switch
     model = controller.model
 
     assert model.browsed_directory == ""
@@ -204,7 +207,7 @@ def test_first_open_keeps_outside_image_after_initial_listing(empty_experiment_s
 
 
 def test_next_empty_switch_clears_image_kept_at_first_open(empty_experiment_switch):
-    controller, outside, finish_discovery = empty_experiment_switch
+    controller, outside, finish_discovery, _ = empty_experiment_switch
     model = controller.model
 
     controller.show_image(outside)
@@ -220,7 +223,7 @@ def test_next_empty_switch_clears_image_kept_at_first_open(empty_experiment_swit
 
 
 def test_image_opened_for_a_superseded_switch_is_cleared(empty_experiment_switch):
-    controller, outside, finish_discovery = empty_experiment_switch
+    controller, outside, finish_discovery, _ = empty_experiment_switch
     model = controller.model
 
     controller.show_image(outside)
@@ -236,7 +239,7 @@ def test_image_opened_for_a_superseded_switch_is_cleared(empty_experiment_switch
 
 
 def test_returning_to_an_empty_experiment_clears_the_image(empty_experiment_switch):
-    controller, _outside, finish_discovery = empty_experiment_switch
+    controller, _outside, finish_discovery, _ = empty_experiment_switch
     model = controller.model
     path = dict(model.experiments)["another"] / "capture.png"
     assert cv2.imwrite(str(path), np.zeros((8, 8), dtype=np.uint8))
@@ -255,3 +258,101 @@ def test_returning_to_an_empty_experiment_clears_the_image(empty_experiment_swit
     finish_discovery()
     assert model.paths == []
     assert model.current_path == ""
+
+
+def test_failed_experiment_lookup_keeps_image_and_listing(
+    empty_experiment_switch, monkeypatch
+):
+    controller, _outside, finish_discovery, _ = empty_experiment_switch
+    model = controller.model
+    experiments = dict(model.experiments)
+    path = experiments["empty"] / "capture.png"
+    frame = np.zeros((8, 8), dtype=np.uint8)
+    assert cv2.imwrite(str(path), frame)
+    controller._capture_readiness.mark_complete(path)
+
+    finish_discovery()
+    result = (str(path), frame, controller._requested_settings, (frame, frame))
+    controller._load_results.put(result)
+    controller.drain_loaded()
+    assert model.array is frame
+    assert model.paths == [path]
+    assert model.current_path == str(path)
+
+    with monkeypatch.context() as lookup:
+        lookup.setattr(
+            viewer_controller_mod, "current_captures_directory", lambda: None
+        )
+        controller.request_rescan()
+        finish_discovery()
+
+    assert model.browsed_directory == str(path.parent)
+    assert model.paths == [path]
+    assert model.current_path == str(path)
+    assert model.array is frame
+
+    another = experiments["another"]
+    monkeypatch.setattr(
+        viewer_controller_mod, "current_captures_directory", lambda: another
+    )
+    controller.request_rescan()
+    finish_discovery()
+
+    assert model.browsed_directory == str(another)
+    assert model.paths == []
+    assert model.current_path == ""
+    assert model.array is None
+
+
+def test_old_experiment_scan_keeps_image_opened_for_current_experiment(
+    empty_experiment_switch, monkeypatch
+):
+    controller, _outside, _, discover_next = empty_experiment_switch
+    model = controller.model
+    old_listing = discover_next()
+    another = dict(model.experiments)["another"]
+    monkeypatch.setattr(
+        viewer_controller_mod, "current_captures_directory", lambda: another
+    )
+
+    controller.request_rescan()
+    current_listing = discover_next()
+    fresh = another / "fresh.png"
+    assert cv2.imwrite(str(fresh), np.zeros((8, 8), dtype=np.uint8))
+    controller.show_image(fresh)
+
+    worker = controller._discovery_worker
+    worker._results.put(old_listing)
+    controller.drain_discovered()
+    assert model.browsed_directory == ""
+    assert model.current_path == str(fresh)
+
+    worker._results.put(current_listing)
+    controller.drain_discovered()
+    assert model.browsed_directory == str(another)
+    assert model.paths == []
+    assert model.current_path == str(fresh)
+    assert controller._pending_load[0] == str(fresh)
+
+
+def test_pending_jump_survives_dropped_discovery(empty_experiment_switch, monkeypatch):
+    controller, _outside, finish_discovery, discover_next = empty_experiment_switch
+    finish_discovery()
+
+    controller.request_rescan(jump=(-1, "last"))
+    pending_jump = controller._pending_jump
+    assert pending_jump is not None
+    result = discover_next()
+
+    with monkeypatch.context() as lookup:
+        lookup.setattr(
+            viewer_controller_mod, "current_captures_directory", lambda: None
+        )
+        controller._discovery_worker._results.put(result)
+        controller.drain_discovered()
+
+    assert controller._pending_jump == pending_jump
+
+    controller.request_rescan()
+    finish_discovery()
+    assert controller._pending_jump is None

@@ -904,17 +904,23 @@ class ImageViewerController(Controller):
         )
 
     def drain_discovered(self):
-        """Called by the dock pane's drain timer (GUI thread): apply
-        finished rescans, then any jump waiting on them. A rescan of a
-        folder the user has since left is dropped — the rescan the switch
-        requested is already queued behind it, as is one walked to a
-        folder depth since changed."""
+        """Apply finished rescans and their pending jump on the GUI thread.
+
+        Drop results with outdated settings or a folder that is unresolved
+        or no longer current. The next poll retries discovery, and a jump
+        stays pending until a qualifying result is applied.
+        """
         for result in self._discovery_worker.drain():
             number, directory, folder_depth, scan_directory, *discovered = result
 
             if (directory, folder_depth) != (
                 self.model.directory,
                 self.model.folder_depth,
+            ):
+                continue
+
+            if scan_directory is None or scan_directory != _resolve_scan_directory(
+                self.model.directory
             ):
                 continue
 
