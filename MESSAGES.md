@@ -37,25 +37,31 @@ Sending: (Via publish_message)
 - HARDWARE_LIMITS_UPDATED "dropbot/signals/hardware_limits_updated" (`HardwareLimitsUpdatedMessage`, via `hardware_limits_updated_publisher`, right after `on_connected_signal` writes the maxima to app_globals)
 - DROPBOT_STATE_UPDATED "dropbot/signals/state_updated" (`DropbotStateUpdatedMessage`, via `dropbot_state_updated_publisher`, after every write of the connection, chip or no-power app_globals key)
 - "dropbot/error"
-- DROPBOT_SETUP_SUCCESS "dropbot/signals/setup_success"
 - SELF_TESTS_PROGRESS "dropbot/signals/self_tests_progress"
 - SELF_TESTS_RESULTS "dropbot/signals/self_tests_results"
 - SELF_TEST_PREFLIGHT_UPDATED "dropbot/signals/self_test_preflight_updated" (see Classic DropBot self-test hub)
 - SELF_TEST_PROGRESS "dropbot/signals/self_test_progress"
 - SELF_TEST_RESULT "dropbot/signals/self_test_result"
 - SELF_TEST_FINISHED "dropbot/signals/self_test_finished"
-- CONNECTED "dropbot/signals/connected"
-- ** DISCONNECTED "dropbot/signals/connected"
+- ** DROPBOT_CONNECTED "hardware/signals/connected" (payload `""` from `DramatiqDropbotSerialProxy`, `"dropbot_connected"` from `on_start_device_monitoring_request`)
+- ** DROPBOT_DISCONNECTED "hardware/signals/disconnected" (payload `""` from `DramatiqDropbotSerialProxy`)
 
 Receiving: (Via handlers)
 - START_DEVICE_MONITORING "dropbot/requests/start_device_monitoring"
 - DETECT_SHORTS "dropbot/requests/detect_shorts"
 - RETRY_CONNECTION "dropbot/requests/retry_connection"
 - !! HALT "dropbot/requests/halt"
-- ** DISCONNECTED "dropbot/signals/disconnected"
+- ** DROPBOT_CONNECTED "hardware/signals/connected"
+- ** DROPBOT_DISCONNECTED "hardware/signals/disconnected"
 - SELF_TEST_RUN "dropbot/requests/self_test_run"
 - SELF_TEST_ABORT "dropbot/requests/self_test_abort"
 - SELF_TEST_PREFLIGHT_READ "dropbot/requests/self_test_preflight_read"
+
+> **Shared connection topics:** `hardware/signals/connected` and `hardware/signals/disconnected` are published (and self-subscribed) by all four hardware backends, each with its own payload:
+> - `dropbot_controller` (`DROPBOT_CONNECTED` / `DROPBOT_DISCONNECTED`): `""` (`DramatiqDropbotSerialProxy`), `"dropbot_connected"` (`on_start_device_monitoring_request`)
+> - `portable_dropbot_controller` (`PORTABLE_DROPBOT_CONNECTED` / `PORTABLE_DROPBOT_DISCONNECTED`): `"True"` (plus `"reannounce"` on `PORTABLE_DROPBOT_DISCONNECTED` when re-announcing to a joining frontend)
+> - `opendrop_controller` (`OPENDROP_CONNECTED` / `OPENDROP_DISCONNECTED`): `"True"`
+> - `mock_dropbot_controller` (`DROPBOT_CONNECTED` / `DROPBOT_DISCONNECTED`): `"mock_dropbot"`
 
 ### electrode_controller
 
@@ -97,7 +103,7 @@ Sending: (Via publish_message)
 Receiving: (Via handlers)
 - SHORTS_DETECTED "dropbot/signals/shorts_detected"
 - CAPACITANCE_UPDATED "dropbot/signals/capacitance_updated"
-- DISCONNECTED "dropbot/signals/disconnected"
+- DROPBOT_DISCONNECTED "hardware/signals/disconnected"
 - CHIP_NOT_INSERTED "dropbot/signals/chip_not_inserted"
 - CHIP_INSERTED "dropbot/signals/chip_inserted"
 - NO_POWER "dropbot/signals/warnings/no_power"
@@ -108,7 +114,6 @@ There is also a handler for "dropbot/signals/warnings/*" called _on_show_warning
 ### device_viewer
 
 Receiving: (Via handlers)
-- SETUP_SUCCESS "dropbot/signals/setup_success"
 - PHASE_NAVIGATION_MODE "ui/phase_navigation_mode" (** also self-published)
 - PHASE_NAVIGATION_REQUEST "ui/device_viewer/phase_navigation_request"
 - DEVICE_VIEWER_ELECTRODES_MIRROR "ui/device_viewer/electrodes_mirror" (** also self-published) — another frontend's actuated channels (`ElectrodesMirrorMessage`; `origin` = that device viewer model's uuid), applied onto `actuated_channels` under `_disable_state_messages`, so nothing is republished (no hardware request, state message or mirror) and no undo step is recorded; its own echo is dropped (`_on_electrodes_mirror_triggered`)
@@ -135,7 +140,6 @@ Sending: (Via publish_method)
 - ** DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH "ui/device_viewer/camera_alignment_push" (`camera_alignment_push_publisher`; a joined laptop, only from Apply to Portable after its user confirms)
 - ** DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT "ui/device_viewer/camera_alignment_push_result" (`camera_alignment_push_result_publisher`; a frontend that joined no other, once per push it receives, applied or refused)
 - DETECT_DROPLETS "dropbot/requests/detect_droplets" (Find Liquid: the device's channels minus every disabled one; nothing when all are disabled)
-- START_DEVICE_MONITORING "dropbot/requests/start_device_monitoring"
 - SET_REALTIME_MODE "hardware/requests/set_realtime_mode" (T shortcut, via keyboard_shortcut_service)
 - DEVICE_VIEWER_STATE_CHANGED "ui/device_viewer/state_changed"
 - STEP_PARAMS_COMMIT "ui/device_viewer/step_params_commit"
