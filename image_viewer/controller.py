@@ -188,6 +188,7 @@ class ImageViewerController(Controller):
 
     #: (image path, folder being scanned) of the last show_image: that
     #: folder's first listing keeps the image even when it is empty.
+    #: Blank once any switch has been applied.
     _opened_for = Tuple(Str, Str)
 
     #: (sequence number, (burst index, show)) — the jump to make once the
@@ -1125,6 +1126,9 @@ class ImageViewerController(Controller):
             self.model.current_path = ""
         elif current_metadata_changed and self.model.current_path == current_path:
             self._refresh_current_metadata()
+
+        if not same_directory:
+            self._opened_for = ("", "")
 
     def _follow_newest(self):
         self._follow_deferred = False

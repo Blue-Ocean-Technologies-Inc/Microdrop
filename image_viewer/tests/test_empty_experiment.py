@@ -233,3 +233,25 @@ def test_image_opened_for_a_superseded_switch_is_cleared(empty_experiment_switch
     finish_discovery()
     assert model.paths == []
     assert model.current_path == ""
+
+
+def test_returning_to_an_empty_experiment_clears_the_image(empty_experiment_switch):
+    controller, _outside, finish_discovery = empty_experiment_switch
+    model = controller.model
+    path = dict(model.experiments)["another"] / "capture.png"
+    assert cv2.imwrite(str(path), np.zeros((8, 8), dtype=np.uint8))
+    os.utime(path, (1_000, 1_000))
+
+    # Opened while the empty experiment is the browsed one.
+    finish_discovery()
+    controller.show_image(path)
+
+    model.selected_experiment = "another"
+    finish_discovery()
+    assert model.paths == [path]
+    assert model.current_path == str(path)
+
+    model.selected_experiment = "empty"
+    finish_discovery()
+    assert model.paths == []
+    assert model.current_path == ""
