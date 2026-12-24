@@ -82,6 +82,30 @@ from logger.logger_service import get_logger
 logger = get_logger(__name__)
 
 
+def _ordinal(number):
+    """English ordinal for a positive integer (1st, 2nd, 3rd, 11th, ...)."""
+    if 11 <= number % 100 <= 13:
+        suffix = "th"
+    else:
+        suffix = {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
+
+    return f"{number}{suffix}"
+
+
+def drift_start_text(checked, total, interval):
+    """Status-bar text shown before the first drift-check frame finishes."""
+    step = max(interval, 1)
+
+    if step == 1 or checked == total:
+        noun = "frame" if checked == 1 else "frames"
+
+        return f"Drift check starting ({checked} {noun})…"
+
+    return (
+        f"Drift check starting ({checked} of {total} frames, every {_ordinal(step)})…"
+    )
+
+
 class AiRoiController(HasTraits):
     """Glue between the viewer model (image + preferences), the analysis
     model (AI toolbar/candidate state), and the SAM job runner."""
@@ -446,7 +470,8 @@ class AiRoiController(HasTraits):
         settings = self._snapshot_settings()
         refiner = self._refiner_for_current_model(settings)
         self._record_run_settings("track", settings)
-        steps = drift_steps(frames, rois, self.analysis_model.ai_drift_interval)
+        interval = self.analysis_model.ai_drift_interval
+        steps = drift_steps(frames, rois, interval)
 
         with self._launching("ai_track_running"):
             self.runner.track(
@@ -461,7 +486,9 @@ class AiRoiController(HasTraits):
             )
             # The first frame's encode takes seconds, and until it finishes
             # no TRACK_FRAME arrives to say anything.
-            self._start_track_progress(f"Drift check starting ({len(frames)} frames)…")
+            self._start_track_progress(
+                drift_start_text(len(steps), len(frames), interval)
+            )
 
     @observe("analysis_model:trace_rims_button")
     def _on_trace_rims(self, event):
