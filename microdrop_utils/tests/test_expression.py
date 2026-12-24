@@ -19,6 +19,7 @@ import numpy as np
 import pytest
 
 # Microdrop utils imports.
+from microdrop_utils import expression
 from microdrop_utils.expression import (
     FitExpressionError,
     function_error,
@@ -261,3 +262,82 @@ def test_a_pole_is_not_a_root():
 def test_roots_on_the_domain_edges_are_found():
     expected, missing = invert_function(parse_function("x"), [-100.0, 500.0])
     assert expected.tolist() == [-100.0, 500.0] and missing == 0
+
+
+@pytest.mark.parametrize(
+    "text, readings",
+    [
+        ("exp(x/50)", [1.0, 2.3, 6.5, -1.0]),
+        ("x^2/100", [0.0, 25.0, 26.0, -5.0]),
+        ("sin(x)", [0.0, 0.2, -0.7, 2.0]),
+    ],
+)
+def test_inversion_matches_exhaustive_root_selection(text, readings):
+    function = parse_function(text)
+    low, high = expression.INVERSION_DOMAIN
+    grid = np.linspace(low, high, round((high - low) / expression.INVERSION_STEP) + 1)
+    values = function(grid)
+    exhaustive = []
+
+    for actual in readings:
+        residuals = values - actual
+        signs = np.sign(residuals)
+        roots = list(grid[signs == 0])
+
+        for left in np.flatnonzero(signs[:-1] * signs[1:] < 0):
+            bound = max(abs(residuals[left]), abs(residuals[left + 1]))
+            root = expression._bracketed_root(
+                function, actual, grid[left], grid[left + 1], bound
+            )
+
+            if root is not None:
+                roots.append(root)
+
+        exhaustive.append(
+            min(roots, key=lambda root: abs(root - actual), default=np.nan)
+        )
+
+    expected, missing = invert_function(function, readings)
+    np.testing.assert_array_equal(expected, exhaustive)
+    assert missing == np.count_nonzero(np.isnan(exhaustive))
+
+
+@pytest.mark.parametrize(
+    "domain, nearest",
+    [
+        ((-0.515625, 0.5), 0.5),  # The right root is exact on the grid.
+        ((-0.546875, 0.51953125), -0.5),  # The right bracket is visited first.
+    ],
+)
+def test_equidistant_roots_keep_the_original_priority(domain, nearest):
+    expected, missing = invert_function(
+        parse_function("abs(x) - 0.5"), [0.0], domain=domain
+    )
+    assert expected.tolist() == [nearest] and missing == 0
+
+
+def test_repeated_readings_reuse_the_nearest_root(monkeypatch):
+    bracketed_root = expression._bracketed_root
+    refined = []
+
+    def record_refinement(function, actual, left, right, bound):
+        refined.append(actual)
+        return bracketed_root(function, actual, left, right, bound)
+
+    monkeypatch.setattr(expression, "_bracketed_root", record_refinement)
+    readings = np.array(
+        [[0.25, 2.0, np.inf, np.nan], [2.0, 0.25, -np.inf, np.nan]], dtype=np.float32
+    )
+    root = math.asin(0.25)
+    expected, missing = invert_function(parse_function("sin(x)"), readings)
+
+    assert expected.shape == readings.shape
+    assert expected.dtype == np.dtype(float)
+    np.testing.assert_allclose(
+        expected,
+        [[root, np.nan, np.nan, np.nan], [np.nan, root, np.nan, np.nan]],
+        atol=1e-12,
+        rtol=0,
+    )
+    assert missing == 2
+    assert refined == [0.25]

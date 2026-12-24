@@ -392,7 +392,7 @@ def invert_function(function, actual_values, domain=INVERSION_DOMAIN):
     Returns
     -------
     expected : numpy.ndarray
-        Float array as long as ``actual_values``; NaN where there is no
+        Float array shaped like ``actual_values``; NaN where there is no
         root, or where the actual value itself is not finite.
     missing : int
         How many finite actual values found no root in ``domain``.
@@ -405,29 +405,52 @@ def invert_function(function, actual_values, domain=INVERSION_DOMAIN):
     finite = np.isfinite(values)
 
     actual_values = np.asarray(actual_values, dtype=float)
+    finite_actual = np.isfinite(actual_values)
+    unique_actual, inverse = np.unique(
+        actual_values[finite_actual], return_inverse=True
+    )
+    inverted = np.full(unique_actual.shape, np.nan)
     expected = np.full(actual_values.shape, np.nan)
-    missing = 0
 
-    for index in np.flatnonzero(np.isfinite(actual_values)):
-        actual = actual_values[index]
+    for index, actual in enumerate(unique_actual):
         residuals = values - actual
         # Non-finite grid values become NaN signs, which fail both tests
         # below: an inf end would otherwise pass the sign test while
         # saying nothing about a root between its neighbours.
         signs = np.sign(np.where(finite, residuals, np.nan))
-        roots = list(grid[signs == 0])
+        exact_roots = grid[signs == 0]
+        best = (np.inf, grid.size)
 
-        for left in np.flatnonzero(signs[:-1] * signs[1:] < 0):
+        # On equal distances, exact roots win, followed by brackets in grid order.
+        if exact_roots.size:
+            distances = np.abs(exact_roots - actual)
+            closest = np.argmin(distances)
+            inverted[index] = exact_roots[closest]
+            best = (distances[closest], -1)
+
+        brackets = np.flatnonzero(signs[:-1] * signs[1:] < 0)
+        bracket_distances = np.maximum(
+            0, np.maximum(grid[brackets] - actual, actual - grid[brackets + 1])
+        )
+
+        for position in np.argsort(bracket_distances):
+            # An equally distant bracket may still win on grid order.
+            if bracket_distances[position] > best[0]:
+                break
+
+            left = brackets[position]
             bound = max(abs(residuals[left]), abs(residuals[left + 1]))
             root = _bracketed_root(function, actual, grid[left], grid[left + 1], bound)
 
             if root is not None:
-                roots.append(root)
+                candidate = (abs(root - actual), left)
 
-        if not roots:
-            missing += 1
-            continue
+                if candidate < best:
+                    inverted[index] = root
+                    best = candidate
 
-        expected[index] = min(roots, key=lambda root: abs(root - actual))
+    resolved = inverted[inverse]
+    expected[finite_actual] = resolved
+    missing = np.count_nonzero(np.isnan(resolved))
 
     return expected, missing
