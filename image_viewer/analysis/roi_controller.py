@@ -939,6 +939,11 @@ class RoiAnalysisController(HasTraits):
             if self._pending_export:
                 self._write_export()
             return
+
+        # Before batch_running, so its observers read the new batch's id.
+        if not self.analysis_model.batch_running:
+            self.analysis_model.batch_id += 1
+
         self.analysis_model.batch_running = True
         gap, width, ball, perspective, inside = self.session.correction_key()
         logger.info(
@@ -969,12 +974,16 @@ class RoiAnalysisController(HasTraits):
         if self.analysis_model.batch_running:
             self._start_batch()
 
-    def stop_batch(self):
+    def stop_batch(self, batch_id=None):
         """Stop the running ROI batch calculation, an export's included,
         keeping and persisting the stats it already finished; results it
-        finishes later are discarded, instant results are kept. Whether
-        one was running."""
+        finishes later are discarded, instant results are kept. Given a
+        ``batch_id``, stop only if the running batch is that one (the model's
+        ``batch_id``). Whether one was stopped."""
         if not self.analysis_model.batch_running:
+            return False
+
+        if batch_id is not None and batch_id != self.analysis_model.batch_id:
             return False
 
         absorbed = False
