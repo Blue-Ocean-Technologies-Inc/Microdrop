@@ -1,3 +1,48 @@
+## [v1.69.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.69.0) (2026-12-24)
+
+### Feat
+
+- **protocol-tree**: add a run settings gear ([`24a8b4e`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/24a8b4e07c6714dd715182870f086c95f27685f7))
+- **protocol-tree**: switch messages between start and end ([`a13f2f7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/a13f2f7b30b15b8e5957469607720fc5c211a373))
+- **protocol-tree**: move the messages button beside AutoSave ([`f6935de`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/f6935de92bbdac8e78f44551e9c0dd1c23dc0295))
+- **protocol-tree**: warn when messages would show at another time ([`8315a16`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/8315a16a007ea8f61196b6a0d7d7d624dfe421e0))
+- **protocol-tree**: choose when messages show ([`137f59a`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/137f59a53b681dc2fcbc67f71bd74e75cf8102f4))
+- **microdrop_utils**: complete the MCP tool contract ([`da6ff02`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/da6ff02c44ea41df128753a5db8e16001f5a9496))
+- **pluggable_protocol_tree**: publish the protocols folder ([`1343e34`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/1343e34cde7851a3cef3685f5da3966ab6a33f17))
+- **image_viewer**: add non-toggling stops for analysis work ([`b02fdc7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b02fdc7ebf401a783c2bbca558985b995214a983))
+- **image_viewer**: add public methods for outside callers ([`e758da1`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/e758da1f95bfa8a7411112e7ca2e6d6357344959))
+- **microdrop_utils**: add the MCP tool contract ([`78c52a2`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/78c52a20ef9170b7083a8538ed986b66258ddc55))
+
+### Fix
+
+- **protocol-tree**: keep run log on a bad channel area ([`b05a7b7`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b05a7b7e2f7612911bb2ad06dcb845157a04a0e5))
+- **device_viewer**: leave unassigned electrodes out of areas ([`2185dc4`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/2185dc46a21a6316eb805dc49da8346d26f2c748))
+- **protocol-tree**: open run dialogs over the pane ([`1de311e`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/1de311e0a648bc96e780819f29e76089d96a3171))
+- **protocol-tree**: close a message the run went on without ([`0ffa2d5`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/0ffa2d599b53387bea96377f684600d418384389))
+- **protocol-tree**: warn when the portable's timing is unreadable ([`0b7269b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/0b7269b593972c5ffeffcf6c4a1a589108b94cc1))
+- **protocol-tree**: judge message timing by the computer that runs ([`b8c1545`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b8c15454afd21c84c364f9945f9b182d148515f2))
+- **protocol-tree**: keep each message to its own OK ([`329f518`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/329f518db533134ad8f18978c83795942cf427bb))
+- **protocol-tree**: make run messages safe to act on ([`6039e6b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/6039e6b9a0b474aa6e14c335f4f6478e6ac2e535))
+- **electrode_controller**: ack realtime-off clears ([`2b38c7c`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/2b38c7ca586406e609a00c1294fac410ea7b0e41))
+- **image_viewer**: tighten Analysis Exclusion sidebar layout ([`510ea48`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/510ea482840dcfbe7fb03e4a4ecfd6d8697f8a13))
+- **image_viewer**: say subdirectory in the file type tooltip ([`ed27e97`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/ed27e97e287c357b8094c30cbdd863b51223aa59))
+- **image_viewer**: label the group selector Subdirectory ([`c22cf1f`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/c22cf1f91f9db64c5bd3a38489af666c89698ef2))
+- **image_viewer**: make the analysis flags and stops reliable ([`29c2de4`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/29c2de4ca7915040f72aae9d5ac65e210e98b2e9))
+- **image_viewer**: keep AI status text and flags in step on relaunch ([`cf14f7d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/cf14f7ddd75ce022fbe350f6d080cd543e19891a))
+- **image_viewer**: drop an instant result computed for old geometry ([`fec372b`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/fec372b14c0b6b19852b57bcbbbe1f4515335dbc))
+- **image_viewer**: set AI running flags only once a job is launched ([`63249d3`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/63249d325875c7d0e587045231aba2ce65f9b501))
+- **image_viewer**: keep cleared stats cleared and instant results safe ([`0a3915a`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/0a3915a3552ff4dd381ef970044f0fa438034341))
+
+### Refactor
+
+- **protocol-tree**: drop the message timing switch ([`b31fb6e`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/b31fb6e84c9d5d4c3b69bf89718dd4e468e43b0b))
+- **image_viewer**: give compute_single the dispatch keys ([`45f899c`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/45f899ce4d7d970e54107eed44d2174f727e475d))
+- **pluggable_protocol_tree**: move repo-dir publishing off plugin.py ([`56c058d`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/56c058d43d82f68894ef1365d22aad904e1ee7d7))
+
+### Test
+
+- **protocol-tree**: apply the received protocol as the mirror does ([`55e2212`](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/commit/55e2212c27d88fc01b525a311b99459fec8b9563))
+
 ## [v1.68.0](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/releases/tag/v1.68.0) (2026-12-22)
 
 ### Feat
