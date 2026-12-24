@@ -61,7 +61,7 @@ from pyface.qt.QtCore import QPoint, QRect
 from pyface.qt.QtGui import QAction, QFont, QIcon, QImage, QPainter, QPixmap
 from pyface.qt.QtWidgets import QApplication, QLabel
 from pyface.tasks.api import DockPane
-from traits.api import Any, Bool, Instance, List, observe
+from traits.api import Any, Bool, Instance, List, Str, observe
 from traitsui.api import (
     EnumEditor,
     HGroup,
@@ -69,12 +69,14 @@ from traitsui.api import (
     Label,
     Tabbed,
     TableEditor,
+    TextEditor,
     UItem,
     VGrid,
     VGroup,
     View,
     spring,
 )
+from traitsui.qt.text_editor import SimpleEditor as TextSimpleEditor
 
 from microdrop_style.button_styles import ICON_FONT_FAMILY
 from microdrop_style.icons.icons import (
@@ -419,6 +421,41 @@ TEMPERATURE_EXPRESSION_TOOLTIP = (
     "inverts f numerically so this axis reads in expected degrees. x "
     "leaves the log's values unchanged."
 )
+
+
+class _DraftTextSimpleEditor(TextSimpleEditor):
+    """TextEditor whose value commits on Enter or focus-out while
+    mirroring each keystroke into ``factory.draft_name``."""
+
+    #: Live text synchronized with the target draft trait.
+    draft = Str()
+
+    def init(self, parent):
+        super().init(parent)
+
+        if self.factory.draft_name:
+            # Bidirectional sync keeps self.draft aligned after
+            # programmatic updates to the committed trait.
+            self.sync_value(self.factory.draft_name, "draft", "both")
+            self.control.textEdited.connect(self._on_text_edited)
+            self._connections_to_remove.append(
+                (self.control.textEdited, self._on_text_edited)
+            )
+
+    def _on_text_edited(self, text):
+        if not self._no_update:
+            self.draft = text
+
+
+class _DraftTextEditor(TextEditor):
+    """TextEditor that commits on Enter / focus-out and feeds a live
+    draft trait per keystroke."""
+
+    #: Extended trait name (in the UI context) receiving live edits.
+    draft_name = Str()
+
+    def _get_simple_editor_class(self):
+        return _DraftTextSimpleEditor
 
 
 def _section(flag, label, *content):
@@ -770,6 +807,11 @@ def _axes_tab():
                 "figure.temperature_expression",
                 label="Calibrate: actual = f(expected)",
                 springy=True,
+                editor=_DraftTextEditor(
+                    auto_set=False,
+                    enter_set=True,
+                    draft_name="figure.temperature_expression_draft",
+                ),
                 tooltip=TEMPERATURE_EXPRESSION_TOOLTIP,
             ),
             UItem(
