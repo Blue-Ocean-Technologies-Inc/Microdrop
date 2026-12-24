@@ -14,15 +14,18 @@ corrections, and the ROIs held off a frame."""
 # Standard library imports.
 import queue
 import threading
+from pathlib import Path
 from types import SimpleNamespace
 
 # Third-party imports.
 import numpy as np
 
 # Microdrop package imports.
-from image_viewer.analysis import sam_jobs
+from image_viewer.analysis import ai_controller, sam_jobs
+from image_viewer.analysis.ai_controller import AiRoiController, drift_start_text
 from image_viewer.analysis.drift_plan import drift_steps, frame_plan, rim_steps
-from image_viewer.analysis.roi_model import Roi
+from image_viewer.analysis.roi_model import AnalysisSession, Roi, RoiAnalysisModel
+from image_viewer.model import ImageViewerModel
 
 FRAMES = [(f"f{index}.png", float(index)) for index in range(1, 8)]
 
@@ -201,3 +204,86 @@ def test_rim_steps_cover_every_frame_and_seed_from_the_corrected_shape():
     assert all(
         seeds == {} for index, (*_rest, seeds, _held) in enumerate(steps) if index != 3
     )
+
+
+def test_drift_start_text_uses_checked_total_and_ordinals():
+    assert (
+        drift_start_text(23, 67, 3)
+        == "Drift check starting (23 of 67 frames, every 3rd)…"
+    )
+    assert drift_start_text(67, 67, 1) == "Drift check starting (67 frames)…"
+    assert drift_start_text(1, 1, 1) == "Drift check starting (1 frame)…"
+    assert drift_start_text(1, 1, 3) == "Drift check starting (1 frame)…"
+    assert drift_start_text(2, 2, 3) == "Drift check starting (2 frames)…"
+
+    for interval, expected in [
+        (2, "2nd"),
+        (3, "3rd"),
+        (4, "4th"),
+        (11, "11th"),
+        (12, "12th"),
+        (13, "13th"),
+        (21, "21st"),
+        (22, "22nd"),
+        (23, "23rd"),
+        (111, "111th"),
+        (112, "112th"),
+        (113, "113th"),
+        (121, "121st"),
+    ]:
+        assert (
+            drift_start_text(2, 200, interval)
+            == f"Drift check starting (2 of 200 frames, every {expected})…"
+        )
+
+
+def test_drift_start_message_matches_progress_total_with_exclusions_and_last_frame(
+    monkeypatch,
+):
+    _fake_frames_and_candidates(monkeypatch)
+    monkeypatch.setattr(ai_controller, "sam_available", lambda: True)
+    monkeypatch.setattr(ai_controller, "model_is_cached", lambda name: True)
+    monkeypatch.setattr(
+        ai_controller,
+        "capture_timestamp",
+        lambda path: float(int(Path(path).stem[1:])),
+    )
+
+    # 10 images after f0.png, minus 2 excluded = 8 later frames.
+    # Interval 3 checks indices 0, 3, 6 plus the last (7) -> 4 frames.
+    paths = [Path(f"f{index}.png") for index in range(11)]
+    viewer = ImageViewerModel(paths=paths, current_path=str(paths[0]))
+    analysis = RoiAnalysisModel(
+        session=AnalysisSession(
+            rois=[_roi()],
+            excluded_images=["f2.png", "f5.png"],
+        ),
+    )
+    controller = AiRoiController(viewer_model=viewer, analysis_model=analysis)
+    analysis.ai_drift_interval = 3
+    monkeypatch.setattr(
+        controller, "_refiner_for_current_model", lambda settings=None: _FakeRefiner()
+    )
+
+    captured_steps = []
+    real_track = controller.runner.track
+
+    def spy_track(refiner, steps, *args, **kwargs):
+        captured_steps.extend(steps)
+
+        return real_track(refiner, steps, *args, **kwargs)
+
+    monkeypatch.setattr(controller.runner, "track", spy_track)
+
+    analysis.ai_track_button = True
+
+    assert len(captured_steps) == 4
+    assert analysis.progress_text == "Drift check starting (4 of 8 frames, every 3rd)…"
+
+    controller.runner._thread.join(timeout=5)
+    controller._handle_result(*controller.runner.results.get_nowait())
+
+    assert analysis.progress_text == "Drift check 1/4 frames"
+    assert analysis.ai_track_total == len(captured_steps)
+
+    controller.drain_results()
