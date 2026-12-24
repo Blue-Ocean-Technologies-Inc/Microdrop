@@ -586,6 +586,24 @@ def test_completion_flow_error_prompts_summary_like_abort(build_dock_pane, monke
     )
 
 
+def test_end_of_run_dialogs_open_over_the_pane(build_dock_pane, monkeypatch):
+    import pluggable_protocol_tree.views.dock_pane as dp
+    from pluggable_protocol_tree.consts import PROTOCOL_END_MESSAGE_KEY
+
+    dock_pane = _dock_pane_for_flow(build_dock_pane, with_exp=True)
+    dock_pane.manager.protocol_metadata[PROTOCOL_END_MESSAGE_KEY] = "Remove the chip"
+    parents = []
+    monkeypatch.setattr(
+        dp, "show_end_message", lambda *a, **k: parents.append(k["parent"])
+    )
+    monkeypatch.setattr(dp, "confirm", lambda **k: parents.append(k["parent"]) or dp.NO)
+
+    dock_pane._run_completion_flow("finished")
+
+    assert parents == [dock_pane._pane, dock_pane._pane]
+    assert dock_pane.executor.dialog_parent is dock_pane._pane
+
+
 def test_completion_flow_preview_shows_info_no_confirm(build_dock_pane, monkeypatch):
     import pluggable_protocol_tree.views.dock_pane as dp
 

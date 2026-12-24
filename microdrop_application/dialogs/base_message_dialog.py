@@ -891,18 +891,16 @@ class BaseMessageDialog(QDialog):
         self.finished.connect(lambda: self.dialog_closed.emit())
 
     def _center_on_parent(self):
-        """Center the dialog on its parent or screen."""
-        if self.parent():
-            parent_geometry = self.parent().geometry()
-            x = parent_geometry.x() + (parent_geometry.width() - self.width()) // 2
-            y = parent_geometry.y() + (parent_geometry.height() - self.height()) // 2
-            self.move(x, y)
-        else:
-            # Center on screen
-            screen = self.screen().availableGeometry()
-            x = (screen.width() - self.width()) // 2
-            y = (screen.height() - self.height()) // 2
-            self.move(x, y)
+        """Center the dialog on its parent (a window or a pane in one), kept
+        inside the parent's screen, or on its own screen without a parent."""
+        parent = self.parentWidget()
+        area = (parent or self).screen().availableGeometry()
+        center = parent.mapToGlobal(parent.rect().center()) if parent else area.center()
+
+        x = min(center.x() - self.width() // 2, area.right() + 1 - self.width())
+        y = min(center.y() - self.height() // 2, area.bottom() + 1 - self.height())
+
+        self.move(max(x, area.left()), max(y, area.top()))
 
     def _is_dark_mode(self) -> bool:
         """Check if the application is in dark mode."""

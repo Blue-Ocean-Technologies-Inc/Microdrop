@@ -171,10 +171,17 @@ class BaseColumnHandler(HasTraits):
     # The execution hooks — all no-ops by default. on_pre_protocol_start /
     # on_post_protocol_end fire once per run (bracketing all repetitions);
     # on_protocol_start / on_protocol_end fire once per repetition.
+    # on_group_start / on_group_end bracket a group (see IColumnHandler).
     def on_pre_protocol_start(self, ctx):
         pass
 
     def on_protocol_start(self, ctx):
+        pass
+
+    def on_group_start(self, row, ctx):
+        pass
+
+    def on_group_end(self, row, ctx):
         pass
 
     def on_pre_step(self, row, ctx):

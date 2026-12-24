@@ -154,3 +154,4 @@ class ElectrodeStateChangeMixinService(HasTraits):
 
         app_globals[LAST_CHANNELS_REQUESTED_KEY] = message
         logger.info("Realtime mode off: cleared all channels")
+        publish_message("0", topic=ELECTRODES_STATE_APPLIED)

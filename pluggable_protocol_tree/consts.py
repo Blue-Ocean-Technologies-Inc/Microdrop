@@ -109,6 +109,23 @@ DEFAULT_LOGS_SETTLING_SECONDS = 3.0
 SETTLING_TIME_MIN_S = 0.5
 SETTLING_TIME_MAX_S = 15.0
 
+# When the Message column shows a step's or a group's message: the
+# ProtocolPreferences values, worded as the Settings dialog lists them.
+MESSAGE_BEFORE_STEP = "Before the step"
+MESSAGE_AFTER_STEP = "After the step"
+MESSAGE_BEFORE_GROUP = "Before the group"
+MESSAGE_AFTER_GROUP = "After the group"
+
+# protocol_metadata keys of the protocol's own operator messages, shown once
+# per run: before its first step and after it finishes.
+PROTOCOL_START_MESSAGE_KEY = "protocol_start_message"
+PROTOCOL_END_MESSAGE_KEY = "protocol_end_message"
+
+# protocol_metadata keys of the timing preference in force when the protocol
+# got its first step message and its first group message.
+STEP_MESSAGE_TIMING_KEY = "step_message_timing"
+GROUP_MESSAGE_TIMING_KEY = "group_message_timing"
+
 # Quiet period after the last protocol edit before AutoSave writes the file
 # (#966): long enough to batch a burst of edits into one write.
 PROTOCOL_AUTOSAVE_DEBOUNCE_S = 1.5
@@ -317,6 +334,7 @@ MIRRORED_EXECUTOR_EVENTS = (
     "protocol_aborted",
     "protocol_error",
     "protocol_wait_started",
+    "protocol_wait_elapsed",
     "protocol_wait_finished",
     "ack_wait_started",
     "ack_wait_finished",
@@ -341,7 +359,7 @@ class ProtocolTreeMirrorMessage(BaseModel):
     # protocol only while that computer holds its input lock.
     host: str = ""
 
-    # SHA-256 of the protocol's rows (the save format without its metadata):
+    # SHA-256 of the protocol's rows and messages (``snapshot_protocol``):
     # a tree already showing that revision applies nothing.
     revision: str
 
@@ -530,6 +548,12 @@ NOTIFICATION_CATEGORY_SPECS = [
 #: preferences.
 PROTOCOL_REPO_DIR_KEY = "microdrop.protocol_repo.dir"
 
+#: When this instrument's runs show step and group messages (its message timing
+#: preferences), as ``{STEP_MESSAGE_TIMING_KEY: ..., GROUP_MESSAGE_TIMING_KEY:
+#: ...}``: a joined laptop's runs follow these, not the laptop's own.
+MESSAGE_TIMINGS_KEY = "microdrop.protocol.message_timings"
+
 APP_GLOBALS_KEYS = [
     PROTOCOL_REPO_DIR_KEY,
+    MESSAGE_TIMINGS_KEY,
 ]

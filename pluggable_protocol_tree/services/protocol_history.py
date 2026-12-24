@@ -46,6 +46,12 @@ from traits.api import (
 
 # Microdrop package imports.
 from pluggable_protocol_tree.consts import PROTOCOL_HISTORY_MAX_ENTRIES
+from pluggable_protocol_tree.models.protocol_messages import (
+    MESSAGE_METADATA_KEYS,
+    needed_timing_keys,
+    protocol_messages,
+    set_protocol_messages,
+)
 from pluggable_protocol_tree.models.row import GroupRow
 from pluggable_protocol_tree.models.row_manager import RowManager
 from pluggable_protocol_tree.services.protocol_state_tracker import (
@@ -66,10 +72,16 @@ _ROW_IDENTITY_FIELDS = ("depth", "uuid", "type")
 
 
 def snapshot_protocol(manager):
-    """Return the tree as a compact JSON string: the save format without the
-    protocol metadata."""
+    """Return the tree as a compact JSON string: the save format, its protocol
+    metadata cut down to the ``MESSAGE_METADATA_KEYS`` (left out when it has
+    none)."""
     payload = manager.to_json()
-    payload.pop("protocol_metadata", None)
+    messages = protocol_messages(
+        payload.pop("protocol_metadata", None), MESSAGE_METADATA_KEYS
+    )
+
+    if messages:
+        payload["protocol_metadata"] = messages
 
     return json.dumps(payload, separators=(",", ":"))
 
@@ -116,8 +128,40 @@ def apply_protocol_change(manager, source, target):
     A change that keeps the tree's shape is written cell by cell, each firing
     ``cell_changed`` like an edit from the grid; one that reshapes it re-parents
     the live rows (creating those ``target`` has and the tree lost) and fires
-    ``rows_changed`` once.
+    ``rows_changed`` once. Changed protocol messages fire it too.
     """
+    _apply_row_changes(manager, source, target)
+    _apply_message_changes(manager, source, target)
+
+
+def _apply_message_changes(manager, source, target):
+    """Write the protocol's messages and recorded timings where the snapshots
+    differ; follows the row changes, whose messages the timings belong to."""
+    source_messages, target_messages = (
+        protocol_messages(snapshot.get("protocol_metadata"), MESSAGE_METADATA_KEYS)
+        for snapshot in (source, target)
+    )
+
+    if source_messages == target_messages:
+        return
+
+    # A message the target does not know (added during a run) keeps its timing.
+    target_rows = _rows_by_uuid(target)
+    unknown = [
+        row
+        for row in manager.iter_all_rows()
+        if not target_rows.get(row.uuid, {}).get("message_prompt")
+    ]
+    live_messages = protocol_messages(manager.protocol_metadata, MESSAGE_METADATA_KEYS)
+
+    for key in needed_timing_keys(unknown) & live_messages.keys():
+        target_messages.setdefault(key, live_messages[key])
+
+    set_protocol_messages(manager, target_messages, MESSAGE_METADATA_KEYS)
+
+
+def _apply_row_changes(manager, source, target):
+    """Write the row changes of ``apply_protocol_change``."""
     live_rows = {}
 
     for row in manager.iter_all_rows():
@@ -417,6 +461,11 @@ class ProtocolHistory(HasTraits):
     #: edit event, so a multi-row action records one entry per event.
     schedule_flush = Callable()
 
+    #: Called after each edit of this user's, before it is recorded, to add
+    #: what follows from it to the protocol; returns whether it changed
+    #: anything. During a run too, when nothing is recorded.
+    before_record = Callable()
+
     #: Name of the edit Undo would revert ("" when there is none).
     undo_name = Property(Str, observe="undo_manager.stack_updated")
 
@@ -464,7 +513,14 @@ class ProtocolHistory(HasTraits):
 
     @observe("manager:rows_changed, manager:cell_changed")
     def _on_protocol_edited(self, event):
-        if self._restoring or self._is_running():
+        if self._restoring:
+            return
+
+        if self._is_running():
+            # Now, not at the run's end: a joined computer is sent the edit
+            # meanwhile.
+            self._run_before_record()
+
             return
 
         self._mark_pending()
@@ -518,6 +574,7 @@ class ProtocolHistory(HasTraits):
             return
 
         self._pending = False
+        self._run_before_record()
 
         try:
             snapshot = snapshot_protocol(self.manager)
@@ -543,6 +600,13 @@ class ProtocolHistory(HasTraits):
                 name=name, manager=self.manager, before=before, after=snapshot
             )
         )
+
+    def _run_before_record(self):
+        if self.before_record is None or not self.before_record():
+            return
+
+        if self.protocol_state_tracker is not None:
+            self.protocol_state_tracker.on_structure_changed(self.manager)
 
     @observe("protocol_state_tracker:is_active")
     def _on_run_state_changed(self, event):

@@ -111,6 +111,14 @@ class _CompoundFieldHandlerAdapter(BaseColumnHandler):
         if self.is_owner:
             self.compound_handler.on_protocol_start(ctx)
 
+    def on_group_start(self, row, ctx):
+        if self.is_owner:
+            self.compound_handler.on_group_start(row, ctx)
+
+    def on_group_end(self, row, ctx):
+        if self.is_owner:
+            self.compound_handler.on_group_end(row, ctx)
+
     def on_pre_step(self, row, ctx):
         if self.is_owner:
             self.compound_handler.on_pre_step(row, ctx)
