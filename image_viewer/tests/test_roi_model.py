@@ -12,6 +12,7 @@
 Expected table's rows."""
 
 # Standard library imports.
+import json
 import math
 
 # Microdrop package imports.
@@ -24,9 +25,11 @@ from image_viewer.analysis.consts import (
 )
 from image_viewer.analysis.roi_model import (
     AnalysisSession,
+    FigureSettings,
     Roi,
     RoiAnalysisModel,
 )
+from image_viewer.analysis.roi_store import load_session, save_session
 
 
 def _roi():
@@ -261,3 +264,66 @@ def test_an_roi_deleted_everywhere_but_one_image_applies_there_alone():
     assert not roi.applies_at(199.999)
     assert not roi.applies_at(200.001)
     assert not roi.applies_at(0.0) and not roi.applies_at(1e9)
+
+
+def test_temperature_expression_draft_validates_live_without_committing():
+    figure = FigureSettings()
+    committed_events = []
+    figure.observe(committed_events.append, "temperature_expression")
+
+    assert figure.temperature_expression == "x"
+    assert figure.temperature_expression_draft == "x"
+    assert figure.temperature_expression_error == ""
+
+    # Typing an incomplete expression surfaces an error without
+    # modifying or notifying temperature_expression.
+    figure.temperature_expression_draft = "x^"
+
+    assert figure.temperature_expression == "x"
+    assert figure.temperature_expression_error != ""
+    assert committed_events == []
+
+    # Completing the draft clears the error, still uncommitted.
+    figure.temperature_expression_draft = "2*x - 5"
+
+    assert figure.temperature_expression == "x"
+    assert figure.temperature_expression_error == ""
+    assert committed_events == []
+
+    # Committing on Enter / focus-out updates temperature_expression once.
+    figure.temperature_expression = figure.temperature_expression_draft
+
+    assert figure.temperature_expression == "2*x - 5"
+    assert figure.temperature_expression_draft == "2*x - 5"
+    assert len(committed_events) == 1
+
+    # A programmatic change refreshes the draft and its error readout.
+    figure.temperature_expression_draft = "0.9*x +"
+    assert figure.temperature_expression_error != ""
+
+    figure.temperature_expression = "0.5*x + 1"
+
+    assert figure.temperature_expression_draft == "0.5*x + 1"
+    assert figure.temperature_expression_error == ""
+
+
+def test_temperature_expression_draft_is_not_persisted_and_syncs_on_load(tmp_path):
+    session = AnalysisSession(
+        figure=FigureSettings(temperature_expression="1.04*x^2/100 + 0.9*x")
+    )
+    assert session.figure.temperature_expression_draft == "1.04*x^2/100 + 0.9*x"
+
+    session.figure.temperature_expression_draft = "x^"
+    save_session(tmp_path, session)
+
+    config = tmp_path / "analysis" / "roi_config.json"
+    stored_figure = json.loads(config.read_text())["figure"]
+
+    assert "temperature_expression_draft" not in stored_figure
+    assert stored_figure["temperature_expression"] == "1.04*x^2/100 + 0.9*x"
+
+    loaded = load_session(tmp_path)
+
+    assert loaded.figure.temperature_expression == "1.04*x^2/100 + 0.9*x"
+    assert loaded.figure.temperature_expression_draft == "1.04*x^2/100 + 0.9*x"
+    assert loaded.figure.temperature_expression_error == ""

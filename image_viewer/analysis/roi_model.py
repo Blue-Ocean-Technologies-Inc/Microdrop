@@ -401,9 +401,13 @@ class FigureSettings(HasTraits):
     #: compensation; the log's temperature is mapped back to expected
     #: by inverting it numerically.
     temperature_expression = Str("x")
-    #: Why temperature_expression does not parse, "" when it does (or
-    #: is the identity). Never persisted.
-    temperature_expression_error = Property(Str, observe="temperature_expression")
+    #: Live text in the calibration field while editing, so validation
+    #: feedback updates per keystroke without committing
+    #: temperature_expression. Never persisted.
+    temperature_expression_draft = Str()
+    #: Why temperature_expression_draft does not parse, "" when it does
+    #: (or is the identity). Never persisted.
+    temperature_expression_error = Property(Str, observe="temperature_expression_draft")
 
     #: Which of the Fit tab's groups are open — display state, but
     #: persisted so the panel reopens the way it was left.
@@ -422,8 +426,15 @@ class FigureSettings(HasTraits):
 
         return [metric for metric in EXPECTED_METRICS if enabled[metric]]
 
+    def _temperature_expression_draft_default(self):
+        return self.temperature_expression
+
+    @observe("temperature_expression")
+    def _sync_temperature_expression_draft(self, event):
+        self.temperature_expression_draft = event.new
+
     def _get_temperature_expression_error(self):
-        return function_error(self.temperature_expression)
+        return function_error(self.temperature_expression_draft)
 
 
 class ScaleCalibration(HasTraits):
