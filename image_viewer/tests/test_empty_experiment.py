@@ -140,15 +140,21 @@ def test_image_opened_during_the_switch_stays_shown(qapp, monkeypatch, tmp_path)
     assert controller._pending_load[0] == str(fresh)
 
 
-def test_switch_to_empty_experiment_clears_unlisted_image(qapp, monkeypatch, tmp_path):
+@pytest.fixture
+def empty_experiment_switch(qapp, monkeypatch, tmp_path):
     empty = tmp_path / "empty" / "captures"
+    another = tmp_path / "another" / "captures"
     empty.mkdir(parents=True)
+    another.mkdir(parents=True)
     outside = tmp_path / "outside.png"
     assert cv2.imwrite(str(outside), np.zeros((8, 8), dtype=np.uint8))
 
-    experiments = [("empty", empty)]
+    experiments = [("empty", empty), ("another", another)]
     monkeypatch.setattr(
         viewer_controller_mod, "discover_experiments", lambda: experiments
+    )
+    monkeypatch.setattr(
+        viewer_controller_mod, "current_captures_directory", lambda: empty
     )
     model = ImageViewerModel(experiments=experiments)
     controller = ImageViewerController(model=model)
@@ -157,13 +163,56 @@ def test_switch_to_empty_experiment_clears_unlisted_image(qapp, monkeypatch, tmp
     monkeypatch.setattr(worker, "submit", requests.append)
     monkeypatch.setattr(controller, "_ensure_load_worker", lambda: None)
 
+    def finish_discovery():
+        worker._results.put(controller._discover_request(requests.pop(0)))
+        controller.drain_discovered()
+
+    controller.request_rescan()
+
+    return controller, outside, finish_discovery
+
+
+def test_switch_to_empty_experiment_clears_unlisted_image(empty_experiment_switch):
+    controller, outside, finish_discovery = empty_experiment_switch
+    model = controller.model
+
+    finish_discovery()
     controller.show_image(outside)
     assert outside not in model.image_mtimes
     assert model.current_path == str(outside)
 
-    model.selected_experiment = "empty"
-    worker._results.put(controller._discover_request(requests.pop(0)))
-    controller.drain_discovered()
+    model.selected_experiment = "another"
+    finish_discovery()
+
+    assert model.paths == []
+    assert model.current_path == ""
+    assert controller._pending_load is None
+
+
+def test_first_open_keeps_outside_image_after_initial_listing(empty_experiment_switch):
+    controller, outside, finish_discovery = empty_experiment_switch
+    model = controller.model
+
+    assert model.browsed_directory == ""
+    controller.show_image(outside)
+    finish_discovery()
+
+    assert model.browsed_directory
+    assert model.paths == []
+    assert model.current_path == str(outside)
+    assert controller._pending_load[0] == str(outside)
+
+
+def test_next_empty_switch_clears_image_kept_at_first_open(empty_experiment_switch):
+    controller, outside, finish_discovery = empty_experiment_switch
+    model = controller.model
+
+    controller.show_image(outside)
+    finish_discovery()
+    assert model.current_path == str(outside)
+
+    model.selected_experiment = "another"
+    finish_discovery()
 
     assert model.paths == []
     assert model.current_path == ""
