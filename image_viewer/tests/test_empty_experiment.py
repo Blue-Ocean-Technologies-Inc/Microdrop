@@ -94,3 +94,43 @@ def test_selecting_empty_experiment_clears_canvas(qapp, monkeypatch, tmp_path):
         assert controller._pending_load[0] == str(path)
     finally:
         ui.dispose()
+
+
+def test_image_opened_during_the_switch_stays_shown(qapp, monkeypatch, tmp_path):
+    populated = tmp_path / "populated" / "captures"
+    empty = tmp_path / "empty" / "captures"
+    populated.mkdir(parents=True)
+    empty.mkdir(parents=True)
+    path = populated / "capture.png"
+    fresh = empty / "fresh.png"
+    frame = np.zeros((8, 8), dtype=np.uint8)
+    assert cv2.imwrite(str(path), frame)
+
+    experiments = [("populated", populated), ("empty", empty)]
+    monkeypatch.setattr(
+        viewer_controller_mod, "discover_experiments", lambda: experiments
+    )
+    model = ImageViewerModel(experiments=experiments)
+    controller = ImageViewerController(model=model)
+    controller._capture_readiness.mark_complete(path)
+    worker = controller._discovery_worker
+    requests = []
+    monkeypatch.setattr(worker, "submit", requests.append)
+    monkeypatch.setattr(controller, "_ensure_load_worker", lambda: None)
+
+    model.selected_experiment = "populated"
+    worker._results.put(controller._discover_request(requests.pop(0)))
+    controller.drain_discovered()
+    assert model.current_path == str(path)
+
+    # The listing is taken before the capture lands, and applied after it.
+    model.selected_experiment = "empty"
+    listing = controller._discover_request(requests.pop(0))
+    assert cv2.imwrite(str(fresh), frame)
+    controller.show_image(fresh)
+    worker._results.put(listing)
+    controller.drain_discovered()
+
+    assert model.paths == []
+    assert model.current_path == str(fresh)
+    assert controller._pending_load[0] == str(fresh)
