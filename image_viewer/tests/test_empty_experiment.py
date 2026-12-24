@@ -217,3 +217,19 @@ def test_next_empty_switch_clears_image_kept_at_first_open(empty_experiment_swit
     assert model.paths == []
     assert model.current_path == ""
     assert controller._pending_load is None
+
+
+def test_image_opened_for_a_superseded_switch_is_cleared(empty_experiment_switch):
+    controller, outside, finish_discovery = empty_experiment_switch
+    model = controller.model
+
+    controller.show_image(outside)
+    model.selected_experiment = "another"
+
+    # The first folder's listing is dropped: the user has left it.
+    finish_discovery()
+    assert model.current_path == str(outside)
+
+    finish_discovery()
+    assert model.paths == []
+    assert model.current_path == ""

@@ -39,7 +39,7 @@ import numpy as np
 
 # Enthought library imports.
 from pyface.api import OK, DirectoryDialog
-from traits.api import Any, Bool, Callable, Instance, Int, Str, observe
+from traits.api import Any, Bool, Callable, Instance, Int, Str, Tuple, observe
 from traitsui.api import Controller
 
 # Microdrop package imports.
@@ -186,8 +186,9 @@ class ImageViewerController(Controller):
     #: Requested rescans so far — each request's sequence number.
     _rescan_requests = Int(0)
 
-    #: Image opened by show_image while the folder to scan differs from the browsed one.
-    _opened_during_switch = Str()
+    #: (image path, folder being scanned) of the last show_image: that
+    #: folder's first listing keeps the image even when it is empty.
+    _opened_for = Tuple(Str, Str)
 
     #: (sequence number, (burst index, show)) — the jump to make once the
     #: rescan with that number (or a later one) has been applied; None
@@ -978,12 +979,9 @@ class ImageViewerController(Controller):
             if model.selected_burst != BURST_FILTER_ALL:
                 model.selected_burst = model.session_of(path)
 
-        scan_directory = self._scan_directory()
-        scan_directory = str(scan_directory) if scan_directory else ""
+        scan_directory = _resolve_scan_directory(model.directory)
+        self._opened_for = (str(path), str(scan_directory) if scan_directory else "")
 
-        self._opened_during_switch = (
-            str(path) if scan_directory != model.browsed_directory else ""
-        )
         # Last: the selections above may each land on another image.
         model.current_path = str(path)
 
@@ -1122,14 +1120,11 @@ class ImageViewerController(Controller):
         if (
             not same_directory
             and not self.model.paths
-            and self.model.current_path != self._opened_during_switch
+            and (self.model.current_path, browsed_directory) != self._opened_for
         ):
             self.model.current_path = ""
         elif current_metadata_changed and self.model.current_path == current_path:
             self._refresh_current_metadata()
-
-        if not same_directory:
-            self._opened_during_switch = ""
 
     def _follow_newest(self):
         self._follow_deferred = False
