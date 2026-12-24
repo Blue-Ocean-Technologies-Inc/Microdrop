@@ -10,6 +10,9 @@
 
 """Test clearing the viewer after discovering an empty experiment."""
 
+# Standard library imports.
+import os
+
 # Third-party imports.
 import cv2
 import numpy as np
@@ -39,6 +42,8 @@ def test_selecting_empty_experiment_clears_canvas(qapp, monkeypatch, tmp_path):
     path = populated / "capture.png"
     frame = np.zeros((8, 8), dtype=np.uint8)
     assert cv2.imwrite(str(path), frame)
+    # This existing capture must be settled even after scanning another folder.
+    os.utime(path, (1_000, 1_000))
 
     experiments = [("populated", populated), ("empty", empty)]
     monkeypatch.setattr(
@@ -46,7 +51,6 @@ def test_selecting_empty_experiment_clears_canvas(qapp, monkeypatch, tmp_path):
     )
     model = ImageViewerModel(experiments=experiments)
     controller = ImageViewerController(model=model)
-    controller._capture_readiness.mark_complete(path)
     worker = controller._discovery_worker
     requests = []
     monkeypatch.setattr(worker, "submit", requests.append)
@@ -134,3 +138,33 @@ def test_image_opened_during_the_switch_stays_shown(qapp, monkeypatch, tmp_path)
     assert model.paths == []
     assert model.current_path == str(fresh)
     assert controller._pending_load[0] == str(fresh)
+
+
+def test_switch_to_empty_experiment_clears_unlisted_image(qapp, monkeypatch, tmp_path):
+    empty = tmp_path / "empty" / "captures"
+    empty.mkdir(parents=True)
+    outside = tmp_path / "outside.png"
+    assert cv2.imwrite(str(outside), np.zeros((8, 8), dtype=np.uint8))
+
+    experiments = [("empty", empty)]
+    monkeypatch.setattr(
+        viewer_controller_mod, "discover_experiments", lambda: experiments
+    )
+    model = ImageViewerModel(experiments=experiments)
+    controller = ImageViewerController(model=model)
+    worker = controller._discovery_worker
+    requests = []
+    monkeypatch.setattr(worker, "submit", requests.append)
+    monkeypatch.setattr(controller, "_ensure_load_worker", lambda: None)
+
+    controller.show_image(outside)
+    assert outside not in model.image_mtimes
+    assert model.current_path == str(outside)
+
+    model.selected_experiment = "empty"
+    worker._results.put(controller._discover_request(requests.pop(0)))
+    controller.drain_discovered()
+
+    assert model.paths == []
+    assert model.current_path == ""
+    assert controller._pending_load is None

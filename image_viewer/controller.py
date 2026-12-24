@@ -1055,9 +1055,6 @@ class ImageViewerController(Controller):
 
         current_path = self.model.current_path
         current = Path(current_path) if current_path else None
-        # Read before the new listing replaces it: an image opened during a
-        # folder switch is in no outgoing listing, and must stay shown.
-        listed_before = current in self.model.image_mtimes
         current_metadata_changed = current is not None and (
             image_metadata.get(current) != self.model.image_metadata.get(current)
             or file_types.get(current) != self.model.file_types.get(current)
@@ -1113,8 +1110,13 @@ class ImageViewerController(Controller):
             else:
                 self._refresh_visible("keep")
 
-        # Only the applied listing can establish that a new folder is empty.
-        if not same_directory and not self.model.paths and listed_before:
+        # A capture from the new folder can be shown before discovery lists it.
+        if (
+            not same_directory
+            and not self.model.paths
+            and current is not None
+            and (directory is None or not current.is_relative_to(directory))
+        ):
             self.model.current_path = ""
         elif current_metadata_changed and self.model.current_path == current_path:
             self._refresh_current_metadata()
