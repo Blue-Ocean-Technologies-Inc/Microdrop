@@ -20,6 +20,8 @@ from traits.api import Event, HasTraits
 
 # Microdrop package imports.
 import pluggable_protocol_tree.services.logging.listener as L
+import pluggable_protocol_tree.services.logging.models as logging_models
+from device_viewer.consts import CHANNEL_AREAS_KEY
 from pluggable_protocol_tree.services.logging.consts import FORCE_COLUMN
 from pluggable_protocol_tree.services.logging.controller import (
     ProtocolLoggingController,
@@ -86,6 +88,33 @@ def test_actuation_area_summed_from_channel_areas(tmp_path):
     assert e["Actuated Area (mm^2)"] == 5.0  # 2.0 + 3.0
     assert e["actuated_channels"] == [5, 6]
     c.stop_logging()
+
+
+def test_actuation_logged_when_an_electrode_has_no_channel(tmp_path, monkeypatch):
+    # An electrode without a channel reached app_globals as the key "null".
+    monkeypatch.setattr(
+        logging_models, "app_globals", {CHANNEL_AREAS_KEY: {"null": 9.0, "5": 2.0}}
+    )
+    context = LoggingDeviceContext(
+        experiment_directory=tmp_path,
+        device_svg_path=None,
+        capacitance_per_unit_area=2.0,
+    )
+    c = ProtocolLoggingController(
+        settling_provider=lambda: 0.0, flush_scheduler=_immediate
+    )
+    c.start_logging(context, n_steps=1, preview_mode=False)
+
+    try:
+        c._on_step_started(_step_started_event(_FakeRow()))
+        c.on_actuation(json.dumps({"channels": [5]}))
+
+        assert context.channel_areas == {5: 2.0}
+        assert c._ingestion._actuated_channels == [5]
+        assert c._ingestion._actuated_area == 2.0
+
+    finally:
+        c.stop_logging()
 
 
 def test_flush_writes_artifacts_and_clears_sink(tmp_path):
