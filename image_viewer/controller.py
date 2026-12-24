@@ -655,7 +655,21 @@ class ImageViewerController(Controller):
     @observe("model:current_path")
     def _load_current_path(self, event):
         self._failed_load = None
-        self._render_current_path()
+
+        if event.new:
+            self._render_current_path()
+            return
+
+        with self._pending_load_lock:
+            self._pending_load = None
+
+        self.model.trait_set(
+            corrected_array=None,
+            display_frame=None,
+            array=None,
+            info_text="",
+            pixel_text="",
+        )
 
     @observe("model:current_path, model:image_notes:saved_note")
     def _read_current_metadata(self, event):
@@ -1018,10 +1032,11 @@ class ImageViewerController(Controller):
             self._refresh_filter_names()
 
         browsed_directory = str(directory) if directory else ""
+        same_directory = browsed_directory == self.model.browsed_directory
 
         # An active search in the same folder keeps a contributed filter the
         # search transiently excludes, as typing does.
-        keep_filter = browsed_directory == self.model.browsed_directory and bool(
+        keep_filter = same_directory and bool(
             self.model.image_name_filter.strip()
             or self.model.image_metadata_filter.strip()
         )
@@ -1030,7 +1045,8 @@ class ImageViewerController(Controller):
         self.model.has_capture_sessions = has_capture_sessions
 
         if (
-            image_groups == self.model.image_groups
+            same_directory
+            and image_groups == self.model.image_groups
             and image_mtimes == self.model.image_mtimes
             and file_types == self.model.file_types
             and image_metadata == self.model.image_metadata
@@ -1094,7 +1110,10 @@ class ImageViewerController(Controller):
             else:
                 self._refresh_visible("keep")
 
-        if current_metadata_changed and self.model.current_path == current_path:
+        # Only the applied listing can establish that a new folder is empty.
+        if not same_directory and not self.model.paths:
+            self.model.current_path = ""
+        elif current_metadata_changed and self.model.current_path == current_path:
             self._refresh_current_metadata()
 
     def _follow_newest(self):

@@ -366,7 +366,7 @@ class ImageViewerModel(HasTraits):
     #: first. The dropdown / seek slider / position readout follow this.
     paths = List()
 
-    #: Path of the displayed image ('' before the first load). Setting it
+    #: Path of the displayed image ('' when no image is selected). Setting it
     #: is the ONE way an image gets shown — the controller loads it into
     #: ``array``.
     current_path = Str()

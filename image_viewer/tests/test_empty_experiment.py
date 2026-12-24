@@ -1,0 +1,96 @@
+# (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+# All rights reserved.
+#
+# This software is provided without warranty under the terms of the AGPL-3.0
+# license included in LICENSE and may be redistributed only under the
+# conditions described in the aforementioned license. The license is also
+# available online at https://www.gnu.org/licenses/agpl-3.0.txt
+#
+# Thanks for using Microdrop open source!
+
+"""Test clearing the viewer after discovering an empty experiment."""
+
+# Third-party imports.
+import cv2
+import numpy as np
+import pytest
+
+# Enthought library imports.
+from pyface.qt import QtWidgets
+from traitsui.api import Item, View
+
+# Microdrop package imports.
+from image_viewer import controller as viewer_controller_mod
+from image_viewer.controller import ImageViewerController
+from image_viewer.model import ImageViewerModel
+from image_viewer.view import ImageCanvasEditor
+
+
+@pytest.fixture
+def qapp():
+    return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+
+def test_selecting_empty_experiment_clears_canvas(qapp, monkeypatch, tmp_path):
+    populated = tmp_path / "populated" / "captures"
+    empty = tmp_path / "empty" / "captures"
+    populated.mkdir(parents=True)
+    empty.mkdir(parents=True)
+    path = populated / "capture.png"
+    frame = np.zeros((8, 8), dtype=np.uint8)
+    assert cv2.imwrite(str(path), frame)
+
+    experiments = [("populated", populated), ("empty", empty)]
+    monkeypatch.setattr(
+        viewer_controller_mod, "discover_experiments", lambda: experiments
+    )
+    model = ImageViewerModel(experiments=experiments)
+    controller = ImageViewerController(model=model)
+    controller._capture_readiness.mark_complete(path)
+    worker = controller._discovery_worker
+    requests = []
+    monkeypatch.setattr(worker, "submit", requests.append)
+    monkeypatch.setattr(controller, "_ensure_load_worker", lambda: None)
+
+    def finish_discovery():
+        worker._results.put(controller._discover_request(requests.pop(0)))
+        controller.drain_discovered()
+
+    parent = QtWidgets.QWidget()
+    view = View(Item("array", show_label=False, editor=ImageCanvasEditor()))
+    ui = model.edit_traits(view=view, kind="panel", parent=parent)
+
+    try:
+        canvas = ui.get_editors("array")[0]
+        model.selected_experiment = "populated"
+        finish_discovery()
+        assert model.paths == [path]
+        assert model.current_path == str(path)
+        result = (str(path), frame, controller._requested_settings, (frame, frame))
+        controller._load_results.put(result)
+        controller.drain_loaded()
+        assert not canvas._pixmap_item.pixmap().isNull()
+
+        controller.request_rescan()
+        finish_discovery()
+        assert model.current_path == str(path)
+        assert not canvas._pixmap_item.pixmap().isNull()
+
+        model.selected_experiment = "empty"
+        assert model.current_path == str(path)
+        finish_discovery()
+        controller._load_results.put(result)
+        controller.drain_loaded()
+        assert model.paths == []
+        assert model.current_path == ""
+        assert model.array is None
+        assert controller._pending_load is None
+        assert canvas._pixmap_item.pixmap().isNull()
+
+        model.selected_experiment = "populated"
+        assert model.paths == []
+        finish_discovery()
+        assert model.current_path == str(path)
+        assert controller._pending_load[0] == str(path)
+    finally:
+        ui.dispose()
