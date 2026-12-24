@@ -872,6 +872,7 @@ class _ImageCanvasEditor(QtEditor):
 
         if display is None:
             self._pixmap_item.setPixmap(QPixmap())
+            self.control.set_pixel_text("")
             return
 
         self._pixmap_item.setPixmap(QPixmap.fromImage(frame_to_qimage(display)))

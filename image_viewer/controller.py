@@ -39,7 +39,7 @@ import numpy as np
 
 # Enthought library imports.
 from pyface.api import OK, DirectoryDialog
-from traits.api import Any, Bool, Callable, Instance, Int, observe
+from traits.api import Any, Bool, Callable, Instance, Int, Str, Tuple, observe
 from traitsui.api import Controller
 
 # Microdrop package imports.
@@ -185,6 +185,11 @@ class ImageViewerController(Controller):
 
     #: Requested rescans so far — each request's sequence number.
     _rescan_requests = Int(0)
+
+    #: (image path, folder being scanned) of the last show_image: that
+    #: folder's first listing keeps the image even when it is empty.
+    #: Blank once any switch has been applied.
+    _opened_for = Tuple(Str, Str)
 
     #: (sequence number, (burst index, show)) — the jump to make once the
     #: rescan with that number (or a later one) has been applied; None
@@ -655,7 +660,21 @@ class ImageViewerController(Controller):
     @observe("model:current_path")
     def _load_current_path(self, event):
         self._failed_load = None
-        self._render_current_path()
+
+        if event.new:
+            self._render_current_path()
+            return
+
+        with self._pending_load_lock:
+            self._pending_load = None
+
+        self.model.trait_set(
+            corrected_array=None,
+            display_frame=None,
+            array=None,
+            info_text="",
+            pixel_text="",
+        )
 
     @observe("model:current_path, model:image_notes:saved_note")
     def _read_current_metadata(self, event):
@@ -885,17 +904,23 @@ class ImageViewerController(Controller):
         )
 
     def drain_discovered(self):
-        """Called by the dock pane's drain timer (GUI thread): apply
-        finished rescans, then any jump waiting on them. A rescan of a
-        folder the user has since left is dropped — the rescan the switch
-        requested is already queued behind it, as is one walked to a
-        folder depth since changed."""
+        """Apply finished rescans and their pending jump on the GUI thread.
+
+        Drop results with outdated settings or a folder that is unresolved
+        or no longer current. The next poll retries discovery, and a jump
+        stays pending until a qualifying result is applied.
+        """
         for result in self._discovery_worker.drain():
             number, directory, folder_depth, scan_directory, *discovered = result
 
             if (directory, folder_depth) != (
                 self.model.directory,
                 self.model.folder_depth,
+            ):
+                continue
+
+            if scan_directory is None or scan_directory != _resolve_scan_directory(
+                self.model.directory
             ):
                 continue
 
@@ -961,6 +986,9 @@ class ImageViewerController(Controller):
             if model.selected_burst != BURST_FILTER_ALL:
                 model.selected_burst = model.session_of(path)
 
+        scan_directory = _resolve_scan_directory(model.directory)
+        self._opened_for = (str(path), str(scan_directory) if scan_directory else "")
+
         # Last: the selections above may each land on another image.
         model.current_path = str(path)
 
@@ -1018,10 +1046,11 @@ class ImageViewerController(Controller):
             self._refresh_filter_names()
 
         browsed_directory = str(directory) if directory else ""
+        same_directory = browsed_directory == self.model.browsed_directory
 
         # An active search in the same folder keeps a contributed filter the
         # search transiently excludes, as typing does.
-        keep_filter = browsed_directory == self.model.browsed_directory and bool(
+        keep_filter = same_directory and bool(
             self.model.image_name_filter.strip()
             or self.model.image_metadata_filter.strip()
         )
@@ -1030,7 +1059,8 @@ class ImageViewerController(Controller):
         self.model.has_capture_sessions = has_capture_sessions
 
         if (
-            image_groups == self.model.image_groups
+            same_directory
+            and image_groups == self.model.image_groups
             and image_mtimes == self.model.image_mtimes
             and file_types == self.model.file_types
             and image_metadata == self.model.image_metadata
@@ -1094,8 +1124,17 @@ class ImageViewerController(Controller):
             else:
                 self._refresh_visible("keep")
 
-        if current_metadata_changed and self.model.current_path == current_path:
+        if (
+            not same_directory
+            and not self.model.paths
+            and (self.model.current_path, browsed_directory) != self._opened_for
+        ):
+            self.model.current_path = ""
+        elif current_metadata_changed and self.model.current_path == current_path:
             self._refresh_current_metadata()
+
+        if not same_directory:
+            self._opened_for = ("", "")
 
     def _follow_newest(self):
         self._follow_deferred = False
