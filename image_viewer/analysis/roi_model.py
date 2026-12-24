@@ -1064,6 +1064,10 @@ class RoiAnalysisModel(HasTraits):
     batch_failed = Int(0)
     batch_running = Bool(False)
 
+    #: Identifies the running batch: goes up each time a batch starts from
+    #: idle, and stays the same when a running batch restarts in place.
+    batch_id = Int(0)
+
     #: Whether the ROI plot pane is showing — mirrored from its dock
     #: visibility, so work only the plot would show (the heater join)
     #: can wait until someone can see it.

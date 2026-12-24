@@ -819,6 +819,71 @@ def test_an_instant_result_for_an_overwritten_image_cannot_fill_the_new_key(
     assert new_key not in controller.session.stats
 
 
+def _controller_with_idle_runner(monkeypatch):
+    """A controller with one ROI and one image to measure, whose batches
+    start but never compute."""
+    controller, analysis = _roi_controller()
+    controller.viewer_model.paths = [Path("f1.png")]
+    analysis.session.rois.append(
+        Roi(roi_id="r1", name="r1", kind="box", geometry=[4.0, 4.0, 2.0, 2.0, 0.0])
+    )
+    monkeypatch.setattr(controller, "_missing_work", lambda: [("f1.png", {}, ())])
+    monkeypatch.setattr(controller.runner, "start", lambda *args: None)
+
+    return controller, analysis
+
+
+def test_batch_id_goes_up_on_each_start_from_idle(monkeypatch):
+    controller, analysis = _controller_with_idle_runner(monkeypatch)
+    ids_when_started = []
+
+    def record_id_when_started(event):
+        if event.new:
+            ids_when_started.append(analysis.batch_id)
+
+    analysis.observe(record_id_when_started, "batch_running")
+
+    controller._start_batch()
+    controller.stop_batch()
+    controller._start_batch()
+
+    assert ids_when_started == [1, 2]
+
+
+def test_batch_id_stays_on_an_in_place_restart(monkeypatch):
+    controller, analysis = _controller_with_idle_runner(monkeypatch)
+    starts = []
+    monkeypatch.setattr(controller.runner, "start", lambda *args: starts.append(args))
+    controller._start_batch()
+
+    controller._restart_batch_if_running()
+
+    assert len(starts) == 2
+    assert analysis.batch_id == 1
+
+
+def test_stop_batch_with_a_stale_id_leaves_the_batch_running(monkeypatch):
+    controller, analysis = _controller_with_idle_runner(monkeypatch)
+    controller._start_batch()
+    stale_id = analysis.batch_id
+    controller.stop_batch()
+    controller._start_batch()
+    results = controller.runner.results
+
+    assert controller.stop_batch(stale_id) is False
+    assert analysis.batch_running is True
+    assert controller.runner.results is results
+
+
+@pytest.mark.parametrize("by_id", [True, False])
+def test_stop_batch_stops_the_current_batch(monkeypatch, by_id):
+    controller, analysis = _controller_with_idle_runner(monkeypatch)
+    controller._start_batch()
+
+    assert controller.stop_batch(analysis.batch_id if by_id else None) is True
+    assert analysis.batch_running is False
+
+
 def test_stop_batch_counts_and_logs_the_failures_it_absorbs(monkeypatch):
     controller, analysis = _roi_controller()
     warnings = []
