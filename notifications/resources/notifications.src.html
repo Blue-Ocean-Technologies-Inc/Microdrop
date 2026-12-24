@@ -1,0 +1,1466 @@
+<!--
+  (C) Copyright 2026-2026 Blue Ocean Technologies, Inc., Toronto, ON
+  All rights reserved.
+
+  This software is provided without warranty under the terms of the AGPL-3.0
+  license included in LICENSE and may be redistributed only under the
+  conditions described in the aforementioned license. The license is also
+  available online at https://www.gnu.org/licenses/agpl-3.0.txt
+
+  Thanks for using Microdrop open source!
+-->
+<title>Notifications, News &amp; Updates Tutorial</title>
+<nav data-contents></nav>
+
+<style>
+ol.howto { padding-left: 1.4em; max-width: 75ch; }
+ol.howto li { margin: 5px 0; }
+.table-wrap { overflow-x: auto; }
+table.small td { overflow-wrap: anywhere; }
+figure.schematic { margin: 10px 0; }
+figure.schematic svg { display: block; width: 100%; max-width: 760px; height: auto; }
+figure.schematic figcaption { font-size: .88rem; color: var(--muted); margin-top: 4px; max-width: 75ch; }
+svg.sch text { font-family: "Segoe UI", system-ui, sans-serif; font-size: 11px; fill: var(--ink); }
+svg.sch text.m { fill: var(--muted); }
+svg.sch text.b { font-weight: 700; }
+svg.sch text.n { font-weight: 700; fill: var(--surface); text-anchor: middle; }
+svg.sch circle.n { fill: var(--accent); }
+ol.legend { padding-left: 1.6em; margin: 4px 0; font-size: .92rem; }
+ol.legend li { margin: 3px 0; }
+.btn { font: inherit; font-size: .86rem; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn:focus-visible, .bar button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+.btnrow > span { font-size: .84rem; color: var(--muted); min-width: 6.5em; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; margin: 8px 0; }
+@media (max-width: 760px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.pane { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 8px 10px; min-width: 0; font-size: .87rem; }
+.pane h4 { margin: 0 0 6px; font-size: .9rem; }
+.pane h5 { margin: 8px 0 4px; font-size: .82rem; color: var(--muted); }
+.pane .none { color: var(--muted); font-style: italic; margin: 4px 0; }
+.card { border: 1px solid var(--line); border-left: 4px solid var(--blue); border-radius: 6px; background: var(--surface-2); padding: 6px 8px; margin: 6px 0; }
+.card.success { border-left-color: var(--ok); }
+.card.warning { border-left-color: var(--orange); }
+.card.error { border-left-color: var(--down); }
+.card .t { overflow-wrap: anywhere; }
+.card.unread .t { font-weight: 700; }
+.card .meta { color: var(--muted); font-size: .8rem; }
+.card .done { color: var(--muted); font-size: .82rem; }
+.bell { display: inline-flex; align-items: center; gap: 6px; }
+.bell svg.ic { width: 22px; height: 22px; fill: currentColor; }
+.pill { display: inline-block; min-width: 1.6em; text-align: center; border-radius: 10px; padding: 0 6px; font-weight: 700; font-size: .8rem; color: var(--surface); background: var(--muted); }
+.pill.error { background: var(--down); }
+.pill.attention { background: var(--orange); }
+.pill.warning { background: var(--warn); }
+.pill.success { background: var(--ok); }
+.pill.info { background: var(--blue); }
+.log { font-size: .88rem; margin: 6px 0; min-height: 2.8em; }
+table.kinds { border-collapse: collapse; width: 100%; font-size: .87rem; }
+table.kinds th, table.kinds td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+table.kinds td.c, table.kinds th.c { text-align: center; }
+table.kinds select { font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; max-width: 9em; }
+dl.when { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr); gap: 6px 12px; margin: 8px 0; font-size: .92rem; }
+dl.when dt { font-weight: 700; color: var(--muted); }
+dl.when dd { margin: 0; }
+@media (max-width: 640px) { dl.when { grid-template-columns: minmax(0, 1fr); } dl.when dd { margin-bottom: 6px; } }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 6px 8px; margin: 8px 0; }
+.bar button { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: .84rem; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 2px 9px; cursor: pointer; }
+.bar button svg.ic { width: 18px; height: 18px; fill: currentColor; }
+.bar button[aria-pressed="true"] { outline: 2px solid var(--accent); }
+.bar .gap { flex: 1 1 12px; }
+.bar .good { color: var(--ok); } .bar .bad { color: var(--down); } .bar .warnc { color: var(--orange); } .bar .off { color: var(--muted); }
+</style>
+
+<header data-hero>
+  <h1>Notifications, News &amp; Updates</h1>
+  <p>MicroDrop tells you what happened, what needs doing and what is new in one place: the
+  <strong>notifications panel</strong>, opened by the <strong>bell</strong> at the right end of the status bar. You need
+  it when something pops up, when the bell shows a number, or when you want to know what happened while you were away
+  from the bench.</p>
+  <p>This page also covers <strong>Help ▸ Check for Updates…</strong>, which decides which version of MicroDrop you run,
+  and every item in the <strong>status bar</strong> along the bottom of the window. The interactive figures let you try
+  things without a DropBot.</p>
+</header>
+
+<!-- ============================================================ -->
+<section data-part id="walkthrough">
+<h2>Quick walkthrough</h2>
+<p class="intro">Six steps: read the panel, deal with what matters, and make it as loud or as quiet as you like.</p>
+<ol class="steps">
+  <li class="step">
+    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="Schematic: the MicroDrop window with the notifications panel floating at the bottom right, above the status bar">
+      <rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+      <rect x="1" y="1" width="298" height="18" fill="var(--surface-2)"/><text x="8" y="14">File  View  Tools  Help</text>
+      <rect x="1" y="150" width="298" height="19" fill="var(--surface-2)"/><text x="8" y="163" class="m">Free Mode</text>
+      <rect x="176" y="28" width="116" height="116" rx="7" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="2"/>
+      <text x="184" y="44" class="b">Notifications</text><text x="184" y="64">Plugins</text><text x="184" y="84">News</text><text x="184" y="124">Activity</text>
+      <rect x="184" y="90" width="100" height="18" rx="3" fill="var(--surface)" stroke="var(--line)"/>
+      <circle cx="284" cy="160" r="6" fill="var(--accent)"/></svg></figure>
+    <div class="step-text"><h4><span class="step-n">1</span>Start MicroDrop</h4>
+    <p>The panel opens by itself at the bottom right, showing the plugins loading and the news. It never takes the
+    keyboard. Press <kbd>Esc</kbd> to close it, or click anywhere else in the window.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="Schematic: a pop-up card above the bell, and the bell with the number 2">
+      <rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+      <rect x="1" y="142" width="298" height="27" fill="var(--surface-2)"/>
+      <rect x="110" y="70" width="180" height="58" rx="6" fill="var(--surface-2)" stroke="var(--line)"/>
+      <rect x="110" y="70" width="5" height="58" fill="var(--ok)"/>
+      <text x="124" y="90" class="b">Chip inserted</text><text x="124" y="108" class="m">just now</text><text x="276" y="88">×</text>
+      <circle cx="262" cy="156" r="8" fill="var(--accent)"/><rect x="273" y="146" width="18" height="13" rx="6" fill="var(--orange)"/><text x="282" y="156" class="n">2</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">2</span>Watch for a pop-up</h4>
+    <p>Put a chip in a connected DropBot. A small card, a <a href="#toast">toast</a>, slides in above the bell. After
+    6 seconds it drops into the bell, and the bell's number goes up. Nothing is lost.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="Schematic: the panel with Needs attention at the top and Activity below">
+      <rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+      <text x="14" y="24" class="b">Needs attention</text><rect x="112" y="13" width="18" height="14" rx="7" fill="var(--orange)"/><text x="121" y="24" class="n">1</text>
+      <rect x="14" y="34" width="272" height="48" rx="6" fill="var(--surface-2)" stroke="var(--orange)" stroke-width="2"/>
+      <text x="26" y="53" class="b">No calibration saved</text><text x="26" y="72" style="fill:var(--accent)">How to calibrate</text>
+      <text x="14" y="106" class="b">Activity</text>
+      <rect x="14" y="116" width="272" height="42" rx="6" fill="var(--surface-2)" stroke="var(--line)"/>
+      <text x="26" y="135">Chip inserted</text><text x="26" y="150" class="m">3 min ago</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">3</span>Click the bell and read from the top</h4>
+    <p><a href="#needs-attention">Needs attention</a> comes first: it holds only things waiting for you. Below it is
+    <a href="#activity">Activity</a>, the record of everything else.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="Schematic: a card with a button and a help link">
+      <rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+      <rect x="14" y="26" width="272" height="112" rx="6" fill="var(--surface-2)" stroke="var(--line)"/><rect x="14" y="26" width="5" height="112" fill="var(--orange)"/>
+      <text x="30" y="48" class="b">Self test last run 14 days ago</text><text x="30" y="68" class="m">Check the high-voltage output…</text>
+      <rect x="30" y="96" width="96" height="24" rx="4" fill="var(--accent)"/><text x="78" y="112" class="n">Open self tests</text>
+      <text x="142" y="112" style="fill:var(--accent)">What does it check?</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">4</span>Act on a card</h4>
+    <p>The filled button does the job. The link beside it opens the right page of a tutorial. When the job is done the
+    card moves down to Activity with a tick. That is called <a href="#resolved">resolved</a>.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="Schematic: the By kind tab of the settings window, one row per kind with Drawer, Pop-up and Sound">
+      <rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+      <text x="14" y="24" class="b">Notification settings</text>
+      <text x="14" y="52" class="m">Kind</text><text x="130" y="52" class="m">Drawer</text><text x="184" y="52" class="m">Pop-up</text><text x="238" y="52" class="m">Sound</text>
+      <path d="M14 60H286" stroke="var(--line)"/>
+      <text x="14" y="82">Chip inserted</text><text x="142" y="82">✓</text><text x="196" y="82">✓</text><text x="230" y="82">Connected</text>
+      <text x="14" y="106">Captures</text><text x="142" y="106">✓</text><text x="238" y="106">None</text>
+      <rect x="188" y="96" width="13" height="13" rx="2" fill="none" stroke="var(--accent)" stroke-width="2"/></svg></figure>
+    <div class="step-text"><h4><span class="step-n">5</span>Quieten what you do not need</h4>
+    <p>Click <i data-glyph="settings" data-inline data-label="Notification settings"></i> at the top of the panel, then
+    <span class="ui">By kind</span>. Untick <span class="ui">Pop-up</span> or set <span class="ui">Sound</span> to
+    <span class="ui">None</span> for one kind. It takes effect at once. <a href="#kinds-figure">Try it here</a>.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="Schematic: the MicroDrop Updates window with its two choices">
+      <rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+      <text x="14" y="24" class="b">MicroDrop Updates</text><text x="14" y="48">Running  v1.49.0</text>
+      <circle cx="21" cy="72" r="6" fill="none" stroke="var(--accent)" stroke-width="2"/><circle cx="21" cy="72" r="3" fill="var(--accent)"/><text x="34" y="76">Always use the latest version</text>
+      <circle cx="21" cy="94" r="6" fill="none" stroke="var(--muted)"/><text x="34" y="98">Stay on a specific version</text>
+      <text x="14" y="126" class="m">v1.49.0    latest</text><text x="14" y="146" class="m">v1.48.0</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">6</span>Decide about updates</h4>
+    <p>Open <span class="ui">Help ▸ Check for Updates…</span>. Leave it on
+    <span class="ui">Always use the latest version</span>, or choose <span class="ui">Stay on a specific version</span>
+    during a study. See <a href="#updates">Updates</a>.</p></div>
+  </li>
+</ol>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="screen">
+<h2>What you see on screen</h2>
+<p class="intro">The panel floats over the window; it does not push your panes aside.</p>
+<figure class="schematic">
+<svg class="sch" viewBox="0 0 720 430" role="img" aria-label="Labelled schematic of the notifications panel: header with buttons, Needs attention, Plugins, News and Activity sections, and the status bar with the bell below. Numbers match the list that follows.">
+  <rect x="0.5" y="0.5" width="719" height="429" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+  <rect x="1" y="398" width="718" height="31" fill="var(--surface-2)"/>
+  <text x="16" y="418">Ready</text><text x="70" y="418">Step 2.1 · 3/8</text><text x="180" y="418">my_protocol</text><text x="280" y="418">90_pin_array</text>
+  <rect x="300" y="14" width="406" height="376" rx="8" fill="var(--surface-2)" stroke="var(--line)"/>
+  <text x="316" y="38" class="b" style="font-size:14px">Notifications</text><rect x="412" y="26" width="46" height="16" rx="8" fill="var(--accent-soft)"/><text x="420" y="38">3 new</text>
+  <text x="530" y="38" class="m">read  clear  fold  set  close</text>
+  <path d="M300 50H706" stroke="var(--line)"/>
+  <text x="316" y="72" class="b">Needs attention</text><rect x="416" y="60" width="18" height="16" rx="8" fill="var(--orange)"/><text x="425" y="72" class="n">1</text>
+  <rect x="316" y="82" width="374" height="68" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="316" y="82" width="5" height="68" fill="var(--orange)"/>
+  <text x="332" y="101" class="b">Calibration is 12 days old</text><text x="332" y="117" class="m">device viewer · 5 min ago</text><text x="332" y="139" style="fill:var(--accent)">How to calibrate</text><text x="674" y="101">×</text>
+  <text x="316" y="178" class="b">Plugins</text><text x="376" y="178" class="m">31 plugins loaded</text>
+  <path d="M300 188H706" stroke="var(--line)"/>
+  <text x="316" y="208" class="b">News</text><text x="360" y="208" class="m">1 new</text>
+  <rect x="316" y="216" width="374" height="38" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="332" y="239">MicroDrop v1.49.0</text><text x="618" y="239" style="fill:var(--accent)">Read more ›</text>
+  <text x="316" y="280" class="b">Activity</text><text x="376" y="280" class="m">2 new · 9</text>
+  <rect x="316" y="288" width="52" height="17" rx="8" fill="var(--accent-soft)"/><text x="326" y="301">All 9</text><text x="382" y="301">Errors 0</text><text x="446" y="301">Needs action 0</text>
+  <text x="316" y="323" class="m">TODAY</text>
+  <rect x="316" y="330" width="374" height="46" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="316" y="330" width="5" height="46" fill="var(--ok)"/>
+  <text x="332" y="349" class="b">Chip inserted</text><text x="332" y="366" class="m">dropbot status and controls · just now</text>
+  <circle cx="690" cy="413" r="8" fill="var(--accent)"/><rect x="664" y="405" width="18" height="16" rx="8" fill="var(--orange)"/><text x="673" y="417" class="n">1</text>
+  <circle class="n" cx="286" cy="32" r="10"/><text x="286" y="36" class="n">1</text>
+  <circle class="n" cx="286" cy="72" r="10"/><text x="286" y="76" class="n">2</text>
+  <circle class="n" cx="286" cy="112" r="10"/><text x="286" y="116" class="n">3</text>
+  <circle class="n" cx="286" cy="176" r="10"/><text x="286" y="180" class="n">4</text>
+  <circle class="n" cx="286" cy="206" r="10"/><text x="286" y="210" class="n">5</text>
+  <circle class="n" cx="286" cy="278" r="10"/><text x="286" y="282" class="n">6</text>
+  <circle class="n" cx="640" cy="413" r="10"/><text x="640" y="417" class="n">7</text>
+</svg>
+<figcaption>Schematic, not a screenshot. The names and numbers in it are examples.
+<ol class="legend">
+  <li>The <a href="#panel">panel's</a> title, how many cards are new, and its <a href="#icons-panel">buttons</a>.</li>
+  <li><a href="#needs-attention">Needs attention</a>: only there while something is waiting for you.</li>
+  <li>A <a href="#card">card</a>: one notification.</li>
+  <li><a href="#plugins-section">Plugins</a>: what loaded at start-up and what failed.</li>
+  <li><a href="#news">News</a>: newsletters, announcements and release notes.</li>
+  <li><a href="#activity">Activity</a>, with its filters and day headings.</li>
+  <li>The <a href="#bell">bell</a>, always at the right end of the <a href="#status-bar">status bar</a>.</li>
+</ol></figcaption>
+</figure>
+
+<section data-term id="bell" data-where="status bar, far right">
+  <h3>Bell</h3>
+  <p>Opens and closes the panel, and counts what you have not dealt with.</p>
+  <div data-what><p>The number adds two things: every card in <a href="#needs-attention">Needs attention</a>, read or
+  not, and every other card you have not read. A card still showing as a pop-up is not counted until it leaves the
+  screen. Above 99 it says <em>99+</em>. With nothing to count there is no number.</p></div>
+  <div data-read><p>The colour is the most serious thing behind the number. Red: an unread error. Orange: something needs
+  attention. Otherwise it follows the worst unread card, and news comes last. Hover for the words, for example
+  <em>Notifications: 2 need attention · 3 new. Click to show them.</em></p></div>
+  <div data-typical="Why it will not go to zero"><p>Reading a Needs attention card does not remove it from the count. Do
+  the job, or dismiss the card.</p></div>
+</section>
+
+<section data-term id="panel" data-where="bottom right of the main window">
+  <h3>Notifications panel</h3>
+  <p>The floating list of sections. The settings call it the <em>drawer</em> or the <em>notifications panel</em>: they are
+  the same thing.</p>
+  <div data-what><p>Opening it marks the cards as read. A small dot still marks the ones that were new, until you close
+  it. Drag its left edge to make it wider. Click a section's heading to fold it.</p></div>
+  <div data-when><p>Click the bell to open it. Close it with the bell, <kbd>Esc</kbd>, its cross, or a click elsewhere in
+  the window. That click only closes the panel; click again to press what is underneath. The panel MicroDrop opens at
+  start-up is an exception: until you use it, a click outside closes it and also does its normal job.</p></div>
+  <div data-typical="At start-up"><p>It opens by itself. Switch that off under
+  <a href="#set-open-at-start">Open the notifications panel at start-up</a>.</p></div>
+</section>
+
+<section data-term id="needs-attention" data-where="top of the panel">
+  <h3>Needs attention</h3>
+  <p>Cards waiting for you to do something.</p>
+  <div data-what><p>The section shows only while it has a card. A card leaves when you press its button, when the problem
+  goes away by itself, or when you dismiss it.</p></div>
+  <div data-read><p>The number beside the title is how many are waiting. Pressing a card's <em>help</em> link marks it
+  read but keeps it here, because reading about a job does not do it.</p></div>
+</section>
+
+<section data-term id="activity" data-where="bottom of the panel">
+  <h3>Activity</h3>
+  <p>The record of everything else that happened, newest first.</p>
+  <div data-what><p>Cards are grouped under <em>Today</em>, <em>Yesterday</em> and <em>Earlier</em>. When it is empty it
+  says <em>You're all caught up</em>.</p></div>
+  <div data-read><p>The heading shows for example <em>2 new · 9</em>: 2 new out of 9.</p></div>
+  <div data-typical="How far back it goes"><p>The last 300 cards of this session. Closing MicroDrop empties the list. For
+  a lasting record use the log file.</p></div>
+</section>
+
+<section data-term id="filters" data-where="top of Activity">
+  <h3>Filters: All, Errors, Needs action</h3>
+  <p>Three buttons that narrow the Activity list. Each shows how many cards it holds.</p>
+  <div data-what><p><span class="ui">All</span> shows everything. <span class="ui">Errors</span> shows only red cards.
+  <span class="ui">Needs action</span> shows warnings and errors with a button you have not pressed yet.</p></div>
+  <div data-read><p><em>No errors.</em> or <em>Nothing waiting for you.</em> means the filter found nothing. Click
+  <span class="ui">All</span> to see the rest.</p></div>
+  <div data-typical="Do not mix up"><p>The <em>Needs action</em> filter looks only inside Activity. It does not list the
+  cards in the <em>Needs attention</em> section above.</p></div>
+</section>
+
+<section data-term id="plugins-section" data-where="panel, Plugins">
+  <h3>Plugins</h3>
+  <p>Every part of MicroDrop that loads at start-up, and whether it did.</p>
+  <div data-what><p>One row per <em>plugin</em> (a part of the app that loads on its own), with a tick or a cross and
+  <span class="ui">Start-up (s)</span>, the seconds it took. Select a row to read its details below the table.</p></div>
+  <div data-read><p>A crossed-out puzzle piece in red beside the title means at least one plugin failed. What to do is in
+  <em>Plugin Management Tutorial</em>, under <em>When a plugin fails to load</em>. The failure's card has a link to
+  it.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="cards">
+<h2>Cards and pop-ups</h2>
+<p class="intro">Every notification is a card. A new one usually appears twice: first as a pop-up, then in the panel.</p>
+
+<figure data-demo="drawer" id="drawer-figure" data-title="Bell, pop-ups and cards">
+  <div class="btnrow"><span>Make it happen</span>
+    <button type="button" class="btn" data-ev="chip">Insert or remove the chip</button>
+    <button type="button" class="btn" data-ev="photo">Take a photo</button>
+    <button type="button" class="btn" data-ev="log">Log the same warning</button>
+    <button type="button" class="btn" data-ev="plugin">A plugin fails</button>
+    <button type="button" class="btn" data-ev="protocol">Finish a protocol</button>
+  </div>
+  <div class="btnrow"><span>Then</span>
+    <button type="button" class="btn" data-ev="wait">Let 6 seconds pass</button>
+    <button type="button" class="btn" data-ev="calibrate">Calibrate</button>
+    <button type="button" class="btn" data-ev="reset">Start over</button>
+  </div>
+  <div class="stage">
+    <div class="pane">
+      <h4>On screen</h4>
+      <div data-toasts role="group" aria-label="Pop-ups on screen"></div>
+      <button type="button" class="btn bell" data-bell aria-expanded="false"><svg class="ic" aria-hidden="true"><use data-bell-use href="#ic-notifications"/></svg><span data-bell-word>Bell</span> <span class="pill" data-count hidden></span></button>
+      <p class="none" data-tip></p>
+    </div>
+    <div class="pane" data-drawer role="group" aria-label="Notifications panel"></div>
+  </div>
+  <p class="log" data-log aria-live="polite"></p>
+  <figcaption><strong>Try it.</strong> Finish a protocol, let 6 seconds pass, then click the bell. Next, take a photo and
+  let time pass again. Notice that a card with a button stays on screen, that the bell counts a card only once its pop-up
+  is gone, and that the calibration card leaves <em>Needs attention</em> only when you calibrate or dismiss it. Time here
+  moves only when you press the button. The panel copy leaves out Plugins and News, and the messages of the logged
+  warning and the failed plugin are made up.</figcaption>
+</figure>
+
+<section data-term id="card" data-where="in the panel and in pop-ups">
+  <h3>Card</h3>
+  <p>One notification: what happened, when, and what you can do.</p>
+  <div data-what><p>The coloured edge and icon give the <a href="#severity">severity</a>. The title is bold until you read
+  it. The grey line says who sent it and when. Long text is cut to two lines; click <span class="ui">Show more</span> for
+  the rest.</p></div>
+  <div data-read><p>Hover to see the exact time. A small picture appears on photo and video cards; click it to do the same
+  as the card's button. A file name shown as a link opens the folder the file is in.</p></div>
+  <div data-typical="To remove it"><p>Click its cross, <span class="ui">Dismiss</span>. That deletes the card, not the
+  photo, file or problem behind it.</p></div>
+</section>
+
+<section data-term id="severity" data-where="card edge and icon">
+  <h3>Severity</h3>
+  <p>How serious a card is.</p>
+  <div data-read><p><i data-glyph="ICON_INFO" data-inline data-label="Information"></i> information: nothing to do.
+  <i data-glyph="ICON_CHECK_CIRCLE" data-inline data-label="Success"></i> success: something finished well.
+  <i data-glyph="ICON_WARNING" data-inline data-label="Warning"></i> warning: look at it soon.
+  <i data-glyph="ICON_ERROR" data-inline data-label="Error"></i> error: something did not work.</p></div>
+</section>
+
+<section data-term id="toast" data-where="bottom right, above the bell">
+  <h3>Toast (pop-up)</h3>
+  <p>A card that slides in when something new happens.</p>
+  <div data-what><p>At most 3 show at once. The rest go straight to the bell, and a pill says for example <em>+2 more in
+  notifications</em>. Click the pill, or the body of a toast, to open the panel there.</p></div>
+  <div data-read><p>Information and success toasts leave after 6 seconds; a thin line along the bottom counts down. Hold
+  the pointer over any toast to stop the clock for all of them. Warnings, errors and any card with a button stay until
+  you deal with them.</p></div>
+  <div data-typical="Its cross"><p><span class="ui">Hide (it stays in notifications)</span>: the card goes to the bell,
+  still unread.</p></div>
+</section>
+
+<section data-term id="grouping" data-where="the grey line of a card">
+  <h3>Grouping: ×2, ×3…</h3>
+  <p>The same message again does not make a new card.</p>
+  <div data-what><p>The existing card moves to the top, counts up and becomes unread again. Hover to see since when.</p></div>
+  <div data-read><p><em>×12</em> on a warning means it happened 12 times. That matters more than one warning on its
+  own.</p></div>
+  <div data-typical="Cards that change instead"><p>Some cards follow one thing and change their text, for example
+  <em>DropBot connected</em> and <em>DropBot disconnected</em>, the chip, a series of photos, or a plugin being
+  installed. You see the current state, not a history.</p></div>
+</section>
+
+<section data-term id="resolved" data-where="Activity">
+  <h3>Resolved and done cards</h3>
+  <p>A tick shows that a card has been dealt with.</p>
+  <div data-what><p>When you press a card's button, the button is replaced by a tick and its name. When the reason for the
+  card goes away, the card moves to Activity by itself with what fixed it, such as <em>✓ Calibrated</em>.</p></div>
+  <div data-when><p>You do not need to dismiss these. They are the record that the job was done.</p></div>
+</section>
+
+<section data-term id="help-links" data-where="beside or in place of a card's button">
+  <h3>Help links on cards</h3>
+  <p>A link such as <span class="ui">How do I…?</span> that opens a tutorial at the right section.</p>
+  <div data-read><p>Greyed with <em>Help for this is not available yet</em>: the help part of MicroDrop is still loading.
+  Try again in a moment.</p></div>
+  <div data-typical="Cards that have one"><p>The calibration and self-test reminders, a plugin that failed to load, and
+  the records of the <em>DropBot Halted</em> and <em>ERROR: No Power</em> windows.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="icons">
+<h2>Icons</h2>
+<p class="intro">Hover over a button in MicroDrop to see its name.</p>
+<section data-term id="icons-panel" data-where="panel header, sections and cards">
+  <h3>In the panel</h3>
+  <div class="table-wrap">
+  <table class="small icons-table">
+    <thead><tr><th>Icon</th><th>Name</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td class="icons"><i data-glyph="ICON_DONE_ALL"></i></td><td class="lbl">Mark all read</td><td>Clears the unread marks. Needs attention cards still count.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_DELETE_SWEEP"></i></td><td class="lbl">Clear all (keeps Needs attention)</td><td>Removes every Activity card. It does not ask first.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_UNFOLD_LESS"></i> <i data-glyph="ICON_UNFOLD_MORE"></i></td><td class="lbl">Collapse all sections / Expand all sections</td><td>Folds or opens every section at once.</td></tr>
+      <tr><td class="icons"><i data-glyph="settings"></i></td><td class="lbl">Notification settings</td><td>Opens the <a href="#settings">settings window</a>.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_CLOSE"></i></td><td class="lbl">Close (Esc)</td><td>Closes the panel. On a card, the same cross is <em>Dismiss</em>.</td></tr>
+      <tr><td class="icons"><i data-glyph="priority_high"></i></td><td class="lbl">Needs attention</td><td>Marks that section.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_EXTENSION"></i> <i data-glyph="extension_off"></i></td><td class="lbl">Plugins</td><td>The second one, in red, means a plugin failed.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_HISTORY"></i></td><td class="lbl">Activity</td><td>Marks that section.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+<section data-term id="icons-bell" data-where="status bar, far right">
+  <h3>The bell</h3>
+  <div class="table-wrap">
+  <table class="small icons-table">
+    <thead><tr><th>Icon</th><th>State</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="icons"><i data-glyph="ICON_NOTIFICATIONS"></i></td><td class="lbl">Nothing counted</td><td>You have seen everything and nothing is waiting.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_NOTIFICATIONS_ACTIVE"></i></td><td class="lbl">With a number</td><td>Something is new or waiting. It swings when the number goes up.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The other status-bar icons are under <a href="#status-bar">The status bar</a>.</p>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="card-list">
+<h2>Every card MicroDrop posts</h2>
+<p class="intro">What each one means and what to do. <em>N</em> stands for a number and <em>…</em> for a name.</p>
+
+<h3 id="cards-attention">Cards that wait in Needs attention</h3>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>Card</th><th>Why</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr id="card-calibration"><td>No calibration saved<br>Calibration date unknown<br>Calibration is N days old</td><td>Volume and position readings from capacitance need a calibration. Readings drift, so MicroDrop reminds you after 7 days.</td><td>Click <span class="ui">How to calibrate</span>. The card resolves itself as <em>Calibrated</em>.</td></tr>
+    <tr id="card-self-test"><td>Self test has not been run<br>Self test last run N days ago</td><td>No full self test is on record, or the last is more than 10 days old. Self tests check the high-voltage output, the channels and the chip connections.</td><td>Connect the DropBot, then click <span class="ui">Open self tests</span>. The button shows only while it is connected. Only a complete run counts.</td></tr>
+    <tr id="card-second-instance"><td>Another MicroDrop instance is running</td><td>Two copies of MicroDrop are open and both compete for the DropBot.</td><td>Close one of them.</td></tr>
+    <tr id="card-plugin-job-failed"><td>… installation failed<br>… upgrade failed<br>… uninstall failed<br>Plugin update failed</td><td>A plugin could not be changed.</td><td>Read the reason on the card. Check the internet connection, then try again in <span class="ui">Tools ▸ Manage Plugins…</span>.</td></tr>
+    <tr id="card-plugin-access"><td>N plugins locked · Sign in to use.<br>N plugins locked · Signed out of ….</td><td>These plugins come from a private channel that needs a sign-in.</td><td>Open Manage Plugins and sign in to that channel.</td></tr>
+    <tr id="card-plugin-access-end"><td>Access locked. Plugins will stop when the protocol ends.</td><td>Access to a private channel ended during a run.</td><td>Let the run finish, then sign in again.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>The two reminders come in quietly: no pop-up and no sound, only the bell's number.</p>
+
+<h3 id="cards-hardware">DropBot and chip</h3>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>Card</th><th>Why</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr id="card-connected"><td>DropBot connected</td><td>MicroDrop can talk to the DropBot.</td><td>Nothing.</td></tr>
+    <tr id="card-disconnected"><td>DropBot disconnected</td><td>The cable came out or the connection was lost.</td><td>Check the USB cable and the power. The same card changes to <em>connected</em> when it is back.</td></tr>
+    <tr id="card-chip"><td>Chip inserted<br>Chip removed</td><td>The connected DropBot sees a chip, or no longer does.</td><td>If you did not touch the chip, reseat it.</td></tr>
+    <tr id="card-dialogs"><td>DropBot Halted<br>ERROR: No Power<br>and other error and warning windows</td><td>A copy of a window you have already seen, so you can read it again. It arrives without a pop-up or sound.</td><td>Follow <span class="ui">How do I…?</span> if the card has it.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="cards-camera">Camera</h3>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>Card</th><th>Why</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr id="card-photo"><td>Photo captured<br>N photos captured</td><td>A photo was saved. Photos from one run, or taken shortly after each other, share one card. Photos and videos a protocol takes arrive without a pop-up or sound.</td><td><span class="ui">Show</span> opens the latest. <span class="ui">Show folder</span> appears instead when the viewer is not running.</td></tr>
+    <tr id="card-video"><td>Video saved</td><td>A recording was saved. The card gives its name and length.</td><td><span class="ui">Show</span> plays it.</td></tr>
+    <tr id="card-photo-failed"><td>Photo not captured</td><td>The camera gave no picture. The reason is on the card.</td><td>Check that the camera is plugged in and selected, then try again.</td></tr>
+    <tr id="card-alignment"><td>Cards about the camera alignment</td><td>MicroDrop put back, or could not put back, the saved alignment for this camera and device.</td><td>Look at the camera image. If the outlines do not match the chip, align again.</td></tr>
+    <tr id="card-alignment-push"><td>Camera alignment applied on …<br>… kept its camera alignment</td><td>You sent this computer's alignment to a portable DropBot, and it accepted or refused.</td><td>If refused, read <em>Not applied:</em> on the card.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="cards-protocol">Protocols and experiments</h3>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>Card</th><th>Why</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr id="card-protocol-finished"><td>Protocol finished</td><td>A run completed all its steps. A run you stopped, or that failed, does not post this.</td><td>Nothing.</td></tr>
+    <tr id="card-report"><td>Report generated</td><td>The run's report was written. It arrives quietly, because a window has told you already.</td><td><span class="ui">Show</span> opens the report.</td></tr>
+    <tr id="card-prune"><td>Moved N experiment folder(s) to the trash<br>No experiments to prune</td><td>The result of <span class="ui">File ▸ Prune Experiments…</span>, which clears out experiment folders that hold nothing but logs.</td><td>Moved folders can be restored from the Recycle Bin or Trash.</td></tr>
+    <tr id="card-prune-failed"><td>Pruning experiments stopped</td><td>A folder could not be moved.</td><td>Read the reason, close any program using that folder, and try again.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="cards-plugins">Plugins, log and news</h3>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>Card</th><th>Why</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr id="card-load-failed"><td>… failed to load</td><td>One plugin stopped with an error while starting. The rest of MicroDrop runs without it.</td><td>Click <span class="ui">How do I…?</span> on the card.</td></tr>
+    <tr id="card-plugin-job"><td>Installing …, Upgrading …, Uninstalling …<br>… installed, … upgraded, … uninstalled</td><td>One card follows one job from start to end.</td><td>If it says <em>Relaunch MicroDrop to finish</em>, restart when convenient.</td></tr>
+    <tr id="card-plugin-unlocked"><td>N plugins unlocked · N enabled.</td><td>Your sign-in worked.</td><td>Nothing.</td></tr>
+    <tr id="card-log"><td>Any other warning or error</td><td>MicroDrop wrote it to its log. The title is the first line of the message.</td><td>If something is not working, or the card counts up fast (<em>×50</em>), read it and look at the log. Otherwise you can leave it.</td></tr>
+    <tr id="card-news"><td>MicroDrop v… · release notes<br>N new posts from Sci-Bots</td><td>There is <a href="#news">news</a> you have not seen.</td><td>Click it to read, or let it go.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Plugins you install, such as the heater or magnet, can post cards of their own. They are not listed here.</p>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="settings">
+<h2>Notification settings</h2>
+<p class="intro">Open with <i data-glyph="settings" data-inline data-label="Notification settings"></i> in the panel. The
+window has five tabs. Every change counts at once and is remembered.</p>
+
+<section data-term id="set-open-at-start" data-where="Notifications panel tab">
+  <h3>Open the notifications panel at start-up</h3>
+  <p>Whether the panel opens by itself when MicroDrop starts.</p>
+  <div data-when><p>Switch it off if the panel is in your way each morning. The bell still counts.</p></div>
+  <div data-typical><p>On. The environment variable <code>MICRODROP_NOTIFICATIONS_OPEN_AT_START</code>, set to 0 or 1,
+  overrides this box.</p></div>
+</section>
+
+<section data-term id="set-timeout" data-where="Pop-up notifications tab">
+  <h3>Toasts time out automatically</h3>
+  <p>Whether information and success pop-ups leave on their own.</p>
+  <div data-when><p>Switch it off if you often step away and want to see every pop-up when you return.</p></div>
+  <div data-read><p>Off: <em>every pop-up stays until you dismiss it or act on it</em>.</p></div>
+  <div data-typical><p>On.</p></div>
+</section>
+
+<section data-term id="set-seconds" data-where="Pop-up notifications tab">
+  <h3>Seconds on screen</h3>
+  <p>How long those pop-ups stay.</p>
+  <div data-read><p>From 2 to 60 seconds. It does not affect warnings, errors or cards with a button: those stay
+  anyway.</p></div>
+  <div data-typical><p>6 seconds.</p></div>
+</section>
+
+<section data-term id="set-sound" data-where="Sound tab">
+  <h3>Play a sound for new notifications, and Volume</h3>
+  <p>The master switch for all chimes, and how loud they are.</p>
+  <div data-read><p>Volume runs from 0 to 100. Choose a tone beside <span class="ui">Hear a tone</span> and click
+  <span class="ui">Test</span> to check your speakers.</p></div>
+  <div data-typical><p>On, at volume 80.</p></div>
+</section>
+
+<section data-term id="set-last-sound" data-where="Sound tab, the two lines at the bottom">
+  <h3>Last sound and Last skipped</h3>
+  <p>Which chime played last, and which was left out and why. Look here when you expected a sound.</p>
+  <div data-read><p><em>sound off</em> or <em>volume 0</em>: the settings above. <em>category tone none</em>: that kind's
+  Sound is None. <em>rate limit</em>: another chime had just played. <em>state changing again</em>: something kept
+  switching, such as a loose cable. <em>start-up history</em>: it happened while MicroDrop was starting.
+  <em>sent quietly</em>: that card never makes a sound.</p></div>
+  <div data-typical><p><em>none yet</em> until something happens.</p></div>
+</section>
+
+<section data-term id="set-sounds" data-where="Sounds tab">
+  <h3>Designing the chimes</h3>
+  <p>The <span class="ui">Sounds</span> tab changes how the chimes sound. The <span class="ui">Sound</span> tab, one
+  letter shorter, switches them on and off.</p>
+  <div data-what><p>Under <span class="ui">Edit</span> choose <span class="ui">All tones</span> or one tone. Then
+  change:</p>
+  <ul class="uses">
+    <li><strong id="chime-timbre">Timbre</strong>, the instrument: Current, Marimba, Vibraphone, Electric piano, Felt
+    piano, Soft bell or Kalimba.</li>
+    <li><strong id="chime-melody">Melody</strong>, the notes: Classic, Arpeggio, Pentatonic or Doorbell.</li>
+    <li><strong id="chime-pitch">Pitch shift (semitones)</strong>: −12 to 12; 12 is one octave higher.</li>
+    <li><strong id="chime-room">Room echo (%)</strong>: 0 to 200.</li>
+    <li><strong id="chime-ring">Ring length (%)</strong>: 40 to 250; higher rings longer.</li>
+  </ul></div>
+  <div data-when><p>If a chime is hard to hear over the lab, or sounds like another instrument in the room.</p></div>
+  <div data-typical><p>Current, Classic, 0, 100 and 100. <span class="ui">Reset to default</span> brings them back.
+  <span class="ui">Use the base</span> makes one tone follow <em>All tones</em> again.</p></div>
+</section>
+
+<section data-term id="set-by-kind" data-where="By kind tab">
+  <h3>By kind: Drawer, Pop-up, Sound</h3>
+  <p>Three choices for each kind of notification.</p>
+  <div data-what><ul class="uses">
+    <li><strong id="kind-drawer">Drawer</strong>: keep the card in the panel. Off, it is <em>not recorded</em> at all, so
+    it cannot pop up or chime either.</li>
+    <li><strong id="kind-popup">Pop-up</strong>: show a toast. Off, the card goes straight to the panel. It can still
+    chime.</li>
+    <li><strong id="kind-sound">Sound</strong>: None, Soft, Connected, Disconnected, Alert or Completion.</li>
+  </ul></div>
+  <div data-read><p>Type in <span class="ui">Filter kinds…</span> to find one. Kinds marked <em>(always kept)</em> cannot be
+  taken out of the drawer. Errors, and cards for Needs attention, are kept and pop up even when their kind says no. The exceptions are cards
+  MicroDrop always sends quietly: the reminders, and the copies of windows you have already seen.</p></div>
+  <div data-typical="To undo"><p><span class="ui">Reset to defaults</span> restores one group.
+  <span class="ui">Reset all kinds</span> restores them all.</p></div>
+</section>
+
+<figure data-demo="kinds" id="kinds-figure" data-title="Settings by kind">
+  <div class="table-wrap"><table class="kinds">
+    <thead><tr><th>Kind</th><th class="c">Drawer</th><th class="c">Pop-up</th><th>Sound</th><th>Test</th></tr></thead>
+    <tbody data-rows></tbody>
+  </table></div>
+  <div class="controls"><label><input type="checkbox" data-master checked> Play a sound for new notifications</label>
+    <button type="button" class="btn" data-reset>Reset all kinds</button></div>
+  <p class="status" data-out aria-live="polite"></p>
+  <figcaption><strong>Try it.</strong> Click <em>Make one happen</em>, then untick Pop-up and try again, then untick Drawer.
+  Notice that Pop-up off still leaves the sound, that Drawer off leaves nothing, and that an error gets through
+  regardless. No sound plays here; the figure names it. It shows 5 of the kinds, with MicroDrop's own defaults, and
+  assumes the panel is closed.</figcaption>
+</figure>
+
+<h3 id="kinds-table">The kinds and their defaults</h3>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>Group</th><th>Kind</th><th>Pop-up</th><th>Sound</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="3">MicroDrop</td><td>Warnings and errors in the log</td><td>on</td><td>Alert</td></tr>
+    <tr><td>Plugin load failures (always kept)</td><td>on</td><td>Alert</td></tr>
+    <tr><td>Errors and warnings shown in a dialog (always kept)</td><td>off</td><td>None</td></tr>
+    <tr><td rowspan="5">DropBot</td><td>Connected</td><td>on</td><td>Connected</td></tr>
+    <tr><td>Disconnected</td><td>on</td><td>Disconnected</td></tr>
+    <tr><td>Chip inserted</td><td>on</td><td>Connected</td></tr>
+    <tr><td>Chip removed</td><td>on</td><td>Disconnected</td></tr>
+    <tr><td>Maintenance reminders</td><td>on</td><td>Soft</td></tr>
+    <tr><td rowspan="2">Camera</td><td>Alignment</td><td>on</td><td>Soft</td></tr>
+    <tr><td>Captures</td><td>on</td><td>Soft</td></tr>
+    <tr><td rowspan="2">Protocol</td><td>Protocol finished</td><td>on</td><td>Completion</td></tr>
+    <tr><td>Run reports</td><td>off</td><td>None</td></tr>
+    <tr><td>Image Viewer</td><td>Prune Experiments</td><td>on</td><td>None</td></tr>
+    <tr><td>Plugins</td><td>Plugin installs and updates</td><td>on</td><td>Completion</td></tr>
+    <tr><td>News</td><td>New posts</td><td>on</td><td>Soft</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Drawer is on for all of them. The reminders are sent quietly, so their Pop-up and Sound choices make no difference
+today.</p>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="news">
+<h2>News</h2>
+<p class="intro">A section of the panel with posts from Sci-Bots, the makers of the DropBot, and MicroDrop's own release
+notes.</p>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>Heading</th><th>What is in it</th></tr></thead>
+  <tbody>
+    <tr id="news-top"><td>Top stories</td><td>Posts pinned to the top.</td></tr>
+    <tr id="news-announcements"><td>Announcements</td><td>Announcements, products and offers.</td></tr>
+    <tr id="news-releases"><td>Releases</td><td>What changed in 3 recent MicroDrop versions.</td></tr>
+    <tr id="news-newsletters"><td>Sci-Bots Dispense</td><td>The monthly newsletter.</td></tr>
+    <tr id="news-updates"><td>Updates</td><td>Other posts. These are news, not software updates.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>A heading with no posts is not shown.</p>
+
+<section data-term id="news-post" data-where="panel, News">
+  <h3>Reading a post</h3>
+  <p>Each heading shows its newest post. <span class="ui">Show N more</span> lists the others.</p>
+  <div data-what><p>Click a post, or <span class="ui">Show more</span>, to unfold its text.
+  <span class="ui">Read more ›</span> opens the full page in your web browser and needs an internet connection.</p></div>
+  <div data-read><p>A dot marks a post you have not seen. Unlike other cards, seen posts are remembered after you close
+  MicroDrop.</p></div>
+</section>
+
+<section data-term id="news-toasts" data-where="after start-up">
+  <h3>News pop-ups</h3>
+  <p>At most two at each start, and only when there is something new.</p>
+  <div data-what><p>One for the release notes of a new version, and one for other posts. Several posts share one pop-up,
+  for example <em>3 new posts from Sci-Bots</em>.</p></div>
+  <div data-typical="To stop them"><p>In <a href="#set-by-kind">By kind</a>, group <em>News</em>, untick
+  <span class="ui">Pop-up</span> for <span class="ui">New posts</span>. The News section stays.</p></div>
+</section>
+
+<section data-term id="news-fetch" data-where="in the background">
+  <h3>Where the news comes from</h3>
+  <p>Most posts come with MicroDrop, so they show without internet.</p>
+  <div data-what><p>The newsletter list is read from the sci-bots.com website. MicroDrop looks for the new month's issue
+  from the 8th, once a day until it finds it. Without a connection it keeps showing the last list.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="updates">
+<h2>Updates: which version you run</h2>
+<p class="intro"><span class="ui">Help ▸ Check for Updates…</span> opens the <strong>MicroDrop Updates</strong> window. The
+main window waits while it is open.</p>
+
+<figure class="schematic">
+<svg class="sch" viewBox="0 0 720 330" role="img" aria-label="Labelled schematic of the MicroDrop Updates window: running version, check button, two choices, list of versions, changes, and the switch button">
+  <rect x="0.5" y="0.5" width="719" height="329" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+  <text x="40" y="26" class="b" style="font-size:13px">MicroDrop Updates</text>
+  <text x="40" y="56">Running  v1.49.0</text>
+  <rect x="566" y="40" width="130" height="24" rx="4" fill="var(--surface-2)" stroke="var(--line)"/><text x="578" y="56">Check for updates</text>
+  <circle cx="47" cy="84" r="6" fill="none" stroke="var(--accent)" stroke-width="2"/><circle cx="47" cy="84" r="3" fill="var(--accent)"/><text x="60" y="88">Always use the latest version</text>
+  <circle cx="47" cy="106" r="6" fill="none" stroke="var(--muted)"/><text x="60" y="110">Stay on a specific version</text>
+  <rect x="40" y="124" width="300" height="126" fill="var(--surface-2)" stroke="var(--line)"/>
+  <text x="50" y="142" class="m">Version</text><text x="130" y="142" class="m">Date</text>
+  <text x="50" y="164">v1.50.0</text><text x="130" y="164">2026-12-10</text><text x="220" y="164">latest</text>
+  <text x="50" y="186">v1.49.0</text><text x="130" y="186">2026-11-26</text><text x="220" y="186">current</text>
+  <text x="50" y="208">v1.20.0</text><text x="130" y="208">2026-03-02</text><text x="220" y="208" class="m">no update panel</text>
+  <rect x="350" y="124" width="346" height="126" fill="var(--surface-2)" stroke="var(--line)"/><text x="362" y="146">What changed in the selected version</text>
+  <text x="40" y="274" class="m">The environment and pixi-microdrop are updated from the Setup &amp; Launcher, not here.</text>
+  <text x="530" y="292">Switch to v1.50.0 and close</text>
+  <rect x="488" y="300" width="124" height="22" rx="4" fill="var(--accent)"/><text x="550" y="315" class="n">Switch and close</text>
+  <rect x="622" y="300" width="74" height="22" rx="4" fill="var(--surface-2)" stroke="var(--line)"/><text x="644" y="315">Close</text>
+  <circle class="n" cx="20" cy="52" r="10"/><text x="20" y="56" class="n">1</text>
+  <circle class="n" cx="548" cy="52" r="10"/><text x="548" y="56" class="n">2</text>
+  <circle class="n" cx="20" cy="95" r="10"/><text x="20" y="99" class="n">3</text>
+  <circle class="n" cx="20" cy="180" r="10"/><text x="20" y="184" class="n">4</text>
+  <circle class="n" cx="682" cy="140" r="10"/><text x="682" y="144" class="n">5</text>
+  <circle class="n" cx="470" cy="311" r="10"/><text x="470" y="315" class="n">6</text>
+</svg>
+<figcaption>Schematic, not a screenshot. The versions and dates are made up.
+<ol class="legend">
+  <li id="upd-running"><strong>Running</strong>: the version you have now. Quote it when you ask for help.</li>
+  <li id="upd-check"><strong>Check for updates</strong>: looks online for new versions now.</li>
+  <li><strong>The policy</strong>: <a href="#policy-latest">always the latest</a>, or <a href="#policy-stay">stay</a>.</li>
+  <li id="upd-list"><strong>The versions</strong>, marked <em>latest</em> and <em>current</em>. <em>no update panel</em>
+  marks an old version that does not have this window: see <a href="#old-version">Going back to an old version</a>.</li>
+  <li><strong>What changed</strong> in the version you select.</li>
+  <li id="upd-switch"><strong>Switch and close</strong>: moves to the version named on the line above it. It is grey when
+  that line says <em>Up to date</em> or <em>Select a version</em>.</li>
+</ol></figcaption>
+</figure>
+
+<section data-term id="policy-latest" data-where="MicroDrop Updates, first choice">
+  <h3>Always use the latest version</h3>
+  <p>MicroDrop moves to each new release by itself, without asking.</p>
+  <div data-what><p>After each start it quietly downloads the list of releases and any new one. The new version is used
+  <strong>the next time</strong> you start: MicroDrop switches, restarts itself once and opens on it.</p></div>
+  <div data-read><p>So a new release normally arrives over two starts: one downloads it, the next one uses it. It never
+  changes while you are working, and it never goes back to an older version.</p></div>
+  <div data-typical><p>This is the choice MicroDrop starts with.</p></div>
+</section>
+
+<section data-term id="policy-stay" data-where="MicroDrop Updates, second choice">
+  <h3>Stay on a specific version</h3>
+  <p>MicroDrop keeps the version you have until you change it.</p>
+  <div data-what><p>When a release comes out, MicroDrop asks once: <em>MicroDrop v1.50.0 is available.</em>
+  <span class="ui">View…</span> opens this window; <span class="ui">Later</span> closes the question. It does not ask
+  again about the same release.</p></div>
+  <div data-when><p>During a study, when every run should use the same software. It is also the only way to pick an older
+  version: choose it, then click a row in the list.</p></div>
+  <div data-read><p>Your choice is saved the moment you click it, even if you then press
+  <span class="ui">Close</span>.</p></div>
+</section>
+
+<figure data-demo="policy" id="policy-figure" data-title="Update policy: what happens at the next start">
+  <div class="controls">
+    <label>Policy <select data-in="policy"><option value="latest" selected>Always use the latest version</option><option value="stay">Stay on a specific version</option></select></label>
+    <label>This copy of MicroDrop <select data-in="state"><option value="managed" selected>Normal install</option><option value="dev">Development checkout</option><option value="nogit">Not a git checkout</option></select></label>
+  </div>
+  <div class="controls">
+    <label>Newer release v1.50.0 <select data-in="release"><option value="none">Does not exist</option><option value="online" selected>Is out, not downloaded yet</option><option value="local">Already downloaded</option></select></label>
+    <label><input type="checkbox" data-in="net" checked> Internet connection</label>
+    <label><input type="checkbox" data-in="skip"> MICRODROP_SKIP_GIT_UPDATE is set</label>
+  </div>
+  <dl class="when" aria-live="polite">
+    <dt>You start MicroDrop now</dt><dd data-now></dd>
+    <dt>Shortly after it opens</dt><dd data-after></dd>
+    <dt>The next start</dt><dd data-next></dd>
+  </dl>
+  <figcaption><strong>Try it.</strong> You run v1.49.0. Leave the first settings and read the three lines, then change the
+  policy, then choose <em>Development checkout</em>. Notice that a new release is used one start after it is downloaded, and
+  that <em>Stay</em> only asks. The version numbers are made up. The figure assumes nothing goes wrong, and that you answer
+  <em>Later</em>.</figcaption>
+</figure>
+
+<section data-term id="switch-version" data-where="MicroDrop Updates, Switch and close">
+  <h3>Switching by hand</h3>
+  <p>Moves to a version now instead of waiting for the next starts.</p>
+  <div data-what><p>MicroDrop asks <em>Switch MicroDrop to v1.50.0? MicroDrop closes once it is done.</em> Then it says
+  <em>Version switched</em> and closes. Start it again yourself.</p></div>
+  <div data-when><p>Between experiments. Save your protocol first.</p></div>
+  <div data-read><p>If your backend (the part that drives the hardware) runs separately, the question reminds you to
+  restart that too, so both run the same version.</p></div>
+</section>
+
+<section data-term id="old-version" data-where="rows marked no update panel">
+  <h3>Going back to an old version</h3>
+  <p>Versions marked <em>no update panel</em> are older than this window, so they cannot bring you back.</p>
+  <div data-what><p>MicroDrop warns you and shows the commands to return. <strong>Copy them before you
+  switch.</strong> The Setup &amp; Launcher can also bring you back.</p></div>
+  <div data-read><p>Some old versions update themselves at every start. For those MicroDrop offers
+  <span class="ui">Set it and switch</span>, which sets <code>MICRODROP_SKIP_GIT_UPDATE</code> on your account so the
+  old version stays. <span class="ui">Switch without it</span> means it moves away again at its next start.</p></div>
+</section>
+
+<section data-term id="skip-variable" data-where="MicroDrop Updates, when it is set">
+  <h3>MICRODROP_SKIP_GIT_UPDATE</h3>
+  <p>A setting outside MicroDrop, on your computer account, that switches automatic updates off.</p>
+  <div data-read><p>The window then says <em>Automatic updates are off because MICRODROP_SKIP_GIT_UPDATE is set.</em> While
+  it is set, the policy has no effect at start-up and MicroDrop does not look for new releases.</p></div>
+  <div data-typical="To undo"><p>Click <span class="ui">Remove</span> beside that line.</p></div>
+</section>
+
+<section data-term id="development-checkout" data-where="MicroDrop Updates, grey line">
+  <h3>Development checkout</h3>
+  <p>A copy of MicroDrop that someone has changed or is working on.</p>
+  <div data-what><p>MicroDrop runs from a folder of source files managed by <em>git</em>, a tool that tracks versions.
+  Switching version replaces those files, which could destroy or mix up someone's work. So MicroDrop leaves such a copy
+  alone: it does not check, ask or switch.</p></div>
+  <div data-read><p>The window says <em>This is a development checkout (…): versions can be browsed, not switched.</em> The
+  reason is in the brackets. <em>local changes</em>: a program file was edited. <em>branch …</em>: it follows another line
+  of work. <em>git operation in progress</em>: git is part-way through something. <em>detached at a commit that is not on
+  main</em>: it sits on unreleased work.</p></div>
+  <div data-typical="If you did not expect it"><p>Ask whoever set up the computer before changing anything. Extra files you
+  put in the folder do not cause this; edited program files do.</p></div>
+</section>
+
+<section data-term id="not-updated" data-where="MicroDrop Updates, bottom line">
+  <h3>What this window does not update</h3>
+  <p>It changes only MicroDrop's own program files.</p>
+  <div data-what><ul class="uses">
+    <li><strong>The environment</strong>, the set of software packages MicroDrop runs on, and
+    <strong>pixi-microdrop</strong>, the folder that holds them: use the Setup &amp; Launcher.</li>
+    <li><strong>Plugins you installed</strong>, such as the heater: use <span class="ui">Tools ▸ Manage
+    Plugins…</span>.</li>
+    <li><strong>MicroDrop on another computer</strong>, such as a separate backend: update it there.</li>
+  </ul></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="status-bar">
+<h2>The status bar</h2>
+<p class="intro">The strip along the bottom of the window. The left says what you are working on; the right says how the
+equipment and the app are doing.</p>
+
+<figure data-demo="statusbar" id="status-bar-figure" data-title="Status bar explorer">
+  <div class="controls">
+    <label>DropBot <select data-in="bot"><option value="off">Disconnected</option><option value="nochip">Connected, no chip</option><option value="chip" selected>Connected, chip in</option><option value="halt">Halted</option></select></label>
+    <label>Protocol <select data-in="proto"><option value="saved" selected>Saved</option><option value="unsaved">Unsaved changes</option><option value="missing">Uses electrodes this device lacks</option></select></label>
+    <label>Doing <select data-in="run"><option value="free">Nothing selected</option><option value="step" selected>A step is selected</option><option value="run">Protocol running</option></select></label>
+    <label>Plugins <select data-in="plug"><option value="loading">Loading</option><option value="ok" selected>All loaded</option><option value="fail">One failed</option></select></label>
+  </div>
+  <div class="bar" role="group" aria-label="Copy of the status bar; press an item to read about it" data-bar></div>
+  <p class="status" data-info aria-live="polite"></p>
+  <figcaption><strong>Try it.</strong> Press an item to read what it is, then change the situation above. Notice that colour
+  carries the news: green is fine, orange wants a look, red stops you. Names and numbers are examples; the readiness item
+  here looks only at the protocol and device, while the real one runs more checks.</figcaption>
+</figure>
+
+<h3 id="sb-left">Left side: your work</h3>
+<div class="table-wrap">
+<table class="small icons-table">
+  <thead><tr><th>Icon</th><th>Item</th><th>What it says and does</th></tr></thead>
+  <tbody>
+    <tr id="sb-ready"><td class="icons"><i data-glyph="ICON_CHECK_CIRCLE"></i></td><td class="lbl">Readiness</td><td><em>Ready</em>: the protocol can run. An orange number counts things to look at. A red number counts problems that stop a run. Click it for the list. During a run it shows the progress, and a thin line fills along the top of the bar.</td></tr>
+    <tr id="sb-step"><td class="icons"><i data-glyph="ICON_CHEVRON_LEFT"></i> <i data-glyph="ICON_CHEVRON_RIGHT"></i> <i data-glyph="ICON_BLOCK"></i></td><td class="lbl">Previous step, Next step, Deselect: back to free mode</td><td>Between the arrows is where you are. <em>Step 2.1 · 3/8</em>: step 2.1, the third of 8. <em>Free Mode</em>: no step is selected, so your clicks on the device are not stored in the protocol. During a run: <em>Running</em>, <em>Paused</em> or <em>Preview</em> and the step.</td></tr>
+    <tr id="sb-protocol"><td class="icons"><i data-glyph="ICON_DESCRIPTION"></i></td><td class="lbl">Protocol</td><td>The protocol's name. Green: saved. Orange: unsaved changes. Red: it uses electrodes the loaded device does not have. Click for <span class="ui">Load…</span>, <span class="ui">Save</span>, <span class="ui">Save as…</span> and <span class="ui">Edit in protocol tree</span>.</td></tr>
+    <tr id="sb-device"><td class="icons"><i data-glyph="ICON_DEVELOPER_BOARD"></i></td><td class="lbl">Device</td><td>The chip layout that is loaded, or <em>No device</em>. Click for <span class="ui">Change device…</span>, <span class="ui">Save device</span> and <span class="ui">Save device as…</span>.</td></tr>
+    <tr id="sb-message"><td class="icons">Text</td><td class="lbl">Message</td><td>Short messages from the tool you are using. Often empty.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="sb-right">Right side: equipment and app</h3>
+<div class="table-wrap">
+<table class="small icons-table">
+  <thead><tr><th>Icon</th><th>Item</th><th>What it says and does</th></tr></thead>
+  <tbody>
+    <tr id="sb-help"><td class="icons"><i data-glyph="ICON_HELP"></i></td><td class="lbl">Help mode: touch any control to read what it does</td><td>Only in touch mode, for touchscreens.</td></tr>
+    <tr id="sb-battery"><td class="icons">%</td><td class="lbl">Battery</td><td>On the portable rig: the charge left. Click for details. Switched on or off in Manage Plugins.</td></tr>
+    <tr id="sb-recording"><td class="icons"><i data-glyph="album"></i></td><td class="lbl">Recording in progress...</td><td>Pulses red while the camera records.</td></tr>
+    <tr id="sb-join"><td class="icons"><i data-glyph="ICON_CAST_CONNECTED"></i></td><td class="lbl">Remote join</td><td>For a portable DropBot and a computer joined to it. The tooltip says who is connected, or that the link is being restored. Click for details.</td></tr>
+    <tr id="sb-copying"><td class="icons"><i data-glyph="ICON_SYNC"></i></td><td class="lbl">Copying captures from …</td><td>While joined to a portable: photos and videos are being copied to this computer. The tooltip counts the files left.</td></tr>
+    <tr id="sb-dropbot"><td class="icons"><i data-glyph="ICON_DROP_EC"></i></td><td class="lbl">Device status</td><td>Grey: disconnected. Orange: connected, no chip. Green: connected with a chip. Red: halted because of a fault.</td></tr>
+    <tr id="sb-realtime"><td class="icons"><i data-glyph="live_tv"></i> <i data-glyph="live_tv" data-on></i></td><td class="lbl">Realtime mode</td><td>Green: on. <strong>High voltage is then on, and lit electrodes are live.</strong> Click to switch. Locked during a run.</td></tr>
+    <tr id="sb-plugins"><td class="icons"><i data-glyph="ICON_EXTENSION"></i> <i data-glyph="ICON_CHECK"></i> <i data-glyph="ICON_CLOSE"></i></td><td class="lbl">Plugins: … Click for details.</td><td>Pulses while plugins load, then a green tick, or a red cross if any failed. Click to open the <a href="#plugins-section">Plugins</a> section.</td></tr>
+    <tr id="sb-autosave"><td class="icons"><i data-glyph="ICON_SAVE_CLOCK"></i> <i data-glyph="ICON_SAVE_CLOCK" data-on></i></td><td class="lbl">AutoSave</td><td>Green: protocol changes are saved by themselves. Grey: off. Click to switch. A new protocol must be saved once before AutoSave can start.</td></tr>
+    <tr id="sb-bell"><td class="icons"><i data-glyph="ICON_NOTIFICATIONS"></i></td><td class="lbl">Notifications</td><td>The <a href="#bell">bell</a>. Always last.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Plugins you install add icons of their own on the right, so yours may show more than this. Hover to see what one is.</p>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="what-happens">
+<h2>What happens when you…</h2>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>You…</th><th>What happens</th></tr></thead>
+  <tbody>
+    <tr id="wh-ignore"><td>ignore a pop-up</td><td>Information and success cards leave after 6 seconds and wait in the bell, unread. The others stay on screen.</td></tr>
+    <tr id="wh-open"><td>open the panel</td><td>Pop-ups go away and cards count as read. The bell keeps counting Needs attention.</td></tr>
+    <tr id="wh-new-open"><td>leave the panel open while something happens</td><td>The new card appears in the panel. It does not pop up as well, but it still chimes.</td></tr>
+    <tr id="wh-dismiss"><td>dismiss a Needs attention card</td><td>The card goes. The job is still not done.</td></tr>
+    <tr id="wh-clear"><td>click Clear all</td><td>Activity empties for good. Needs attention, News and Plugins stay.</td></tr>
+    <tr id="wh-drawer-off"><td>switch Drawer off for a kind</td><td>You are no longer told about it anywhere, unless it is an error or needs attention.</td></tr>
+    <tr id="wh-close"><td>close MicroDrop</td><td>The cards are gone. Your settings, and which news you have seen, are kept.</td></tr>
+    <tr id="wh-latest"><td>choose Always use the latest version</td><td>The version may change between two starts, without a question.</td></tr>
+    <tr id="wh-stay"><td>choose Stay on a specific version</td><td>The version stays. You are asked once about each new release.</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="troubleshooting">
+<h2>Troubleshooting</h2>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>What you see</th><th>Why</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr id="ts-count"><td>The bell's number does not go away</td><td>A Needs attention card counts until it is dealt with.</td><td>Open the panel and look at the top section.</td></tr>
+    <tr id="ts-no-popup"><td>Nothing pops up</td><td>The panel is open, Pop-up is off for that kind, or the card is always sent quietly.</td><td>Close the panel. Check <a href="#set-by-kind">By kind</a>.</td></tr>
+    <tr id="ts-no-sound"><td>No sound</td><td>Sound is off, the volume is 0, or that kind's sound is None.</td><td>Read <a href="#set-last-sound">Last skipped</a> on the Sound tab, then click <span class="ui">Test</span>.</td></tr>
+    <tr id="ts-missing"><td>An event is not in the panel</td><td>Drawer is off for its kind, it was cleared, it is older than the last 300, or it happened before you restarted.</td><td>Check By kind. Look in the log file for older events.</td></tr>
+    <tr id="ts-open-path"><td>Could not open …</td><td>The file or folder behind a card was moved or deleted.</td><td>Look for it in the experiment folder.</td></tr>
+    <tr id="ts-plugin"><td>… failed to load</td><td>A plugin stopped with an error at start-up.</td><td>Click <span class="ui">How do I…?</span> on the card.</td></tr>
+    <tr id="ts-offline"><td>Could not check for updates. If this computer is offline, check the internet connection and try again.</td><td>The list of releases could not be downloaded.</td><td>Connect to the internet and click <span class="ui">Check for updates</span> again. You can keep working.</td></tr>
+    <tr id="ts-dev"><td>This is a development checkout (…): versions can be browsed, not switched.</td><td>This copy has changes, or is not on a release.</td><td>See <a href="#development-checkout">Development checkout</a>.</td></tr>
+    <tr id="ts-nogit"><td>Versions cannot be listed (…).<br>unknown (not a git checkout)</td><td>MicroDrop was installed without git, or git cannot be used.</td><td>Reinstall or update with the Setup &amp; Launcher.</td></tr>
+    <tr id="ts-skip"><td>Automatic updates are off because MICRODROP_SKIP_GIT_UPDATE is set.</td><td>Someone switched them off for this account.</td><td>Click <span class="ui">Remove</span> if you want them back.</td></tr>
+    <tr id="ts-switch-failed"><td>Could not switch to ….</td><td>Git refused, for example because another program had the files open. The details are in the message.</td><td>You are still on the old version. Close other copies of MicroDrop and try again.</td></tr>
+    <tr id="ts-restart"><td>Restart MicroDrop: … did not close and is still running the previous version</td><td>The files changed, but the old version is still in memory.</td><td>Close MicroDrop and start it again now, before you do anything else.</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="caveats">
+<h2>Caveats</h2>
+<div class="callout warn">
+  <ul class="uses">
+    <li><strong>The panel is not a lab record.</strong> It holds this session only, and at most 300 cards.</li>
+    <li><strong>A quiet panel is not a safety check.</strong> Look at the status bar for high voltage and faults, not at the
+    bell.</li>
+    <li><strong>Protocol finished means finished.</strong> A run that was stopped or failed does not post that card, so do
+    not wait for the chime alone.</li>
+    <li><strong>The latest version comes without asking.</strong> If every run in a study must use the same software,
+    choose <em>Stay on a specific version</em> before you begin.</li>
+    <li><strong>Staying still allows other changes.</strong> The environment and your plugins are updated separately.</li>
+  </ul>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="glossary">
+<h2>Glossary</h2>
+<dl class="glossary">
+  <dt id="g-backend">Backend</dt><dd>The part of MicroDrop that drives the hardware. It can run on another computer.</dd>
+  <dt id="g-calibration">Calibration</dt><dd>A measurement that lets MicroDrop turn capacitance readings into volume and position.</dd>
+  <dt id="g-card">Card</dt><dd>One notification in the panel.</dd>
+  <dt id="g-checkout">Checkout</dt><dd>The folder of MicroDrop's program files, at one version.</dd>
+  <dt id="g-chime">Chime</dt><dd>The sound a new notification makes.</dd>
+  <dt id="g-drawer">Drawer</dt><dd>Another name for the notifications panel.</dd>
+  <dt id="g-environment">Environment</dt><dd>The software packages MicroDrop runs on.</dd>
+  <dt id="g-kind">Kind</dt><dd>A type of notification, such as <em>Chip inserted</em>, with its own settings.</dd>
+  <dt id="g-log">Log</dt><dd>MicroDrop's written record of what it did, kept in a file.</dd>
+  <dt id="g-plugin">Plugin</dt><dd>A part of MicroDrop that loads on its own. Some are built in; others you install.</dd>
+  <dt id="g-release">Release</dt><dd>A published version of MicroDrop, such as v1.49.0.</dd>
+  <dt id="g-toast">Toast</dt><dd>A notification that pops up above the bell for a short time.</dd>
+</dl>
+</section>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><use href="#ic-notifications"/><use href="#ic-notifications_active"/><use href="#ic-play_circle"/><use href="#ic-cancel"/></svg>
+
+<script>
+Tutorial.demo("drawer", function (figure, T) {
+  var toastBox = figure.querySelector("[data-toasts]");
+  var drawer = figure.querySelector("[data-drawer]");
+  var bell = figure.querySelector("[data-bell]");
+  var bellUse = figure.querySelector("[data-bell-use]");
+  var bellWord = figure.querySelector("[data-bell-word]");
+  var count = figure.querySelector("[data-count]");
+  var tip = figure.querySelector("[data-tip]");
+  var log = figure.querySelector("[data-log]");
+  var RANK = { info: 0, success: 1, warning: 2, error: 3 };
+  var LIMIT = 3;
+  var cards, toasts, overflow, open, chipIn, photos;
+
+  function say(text) { log.textContent = text; }
+
+  function find(key) {
+    return cards.filter(function (c) { return c.key === key; })[0];
+  }
+
+  function sticky(c) {
+    return c.severity === "warning" || c.severity === "error" || c.attention || (c.action && !c.done);
+  }
+
+  /* A new or repeated card: it lands in the open panel, or pops up. */
+  function post(data) {
+    var c = find(data.key);
+
+    if (c) {
+      cards.splice(cards.indexOf(c), 1);
+      c.count = data.thread ? 1 : c.count + 1;
+      c.done = "";
+    } else {
+      c = { count: 1, done: "" };
+    }
+
+    Object.keys(data).forEach(function (k) { c[k] = data[k]; });
+    c.unread = !open;
+    c.fresh = true;
+    cards.unshift(c);
+
+    if (open || toasts.indexOf(c) >= 0) { return c; }
+
+    if (toasts.length < LIMIT) { toasts.push(c); }
+    else if (overflow.indexOf(c) < 0) { overflow.push(c); }
+
+    return c;
+  }
+
+  function drop(list, c) {
+    var i = list.indexOf(c);
+    if (i >= 0) { list.splice(i, 1); }
+  }
+
+  function button(text, label, act) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn";
+    b.textContent = text;
+    b.setAttribute("aria-label", label);
+    b.addEventListener("click", function () { act(); draw(); bell.focus(); });
+    return b;
+  }
+
+  function cardNode(c, isToast) {
+    var node = document.createElement("div");
+    var title = document.createElement("div");
+    var meta = document.createElement("div");
+    var row = document.createElement("div");
+
+    node.className = "card " + c.severity + (c.unread || c.attention ? " unread" : "");
+    title.className = "t";
+    title.textContent = c.title + (c.fresh && !isToast ? "  •" : "");
+    meta.className = "meta";
+    meta.textContent = c.source + " · just now" + (c.count > 1 ? " · ×" + c.count : "");
+    row.className = "btnrow";
+    node.appendChild(title);
+    node.appendChild(meta);
+
+    if (c.detail) {
+      var detail = document.createElement("div");
+      detail.textContent = c.detail;
+      node.appendChild(detail);
+    }
+
+    if (c.done) {
+      var done = document.createElement("div");
+      done.className = "done";
+      done.textContent = "✓ " + c.done;
+      node.appendChild(done);
+    } else if (c.action) {
+      row.appendChild(button(c.action, c.action + ": " + c.title, function () {
+        c.done = c.action;
+        c.unread = false;
+        drop(toasts, c);
+        say("The button did its job. The card stays in Activity with a tick.");
+      }));
+    }
+
+    if (c.help && !c.done) {
+      row.appendChild(button(c.help, c.help + " " + c.title, function () {
+        c.unread = false;
+        drop(toasts, c);
+        say(c.attention
+          ? "A tutorial would open. The card stays in Needs attention: reading about it does not do it."
+          : "A tutorial would open at the right section. The card counts as read.");
+      }));
+    }
+
+    row.appendChild(button(isToast ? "Hide" : "Dismiss", (isToast ? "Hide " : "Dismiss ") + c.title, function () {
+      if (isToast) {
+        drop(toasts, c);
+        say("Hidden, not deleted: it is now in the bell, still unread.");
+      } else {
+        drop(cards, c);
+        say("The card is deleted. Whatever caused it is not changed.");
+      }
+    }));
+    node.appendChild(row);
+    return node;
+  }
+
+  function note(parent, text) {
+    var p = document.createElement("p");
+    p.className = "none";
+    p.textContent = text;
+    parent.appendChild(p);
+  }
+
+  function heading(parent, tag, text) {
+    var h = document.createElement(tag);
+    h.textContent = text;
+    parent.appendChild(h);
+  }
+
+  function drawBell() {
+    var attention = cards.filter(function (c) { return c.attention; });
+    var fresh = cards.filter(function (c) { return !c.attention && c.unread && toasts.indexOf(c) < 0; });
+    var total = attention.length + fresh.length;
+    var worst = fresh.reduce(function (a, c) { return RANK[c.severity] > RANK[a] ? c.severity : a; }, "info");
+    var color = worst === "error" ? "error" : attention.length ? "attention" : worst;
+    var words = [];
+
+    if (attention.length) { words.push(attention.length + (attention.length === 1 ? " needs" : " need") + " attention"); }
+    if (fresh.length) { words.push(fresh.length + " new"); }
+
+    count.hidden = !total;
+    count.textContent = total;
+    count.className = "pill " + color;
+    bellUse.setAttribute("href", total ? "#ic-notifications_active" : "#ic-notifications");
+    bellWord.textContent = open ? "Close the panel" : "Open the panel";
+    bell.setAttribute("aria-expanded", String(open));
+    tip.textContent = "Notifications: " + (words.join(" · ") || "nothing new") + ". Click to show them.";
+  }
+
+  function draw() {
+    T.clear(toastBox);
+    T.clear(drawer);
+
+    if (overflow.length && !open) { note(toastBox, "+" + overflow.length + " more in notifications"); }
+    if (!toasts.length) { note(toastBox, open ? "No pop-ups while the panel is open." : "No pop-ups."); }
+    toasts.forEach(function (c) { toastBox.appendChild(cardNode(c, true)); });
+
+    heading(drawer, "h4", "Notifications");
+
+    if (!open) {
+      note(drawer, "The panel is closed. Click the bell.");
+    } else {
+      var attention = cards.filter(function (c) { return c.attention; });
+      var rest = cards.filter(function (c) { return !c.attention; });
+
+      if (attention.length) {
+        heading(drawer, "h5", "Needs attention (" + attention.length + ")");
+        attention.forEach(function (c) { drawer.appendChild(cardNode(c, false)); });
+      }
+      heading(drawer, "h5", "Activity" + (rest.length ? " (" + rest.length + ")" : ""));
+      if (!rest.length) { note(drawer, "You're all caught up"); }
+      rest.forEach(function (c) { drawer.appendChild(cardNode(c, false)); });
+    }
+    drawBell();
+  }
+
+  function where(text) {
+    return open ? "The panel is open, so the card lands there and nothing pops up." : text;
+  }
+
+  var EVENTS = {
+    chip: function () {
+      chipIn = !chipIn;
+      post({ key: "chip", thread: true, title: chipIn ? "Chip inserted" : "Chip removed",
+        severity: chipIn ? "success" : "warning", source: "Dropbot status and controls" });
+      say(where(chipIn ? "A success card: it will leave by itself."
+        : "The same card changed its text. It is a warning now, so it stays until you deal with it."));
+    },
+    photo: function () {
+      photos += 1;
+      post({ key: "photo", thread: true, title: photos === 1 ? "Photo captured" : photos + " photos captured",
+        severity: "success", source: "Device viewer", action: "Show" });
+      say(where("The card has a button, so its pop-up stays until you use it or hide it."));
+    },
+    log: function () {
+      var c = post({ key: "log", title: "Example warning from the log", severity: "warning", source: "Example" });
+      say(where(c.count > 1 ? "The same warning again: one card, now ×" + c.count + "." : "A warning stays on screen. Log it again."));
+    },
+    plugin: function () {
+      post({ key: "plugin", title: "Example Plugin failed to load", severity: "error", source: "Plugin loader",
+        detail: "ModuleNotFoundError: No module named 'example'", help: "How do I…?" });
+      say(where("An error stays on screen. Hide it and watch the bell turn red."));
+    },
+    protocol: function () {
+      post({ key: "protocol", title: "Protocol finished", severity: "success", source: "Pluggable protocol tree" });
+      say(where("A success card. Let 6 seconds pass."));
+    },
+    wait: function () {
+      var leaving = toasts.filter(function (c) { return !sticky(c); });
+      leaving.forEach(function (c) { drop(toasts, c); });
+      say(leaving.length ? leaving.length + " pop-up(s) dropped into the bell, unread."
+        : toasts.length ? "Nothing left: warnings, errors and cards with a button stay." : "No pop-ups to time out.");
+    },
+    calibrate: function () {
+      var c = find("calibration");
+      if (!c || !c.attention) { say("There is no calibration card waiting."); return; }
+      c.attention = false;
+      c.unread = false;
+      c.done = "Calibrated";
+      say("The reason is gone, so the card resolved itself and moved to Activity.");
+    },
+    reset: start
+  };
+
+  function start() {
+    cards = [{ key: "calibration", count: 1, done: "", title: "No calibration saved", severity: "warning",
+      source: "Device viewer", detail: "Calibrate before quantitative runs.", attention: true, unread: true,
+      help: "How to calibrate" }];
+    toasts = [];
+    overflow = [];
+    open = false;
+    chipIn = false;
+    photos = 0;
+    say("MicroDrop has started. The bell shows 1: a reminder came in quietly, without a pop-up.");
+  }
+
+  figure.querySelectorAll("[data-ev]").forEach(function (b) {
+    b.addEventListener("click", function () { EVENTS[b.getAttribute("data-ev")](); draw(); });
+  });
+
+  bell.addEventListener("click", function () {
+    open = !open;
+
+    if (open) {
+      toasts = [];
+      overflow = [];
+      cards.forEach(function (c) { c.fresh = c.unread; c.unread = false; });
+      say("Opening the panel marks the cards read. A dot (•) shows which were new.");
+    } else {
+      cards.forEach(function (c) { c.fresh = false; });
+      say("Closed. The bell now counts only what still needs attention.");
+    }
+    draw();
+  });
+
+  start();
+  draw();
+});
+
+Tutorial.demo("kinds", function (figure, T) {
+  var TONES = ["None", "Soft", "Connected", "Disconnected", "Alert", "Completion"];
+  var KINDS = [
+    { name: "Chip inserted", card: "Chip inserted", popup: true, tone: "Connected" },
+    { name: "Captures", card: "Photo captured", popup: true, tone: "Soft" },
+    { name: "Protocol finished", card: "Protocol finished", popup: true, tone: "Completion" },
+    { name: "Warnings and errors in the log", card: "A warning from the log", popup: true, tone: "Alert" },
+    { name: "Plugin load failures (always kept)", card: "… failed to load", popup: true, tone: "Alert", error: true }
+  ];
+  var body = figure.querySelector("[data-rows]");
+  var master = figure.querySelector("[data-master]");
+  var out = figure.querySelector("[data-out]");
+  var state;
+
+  function box(checked, disabled, label, act) {
+    var td = document.createElement("td");
+    var input = document.createElement("input");
+    td.className = "c";
+    input.type = "checkbox";
+    input.checked = checked;
+    input.disabled = disabled;
+    input.setAttribute("aria-label", label);
+    input.addEventListener("change", function () { act(input.checked, input); });
+    td.appendChild(input);
+    return td;
+  }
+
+  function test(kind, s) {
+    var parts = [];
+
+    if (!s.drawer) {
+      out.textContent = kind.card + ": nothing happens. It is not recorded, does not pop up and makes no sound.";
+      return;
+    }
+    if (s.popup) { parts.push("pops up as a toast"); }
+    else if (kind.error) { parts.push("pops up anyway, because it is an error"); }
+    else { parts.push("goes straight to the panel, no pop-up"); }
+
+    if (!master.checked) { parts.push("no sound (all sounds are off)"); }
+    else if (s.tone === "None") { parts.push("no sound"); }
+    else { parts.push("plays the " + s.tone + " tone"); }
+
+    parts.push("the bell will count it until you read it");
+    out.textContent = kind.card + ": " + parts.join("; ") + ".";
+  }
+
+  function draw() {
+    T.clear(body);
+    KINDS.forEach(function (kind, i) {
+      var s = state[i];
+      var tr = document.createElement("tr");
+      var name = document.createElement("td");
+      var toneCell = document.createElement("td");
+      var testCell = document.createElement("td");
+      var select = document.createElement("select");
+      var go = document.createElement("button");
+      var popup;
+
+      name.textContent = kind.name;
+      tr.appendChild(name);
+      tr.appendChild(box(s.drawer, !!kind.error, kind.name + ": Drawer", function (on) {
+        s.drawer = on;
+        popup.querySelector("input").disabled = !on;
+        select.disabled = !on;
+        select.value = on ? s.tone : "None";
+        test(kind, s);
+      }));
+      popup = box(s.popup, !s.drawer, kind.name + ": Pop-up", function (on) { s.popup = on; test(kind, s); });
+      tr.appendChild(popup);
+
+      TONES.forEach(function (tone) {
+        var o = document.createElement("option");
+        o.value = tone;
+        o.textContent = tone;
+        select.appendChild(o);
+      });
+      select.value = s.drawer ? s.tone : "None";
+      select.disabled = !s.drawer;
+      select.setAttribute("aria-label", kind.name + ": Sound");
+      select.addEventListener("change", function () { s.tone = select.value; test(kind, s); });
+      toneCell.appendChild(select);
+      tr.appendChild(toneCell);
+
+      go.type = "button";
+      go.className = "btn";
+      go.textContent = "Make one happen";
+      go.setAttribute("aria-label", "Make one happen: " + kind.name);
+      go.addEventListener("click", function () { test(kind, s); });
+      testCell.appendChild(go);
+      tr.appendChild(testCell);
+      body.appendChild(tr);
+    });
+  }
+
+  function reset() {
+    state = KINDS.map(function (k) { return { drawer: true, popup: k.popup, tone: k.tone }; });
+    draw();
+  }
+
+  master.addEventListener("change", function () {
+    out.textContent = master.checked ? "Sounds are on again, each kind with its own tone." : "All sounds are off. Pop-ups and cards are not affected.";
+  });
+  figure.querySelector("[data-reset]").addEventListener("click", function () {
+    reset();
+    out.textContent = "Every kind is back to its default.";
+  });
+  reset();
+  test(KINDS[0], state[0]);
+});
+
+Tutorial.demo("policy", function (figure, T) {
+  var inputs = {};
+  var now = figure.querySelector("[data-now]");
+  var after = figure.querySelector("[data-after]");
+  var next = figure.querySelector("[data-next]");
+  var OLD = "v1.49.0", NEW = "v1.50.0";
+
+  figure.querySelectorAll("[data-in]").forEach(function (el) {
+    inputs[el.getAttribute("data-in")] = el;
+    el.addEventListener("change", update);
+  });
+
+  function show(a, b, c) { now.textContent = a; after.textContent = b; next.textContent = c; }
+
+  function update() {
+    var latest = inputs.policy.value === "latest";
+    var state = inputs.state.value;
+    var release = inputs.release.value;
+    var net = inputs.net.checked;
+    var stays = "It starts on " + OLD + ".";
+
+    if (state === "dev") {
+      show(stays, "Nothing. MicroDrop does not check, because someone may be working on this copy.",
+        "Still " + OLD + ". The policy has no effect on a development checkout.");
+      return;
+    }
+    if (state === "nogit") {
+      show("It starts on the version that was installed.", "Nothing. Without git MicroDrop cannot list or switch versions.",
+        "The same version. Use the Setup & Launcher to update.");
+      return;
+    }
+    if (inputs.skip.checked) {
+      show(stays, "Nothing. The variable switches the check off.", "Still " + OLD + ", until you click Remove in the Updates window.");
+      return;
+    }
+    if (release === "local" && latest) {
+      show("MicroDrop switches to " + NEW + ", restarts itself once and opens on it.",
+        net ? "It checks again and finds nothing newer." : "It cannot check without internet. Nothing is shown.",
+        "It starts on " + NEW + ".");
+      return;
+    }
+
+    var known = release === "local" || (release === "online" && net);
+
+    if (!known) {
+      show(stays, net ? "It checks and finds nothing newer." : "It cannot check without internet. Nothing is shown.",
+        "Still " + OLD + (release === "online" ? ". It checks again after every start." : "."));
+      return;
+    }
+    if (latest) {
+      show(stays, "It downloads " + NEW + " in the background. Only the log says so.",
+        "MicroDrop switches to " + NEW + ", restarts itself once and opens on it.");
+      return;
+    }
+    show(stays, "It asks once: “MicroDrop " + NEW + " is available.” with View… and Later.",
+      "Still " + OLD + ". It does not ask about " + NEW + " again. Switch in Help ▸ Check for Updates… when you want to.");
+  }
+
+  update();
+});
+
+Tutorial.demo("statusbar", function (figure, T) {
+  var bar = figure.querySelector("[data-bar]");
+  var info = figure.querySelector("[data-info]");
+  var inputs = {};
+  var chosen = "ready";
+
+  figure.querySelectorAll("[data-in]").forEach(function (el) {
+    inputs[el.getAttribute("data-in")] = el;
+    el.addEventListener("change", draw);
+  });
+
+  function items() {
+    var bot = inputs.bot.value, proto = inputs.proto.value, run = inputs.run.value, plug = inputs.plug.value;
+    var running = run === "run";
+    var missing = proto === "missing";
+    var on = running && (bot === "chip" || bot === "nochip");
+    var BOT = {
+      off: ["off", "Grey: MicroDrop cannot find the DropBot. Check the cable and the power."],
+      nochip: ["warnc", "Orange: connected, but no chip is detected. Insert or reseat the chip."],
+      chip: ["good", "Green: connected, with a chip in place."],
+      halt: ["bad", "Red: the DropBot stopped itself because of a fault. Read the window it raised, or its card in the panel."]
+    };
+    var PLUG = {
+      loading: ["extension", "off", "Plugins are still loading. The icon pulses; some panes and menus are not there yet."],
+      ok: ["check", "good", "Every plugin loaded. Click for the list."],
+      fail: ["close", "bad", "A plugin failed to load, and the rest runs without it. Click for the error."]
+    };
+
+    return [
+      { id: "ready", icon: running ? "play_circle" : missing ? "cancel" : "check_circle",
+        text: running ? "Step 2.1" : missing ? "1" : "Ready", cls: running ? "" : missing ? "bad" : "good", label: "Readiness",
+        info: running ? "A protocol is running. This shows its progress; a thin line fills along the top of the bar."
+          : missing ? "Red: 1 problem stops the run. Click it in MicroDrop to see which check failed." : "Green: nothing stops this protocol from running." },
+      { id: "step", text: running ? "Running · Step 2.1" : run === "step" ? "‹ Step 2.1 · 3/8 ›" : "Free Mode", label: "Step",
+        info: running ? "The step being run. The arrows come back when you pause." : run === "step"
+          ? "Step 2.1 is selected, the third of 8. What you click on the device is stored in it."
+          : "No step is selected. What you click on the device is not stored in the protocol." },
+      { id: "protocol", icon: "description", text: "my_protocol", cls: missing ? "bad" : proto === "unsaved" ? "warnc" : "good", label: "Protocol",
+        info: missing ? "Red: the protocol uses electrodes that the loaded device does not have. Load the matching device or protocol."
+          : proto === "unsaved" ? "Orange: changes are not saved yet. Click for Save." : "Green: everything is saved." },
+      { id: "device", icon: "developer_board", text: "90_pin_array", cls: "good", label: "Device", info: "The chip layout that is loaded. Click to change or save it." },
+      { gap: true },
+      { id: "bot", icon: "drop_ec", cls: BOT[bot][0], label: "Device status", info: BOT[bot][1] },
+      { id: "realtime", icon: "live_tv", cls: on ? "good" : "off", label: "Realtime mode",
+        info: on ? "Green: Realtime is on, so high voltage is on and lit electrodes are live. It is locked while the protocol runs."
+          : bot === "off" ? "Greyed out: there is no DropBot to switch on." : "Grey: Realtime is off. Clicking it switches the high voltage on." },
+      { id: "plugins", icon: PLUG[plug][0], cls: PLUG[plug][1], label: "Plugins", info: PLUG[plug][2] },
+      { id: "autosave", icon: "save_clock", cls: "good", label: "AutoSave", info: "Green: AutoSave is on. Click to switch it off." },
+      { id: "bell", icon: plug === "fail" ? "notifications_active" : "notifications", cls: plug === "fail" ? "bad" : "", label: "Notifications",
+        info: plug === "fail" ? "Red: an error you have not read. Click to read it." : "Nothing new. Click to open the panel." }
+    ];
+  }
+
+  function icon(name) {
+    var svg = T.el("svg", { "class": "ic", "aria-hidden": "true" });
+    svg.appendChild(T.el("use", { href: "#ic-" + name }));
+    return svg;
+  }
+
+  function draw() {
+    var focused = bar.contains(document.activeElement);
+
+    T.clear(bar);
+    items().forEach(function (item) {
+      if (item.gap) {
+        var gap = document.createElement("span");
+        gap.className = "gap";
+        bar.appendChild(gap);
+        return;
+      }
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = item.cls || "";
+      b.setAttribute("aria-label", item.label + (item.text ? ": " + item.text : ""));
+      b.setAttribute("aria-pressed", String(item.id === chosen));
+      if (item.icon) { b.appendChild(icon(item.icon)); }
+      if (item.text) { b.appendChild(document.createTextNode(item.text)); }
+      b.addEventListener("click", function () { chosen = item.id; b.focus(); draw(); });
+      bar.appendChild(b);
+      if (item.id === chosen) {
+        info.textContent = item.label + ". " + item.info;
+        if (focused) { b.focus(); }
+      }
+    });
+  }
+
+  draw();
+});
+</script>

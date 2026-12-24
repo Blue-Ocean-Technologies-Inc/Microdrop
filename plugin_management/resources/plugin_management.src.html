@@ -333,6 +333,77 @@ and start it again yourself.</p></div>
 </section>
 
 <!-- ============================================================ -->
+<section data-part id="load-failures">
+<h2>When a plugin fails to load</h2>
+<p class="intro">A notification such as <em>Heater failed to load</em> means one plugin stopped with an error while it
+was starting. MicroDrop takes that plugin out again and carries on with the others.</p>
+
+<h3 id="load-failures-meaning">What it means</h3>
+<ul class="uses">
+  <li><strong>The plugin's panes, protocol columns, menu items and icons are missing.</strong> Everything else works.
+  If its pane has a place in the window, it says <em>… could not be loaded:</em> with the reason.</li>
+  <li><strong>A backend plugin that failed does not drive its board.</strong> Do not count on that hardware until the
+  plugin loads.</li>
+  <li><strong>Plugins in a group stand or fall together.</strong> If one part of a
+  <a href="#term-group">plugin group</a> fails, the whole group stays off.</li>
+  <li><strong>Protocols can lose values.</strong> A protocol that uses the missing plugin's columns warns when you open
+  it. Answer <span class="ui">Cancel</span> and get the plugin back first
+  (see <a href="#columns">Protocol columns and saved protocols</a>).</li>
+</ul>
+<p>A few plugins are essential, such as the main window and the status bar. If one of those fails, MicroDrop does not
+start at all, so you never see this notification for them.</p>
+
+<h3 id="load-failures-where">Where the error is</h3>
+<ol class="howto">
+  <li><strong>The status-bar icon.</strong> It is a puzzle piece <i data-glyph="ICON_EXTENSION" data-inline></i> that
+  pulses while plugins load, a green tick <i data-glyph="ICON_CHECK" data-inline></i> when all loaded, and a red cross
+  <i data-glyph="ICON_CLOSE" data-inline></i> when any failed. Its tooltip counts them, for example <em>Plugins: 31
+  plugins loaded, 1 failed. Click for details.</em></li>
+  <li><strong>The Plugins list.</strong> Click that icon. The notifications panel opens on its
+  <span class="ui">Plugins</span> section: one row per plugin, with its state and <span class="ui">Start-up (s)</span>,
+  the seconds it took. The first failed plugin is already selected, and the error is printed under the table. You can
+  select that text and copy it.</li>
+  <li><strong>The notification.</strong> <em>… failed to load</em> shows the last line of the error. Click
+  <span class="ui">Show more</span> for all of it.</li>
+</ol>
+<p>The error is a <em>traceback</em>: the list of program steps that led to the problem. You only need its
+<strong>last line</strong>, which names the kind of error and the reason.</p>
+
+<h3 id="load-failures-causes">Common causes</h3>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>The last line starts with</th><th>What it usually means</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td><code>ModuleNotFoundError</code></td><td>A software package the plugin needs is not installed. This can
+    happen when MicroDrop or the plugin is newer than its <a href="#term-package">environment</a>.</td><td>For an
+    installed plugin: upgrade it, or uninstall it and install it again. For a part of MicroDrop itself: update
+    pixi-microdrop from the Setup &amp; Launcher, then start MicroDrop again.</td></tr>
+    <tr><td><code>ImportError</code></td><td>The package is there, but not the version the plugin was written for.</td>
+    <td>Upgrade the plugin, or pick another <a href="#term-version">version</a> of it.</td></tr>
+    <tr><td>Any other error</td><td>The plugin ran into a problem of its own while starting.</td><td>Retry once (below).
+    If it fails again, copy the whole error and send it to whoever makes the plugin.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="load-failures-retry">Try again, or switch it off</h3>
+<ul class="uses">
+  <li><strong>Try again without restarting.</strong> For a plugin listed in
+  <span class="ui">Tools ▸ Manage Plugins…</span>, on the <span class="ui">Available Groups</span> tab: its box is still
+  ticked, because that is your saved choice. Leave it ticked and click <span class="ui">Apply</span>. MicroDrop tries
+  every ticked group that is not loaded.</li>
+  <li><strong>Try again by restarting.</strong> Parts of MicroDrop that are not in that list load only at start-up.
+  Close MicroDrop and start it again.</li>
+  <li><strong>Switch it off.</strong> Untick the group and click <span class="ui">Apply</span>. MicroDrop then leaves it
+  alone at every start, and the notification stops coming back.</li>
+  <li><strong>Go back a version.</strong> If it began after an upgrade, pick the earlier version on the
+  <span class="ui">Installed Packages</span> tab.</li>
+</ul>
+<div class="callout"><p>The old notification stays in the panel after a successful retry. Trust the
+<span class="ui">Plugins</span> list: a green tick there means the plugin is running.</p></div>
+</section>
+
+<!-- ============================================================ -->
 <section data-part id="part-terms">
 <h2>Terms</h2>
 <p class="intro">The words the windows and messages use.</p>
@@ -345,8 +416,8 @@ and start it again yourself.</p></div>
   <em>Heater backend (board driver)</em>. The name usually lists what the group adds.</p></div>
   <div data-when><p>Switch a group off when you do not have that hardware on the bench, or to tidy the window; switch
   it on when you need it.</p></div>
-  <div data-read><p>Ticked = loaded now. A box that is clear again after <span class="ui">Apply</span> means the group
-  could not be loaded; the log says why.</p></div>
+  <div data-read><p>Ticked = switched on. A ticked group whose panes and columns are missing could not be loaded: see
+  <a href="#load-failures">When a plugin fails to load</a>.</p></div>
   <div data-typical><p>Groups of a newly installed plugin start on.</p></div>
 </section>
 
@@ -356,7 +427,8 @@ and start it again yourself.</p></div>
   <div data-what><p>The tick box. <span class="ui">Apply</span> loads or unloads the groups you changed and saves each
   choice in MicroDrop's settings file, so it survives a restart, even a crash.</p></div>
   <div data-when><p>Every time you want a plugin's panes and columns, or want them gone.</p></div>
-  <div data-read><p>The box shows the live state when the window opens. Ticks you have not applied yet do nothing.</p></div>
+  <div data-read><p>The box shows your saved choice when the window opens, also for a group that then
+  <a href="#load-failures">failed to load</a>. Ticks you have not applied yet do nothing.</p></div>
   <div data-typical><p>A group you never touched uses its plugin's default: on for the heater, magnet and fluorescence
   groups. <span class="ui">Battery status icon (portable rig)</span> is on by default only on the portable rig's
   Raspberry Pi.</p></div>

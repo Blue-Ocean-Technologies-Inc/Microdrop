@@ -18,11 +18,23 @@ posted too. Load records change on the GUI thread only.
 # Enthought library imports.
 from traits.api import HasTraits, Instance, observe
 
+# Microdrop package imports.
+from plugin_management.consts import (
+    LOAD_FAILURES_TUTORIAL_ANCHOR,
+    PLUGIN_MANAGEMENT_TUTORIAL_ID,
+)
+
 # Microdrop utils imports.
 from microdrop_utils.plugin_load_status import LOAD_FAILED, PluginLoadStatus
 
 # Local imports.
-from ..consts import CATEGORY_ID_PLUGIN_LOAD_FAILED, CATEGORY_PLUGINS, SEVERITY_ERROR
+from ..consts import (
+    CATEGORY_ID_PLUGIN_LOAD_FAILED,
+    CATEGORY_PLUGINS,
+    SEVERITY_ERROR,
+    HelpAction,
+    help_target,
+)
 from ..models.notification_center import NotificationCenter
 
 #: Who the failure notifications come from.
@@ -73,6 +85,11 @@ class PluginLoadFailureNotifier(HasTraits):
             category_id=CATEGORY_ID_PLUGIN_LOAD_FAILED,
             source=LOAD_FAILURE_SOURCE,
             key=_key(record),
+            secondary_action=HelpAction(
+                target=help_target(
+                    PLUGIN_MANAGEMENT_TUTORIAL_ID, LOAD_FAILURES_TUTORIAL_ANCHOR
+                )
+            ),
         )
 
 
