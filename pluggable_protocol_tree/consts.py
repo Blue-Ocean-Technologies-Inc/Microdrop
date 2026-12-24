@@ -15,10 +15,11 @@ defined here, ACTOR_TOPIC_DICT aggregating the listener-->topic map."""
 
 # Standard library imports.
 import os
+import time
 from pathlib import Path
 
 # Third-party imports.
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # Microdrop package imports.
 from device_viewer.consts import (
@@ -108,6 +109,23 @@ DEFAULT_LOGS_SETTLING_SECONDS = 3.0
 # Slider bounds for those preference fields.
 SETTLING_TIME_MIN_S = 0.5
 SETTLING_TIME_MAX_S = 15.0
+
+# When the Message column shows a step's or a group's message: the
+# ProtocolPreferences values, worded as the Settings dialog lists them.
+MESSAGE_BEFORE_STEP = "Before the step"
+MESSAGE_AFTER_STEP = "After the step"
+MESSAGE_BEFORE_GROUP = "Before the group"
+MESSAGE_AFTER_GROUP = "After the group"
+
+# protocol_metadata keys of the protocol's own operator messages, shown once
+# per run: before its first step and after it finishes.
+PROTOCOL_START_MESSAGE_KEY = "protocol_start_message"
+PROTOCOL_END_MESSAGE_KEY = "protocol_end_message"
+
+# protocol_metadata keys of the timing preference in force when the protocol
+# got its first step message and its first group message.
+STEP_MESSAGE_TIMING_KEY = "step_message_timing"
+GROUP_MESSAGE_TIMING_KEY = "group_message_timing"
 
 # Quiet period after the last protocol edit before AutoSave writes the file
 # (#966): long enough to batch a burst of edits into one write.
@@ -317,9 +335,12 @@ MIRRORED_EXECUTOR_EVENTS = (
     "protocol_aborted",
     "protocol_error",
     "protocol_wait_started",
+    "protocol_wait_elapsed",
     "protocol_wait_finished",
     "ack_wait_started",
     "ack_wait_finished",
+    "operator_wait_started",
+    "operator_wait_finished",
     "step_started",
     "step_finished",
     "step_repetition",
@@ -328,6 +349,31 @@ MIRRORED_EXECUTOR_EVENTS = (
     "phase_extended",
     "dyn_phase_started",
     "dyn_idle_entered",
+)
+
+# Every GUI running a protocol -> anyone: the PUBLISHED_RUN_EVENTS of its
+# runs, whether or not a laptop is joined (PROTOCOL_TREE_RUN_STATE serves the
+# join mirror only).
+PROTOCOL_TREE_RUN_EVENT = "ui/protocol_tree/run_event"
+
+# Executor events published on PROTOCOL_TREE_RUN_EVENT (ExecutorSignals trait
+# names). The per-phase and ack-wait ones are left out: several come with each
+# phase, from the executor's worker.
+PUBLISHED_RUN_EVENTS = (
+    "protocol_wait_started",
+    "protocol_wait_finished",
+    "protocol_started",
+    "protocol_paused",
+    "protocol_resumed",
+    "operator_wait_started",
+    "operator_wait_finished",
+    "step_repetition",
+    "step_started",
+    "step_finished",
+    "protocol_repetition_finished",
+    "protocol_finished",
+    "protocol_aborted",
+    "protocol_error",
 )
 
 
@@ -341,7 +387,7 @@ class ProtocolTreeMirrorMessage(BaseModel):
     # protocol only while that computer holds its input lock.
     host: str = ""
 
-    # SHA-256 of the protocol's rows (the save format without its metadata):
+    # SHA-256 of the protocol's rows and messages (``snapshot_protocol``):
     # a tree already showing that revision applies nothing.
     revision: str
 
@@ -418,6 +464,52 @@ class ProtocolTreeRunRefusedMessage(BaseModel):
     reason: str
 
 
+class ProtocolStepRepetition(BaseModel):
+    """One repeating group or step around the current step."""
+
+    name: str
+
+    # 1-based.
+    index: int
+    total: int
+
+
+class ProtocolRunRepetition(BaseModel):
+    """Which repetitions a run is in."""
+
+    # The current step's repeating ancestors and itself, outermost first.
+    steps: list[ProtocolStepRepetition] = []
+
+    # Whole-protocol repetitions; the total is None until the first completes.
+    protocol_completed: int = 0
+    protocol_total: int | None = None
+
+
+class ProtocolRunEventMessage(BaseModel):
+    """Payload for PROTOCOL_TREE_RUN_EVENT."""
+
+    # The ExecutorSignals event (one of PUBLISHED_RUN_EVENTS).
+    event: str
+
+    # The executor's id of the run.
+    run_id: str
+
+    # Uuids of the step last started and of the groups holding it, outermost
+    # first; empty before the first step. step_repetition comes just before
+    # its step_started, so it still names the previous step.
+    step_id: str = ""
+    group_ids: list[str] = []
+
+    repetition: ProtocolRunRepetition
+
+    # What the operator is being asked, oldest first; empty while the run
+    # waits for no answer.
+    operator_prompts: list[str] = []
+
+    # Unix time (s) of the event.
+    timestamp: float = Field(default_factory=time.time)
+
+
 protocol_tree_mirror_publisher = ValidatedTopicPublisher(
     topic=PROTOCOL_TREE_MIRROR, validator_class=ProtocolTreeMirrorMessage
 )
@@ -433,6 +525,9 @@ protocol_tree_run_state_publisher = ValidatedTopicPublisher(
 )
 protocol_tree_run_refused_publisher = ValidatedTopicPublisher(
     topic=PROTOCOL_TREE_RUN_REFUSED, validator_class=ProtocolTreeRunRefusedMessage
+)
+protocol_tree_run_event_publisher = ValidatedTopicPublisher(
+    topic=PROTOCOL_TREE_RUN_EVENT, validator_class=ProtocolRunEventMessage
 )
 
 
@@ -530,6 +625,12 @@ NOTIFICATION_CATEGORY_SPECS = [
 #: preferences.
 PROTOCOL_REPO_DIR_KEY = "microdrop.protocol_repo.dir"
 
+#: When this instrument's runs show step and group messages (its message timing
+#: preferences), as ``{STEP_MESSAGE_TIMING_KEY: ..., GROUP_MESSAGE_TIMING_KEY:
+#: ...}``: a joined laptop's runs follow these, not the laptop's own.
+MESSAGE_TIMINGS_KEY = "microdrop.protocol.message_timings"
+
 APP_GLOBALS_KEYS = [
     PROTOCOL_REPO_DIR_KEY,
+    MESSAGE_TIMINGS_KEY,
 ]

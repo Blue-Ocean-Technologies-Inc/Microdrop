@@ -31,12 +31,17 @@ from microdrop_utils.mcp_contract import (
     TIER_READONLY,
     TOOL_DEFINITION_ATTRIBUTE,
     CallCancelled,
+    ICallControl,
     ImageToolResult,
+    IToolBus,
+    IToolContext,
+    IToolPaths,
     NoArgs,
     StructuredToolResult,
     ToolArgs,
     ToolDefinition,
     collect_tool_definitions,
+    image_tool_result,
     mcp_tool,
     tier_allows,
 )
@@ -108,6 +113,71 @@ def test_result_wrappers_hold_their_fields():
     )
     assert ImageToolResult({}, "", "image/jpeg").mime_type == "image/jpeg"
     assert structured.data == {"rows": []}
+
+
+def test_image_tool_result_extracts_inline_image_data_from_metadata():
+    metadata = {"w": 2, "data_base64": "AAAA", "mime_type": "image/png"}
+
+    result = image_tool_result(metadata)
+
+    assert result == ImageToolResult(metadata, "AAAA")
+    assert result.metadata is metadata
+    assert metadata == {"w": 2, "mime_type": "image/png"}
+
+
+def test_image_tool_result_extracts_separate_image_data():
+    image = {"data_base64": "AAAA", "mime_type": "image/jpeg"}
+    metadata = {"w": 2, "preview": image}
+
+    result = image_tool_result(metadata, image)
+
+    assert result == ImageToolResult(metadata, "AAAA", "image/jpeg")
+    assert result.metadata is metadata
+    assert metadata == {"w": 2, "preview": {"mime_type": "image/jpeg"}}
+    assert image == {"mime_type": "image/jpeg"}
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        {"w": 2, "data_base64": "AAAA"},
+        {"w": 2, "mime_type": "image/png"},
+    ],
+)
+def test_image_tool_result_leaves_a_malformed_image_unchanged(image):
+    original = dict(image)
+
+    with pytest.raises(KeyError):
+        image_tool_result(image)
+
+    assert image == original
+
+
+@pytest.mark.parametrize(
+    "name, interface",
+    [("call_control", ICallControl), ("bus", IToolBus), ("paths", IToolPaths)],
+)
+def test_tool_context_reaches_each_responsibility(name, interface):
+    assert IToolContext.class_traits()[name].trait_type.klass is interface
+
+
+@pytest.mark.parametrize(
+    "interface, names",
+    [
+        (
+            IToolBus,
+            ("read_global", "get_disabled_channels", "publish", "request_and_wait"),
+        ),
+        (IToolPaths, ("confine_path",)),
+    ],
+)
+def test_tool_operations_live_on_their_interface(interface, names):
+    for name in names:
+        assert callable(getattr(interface, name))
+
+
+def test_direct_protocol_publish_is_a_bus_setting():
+    assert "use_direct_protocol_publish" in IToolBus.class_trait_names()
 
 
 def test_mcp_tool_builds_and_tags_a_definition():

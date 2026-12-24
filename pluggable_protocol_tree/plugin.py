@@ -82,6 +82,9 @@ from pluggable_protocol_tree.models._compound_adapters import _expand_compound
 from pluggable_protocol_tree.services.repo_dir_publishing import RepoDirPublishing
 from user_help_plugin.consts import TUTORIAL_ORDER_PROTOCOLS, TUTORIALS, TutorialEntry
 
+# Microdrop utils imports.
+from microdrop_utils.mcp_contract import MCP_TOOLS, collect_tool_definitions
+
 # Local imports.
 from .consts import (
     PROTOCOL_FILES_TUTORIAL_HTML_PATH,
@@ -169,6 +172,20 @@ class PluggableProtocolTreePlugin(RepoDirPublishing, Plugin):
         "ProtocolMirrorController"
     )
 
+    #: Starts, controls and follows runs for other code; built with the
+    #: mirror at plugin start and attached by the dock pane.
+    run_service = Instance(
+        "pluggable_protocol_tree.services.protocol_run_service.ProtocolRunService"
+    )
+
+    #: Protocol run tools, served by the MCP plugin where it is loaded.
+    mcp_tools = List(contributes_to=MCP_TOOLS)
+
+    def _mcp_tools_default(self):
+        from pluggable_protocol_tree.mcp import run_tools
+
+        return collect_tool_definitions(run_tools)
+
     def _preferences_panes_default(self):
         from pluggable_protocol_tree.services.preferences import (
             ProtocolPreferencesPane,
@@ -232,6 +249,7 @@ class PluggableProtocolTreePlugin(RepoDirPublishing, Plugin):
             manager=manager,
             sync=self.sync,
             protocol_mirror=self.protocol_mirror,
+            run_service=self.run_service,
             quick_actions=quick_actions,
             *args,
             **kwargs,
@@ -256,6 +274,9 @@ class PluggableProtocolTreePlugin(RepoDirPublishing, Plugin):
         from pluggable_protocol_tree.services.protocol_mirror_controller import (
             ProtocolMirrorController,
         )
+        from pluggable_protocol_tree.services.protocol_run_service import (
+            ProtocolRunService,
+        )
 
         self.sync = DeviceViewerSyncController(
             row_manager=RowManager(columns=self._assemble_columns())
@@ -263,6 +284,7 @@ class PluggableProtocolTreePlugin(RepoDirPublishing, Plugin):
 
         self.protocol_mirror = ProtocolMirrorController(manager=self.sync.row_manager)
         self.protocol_mirror.declare_listener()
+        self.run_service = ProtocolRunService(mirror=self.protocol_mirror)
 
     def _assemble_columns(self):
         builtins = [

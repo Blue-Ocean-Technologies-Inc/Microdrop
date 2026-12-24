@@ -27,6 +27,7 @@ from traits.api import (
     Bool,
     Dict,
     Directory,
+    Enum,
     Float,
     HasTraits,
     Instance,
@@ -60,11 +61,18 @@ from ..consts import (
     ACK_WAIT_FOREVER,
     DEFAULT_LOGS_SETTLING_SECONDS,
     DEFAULT_REALTIME_SETTLING_SECONDS,
+    GROUP_MESSAGE_TIMING_KEY,
+    MESSAGE_AFTER_GROUP,
+    MESSAGE_AFTER_STEP,
+    MESSAGE_BEFORE_GROUP,
+    MESSAGE_BEFORE_STEP,
+    MESSAGE_TIMINGS_KEY,
     PROTOCOL_REPO_DIR_KEY,
     PROTOCOL_TREE_PREFERENCES_PANE_ID,
     PROTOCOL_TREE_PREFERENCES_TAB_ID,
     SETTLING_TIME_MAX_S,
     SETTLING_TIME_MIN_S,
+    STEP_MESSAGE_TIMING_KEY,
 )
 
 # Logger import.
@@ -106,6 +114,12 @@ class ProtocolPreferences(PreferencesHelper):
 
     prompt_to_restore_realtime_mode = Bool(True)
     keep_realtime_mode_after_protocol = Bool(True)
+
+    #: When the Message column shows a step's message.
+    step_message_timing = Enum(MESSAGE_BEFORE_STEP, MESSAGE_AFTER_STEP)
+
+    #: When it shows a group's: once around all of the group's repetitions.
+    group_message_timing = Enum(MESSAGE_BEFORE_GROUP, MESSAGE_AFTER_GROUP)
 
     #: Hide the pre-flight check's unused-column warnings (columns whose
     #: protocol start/end actions a run skips because none of its steps
@@ -257,6 +271,13 @@ class ProtocolPreferences(PreferencesHelper):
         if default_column_names != self.protocol_tree_column_names:
             self.protocol_tree_column_names = default_column_names
 
+    def message_timings(self):
+        """The two message timings by their protocol metadata key."""
+        return {
+            STEP_MESSAGE_TIMING_KEY: self.step_message_timing,
+            GROUP_MESSAGE_TIMING_KEY: self.group_message_timing,
+        }
+
     def reset_ack_times(self):
         """Set every column's ack wait back to its provider's default."""
         self.protocol_tree_ack_times = dict(self.protocol_tree_default_ack_times)
@@ -297,6 +318,38 @@ class ProtocolRepoDirPublisher(HasTraits):
 
     @observe("preferences:PROTOCOL_REPO_DIR")
     def _publish_changed_repo_dir(self, event):
+        self.publish()
+
+
+class MessageTimingsPublisher(HasTraits):
+    """Keep this instrument's message timings published in app globals under
+    ``MESSAGE_TIMINGS_KEY``, as ``ProtocolRepoDirPublisher`` does its folder:
+    a joined laptop's pre-flight check judges the runs it starts by them."""
+
+    #: The preferences whose timings are published.
+    preferences = Instance(ProtocolPreferences)
+
+    #: The app-globals mapping written to; a plain dict stands in where
+    #: there is no Redis.
+    app_globals = Union(Instance(RedisHashDictProxy), Instance(dict))
+
+    def _app_globals_default(self):
+        return get_microdrop_redis_globals_manager()
+
+    def publish(self):
+        """Write the message timings to app globals."""
+        if skip_app_globals_write_when_joined("the message timings"):
+            return
+
+        try:
+            self.app_globals[MESSAGE_TIMINGS_KEY] = self.preferences.message_timings()
+        except Exception as error:
+            logger.warning(
+                f"Could not publish the message timings (Redis unreachable?): {error}"
+            )
+
+    @observe("preferences:[step_message_timing, group_message_timing]")
+    def _publish_changed_timings(self, event):
         self.publish()
 
 
@@ -377,6 +430,14 @@ class ProtocolPreferencesPane(PreferencesPane):
         group_style_sheet=preferences_group_style_sheet,
     )
 
+    message_settings_grid = create_grid_group(
+        items=["step_message_timing", "group_message_timing"],
+        label_text=["Show a step's message", "Show a group's message"],
+        group_label="Message Column",
+        group_show_border=True,
+        group_style_sheet=preferences_group_style_sheet,
+    )
+
     dialog_settings = Group(
         Item("suppress_unused_column_hooks_information"),
         Item("preflight_enabled", label="Pre-flight check before runs"),
@@ -390,6 +451,8 @@ class ProtocolPreferencesPane(PreferencesPane):
         general_protocol_settings_grid,
         Item("_"),
         realtime_mode_settings_grid,
+        Item("_"),
+        message_settings_grid,
         Item("_"),
         dialog_settings,
         Item("_"),

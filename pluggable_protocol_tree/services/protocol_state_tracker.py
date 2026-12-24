@@ -42,10 +42,16 @@ from pathlib import Path
 import pandas as pd
 
 # Enthought library imports.
-from traits.api import Any, Bool, File, HasTraits, Instance, Str, observe
+from traits.api import Any, Bool, Dict, Event, File, HasTraits, Instance, Str, observe
 
 # Microdrop package imports.
-from pluggable_protocol_tree.consts import PKG_name
+from pluggable_protocol_tree.consts import MIRRORED_EXECUTOR_EVENTS, PKG_name
+from pluggable_protocol_tree.execution.executor import ProtocolExecutor
+from pluggable_protocol_tree.models.protocol_messages import (
+    MESSAGE_METADATA_KEYS,
+    protocol_messages,
+)
+from pluggable_protocol_tree.models.protocol_run_state import ProtocolRunState
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -81,6 +87,21 @@ class PluggableProtocolStateTracker(HasTraits):
     # reconciliation — can gate on run state without touching Qt.
     is_active = Bool(False)
 
+    #: True from a run's end until its end-of-run dialogs are answered and its
+    #: logging stopped; set by the pane, on the GUI thread.
+    is_finishing = Bool(False)
+
+    #: The executor whose runs ``run`` follows; None until the pane sets it.
+    executor = Instance(ProtocolExecutor)
+
+    #: Where the run stands, from the executor's own events: ahead of
+    #: ``is_active``, which follows the buttons on the GUI thread.
+    run = Instance(ProtocolRunState, ())
+
+    #: Fired with an executor event's name once ``run`` has taken it in, on
+    #: the thread that set it.
+    run_event = Event(Str)
+
     modified_tag = Str(" [modified]")
     pkg_display_name = Str(PKG_name)
 
@@ -102,6 +123,11 @@ class PluggableProtocolStateTracker(HasTraits):
     # on_structure_changed clears it via a full rescan once paths
     # re-align with baseline.
     structure_dirty = Bool(False)
+    #: The protocol's own messages and recorded message timings at the baseline;
+    #: they live in the protocol metadata, which the table does not cover.
+    baseline_messages = Dict(Str, Str)
+    #: True when the protocol's messages differ from the baseline's.
+    messages_dirty = Bool(False)
 
     def traits_init(self):
         self.dirty_cells = set()
@@ -125,6 +151,17 @@ class PluggableProtocolStateTracker(HasTraits):
     def _on_display_relevant_change(self, event):
         self.update_display_name()
 
+    # --- run state ---
+
+    @observe("executor:run_id")
+    def _on_run_started(self, event):
+        self.run.begin(event.new)
+
+    @observe(f"executor:signals:[{', '.join(MIRRORED_EXECUTOR_EVENTS)}]")
+    def _on_executor_event(self, event):
+        self.run.apply(event.name, event.new)
+        self.run_event = event.name
+
     # --- baseline + incremental API ---
 
     def reseed_baseline(self, manager) -> None:
@@ -134,8 +171,12 @@ class PluggableProtocolStateTracker(HasTraits):
         """
         self.baseline_table = manager.table.copy()
         self.baseline_paths = frozenset(self.baseline_table.index)
+        self.baseline_messages = protocol_messages(
+            manager.protocol_metadata, MESSAGE_METADATA_KEYS
+        )
         self.dirty_cells = set()
         self.structure_dirty = False
+        self.messages_dirty = False
         self.is_modified = False
 
     def on_cell_changed(self, path, col_id, manager) -> None:
@@ -194,6 +235,11 @@ class PluggableProtocolStateTracker(HasTraits):
             self.structure_dirty = False
         else:
             self.structure_dirty = True
+
+        self.messages_dirty = (
+            protocol_messages(manager.protocol_metadata, MESSAGE_METADATA_KEYS)
+            != self.baseline_messages
+        )
         self._recompute_is_modified()
 
     def _rescan_dirty_cells(self, manager) -> None:
@@ -213,7 +259,9 @@ class PluggableProtocolStateTracker(HasTraits):
         self.dirty_cells = dirty
 
     def _recompute_is_modified(self) -> None:
-        self.is_modified = bool(self.dirty_cells) or self.structure_dirty
+        self.is_modified = (
+            bool(self.dirty_cells) or self.structure_dirty or self.messages_dirty
+        )
 
     # --- file lifecycle (filename + path only; baseline reseed is
     # done by the caller alongside these so a single manager.table
@@ -244,6 +292,7 @@ class PluggableProtocolStateTracker(HasTraits):
         state are reset separately via ``reseed_baseline`` (which needs
         the manager handle)."""
         self.reset_traits(["protocol_name", "loaded_protocol_path"])
+        self.messages_dirty = False
         self.dirty_cells = set()
         self.structure_dirty = False
         self.is_modified = False

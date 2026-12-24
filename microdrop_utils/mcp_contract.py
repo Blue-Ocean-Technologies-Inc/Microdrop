@@ -71,6 +71,18 @@ TIER_RANK = {tier: rank for rank, tier in enumerate(TIERS)}
 #: Capability a tool lists in ``requires``: the live MicroDrop GUI.
 REQUIRES_GUI = "gui"
 
+#: Seconds ``IToolContext.run_on_gui`` waits by default; a handler with its own
+#: deadline passes ``min(GUI_CALL_TIMEOUT_S, remaining)``.
+GUI_CALL_TIMEOUT_S = 10.0
+
+#: Job group shared by tools that operate on the Image Viewer.
+JOB_GROUP_IMAGE_VIEWER = "image_viewer"
+
+#: Confinement policies for ``IToolPaths.confine_path``.
+PATH_KIND_DEVICE_SVG = "device_svg"
+PATH_KIND_PROTOCOL_SAVE = "protocol_save"
+PATH_KIND_EXPERIMENT = "experiment"
+
 #: Annotations a tool advertises when it declares none of its own.
 TIER_HINTS = {
     TIER_READONLY: {"readOnlyHint": True, "destructiveHint": False},
@@ -103,6 +115,13 @@ class CallCancelled(Exception):
     and re-raises."""
 
 
+class WorkNotStopped(Exception):
+    """Raised by a tool handler when the work it launched was told to stop,
+    after a cancellation or a timeout, but was not confirmed stopped by the
+    stop deadline and may still be running. The call then ends as an error,
+    not as cancelled."""
+
+
 @dataclass
 class ImageToolResult:
     """A handler result served as JSON ``metadata`` plus MCP image content."""
@@ -110,6 +129,23 @@ class ImageToolResult:
     metadata: dict
     data_base64: str
     mime_type: str = "image/png"
+
+
+def image_tool_result(metadata, image=None):
+    """Wrap metadata and extract the rendered image's base64 data in place.
+
+    Use metadata as the image when none is supplied. Keep the MIME type in
+    the source mapping and include it in the result.
+    """
+    image = metadata if image is None else image
+    mime_type = image["mime_type"]
+    data_base64 = image.pop("data_base64")
+
+    return ImageToolResult(
+        metadata=metadata,
+        data_base64=data_base64,
+        mime_type=mime_type,
+    )
 
 
 @dataclass
@@ -284,6 +320,80 @@ class ICallControl(Interface):
         """Record progress: ``fraction`` done (0-1, or None when unknown)
         and a short ``message``."""
 
+    def arm_stop(self, stop):
+        """Arm a zero-argument stop callable or disarm it with None.
+
+        Wait for any running stop before disarming.
+        """
+
+    def run_armed_stop(self):
+        """Run the armed stop if present and return whether one ran.
+
+        Run it on the caller's thread and let its exception propagate. The
+        stop stays armed, so another call runs it again.
+        """
+
+
+class IToolBus(Interface):
+    """Message bus and app-globals access of the tool handlers."""
+
+    #: Whether live protocol edits go through ``publish`` (the out-of-process
+    #: server) instead of the protocol tree publishers.
+    use_direct_protocol_publish = Bool(False)
+
+    def read_global(self, key, default=None):
+        """Read an app-globals value or return the default on absence or error."""
+
+    def get_disabled_channels(self):
+        """Return ``(user_disabled, hardware_disabled, union)`` as sorted int
+        lists."""
+
+    def publish(self, topic, message):
+        """Publish the message on the topic through the configured bus."""
+
+    def request_and_wait(
+        self,
+        *,
+        request_topic,
+        request_payload,
+        reply_topics,
+        predicate=None,
+        timeout_s=5.0,
+    ):
+        """Publish a request and block the caller until a matching reply.
+
+        Register the waiter before publishing, so a fast reply is not missed.
+        ``reply_topics`` is a topic string or an iterable of topics.
+
+        ``predicate(event)`` accepts or rejects each event on those topics;
+        None accepts any. It runs on the bus listener thread, and one that
+        raises counts as no match.
+
+        Return the matching event: ``.topic``, and ``.payload`` decoded from
+        JSON (left as received when it is not JSON). Raise TimeoutError when
+        none matches within ``timeout_s``.
+        """
+
+
+class IToolPaths(Interface):
+    """Filesystem policy for the paths a client supplies."""
+
+    def confine_path(self, path, kind, label=None):
+        """Resolve a path strictly inside a root allowed for its kind.
+
+        Allow device SVGs under the devices, bundled templates, or experiments
+        roots and protocol output under the protocols or experiments roots.
+        Allow experiment paths only under the experiments root.
+
+        Return None for an omitted device SVG or protocol output path; an
+        experiment path is required. Raise ValueError for a path outside its
+        allowed roots or an unknown ``kind``.
+
+        ``label`` is the argument name the error gives. It defaults to
+        "svg_path" for device SVGs and "save_path" for protocol output; pass
+        it for experiment paths ("image_path", "experiment_id").
+        """
+
 
 class IToolContext(Interface):
     """What a tool handler receives as ``ctx``; the MCP plugin provides it."""
@@ -294,10 +404,24 @@ class IToolContext(Interface):
     #: The running call's ``ICallControl``.
     call_control = Instance(ICallControl)
 
+    #: The message bus and the state read through it.
+    bus = Instance(IToolBus)
+
+    #: Confinement of client-supplied paths.
+    paths = Instance(IToolPaths)
+
     #: The experiments root the tools are confined to, or None for the
     #: default one.
     experiments_root = Union(None, Str, Instance(Path))
 
-    def run_on_gui(self, fn):
-        """Return ``fn()`` run on the Qt GUI thread, waiting for it; raise
-        what it raised."""
+    def run_on_gui(self, fn, timeout_s=None):
+        """Run ``fn()`` on the Qt GUI thread and return its result or raise its error.
+
+        Run it inline when already on the GUI thread, without a time limit.
+        Otherwise run it in a copy of the caller's ``contextvars`` context, so
+        it sees the caller's ``call_control``, and block for up to
+        ``timeout_s`` (``GUI_CALL_TIMEOUT_S`` when None).
+
+        Raise TimeoutError on expiry: a callable still queued never runs, but
+        one already running keeps running.
+        """

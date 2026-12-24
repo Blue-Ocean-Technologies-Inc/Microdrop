@@ -41,6 +41,9 @@ class ExecutorSignals(HasTraits):
     # the on_pre_protocol_start hooks' contributions are summed, then again
     # when the wait ends. Drives the loading screen.
     protocol_wait_started = Event()  # payload: int ms
+    #: The wait is over but the protocol's start message still waits for the
+    #: operator's OK; protocol_wait_finished follows once it is given.
+    protocol_wait_elapsed = Event()
     protocol_wait_finished = Event()
     # Acknowledgement wait (ctx.wait_for) bracketing. Set when a mailbox wait
     # begins blocking and again when it unblocks, so the status timers freeze
@@ -55,6 +58,13 @@ class ExecutorSignals(HasTraits):
     # (ctx.sleep), which only freezes the timers.
     ack_wait_started = Event()
     ack_wait_finished = Event()
+
+    #: The run waits for the operator to answer a prompt or decision dialog:
+    #: set before the wait blocks, and again once it is over. Unlike an
+    #: ordinary pause, only the operator may end it. Both carry the same
+    #: payload: what is asked, as text.
+    operator_wait_started = Event()
+    operator_wait_finished = Event()
 
     # Per-step. step_started carries the executor's AUTHORITATIVE 1-based
     # position so the status model can SET (never increment) its step index —

@@ -306,7 +306,8 @@ class MockDropbotController(MockDropbotSelfTestMixin, RealtimeModeMixin):
         logger.info(f"Mock: Realtime mode set to {self.realtime_mode}")
 
     def on_electrodes_state_change_request(self, message: str):
-        if not self.realtime_mode:
+        # As on the DropBot, a clear-all is applied with realtime mode off too.
+        if not self.realtime_mode and json.loads(message).get("channels"):
             logger.warning(
                 "Mock: Cannot process actuations since realtime mode is disabled."
             )

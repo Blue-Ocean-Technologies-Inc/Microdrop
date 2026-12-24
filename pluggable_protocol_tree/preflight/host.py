@@ -217,7 +217,8 @@ class PreflightHost(HasTraits):
         dispatch="ui",
     )
     @observe(
-        "preferences:[suppress_unused_column_hooks_information, preflight_enabled]",
+        "preferences:[suppress_unused_column_hooks_information, preflight_enabled, "
+        "step_message_timing, group_message_timing]",
         dispatch="ui",
     )
     @observe("preferences:protocol_tree_ack_times.items", dispatch="ui")

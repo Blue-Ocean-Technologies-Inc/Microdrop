@@ -49,6 +49,13 @@ class PreflightContext(HasTraits):
     #: The paths of the steps this run covers; empty runs nothing.
     run_paths = List(Tuple)
 
+    #: The groups the run enters, in protocol order: dicts of a value per
+    #: column id, and path.
+    groups = List(Dict)
+
+    #: The protocol's metadata: its settings that are no column's.
+    protocol_metadata = Dict(Str)
+
     #: Whether the run is a preview, which drives no hardware.
     preview_mode = Bool(False)
 

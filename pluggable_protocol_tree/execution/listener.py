@@ -22,17 +22,22 @@ executor's main loop don't see a torn read on the pointer transition
 between steps.
 """
 
+# Standard library imports.
 import threading
 from typing import Optional
 
+# Third-party imports.
 import dramatiq
 
+# Microdrop package imports.
 from pluggable_protocol_tree.consts import EXECUTOR_LISTENER_NAME
 from pluggable_protocol_tree.execution.step_context import StepContext
 
-
 _active_step_ctx: Optional[StepContext] = None
 _active_lock = threading.Lock()
+
+#: ``next_message_event``'s waits: topic -> (payload, Event).
+_awaited_messages = {}
 
 
 def set_active_step(step_ctx: StepContext) -> None:
@@ -56,6 +61,29 @@ def get_active_step() -> Optional[StepContext]:
     """For tests + the dramatiq actor."""
     with _active_lock:
         return _active_step_ctx
+
+
+def next_message_event(topic, payload):
+    """Return an Event set when ``payload`` next arrives on ``topic``, a step
+    active or not. A later call for the topic replaces it."""
+    event = threading.Event()
+
+    with _active_lock:
+        _awaited_messages[topic] = (payload, event)
+
+    return event
+
+
+def _release_awaited(topic, payload):
+    with _active_lock:
+        awaited, event = _awaited_messages.get(topic, (None, None))
+
+        if event is None or awaited != payload:
+            return
+
+        del _awaited_messages[topic]
+
+    event.set()
 
 
 def warm_broker_connection() -> None:
@@ -89,6 +117,7 @@ def route_to_active_step(topic: str, payload) -> None:
 
     Direct entry point for both the dramatiq actor and unit tests.
     """
+    _release_awaited(topic, payload)
     ctx = get_active_step()
     if ctx is None:
         return

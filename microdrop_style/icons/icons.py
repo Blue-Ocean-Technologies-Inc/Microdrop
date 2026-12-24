@@ -121,6 +121,7 @@ ICON_PHOTO_CAMERA = "photo_camera"  # capture a camera frame
 ICON_ROTATE_90_CW = "rotate_90_degrees_cw"  # rotate a quarter turn clockwise
 ICON_ADJUST = "adjust"  # show the ball at its size
 ICON_NEGATIVE_MASK = "remove_selection"  # draw negative masks cut out of ROIs
+ICON_MAIL = "mail"  # the protocol's start and end messages
 ICON_NOTIFICATIONS = "notifications"  # the notifications bell, nothing new
 ICON_NOTIFICATIONS_ACTIVE = "notifications_active"  # the bell with news
 ICON_HISTORY = "history"  # a clock turning back: what happened earlier

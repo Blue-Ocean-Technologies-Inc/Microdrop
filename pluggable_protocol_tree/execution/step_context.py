@@ -35,6 +35,9 @@ from pluggable_protocol_tree.execution.exceptions import AbortError
 from pluggable_protocol_tree.interfaces.i_column import IColumn
 from pluggable_protocol_tree.models.row import BaseRow
 
+#: What an operator wait says it waits on when its caller does not say.
+UNNAMED_PROMPT = "a dialog on the MicroDrop screen"
+
 
 def wait_first(events: list, timeout: float) -> Optional[threading.Event]:
     """Block until any of `events` fires, or the timeout elapses.
@@ -218,7 +221,12 @@ class ProtocolContext(HasTraits):
         if self.signals is not None:
             self.signals.protocol_resumed = True
 
-    def wait(self, events: list[threading.Event], timeout: float = float("inf")):
+    def wait(
+        self,
+        events: list[threading.Event],
+        timeout: float = float("inf"),
+        prompt: str = "",
+    ):
         """Pause the run and block the worker thread until an event fires.
 
         Used by hooks that hand control to the UI mid-step (e.g. the
@@ -237,6 +245,8 @@ class ProtocolContext(HasTraits):
                 make Stop abort the wait.
             timeout: seconds before raising ``TimeoutError``;
                 ``float("inf")`` (the default) never times out.
+            prompt: what the operator is asked, for whoever follows the run
+                (``operator_wait_started``).
 
         Returns ``None``. Raises:
           * ``TimeoutError`` after ``timeout`` seconds with nothing set.
@@ -245,6 +255,21 @@ class ProtocolContext(HasTraits):
         Implementation note: like :func:`wait_first`, this polls on a
         short slice because the stdlib has no multi-event wait.
         """
+        prompt = prompt or UNNAMED_PROMPT
+
+        # Before the pause: a resume meant for an earlier, ordinary pause must
+        # be able to tell this one apart from the moment it is set.
+        if self.signals is not None:
+            self.signals.operator_wait_started = prompt
+
+        try:
+            self._wait_paused(events, timeout)
+        finally:
+            if self.signals is not None:
+                self.signals.operator_wait_finished = prompt
+
+    def _wait_paused(self, events, timeout):
+        """The pause, poll and resume of :meth:`wait`."""
         try:
             self.pause()
 
@@ -316,7 +341,13 @@ class ProtocolContext(HasTraits):
             if self.signals is not None:
                 self.signals.ack_wait_finished = None
 
-    def prompt_gui(self, gui_callable: Callable, *, timeout: float = float("inf")):
+    def prompt_gui(
+        self,
+        gui_callable: Callable,
+        *,
+        timeout: float = float("inf"),
+        prompt: str = "",
+    ):
         """Run ``gui_callable`` on the GUI thread, paused, and return its result.
 
         The dialog counterpart to :meth:`wait`. Where ``wait`` only parks the
@@ -338,6 +369,7 @@ class ProtocolContext(HasTraits):
             timeout: seconds before the underlying wait raises TimeoutError;
                 ``float("inf")`` (the default) never times out — Stop is
                 the cancellation path.
+            prompt: what the dialog asks, as :meth:`wait` takes it.
 
         Returns the callable's result, or ``None`` if the wait ended without
         it finishing (external Resume before the user answered). Raises:
@@ -364,7 +396,7 @@ class ProtocolContext(HasTraits):
             # QObject — GUI.invoke_later posts to the toolkit event loop).
             GUI.invoke_later(_runner)
 
-        self.wait(events=[done, self.stop_event], timeout=timeout)
+        self.wait(events=[done, self.stop_event], timeout=timeout, prompt=prompt)
 
         if "error" in box:
             raise box["error"]

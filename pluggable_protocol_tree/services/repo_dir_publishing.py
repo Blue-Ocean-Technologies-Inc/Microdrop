@@ -8,7 +8,7 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Keep the protocols folder published in app globals while the protocol
+"""Keep the protocols folder and message timings published while the protocol
 tree plugin runs."""
 
 # Enthought library imports.
@@ -16,8 +16,8 @@ from traits.api import HasTraits, Instance
 
 
 class RepoDirPublishing(HasTraits):
-    """Plugin mixin: publish the protocols folder at start and on every
-    change of it, until stop. Needs the plugin's ``application``."""
+    """Plugin mixin: publish the folder and the timings at start and on every
+    change of them, until stop. Needs the plugin's ``application``."""
 
     #: Keeps the protocols folder published in app globals; built at
     #: plugin start.
@@ -25,16 +25,31 @@ class RepoDirPublishing(HasTraits):
         "pluggable_protocol_tree.services.preferences.ProtocolRepoDirPublisher"
     )
 
+    #: Publishes when this instrument shows step and group messages.
+    message_timings_publisher = Instance(
+        "pluggable_protocol_tree.services.preferences.MessageTimingsPublisher"
+    )
+
     def _start_protocol_repo_dir_publisher(self):
-        """Publish the protocols folder now and on every change of it."""
+        """Publish the folder and the timings now and on every change of them."""
         # Lazy: the preferences module pulls in TraitsUI and the app helpers.
-        from .preferences import ProtocolPreferences, ProtocolRepoDirPublisher
+        from .preferences import (
+            MessageTimingsPublisher,
+            ProtocolPreferences,
+            ProtocolRepoDirPublisher,
+        )
 
         self.protocol_repo_dir_publisher = ProtocolRepoDirPublisher(
             preferences=ProtocolPreferences(preferences=self.application.preferences)
         )
         self.protocol_repo_dir_publisher.publish()
 
+        self.message_timings_publisher = MessageTimingsPublisher(
+            preferences=self.protocol_repo_dir_publisher.preferences
+        )
+        self.message_timings_publisher.publish()
+
     def _stop_protocol_repo_dir_publisher(self):
-        """Stop following the protocols folder preference."""
+        """Stop following those preferences."""
         self.protocol_repo_dir_publisher = None
+        self.message_timings_publisher = None
