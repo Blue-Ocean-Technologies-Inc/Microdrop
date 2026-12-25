@@ -41,15 +41,13 @@ from portable_dropbot_protocol_controls.consts import FLUORESCENCE_CAPTURE_COLUM
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 
 # Local imports.
+from ..consts import MANUAL_FRAME_PROGRESS
 from .capture_pane_controller import CapturePaneController
 
 # Logger import.
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
-
-#: The status line while a manual frame is awaited.
-MANUAL_FRAME_PROGRESS = "capturing a manual frame..."
 
 
 class FluorescenceCaptureController(CapturePaneController):

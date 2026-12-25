@@ -36,6 +36,7 @@ from portable_dropbot_protocol_controls.consts import (
 from microdrop_utils.remote_join import is_joined_remote
 
 # Local imports.
+from ..consts import MANUAL_FRAME_PROGRESS
 from ..models.fluorescence_capture_model import PortableDropbotFluorescenceCaptureModel
 from .capture_pane_message_handler import CapturePaneMessageHandler
 
@@ -99,7 +100,10 @@ class PortableDropbotFluorescenceCaptureMessageHandler(CapturePaneMessageHandler
 
         if is_joined_remote():
             name = PurePosixPath(captured["path"]).name
-            self.model.progress = f"manual frame saved on the portable: {name}"
+
+            # A capture started meanwhile has its own status on the line.
+            if self.model.progress == MANUAL_FRAME_PROGRESS:
+                self.model.progress = f"manual frame saved on the portable: {name}"
 
             return
 

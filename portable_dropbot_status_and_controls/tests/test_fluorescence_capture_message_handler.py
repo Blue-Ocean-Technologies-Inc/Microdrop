@@ -26,6 +26,7 @@ from portable_dropbot_controller.consts import (
     FluorescenceCaptureDone,
     FluorescenceCaptureProgress,
 )
+from portable_dropbot_status_and_controls.consts import MANUAL_FRAME_PROGRESS
 from portable_dropbot_status_and_controls.message_handlers import (
     fluorescence_capture_message_handler as mod,
 )
@@ -143,6 +144,7 @@ def test_joined_manual_frame_releases_the_button_only(handler, monkeypatch):
     """The portable's file is not on this computer: nothing to list."""
     monkeypatch.setattr(mod, "is_joined_remote", lambda: True)
     handler.model.manual_capture_request_id = "manual-1"
+    handler.model.progress = MANUAL_FRAME_PROGRESS
 
     handler._on_media_captured_triggered(_saved("/home/pi/E/a.png", "manual-1"))
 
@@ -150,6 +152,17 @@ def test_joined_manual_frame_releases_the_button_only(handler, monkeypatch):
     assert handler.model.result_frames == []
     assert handler.model.results_directory == ""
     assert handler.model.progress == "manual frame saved on the portable: a.png"
+
+
+def test_joined_manual_frame_keeps_a_newer_captures_status(handler, monkeypatch):
+    monkeypatch.setattr(mod, "is_joined_remote", lambda: True)
+    handler.model.manual_capture_request_id = "manual-1"
+    handler.model.progress = "FAILED: no filter"
+
+    handler._on_media_captured_triggered(_saved("/home/pi/E/a.png", "manual-1"))
+
+    assert handler.model.manual_capture_request_id == ""
+    assert handler.model.progress == "FAILED: no filter"
 
 
 def test_another_captures_file_leaves_the_manual_frame_waiting(handler):

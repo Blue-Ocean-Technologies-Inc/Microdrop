@@ -311,3 +311,6 @@ MOTOR_MACRO_LABELS = {
     "pogo_left": ("Press (both)", "Release (both)"),
     "pogo_right": ("Press (both)", "Release (both)"),
 }
+
+#: The Fluorescence Capture pane's status line while a manual frame is awaited.
+MANUAL_FRAME_PROGRESS = "capturing a manual frame..."
