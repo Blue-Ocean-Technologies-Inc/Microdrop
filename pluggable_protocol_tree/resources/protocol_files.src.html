@@ -615,8 +615,8 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
       </select></label>
       <label><input type="checkbox" id="rf-camera"> a step took pictures or video</label>
     </div>
-    <p>Try this: tick the camera box and choose <em>was a Preview run</em>. A preview writes no data, but its pictures and videos
-    are real files.</p>
+    <p>Try this: tick the camera box and choose <em>was a Preview run</em>. Nothing new appears: a preview writes no data and
+    does not use the camera.</p>
     <ul class="pf-tree" id="rf-tree"></ul>
     <dl class="pf-out" aria-live="polite">
       <dt>Item</dt><dd id="rf-name"></dd>
@@ -669,8 +669,10 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
   </figure>
   </div>
   <div data-typical><p>Written at the end of every run that is not a Preview, a few seconds after it ends (the
-  <em>Logs Accepted Post-Protocol</em> wait, 3 s). A run stopped before its first step writes empty files. Logging stops when
-  the run ends: a longer wait only delays the files, it does not add late readings.</p></div>
+  <em>Logs Accepted Post-Protocol</em> wait, 3 s). A run stopped before its first step writes empty files.</p>
+  <p>Readings that arrive during this wait are added at the end of the files, with <code>step_idx</code> 0 and an empty
+  <code>step_id</code>. The report leaves them out. If you start a new run or close MicroDrop during the wait, this run's files
+  are still written.</p></div>
 </section>
 
 <section data-term id="sub-reports" data-where="experiment folder ▸ reports">
@@ -734,8 +736,7 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
   <div data-what><p>PNG files from the Device Viewer camera: from a step's <em>Capture</em> column, or taken by hand.
   Some cameras add a <code>16bit_raw</code> folder, and the Portable DropBot's PMT a <code>pmt</code> folder.</p></div>
   <div data-when><p>Open them in the image viewer for analysis.</p></div>
-  <div data-read><p>Pictures taken during a run are also shown in its report. A Preview run takes its pictures too, but has no
-  report.</p></div>
+  <div data-read><p>Pictures taken during a run are also shown in its report. A Preview run takes no pictures.</p></div>
   <div data-typical><p>Only present if a picture was taken.</p></div>
 </section>
 
@@ -782,8 +783,9 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
       <tr><td class="lbl">Generate Run Summary?</td><td>You stopped the run, or it stopped on an error, after at least one step began.</td><td><span class="ui">Yes</span>: build the report. <span class="ui">No</span>: keep the data files without a report.</td></tr>
       <tr><td class="lbl">Generating Run Report...</td><td>A report is being built.</td><td>Wait; it closes by itself.</td></tr>
       <tr><td class="lbl">Run Summary Generated</td><td>The report is ready.</td><td>Click the file name to open it.</td></tr>
-      <tr><td class="lbl">Run Summary Failed</td><td>The report could not be built.</td><td>The message says the data files were saved, but it also appears when writing them failed. Open the details, then look for this run's files in <code>data</code>.</td></tr>
-      <tr><td class="lbl">Preview Complete</td><td>A Preview run ended.</td><td>Closes by itself after 3 s. A preview writes no data, report or protocol copy; pictures and videos from its camera steps are kept.</td></tr>
+      <tr><td class="lbl">Run Summary Failed</td><td>The report could not be built.</td><td>The run's data files are saved in <code>data</code>. The details say why the report failed.</td></tr>
+      <tr><td class="lbl">Run Data Not Saved</td><td>The data files could not be written. This can appear whether or not you asked for a report.</td><td>This run's data is missing or incomplete, and there is no report. Before the next run, check that the disk is not full and that the experiment folder can be written to.</td></tr>
+      <tr><td class="lbl">Preview Complete</td><td>A Preview run ended.</td><td>Closes by itself after 3 s. A preview writes no data, report or protocol copy, and takes no pictures or videos.</td></tr>
     </tbody>
   </table>
   </div>
@@ -977,8 +979,7 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
     <li><strong>New Experiment is not greyed during a run either.</strong> The run's data and report still go to the folder
     it started in, but its protocol copy, and pictures taken after the switch, go to the new one. Start new experiments
     between runs.</li>
-    <li><strong>A Preview run still takes pictures and videos.</strong> They land in the active experiment like any
-    others.</li>
+    <li><strong>A Preview run takes no pictures or videos.</strong> It does not test your camera steps.</li>
     <li><strong>Session reports lists this session only.</strong> Older reports are in each experiment's
     <code>reports</code> folder.</li>
     <li><strong>Report charts need the internet.</strong> Offline, the report's tables show but its charts stay blank.</li>
@@ -1288,10 +1289,11 @@ Tutorial.demo("run-files", function (figure, T) {
     }
 
     if (item.key === "captures" || item.key === "recordings") {
+      if (outcome.value === "preview") { return ["none", "nothing: a Preview does not use the camera"]; }
+
       var took = camera.checked && outcome.value !== "early";
 
-      return took ? ["new", "written as the pictures or videos were taken" + (outcome.value === "preview" ?
-        " (camera columns are not skipped in a Preview)" : "")] : ["none", "nothing: no picture or video was taken"];
+      return took ? ["new", "written as the pictures or videos were taken"] : ["none", "nothing: no picture or video was taken"];
     }
 
     var text = now[item.key];
@@ -1343,10 +1345,10 @@ Tutorial.demo("run-files", function (figure, T) {
 Tutorial.demo("csv", function (figure, T) {
   /* Mirrors logging/ingestion.py log_capacitance and docs/PROTOCOL_REPORT.md. */
   var COLS = {
-    step_idx: "Which step was running, counted in the order steps ran: 1, 2, 3 … A step repeated three times gets three numbers. It is not the tree's ID.",
+    step_idx: "Which step was running, counted in the order steps ran: 1, 2, 3 … A step repeated three times gets three numbers. It is not the tree's ID. 0 means the reading belongs to no step, for example because it arrived after the run ended.",
     utc_time: "When MicroDrop received the reading, in seconds since 1 January 1970 (UTC).",
     instrument_time_us: "The DropBot's own clock, in microseconds; good for exact intervals between readings.",
-    step_id: "The step's permanent id. It matches the step's uuid in the run's protocol copy.",
+    step_id: "The step's permanent id. It matches the step's uuid in the run's protocol copy. Empty when the reading belongs to no step.",
     cap: "The capacitance the DropBot measured, in picofarads. It rises when liquid covers the switched-on electrodes.",
     volt: "The voltage the DropBot measured across the chip.",
     force: "Electrostatic force on the liquid per unit length of the droplet edge, in mN/m, as the DropBot status pane shows it. Empty when no calibration was available during the run.",

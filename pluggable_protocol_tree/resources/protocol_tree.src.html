@@ -598,11 +598,11 @@ loaded, and several are hidden until you show them.</p>
   and stopping at the first unticked step (or the end of the run). It records the camera, not the MicroDrop window, and
   turns the camera on by itself if it was off.</p></div>
   <div data-read><p>The camera also comes on without Video for a step that captures with a
-  <a href="#capture">Camera Lead</a>. A camera the run turned on is turned off at the end. <a href="#preview">Preview
-  Mode</a> does not stop any of this: recordings and pictures are still made.</p>
+  <a href="#capture">Camera Lead</a>. A camera the run turned on is turned off at the end. In <a href="#preview">Preview
+  Mode</a> these columns do nothing: the camera stays as you left it and nothing is recorded.</p>
   <p>If a recording is already going when you press Play, MicroDrop asks <em>Video Recording In
   Progress</em>: <span class="ui">Continue</span> stops it and lets the protocol make its own,
-  <span class="ui">Cancel</span> does not start the run.</p></div>
+  <span class="ui">Cancel</span> does not start the run. A preview does not ask, and your recording goes on.</p></div>
   <div data-typical><p>Both off.</p></div>
 </section>
 
@@ -619,7 +619,7 @@ loaded, and several are hidden until you show them.</p>
   settings not supported</em>, and the picture is still taken: check it.</p>
   <p>The other three cells are blank and locked until Capture is ticked. The step waits until the picture is
   on disk (up to its ack wait, 15 s).</p></div>
-  <div data-typical><p>Capture off, Step Start, 0 ms (no lead), camera defaults.</p></div>
+  <div data-typical><p>Capture off, Step Start, 0 ms (no lead), camera defaults. Skipped in Preview Mode.</p></div>
 </section>
 
 <section data-term id="other-columns" data-where="columns from hardware plugins">
@@ -1144,13 +1144,13 @@ chip does not have, a step that does nothing, a DropBot that is not connected. I
 
 <section data-term id="preview" data-where="arrow beside Play ▸ Preview Mode">
   <h3>Preview Mode</h3>
-  <p>A dry run that moves no droplets. The camera still works.</p>
+  <p>A dry run that moves no droplets and takes no pictures.</p>
   <div data-what><p>Click the small arrow beside Play and tick <span class="ui">Preview Mode</span> (<em>Run the protocol
   without sending any hardware messages (useful when no DropBot is connected)</em>). Play turns yellow with
   <i data-glyph="video_search" data-inline></i>. The Device Viewer still shows every phase; voltage, frequency, droplet
-  checks, volume thresholds and zone targets are skipped, and Realtime is left alone.</p>
-  <p>Despite the tooltip, two things are still sent. <strong>Video, Record and Capture work as in a real run</strong> and save
-  files into the experiment. And when the preview ends, a connected DropBot is asked to switch all electrodes off.</p></div>
+  checks, volume thresholds, zone targets, Video, Record and Capture are skipped. Realtime and the camera are left alone.</p>
+  <p>Despite the tooltip, one thing is still sent: when the preview ends, a connected DropBot is asked to switch all electrodes
+  off.</p></div>
   <div data-when><p>Checking a new protocol's order and timing with no chip in.</p></div>
   <div data-read><p>At the end the protocol's <a href="#protocol-messages">end message</a> shows, if it has one, then
   <em>Preview Complete</em> (<em>Preview run completed successfully.</em>) shows for 3 s.
@@ -1317,8 +1317,10 @@ before you touch the chip.</p>
     <span class="ui">Insert as New Step</span> keeps them as a step, <span class="ui">Discard Changes</span> drops them.</li>
     <li><em>Switch to Repeat Duration Control</em> / <em>Switch to Route Reps Control</em>: see
     <a href="#route-reps-dur">Route Reps Dur</a>.</li>
-    <li><em>Run Summary Failed</em>: the report could not be built. The message says the data files were saved, but the same
-    message appears when writing them failed. Open its details and look in the experiment's <code>data</code> folder.</li>
+    <li><em>Run Summary Failed</em>: the report could not be built. The run's data files are saved in the experiment's
+    <code>data</code> folder.</li>
+    <li><em>Run Data Not Saved</em>: the data files could not be written, so this run's data is missing or incomplete, and there
+    is no report. Before the next run, check that the disk is not full and that the experiment folder can be written to.</li>
     <li><em>Run Not Started</em>: on a laptop joined to a portable (see <a href="#running">While it runs</a>).</li>
     <li><em>Video Recording In Progress</em>: at Play, while a recording is going (see <a href="#video-record">Video and
     Record</a>).</li>
@@ -1342,10 +1344,11 @@ before you touch the chip.</p>
   <div data-what><p><span class="ui">Realtime Mode Pre-Protocol</span>: how long the hardware is given to settle before the
   first step (the <em>Preparing protocol run…</em> screen). Every run waits this long, even when Realtime was already on;
   Preview Mode does not. <span class="ui">Logs Accepted Post-Protocol</span>: how long MicroDrop waits after the run before it
-  writes the data files and the report.</p></div>
+  writes the data files and the report. A new run ends this wait early; the data of both runs is kept.</p></div>
   <div data-when><p>Raise the first if the first step misbehaves.</p></div>
-  <div data-read><p>Despite its name, the second does not collect late readings: logging stops when the run ends, so a longer
-  wait adds none to the data. If the last readings matter, add a short step at the end of the protocol.</p></div>
+  <div data-read><p>Readings that arrive during the second wait are saved at the end of the data files, but they belong to no step
+  and the report leaves them out. If you need more readings in the report, add a short step at the end of the
+  protocol.</p></div>
   <div data-typical><p>1.0 s and 3.0 s (0.5 to 15 s).</p></div>
 </section>
 
@@ -1428,9 +1431,8 @@ before you touch the chip.</p>
     protocol, and does nothing while a protocol runs; edits made during a run are not recorded. While a cell is being edited,
     <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes typing in that cell instead.</li>
     <li><strong>Next Step on the last step adds a step.</strong> Use Last Step to just go to the end.</li>
-    <li><strong>Preview runs skip voltage, frequency, droplet checks, volume thresholds and zone targets</strong>, so they say
-    nothing about whether those will work. They do <em>not</em> skip Video, Record and Capture: untick those to avoid stray
-    files.</li>
+    <li><strong>Preview runs skip voltage, frequency, droplet checks, volume thresholds, zone targets, Video, Record and
+    Capture</strong>, so they say nothing about whether those will work.</li>
     <li><strong>A clean pre-flight check is not a promise.</strong> It cannot see droplets, and it cannot know that a device will
     answer too slowly.</li>
   </ul>
