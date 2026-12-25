@@ -255,15 +255,18 @@
     if it reports that value while in auto. At first it shows a dash. When you turn off auto in
     Manual controls, MicroDrop keeps the exposure auto just chose if the camera reported it.</p>
   <div data-read><p>Every fluorescence capture ends by putting the camera back on auto exposure. The
-    <span class="ui">Auto exposure</span> box in Manual controls can still be clear at that point. Trust the
-    Camera line. To use your own exposure again, move the slider.</p></div>
+    <span class="ui">Auto exposure</span> box in Manual controls is then ticked again. To use your own exposure, clear the box
+    and set the slider.</p></div>
 </section>
 <section data-term id="capture-frame" data-where="Manual controls, closed at first">
   <h3>Capture frame</h3>
   <p>Saves one image with the current filter and camera settings. Set the lamp with
     <span class="ui">Light</span> in the Portable Dropbot status pane; it is the same lamp as
     <span class="ui">LED %</span>, which applies only during <span class="ui">Start capture</span>.
-    The button is greyed out until the saved image comes back.</p>
+    The button is greyed out until the saved image comes back, for 15 seconds at most. If no image is saved in that time,
+    <span class="ui">Status</span> says so and you can click the button again.</p>
+  <p>On a computer joined to a portable, the image is saved on the portable. Status then says
+    <span class="ui">manual frame saved on the portable:</span> and the file name. The image does not appear in Results.</p>
 </section>
 </section>
 
@@ -582,6 +585,9 @@
   <tr><td><span class="ui">frame: no reply for … within 15 s</span></td>
     <td>MicroDrop did not receive a matching saved-image reply in time.</td>
     <td>Check the live view and experiment folder. Look for images already saved before retrying.</td></tr>
+  <tr><td><span class="ui">FAILED: no manual frame saved within 15 s</span></td>
+    <td>After <span class="ui">Capture frame</span>, the camera took no picture or the file could not be saved.</td>
+    <td>Check that a camera is selected and the live view moves. Then click <span class="ui">Capture frame</span> again.</td></tr>
   <tr><td><span class="ui">no stream frames received</span> in the PMT Error column</td>
     <td>The recording ended before the first packet of readings arrived. A high Avg with a short exposure does this.</td>
     <td>Raise <span class="ui">Exposure (s)</span> or lower <span class="ui">Avg</span>. If it still happens, use
