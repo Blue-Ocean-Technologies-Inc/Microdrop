@@ -27,6 +27,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 
 # Enthought library imports.
 from pyface.api import GUI
+from pyface.qt import QtCore
 from pyface.tasks.api import TraitsDockPane
 from traits.api import Any, Bool, Event, Float, Instance, List, Str, observe
 
@@ -509,9 +510,12 @@ class PluggableProtocolDockPane(TraitsDockPane):
         self._status_bar_widgets = None
 
     def destroy(self):
-        """Tear down the background poll job before the pane goes away so its
-        thread doesn't outlive the view (QTimer cleaned up with the widget;
-        APScheduler needs an explicit shutdown)."""
+        """Write the run logs still waiting, then tear down the background
+        poll job before the pane goes away so its thread doesn't outlive the
+        view (QTimer cleaned up with the widget; APScheduler needs an explicit
+        shutdown)."""
+        self._write_waiting_run_logs()
+
         sched = self._protocol_poll_scheduler
         if sched is not None and sched.state != STATE_STOPPED:
             try:
@@ -521,6 +525,20 @@ class PluggableProtocolDockPane(TraitsDockPane):
 
         self._withdraw_status_bar_widgets()
         super().destroy()
+
+    def _write_waiting_run_logs(self):
+        """Save every run not written yet: no timer fires once the pane is
+        gone."""
+        if self.logging_controller is None:
+            return
+
+        try:
+            self.logging_controller.close()
+
+            # Show a failure now, its queued signal having no pane later.
+            QtCore.QCoreApplication.sendPostedEvents(self._pane, 0)
+        except Exception as e:
+            logger.error(f"could not write the waiting run logs: {e}")
 
     # --- runtime column hot load/unload ------------------------------
     def rebuild_columns(self, new_columns):
@@ -1117,6 +1135,8 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # the play button until protocol_started fires (after the realtime
         # settle, which runs on the worker).
         self._start_pending = True
+        # Before the start hooks run: what they log is not the last run's.
+        self.logging_controller.close_settling_window()
         self.executor.start(
             start_step_path=start_path,
             preview_mode=preview_mode,
@@ -1207,6 +1227,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
         msg = event.new
         logger.error(f"Protocol error: {msg}", extra=LOG_RECORDED_EXTRA)
         self._publish_protocol_running("False")
+        run_log = self.logging_controller.current_run()
         # Immediate teardown only; the completion flow is deferred so the
         # error dialog is shown before the "Generate Run Summary?" prompt.
         self._on_protocol_terminated(RUN_OUTCOME_ERROR)
@@ -1224,8 +1245,12 @@ class PluggableProtocolDockPane(TraitsDockPane):
             informative=informative,
             detail=detail,
         )
-        # Now prompt for a run summary (error is treated like a force-stop).
-        if not self._follows_remote_run():
+        # Now prompt for a run summary (error is treated like a force-stop),
+        # unless a run started meanwhile: its start saved this one's log.
+        if (
+            not self._follows_remote_run()
+            and self.logging_controller.current_run() is run_log
+        ):
             self._run_completion_flow(RUN_OUTCOME_ERROR)
 
     @staticmethod
@@ -1443,6 +1468,8 @@ class PluggableProtocolDockPane(TraitsDockPane):
         logging (which schedules the deferred flush). ``outcome`` is one of
         "finished", "aborted", "error". Every dialog is best-effort — failures
         are logged, never raised, so terminal cleanup is unaffected."""
+        run_log = self.logging_controller.current_run()
+
         # Preview runs produce no artifacts; just confirm completion.
         if self.current_run_preview_mode:
             try:
@@ -1526,6 +1553,11 @@ class PluggableProtocolDockPane(TraitsDockPane):
                     self._pane._on_new_experiment()
             except Exception as e:
                 logger.warning(f"new-experiment confirm failed: {e}")
+
+        # A run started from elsewhere (a joined laptop) while the dialogs were
+        # open; its start saved this run's log, and the log is now its own.
+        if self.logging_controller.current_run() is not run_log:
+            return
 
         try:
             self.logging_controller.stop_logging(generate_report=generate_report)
