@@ -17,6 +17,7 @@ from types import SimpleNamespace
 # Third-party imports.
 import numpy as np
 import pytest
+from apscheduler.schedulers.background import BackgroundScheduler
 
 # Enthought library imports.
 from traits.api import Any
@@ -25,6 +26,7 @@ from traits.api import Any
 from dropbot_controller.consts import REALTIME_MODE_KEY
 from opendrop_controller import opendrop_controller_base
 from opendrop_controller.consts import (
+    BOARD_BOOT_TIMEOUT_S,
     OPENDROP_CONNECTED,
     OPENDROP_DISCONNECTED,
     REALTIME_MODE_UPDATED,
@@ -43,7 +45,7 @@ STATE_TOPICS = (OPENDROP_CONNECTED, OPENDROP_DISCONNECTED, REALTIME_MODE_UPDATED
 
 
 class _Clock:
-    """Time that passes only while sleeping."""
+    """Time that passes only while sleeping or waiting for a reply."""
 
     now = 0.0
 
@@ -61,6 +63,8 @@ class _Board:
     def __init__(self):
         self.answers_from = 1
         self.write_error = None
+        self.on_write = None
+        self.clock = _Clock()
         self.proxies = []
 
     def open(self, **kwargs):
@@ -85,13 +89,21 @@ class _Proxy:
     def check_connection(self):
         return self.is_open
 
-    def write_state(self, **kwargs):
+    def write_state(self, read_timeout_ms, **kwargs):
         if self.board.write_error is not None:
             raise self.board.write_error
 
         self.writes += 1
 
-        return {"connected": self.writes >= self.board.answers_from}
+        if self.board.on_write is not None:
+            self.board.on_write()
+
+        answered = self.writes >= self.board.answers_from
+
+        if not answered:
+            self.board.clock.sleep(read_timeout_ms / 1000)
+
+        return {"connected": answered}
 
 
 class _Controller(OpenDropMonitorMixinService, OpenDropControllerBase):
@@ -134,7 +146,7 @@ def board(monkeypatch, key_store):
     monkeypatch.setattr(
         opendrop_monitor_mixin_service, "OpenDropSerialProxy", fake.open
     )
-    monkeypatch.setattr(opendrop_monitor_mixin_service, "time", _Clock())
+    monkeypatch.setattr(opendrop_monitor_mixin_service, "time", fake.clock)
 
     return fake
 
@@ -180,6 +192,47 @@ def test_a_board_slow_to_boot_connects_on_the_same_port_opening(published, board
     assert len(board.proxies) == 1
     assert controller.opendrop_connection_active
     assert published == [(OPENDROP_CONNECTED, "True")]
+
+
+def test_a_long_read_timeout_does_not_extend_the_boot_deadline(board):
+    board.answers_from = float("inf")
+    controller = _Controller()
+    controller.preferences = SimpleNamespace(
+        port_hint="fake", baud_rate=1, serial_timeout_s=0, read_timeout_ms=4000
+    )
+
+    _monitor_tick(controller)
+
+    assert board.clock.now == BOARD_BOOT_TIMEOUT_S
+
+
+@pytest.mark.parametrize("answers_from", [1, float("inf")])
+def test_stopping_during_an_attempt_abandons_it(published, board, answers_from):
+    board.answers_from = answers_from
+    controller = _Controller()
+    board.on_write = controller.cleanup
+
+    _monitor_tick(controller)
+    _monitor_tick(controller)
+
+    assert [proxy.writes for proxy in board.proxies] == [1]
+    assert not board.proxies[0].is_open
+    assert controller.proxy is None
+    assert not controller.opendrop_connection_active
+    assert published == []
+
+
+def test_stopping_ends_the_monitor_for_good(published, board):
+    scheduler = BackgroundScheduler()
+    scheduler.start()
+    controller = _Controller(monitor_scheduler=scheduler)
+
+    controller.cleanup()
+    controller.on_retry_connection_request("")
+    controller.on_disconnected_signal("")
+
+    assert not scheduler.running
+    assert controller.monitor_scheduler is scheduler
 
 
 def test_no_second_attempt_starts_while_one_runs(published, board):
