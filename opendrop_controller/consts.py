@@ -69,8 +69,6 @@ ACTOR_TOPIC_DICT = {
         # By name: every other DropBot request is the DropBot's alone.
         PROTOCOL_SET_VOLTAGE,
         PROTOCOL_SET_FREQUENCY,
-        OPENDROP_CONNECTED,
-        OPENDROP_DISCONNECTED,
     ]
 }
 

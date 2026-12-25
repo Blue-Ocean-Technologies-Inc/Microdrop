@@ -11,6 +11,9 @@
 # Standard library imports.
 import json
 
+# Third-party imports.
+import numpy as np
+
 # Enthought library imports.
 from traits.api import HasTraits, Str, provides
 
@@ -25,6 +28,7 @@ from dropbot_controller.consts import (
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 
 # Local imports.
+from ..consts import NUM_ELECTRODES
 from ..interfaces.i_opendrop_control_mixin_service import IOpenDropControlMixinService
 
 # Logger import.
@@ -44,7 +48,7 @@ class OpenDropStatesSettingMixinService(HasTraits):
         # Realtime turns on only once the board has taken the state: a
         # failed write must not leave the key reading True.
         if desired:
-            if self._push_state_to_device(force=True) is None:
+            if not self._turn_realtime_mode_on():
                 logger.warning("OpenDrop realtime mode stays off: no state reply")
 
                 # Publish off so a pane that flipped its toggle on
@@ -54,7 +58,6 @@ class OpenDropStatesSettingMixinService(HasTraits):
 
                 return
 
-            self.realtime_mode = True
             self._publish_realtime_mode()
 
         else:
@@ -67,10 +70,45 @@ class OpenDropStatesSettingMixinService(HasTraits):
                 # Held across the write, so an electrode request being
                 # written is not cleared under its acknowledgement.
                 with proxy.transaction_lock:
+                    proxy.selected_channels[:] = False
                     proxy.state_of_channels[:] = False
                     self._push_state_to_device(force=True)
 
         logger.info(f"OpenDrop realtime mode set to {self.realtime_mode}")
+
+    def _turn_realtime_mode_on(self):
+        """Write the selected channels and turn realtime mode on.
+
+        Returns False when the board does not take them; no channel is then
+        left for a later write to switch on.
+        """
+        proxy = self.proxy
+
+        if proxy is None:
+            return False
+
+        # Held until the mode is on, so an electrode request is either part of
+        # this write or finds realtime mode on.
+        with proxy.transaction_lock:
+            if self.proxy is not proxy:
+                return False
+
+            proxy.state_of_channels = proxy.selected_channels
+            telemetry = None
+
+            try:
+                telemetry = self._push_state_to_device(force=True)
+
+            finally:
+                if telemetry is None:
+                    proxy.state_of_channels = np.zeros(NUM_ELECTRODES, dtype=bool)
+
+            if telemetry is None:
+                return False
+
+            self.realtime_mode = True
+
+        return True
 
     def on_protocol_set_voltage_request(self, message):
         """Answer a protocol step's voltage, which is set on the board."""

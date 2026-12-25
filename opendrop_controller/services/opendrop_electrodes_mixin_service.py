@@ -8,17 +8,19 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
+from datetime import datetime
+
 # Third-party imports.
 import numpy as np
 
 # Enthought library imports.
-from traits.api import Dict, HasTraits, Str, provides
+from traits.api import Dict, HasTraits, Instance, Str, provides
 
 # Microdrop package imports.
 from device_viewer.consts import user_disabled_channels_mirror
 from electrode_controller.consts import (
     ELECTRODES_STATE_APPLIED,
-    ELECTRODES_STATE_CHANGE,
     ElectrodeChannelsRequest,
 )
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
@@ -43,6 +45,10 @@ class OpenDropElectrodesMixinService(HasTraits):
     name = Str("OpenDrop Electrodes Mixin")
 
     message_context = Dict
+
+    #: When the newest request handled so far was sent; read and set only under
+    #: the proxy's transaction lock.
+    _newest_handled_at = Instance(datetime, args=(1, 1, 1))
 
     def on_electrodes_state_change_request(self, message):
         """Drive exactly the requested channels, minus the user-disabled ones.
@@ -87,14 +93,19 @@ class OpenDropElectrodesMixinService(HasTraits):
                 )
                 return
 
-            # Writes queue on the lock, which does not keep their order: a
-            # newer request, written or still waiting, replaces this one.
-            if self._is_superseded(message):
-                logger.debug("OpenDrop electrode update skipped: a newer one came in")
+            # Requests queue on the lock, which does not keep their order. Skip
+            # one only when a newer one is through: while that still waits, a
+            # clear-all here must be written and acked, and the newer request
+            # may yet turn out invalid.
+            if message.timestamp_dt < self._newest_handled_at:
+                logger.debug(
+                    "OpenDrop electrode update skipped: a newer one is applied"
+                )
                 return
 
+            self._newest_handled_at = message.timestamp_dt
             app_globals[LAST_CHANNEL_STATES_REQUESTED_KEY] = str(message)
-            proxy.state_of_channels = channel_mask
+            proxy.selected_channels = channel_mask
 
             if model.channels and not self.realtime_mode:
                 logger.info(
@@ -103,6 +114,7 @@ class OpenDropElectrodesMixinService(HasTraits):
                 )
                 return
 
+            proxy.state_of_channels = channel_mask
             telemetry = self._push_state_to_device(force=True)
 
         if telemetry is None:
@@ -117,9 +129,3 @@ class OpenDropElectrodesMixinService(HasTraits):
             f"{active_channels}/{NUM_ELECTRODES} active"
         )
         publish_message(topic=ELECTRODES_STATE_APPLIED, message=str(active_channels))
-
-    def _is_superseded(self, message):
-        """Whether the listener has since accepted a newer electrode request."""
-        newest = self.timestamps.get(ELECTRODES_STATE_CHANGE)
-
-        return newest is not None and message.timestamp_dt < newest
