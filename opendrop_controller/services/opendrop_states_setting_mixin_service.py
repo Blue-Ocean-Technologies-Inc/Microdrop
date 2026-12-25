@@ -61,15 +61,19 @@ class OpenDropStatesSettingMixinService(HasTraits):
             self._publish_realtime_mode()
 
         else:
-            self.realtime_mode = False
-            self._publish_realtime_mode()
-
             proxy = self.proxy
 
-            if proxy is not None:
-                # Held across the write, so an electrode request being
-                # written is not cleared under its acknowledgement.
+            if proxy is None:
+                self.realtime_mode = False
+                self._publish_realtime_mode()
+
+            else:
+                # Held from the mode to the write, so an electrode or realtime
+                # request comes wholly before this one or wholly after it.
                 with proxy.transaction_lock:
+                    self.realtime_mode = False
+                    self._publish_realtime_mode()
+
                     proxy.selected_channels[:] = False
                     proxy.state_of_channels[:] = False
                     self._push_state_to_device(force=True)
