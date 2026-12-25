@@ -8,21 +8,27 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
+import functools as ft
 import time
 
-from .dramatiq_pub_sub_helpers import publish_message
-from mr_box_peripheral_board.proxy import SerialProxy, BOARD_BAUDRATE
-from peripheral_controller.consts import DISCONNECTED, CONNECTED
+# Third-party imports.
 import base_node_rpc as bnr
-import functools as ft
+from mr_box_peripheral_board.proxy import BOARD_BAUDRATE, SerialProxy
+from peripheral_controller.consts import CONNECTED, DISCONNECTED
 
+# Local imports.
+from .dramatiq_pub_sub_helpers import publish_message
+
+# Logger import.
 from logger.logger_service import get_logger
+
 logger = get_logger(__name__)
 
 ######## Same as DramatiqDropbotSerialPRoxy ###################
 
-class DramatiqPeripheralSerialProxy(SerialProxy):
 
+class DramatiqPeripheralSerialProxy(SerialProxy):
     def connect(self, port=None, baudrate=BOARD_BAUDRATE, settling_time_s=1):
         # If the monitor is already running, terminate it
         if self.monitor is not None:
@@ -33,17 +39,20 @@ class DramatiqPeripheralSerialProxy(SerialProxy):
 
         # define the dramatiq pub sub wrappers
         def connected_wrapper(f, *args, **kwargs):
-            publish_message(f'connected', CONNECTED)
+            # Frontends read this message as the board's port; empty means unknown.
+            publish_message(str(port or ""), CONNECTED)
             f(*args, **kwargs)
-
 
         def disconnected_wrapper(f, *args, **kwargs):
-            publish_message(f'disconnected', DISCONNECTED)
+            publish_message("disconnected", DISCONNECTED)
             f(*args, **kwargs)
 
-
-        monitor.disconnected_event.set = ft.partial(disconnected_wrapper,monitor.disconnected_event.set)
-        monitor.connected_event.set = ft.partial(connected_wrapper, monitor.connected_event.set)
+        monitor.disconnected_event.set = ft.partial(
+            disconnected_wrapper, monitor.disconnected_event.set
+        )
+        monitor.connected_event.set = ft.partial(
+            connected_wrapper, monitor.connected_event.set
+        )
 
         monitor.start()
         monitor.connected_event.wait()

@@ -8,27 +8,49 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
 import json
 
-from traits.api import provides, HasTraits, Bool, Instance, Int, Str, List, observe, Event
+# Third-party imports.
 from apscheduler.events import EVENT_JOB_EXECUTED, EVENT_SCHEDULER_SHUTDOWN
 from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.schedulers.base import STATE_PAUSED, STATE_RUNNING, STATE_STOPPED
 from apscheduler.triggers.interval import IntervalTrigger
-from apscheduler.schedulers.base import STATE_STOPPED, STATE_RUNNING, STATE_PAUSED
 
+# Enthought library imports.
+from traits.api import (
+    Bool,
+    Event,
+    HasTraits,
+    Instance,
+    Int,
+    List,
+    Str,
+    observe,
+    provides,
+)
+
+# Microdrop utils imports.
 from microdrop_utils.datetime_helpers import TimestampedMessage
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 from microdrop_utils.hardware_device_monitoring_helpers import (
-    ClaimedPort, check_devices_available, claim_port_by_device_id,
+    ClaimedPort,
+    check_devices_available,
+    claim_port_by_device_id,
 )
-from logger.logger_service import get_logger
 
-from ..interfaces.i_peripheral_device_control_mixin_service import IPeripheralDeviceControlMixinService
+# Local imports.
+from ..interfaces.i_peripheral_device_control_mixin_service import (
+    IPeripheralDeviceControlMixinService,
+)
+
+# Logger import.
+from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
 # silence all APScheduler job-exception logs
-get_logger('apscheduler.executors.default').setLevel(level="WARNING")
+get_logger("apscheduler.executors.default").setLevel(level="WARNING")
 
 
 @provides(IPeripheralDeviceControlMixinService)
@@ -48,25 +70,34 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
             USB-serial HWID grep); override when the device's port discovery
             differs entirely.
     """
+
     id = Str("peripheral_device_monitor_mixin_service")
     name = Str("Peripheral Device Monitor Mixin")
     monitor_scheduler = Instance(
         BackgroundScheduler,
-        desc="An AP scheduler job to periodically look for connected ports.")
+        desc="An AP scheduler job to periodically look for connected ports.",
+    )
 
     _default_hwids = List(Str)
     _device_id_fragment = Str(
         desc="whoami device_id substring identifying this device's boards; "
-             "empty disables identity probing")
+        "empty disables identity probing"
+    )
     _unidentified_fallback_scans = Int(
-        3, desc="consecutive scans a port must stay unidentified before the "
-                "older-firmware fallback may claim it")
-    _error_shown = Bool(False)  # Track if we've shown the error for current disconnection
+        3,
+        desc="consecutive scans a port must stay unidentified before the "
+        "older-firmware fallback may claim it",
+    )
+    # Track if we've shown the error for current disconnection
+    _error_shown = Bool(False)
     _searching = Event(desc="Is the monitor thread actively scanning right now?")
 
     @observe("_searching")
     def _searching_changed(self, event):
-        logger.info(f"{self._device_name} connections monitoring thread {"active" if event.new else "inactive"}.")
+        logger.info(
+            f"{self._device_name} connections monitoring thread "
+            f"{'active' if event.new else 'inactive'}."
+        )
         publish_message(message=json.dumps(event.new), topic=self.searching_topic)
 
     # ---- device-specific hooks (override in subclasses) ---------------------
@@ -85,13 +116,17 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
         connection."""
         if self._device_id_fragment:
             return claim_port_by_device_id(
-                hwids, self._device_id_fragment,
-                min_unidentified_scans=self._unidentified_fallback_scans)
+                hwids,
+                self._device_id_fragment,
+                min_unidentified_scans=self._unidentified_fallback_scans,
+            )
         return check_devices_available(hwids)
 
-    ######################################## Methods to Expose #############################################
+    ######################## Methods to Expose #########################
 
-    def on_start_device_monitoring_request(self, timestamped_message: 'TimestampedMessage'):
+    def on_start_device_monitoring_request(
+        self, timestamped_message: "TimestampedMessage"
+    ):
         """Start looking for devices connected using their hwids. If the device is
         already connected, publishes the connected signal. The message may be a
         JSON-serialized list of hwids to check; otherwise ``_default_hwids`` is used.
@@ -103,8 +138,8 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
 
         # if device already connected, exit after publishing connection
         if self.connection_active:
-            publish_message(f'{self._device_name}_connected', self.connected_topic)
-            self._searching = True
+            publish_message(f"{self._device_name}_connected", self.connected_topic)
+            self._searching = False
             return None
 
         ## A live (running or paused) monitor is reused as-is. A shut-down one
@@ -115,15 +150,25 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
         ## scheduler is rebuilt from scratch below instead of restarted, else
         ## the device would never be rediscovered and stay disconnected.
         scheduler = self.monitor_scheduler
-        if isinstance(scheduler, BackgroundScheduler) and scheduler.state != STATE_STOPPED:
+        if (
+            isinstance(scheduler, BackgroundScheduler)
+            and scheduler.state != STATE_STOPPED
+        ):
             if scheduler.state == STATE_RUNNING:
-                logger.warning(f"{self._device_name} connections are already being monitored.")
+                logger.warning(
+                    f"{self._device_name} connections are already being monitored."
+                )
             elif scheduler.state == STATE_PAUSED:
                 scheduler.resume()
-                logger.info(f"{self._device_name} connection monitoring was paused, now it is resumed.")
+                logger.info(
+                    f"{self._device_name} connection monitoring was paused, "
+                    "now it is resumed."
+                )
             else:
                 logger.error(
-                    f"Invalid {self._device_name} monitor scheduler state: it is {scheduler.state}")
+                    f"Invalid {self._device_name} monitor scheduler state: "
+                    f"it is {scheduler.state}"
+                )
             self._searching = True
             return None
 
@@ -133,6 +178,7 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
 
     def _create_and_start_monitor(self, hwids_to_check):
         """Build and start a fresh port-scanning scheduler."""
+
         def check_devices_with_error_handling():
             """Wrapper to handle errors from the port finder."""
             try:
@@ -157,15 +203,23 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
 
     def on_retry_connection_request(self, message):
         if self.connection_active:
-            logger.info(f"Retry connection request rejected: {self._device_name} already connected")
+            logger.info(
+                f"Retry connection request rejected: {self._device_name} "
+                "already connected"
+            )
             return
         # A shutdown (or never-started) monitor stays down: cleanup() stops it
         # deliberately — e.g. a firmware upload releasing the port — and the
         # disconnect-triggered retry must not resurrect the search; only a new
         # start_device_monitoring request restarts it.
         scheduler = self.monitor_scheduler
-        if not isinstance(scheduler, BackgroundScheduler) or scheduler.state == STATE_STOPPED:
-            logger.info(f"{self._device_name} monitoring is stopped; not resuming the search.")
+        if (
+            not isinstance(scheduler, BackgroundScheduler)
+            or scheduler.state == STATE_STOPPED
+        ):
+            logger.info(
+                f"{self._device_name} monitoring is stopped; not resuming the search."
+            )
             return
         logger.info(f"Attempting to retry connecting with a {self._device_name}")
         scheduler.resume()
@@ -186,17 +240,24 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
                 self.proxy.terminate()
                 logger.info(f" {self._device_name} Proxy terminated")
             except Exception as e:
-                logger.debug(f"Error terminating {self._device_name} proxy on disconnect: {e}")
+                logger.debug(
+                    f"Error terminating {self._device_name} proxy on disconnect: {e}"
+                )
             self.proxy = None
 
-        logger.info(f" {self._device_name} disconnected. Resuming search for {self._device_name} connection.")
+        logger.info(
+            f" {self._device_name} disconnected. "
+            f"Resuming search for {self._device_name} connection."
+        )
         self.on_retry_connection_request(message="")
 
     def on_connected_signal(self, message):
         # set connection active in case it was not changed.
         if not self.connection_active:
             self.connection_active = True
-        # Connected → the scan is over (the monitor pauses on a found port)
+
+        # Connected → the scan is over (the monitor pauses on a found port).
+        self._searching = False
 
     def cleanup(self):
         """Stop the monitor thread (which announces the search has stopped via the
@@ -204,14 +265,17 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
         frontend in another process re-enable its search control when this backend
         shuts down."""
         scheduler = self.monitor_scheduler
-        if isinstance(scheduler, BackgroundScheduler) and scheduler.state != STATE_STOPPED:
+        if (
+            isinstance(scheduler, BackgroundScheduler)
+            and scheduler.state != STATE_STOPPED
+        ):
             try:
                 scheduler.shutdown(wait=False)
             except Exception as e:
                 logger.debug(f"Error stopping {self._device_name} monitor: {e}")
         super().cleanup()
 
-    ################################# Protected methods ######################################
+    ######################## Protected methods #########################
     def _on_monitor_shutdown(self, event=None):
         """The monitor thread stopped — announce that the search is no longer
         running (mirrors the start flip) so a frontend re-enables its
@@ -232,7 +296,9 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
         self.monitor_scheduler.pause()
         logger.debug(f"Paused {self._device_name} monitor")
         self.port_name = str(event.retval)
-        logger.info(f'Attempting to connect to {self._device_name} on port: {self.port_name}')
+        logger.info(
+            f"Attempting to connect to {self._device_name} on port: {self.port_name}"
+        )
         # Pass the finder's retval itself: a ClaimedPort carries the serial
         # handle held open since the identifying probe, which _make_proxy
         # hands to the proxy.
@@ -246,7 +312,10 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
         if self.proxy is None:
             logger.debug(f"{self._device_name} not connected. Attempting to connect")
             try:
-                logger.debug(f"Attempting to create {self._device_name} serial proxy on port {port_name}")
+                logger.debug(
+                    f"Attempting to create {self._device_name} serial proxy "
+                    f"on port {port_name}"
+                )
                 self.proxy = self._make_proxy(port_name)
                 logger.info(f"{self._device_name} connected on port {port_name}")
 
@@ -255,16 +324,22 @@ class PeripheralDeviceMonitorMixinService(HasTraits):
                     self.on_connected_signal("")
 
             except Exception as e:
-                logger.error(f"An unexpected error occurred with {self._device_name}: {e}", exc_info=True)
+                logger.error(
+                    f"An unexpected error occurred with {self._device_name}: {e}",
+                    exc_info=True,
+                )
                 # Don't leak the claimed handle: release the port so the
                 # next scan (or the rightful monitor) can reach it.
                 if isinstance(port_name, ClaimedPort):
                     port_name.close()
 
             finally:
-                # If the connection is not active, the 'try' block failed: run disconnect routine.
+                # If the connection is not active, the 'try' block failed:
+                # run disconnect routine.
                 if not self.connection_active:
                     self.on_disconnected_signal("")
 
         else:
-            logger.info(f"{self._device_name.title()} already connected on port {port_name}")
+            logger.info(
+                f"{self._device_name.title()} already connected on port {port_name}"
+            )
