@@ -615,7 +615,8 @@ as the device.</strong> Nothing you do on the mock reaches an instrument.</p></d
   <span class="ui">Simulate Halt</span> with an <span class="ui">Error Type</span>.</p></dd>
   <dt>When to use it</dt><dd><p>To learn the windows and the recovery steps before you need them.</p></dd>
   <dt>How to read it</dt><dd><p><em>output-current-exceeded</em> locks the <span class="ui">Dropbot Status And Controls</span> pane until the next connection.
-  <em>chip-load-saturated</em> only switches Realtime off. After <span class="ui">Disconnect</span> the chip reads Absent,
+  <em>chip-load-saturated</em> only switches Realtime off. The mock pane's own Realtime button does not lock, so watch the other
+  pane to see the lock. After <span class="ui">Disconnect</span> the chip reads Absent,
   and <span class="ui">Connect</span> does not put it back: click <span class="ui">Toggle Chip Insert</span>.</p></dd>
   <dt>Typical value</dt><dd><p>Channels 5, 12, 18; output-current-exceeded.</p></dd>
   </dl><figure class="demo" data-demo="mock-events" data-title="Mock events: halt, shorts and connection" aria-label="Press the mock pane&#x27;s buttons and see how MicroDrop reacts">
@@ -676,8 +677,8 @@ as the device.</strong> Nothing you do on the mock reaches an instrument.</p></d
     <li><strong>Self-tests on the mock do not count as a test of your DropBot.</strong> The self-test reminder stays until you run
     all seven tests on the real DropBot.</li>
     <li><strong>Mock runs are listed with the real ones</strong> in the Self Tests window's
-    <span class="ui">History</span>. Their <span class="ui">Board ID</span> is <em>00000000</em>. Delete them there when you are
-    done.</li>
+    <span class="ui">History</span>. Their <span class="ui">Board ID</span> is <em>00000000</em>, or empty if the run did not include System information. Delete
+    them there when you are done, but check the date first: a run on a real DropBot can also have an empty Board ID.</li>
     <li><strong>You see two sets of status-bar icons</strong>, one for each pane.</li>
   </ul>
 </div>
@@ -1760,7 +1761,7 @@ Tutorial.demo("mock-events", function (figure, T) {
   on("me-shorts", function () {
     if (!state.connected) { return "Click Connect first."; }
 
-    return 'Window <strong>Shorts Detected</strong>: "Shorts detected on channels: [5, 12, 18]. [RISKY] Would you like keep these channels enabled?" No disables them; Yes keeps them. Nothing else changes.';
+    return 'Window <strong>Shorts Detected</strong>: "Shorts detected on channels: [5, 12, 18]. [RISKY] Would you like keep these channels enabled?" No: you can no longer click them in the Device Viewer. Yes: nothing changes.';
   });
   on("me-halt", function () {
     if (!state.connected) { return "Click Connect first."; }
@@ -1771,6 +1772,7 @@ Tutorial.demo("mock-events", function (figure, T) {
 
     return '<span class="bad">Window DropBot Halted.</span> Realtime is off. ' + (current ?
       "The pane is red and locked until the next connection: click Disconnect, then Connect." :
+      state.halted ? "The pane is still locked from the over-current halt: click Disconnect, then Connect." :
       "Nothing is locked: light fewer electrodes and switch Realtime on again.");
   });
   show("The mock starts connected, with a chip and with Realtime off. Press a button.");

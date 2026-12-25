@@ -113,7 +113,9 @@ figure.demo svg.st-plot { display: block; width: 100%; height: auto; }
     <li><strong>Three self-tests</strong>: High voltage, On-board feedback calibration and Test board scan (see
     <a href="#tb-menu">the tests at a glance</a>).</li>
   </ul>
-  <p>High voltage is off with Realtime off, after a halt, and while the DropBot is disconnected.</p>
+  <p>At all other times, MicroDrop keeps the high voltage off. But the pane only shows what MicroDrop asked for. If the USB
+  cable comes out while Realtime is on, MicroDrop cannot switch the output off. <strong>Before you touch the chip, switch the
+  DropBot's power off.</strong></p>
 </div>
 </section>
 
@@ -160,8 +162,8 @@ figure.demo svg.st-plot { display: block; width: 100%; height: auto; }
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 170" role="img" aria-label="The calibration buttons of the Device Viewer and the c_device and Force readings"><rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="12" y="24" style="font-size:9px">Device Viewer, calibration</text><use href="#ic-airwave" x="12" y="32" width="20" height="20" style="fill:var(--ink)"/><use href="#ic-humidity_high" x="12" y="58" width="20" height="20" style="fill:var(--ink)"/><text x="40" y="46" style="font-size:10px">Cf: filler (air or oil)</text><text x="40" y="72" style="font-size:10px">Cl: liquid</text><path d="M134 60H160" stroke="var(--muted)" stroke-dasharray="3 3"/><text x="166" y="40" style="font-size:10px">Volume 3.8 µL</text><text x="166" y="58" style="font-size:10px">Force 35.7 mN/m</text><text x="166" y="76" style="font-size:10px">Dielectric 4.65 µm</text><rect x="160" y="26" width="132" height="58" rx="4" fill="none" stroke="var(--accent)" stroke-width="1.5"/></svg></figure>
     <div class="step-text"><h4><span class="step-n">4</span>Calibrate, then read force and volume</h4>
-    <p>In the Device Viewer's calibration buttons: light a few electrodes with only filler (air or oil) over them and click
-    <i data-glyph="airwave" data-inline></i>. Then light electrodes fully under liquid and click
+    <p>In the Device Viewer's calibration buttons: light a few electrodes with only filler (air or oil) over them, wait until <span class="ui">Capacitance</span> is steady
+    and click <i data-glyph="airwave" data-inline></i>. Then light only electrodes fully under liquid, wait again and click
     <i data-glyph="humidity_high" data-inline></i>. The pane now shows <a href="#force">Force</a> and the
     <a href="#volume">Volume</a> estimate.</p>
     <p>Set the plate gap of your chip in the preferences so the volume is right, and pick your dielectric material to see
@@ -309,7 +311,9 @@ switched on.</p>
     </tbody>
   </table>
   </div>
-  <p>Both measurements need at least one lit electrode and a capacitance reading, so switch Realtime on first. The Device
+  <p>Both measurements need at least one lit electrode and a capacitance reading, so switch Realtime on first. <strong>After
+  you change the lit electrodes, wait until Capacitance is steady before you click.</strong> MicroDrop uses the last reading it
+  got; an old one gives a wrong calibration. The Device
   Viewer's right-click menu has the same two measurements. MicroDrop keeps the calibration in its preferences, so it is
   still there after a restart: reset and measure again when you change the chip or the liquid.</p>
 </section>
@@ -317,8 +321,8 @@ switched on.</p>
 <section data-term id="find-liquid" data-where="Device Viewer right-click ▸ Find Liquid; key F">
   <h3>Find Liquid (droplet detection)</h3>
   <p>Asks the DropBot which electrodes have liquid on them and lights those electrodes in the Device Viewer.</p>
-  <div data-what><p>The DropBot switches its high-voltage output on at 1 kHz, measures the capacitance of each channel of
-  the loaded device, and counts a channel as wet when it reads above the <a href="#pref-drop-detect">Drop Detect
+  <div data-what><p>The DropBot switches its high-voltage output on at 1 kHz, measures the capacitance of each channel of the
+  loaded device that is not disabled, and counts a channel as wet when it reads above the <a href="#pref-drop-detect">Drop Detect
   Capacitance</a>. Then it puts the voltage, frequency and output back as they were. Pressing <kbd>F</kbd> also clears
   the lit electrodes first; the menu item does not.</p>
   <p>With Realtime off, the DropBot first switches off the electrodes it remembers from before, and they stay off. With
@@ -327,9 +331,12 @@ switched on.</p>
   <div data-read><p>The wet electrodes light up a moment later. <strong>High voltage is on during the measurement, even with
   Realtime off</strong>, and with Realtime on the newly lit electrodes stay powered.</p>
   <p>If the measurement fails, a <em>Find Liquid failed</em> card with the reason appears in the
-  <a href="#notif-cards">notifications</a>, and no electrodes are added. With a DropBot connected, no card and no new electrodes means that no liquid was
-  found. If MicroDrop cannot confirm the DropBot's output after the measurement, it tries to switch the output off, and
-  switches Realtime off too.</p></div>
+  <a href="#notif-cards">notifications</a>, and no electrodes are added. With a DropBot connected, no card and no new electrodes means that no liquid was found, or
+  only on electrodes that were already lit.</p>
+  <p>If the DropBot has switched its own high voltage off, for example after a halt, Find Liquid does not measure. It fails with
+  a message and switches Realtime off. If MicroDrop cannot confirm the DropBot's output after the measurement, it tries to
+  switch the output off, and switches Realtime off too. If the card says the output <em>may still be on</em>, switch the
+  DropBot's power off.</p></div>
   <div data-typical><p>Threshold 10 pF (<a href="#pref-drop-detect">Drop Detect Capacitance</a>).</p></div>
 </section>
 </section>
@@ -375,20 +382,21 @@ switched on.</p>
   be driven.</p></div>
   <div data-read><p>Green <span class="ui">Realtime On</span> button and green <i data-glyph="live_tv" data-inline data-on></i>.
   While off, Voltage, Frequency, Capacitance, Force and Dielectric read "-".</p></div>
-  <div data-typical><p>Off. The pane's button works only while connected, not halted, and while no protocol runs. A
-  protocol run switches it on before the first step. Afterwards, if it was off, the run switches it off again; if it was
-  on, MicroDrop asks <em>Keep Realtime Mode Enabled Post-Protocol?</em> (or follows your saved answer). Any halt switches
-  it off.</p></div>
+  <div data-typical><p>Off. The pane's button works only while connected, not halted, and while no protocol runs. A protocol run switches it on before the first step. If it was off, the run switches it off again at the end. If it was
+  on, MicroDrop asks before the run <em>Keep Realtime Mode Enabled Post-Protocol?</em> (or follows your saved answer). Any halt
+  switches it off.</p></div>
 </section>
 
-<section data-term id="free-mode" data-where="status bar: Free Mode / Editing: Step N">
+<section data-term id="free-mode" data-where="status bar: Free Mode / Step N">
   <h3>Free mode</h3>
   <p>Working on the chip by hand, with no protocol step selected.</p>
   <div data-what><p>MicroDrop is in free mode while no step (or only a group) is selected in the protocol tree. Selecting a
-  step shows that step on the Device Viewer instead.</p></div>
+  step shows that step on the Device Viewer instead. Your clicks then change the step and do not drive the chip, even with
+  Realtime on.</p></div>
   <div data-when><p>Set voltage and frequency in free mode: the pane's boxes are locked while a step is selected, because
   the step's own voltage and frequency apply.</p></div>
-  <div data-read><p>The status bar says <em>Free Mode</em>, <em>Editing: Step N</em> or <em>Running Protocol: Step N</em>.</p></div>
+  <div data-read><p>The status bar says <em>Free Mode</em>, or the selected step, for example <em>Step 2</em>. During a run it says
+  <em>Running · Step 2</em>.</p></div>
   <div data-typical><p>Free mode when nothing is selected.</p></div>
 </section>
 
@@ -599,10 +607,11 @@ switched on.</p>
   <span class="ui">No Shorts Detected</span>: <em>No shorts were detected.</em></p></div>
   <div data-when="When it appears"><p>On every connection, and whenever the DropBot reports a short on its own. Not during a
   self-test run: there the <a href="#st-shorts">Shorted channels</a> test shows its result in its own window.</p></div>
-  <div data-read><p><span class="ui">No</span> disables the listed channels: the Device Viewer shows them as disabled and
-  they are not driven. <span class="ui">Yes</span> keeps them enabled, which is risky. Re-enable a channel later from the
-  Device Viewer's right-click menu (<span class="ui">Enable Electrode</span> / <span class="ui">Enable All Electrodes</span>).
-  The <em>No shorts</em> window has a <em>Do not show again (can be undone from preferences)</em> box.</p></div>
+  <div data-read><p><span class="ui">No</span> marks the listed channels as disabled in the Device Viewer, so you cannot click them. <strong>It
+  does not block them in the DropBot: a protocol step may still switch them on.</strong> To block them, run the
+  <a href="#st-shorts">Shorted channels</a> self-test and click <span class="ui">Disable shorted channels</span>.
+  <span class="ui">Yes</span> changes nothing, which is risky. The right-click menu cannot enable these channels again; they are
+  checked again when the DropBot reconnects. The <em>No shorts</em> window has a <em>Do not show again (can be undone from preferences)</em> box.</p></div>
   <div data-typical="What to do"><p>Answer No unless you know why the channel reads shorted.</p></div>
 </section>
 
@@ -694,12 +703,13 @@ when the <a href="#self-test-reminder">reminder</a> says they are due. All of th
       <tr><td class="lbl">I2C scan</td><td>Nothing extra</td><td>No</td><td>No</td><td>Boards found</td></tr>
       <tr><td class="lbl"><a href="#st-voltage">High voltage</a></td><td>No lit electrodes</td><td>Yes, up to the DropBot's maximum</td><td>No</td><td>Table and plot</td></tr>
       <tr><td class="lbl"><a href="#st-shorts">Shorted channels</a></td><td>Nothing extra</td><td>No voltage is set</td><td>pass / FAIL</td><td>Channel list</td></tr>
-      <tr><td class="lbl"><a href="#st-feedback">On-board feedback calibration</a></td><td>Nothing extra</td><td>Yes, 100 V, all electrodes off</td><td>No</td><td>Plot</td></tr>
+      <tr><td class="lbl"><a href="#st-feedback">On-board feedback calibration</a></td><td>No lit electrodes</td><td>Yes, 100 V</td><td>No</td><td>Plot</td></tr>
       <tr><td class="lbl"><a href="#st-scan">Test board scan</a></td><td>Test board</td><td>Yes, 100 V, one channel at a time</td><td>pass / FAIL</td><td>Plot and channel lists</td></tr>
     </tbody>
   </table>
   </div>
-  <p>Each test puts the voltage, frequency, output and electrodes back as they were when it ends.</p>
+  <p>Each test puts the voltage, frequency, output and electrodes back as they were when it ends. It cannot do this if the
+  DropBot halts or the connection is lost.</p>
 </section>
 
 <section data-term id="st-window" data-where="Tools ▸ DropBot® ▸ Self Tests...">
@@ -777,7 +787,9 @@ when the <a href="#self-test-reminder">reminder</a> says they are due. All of th
   <div data-when="Stopping"><p><span class="ui">Abort self-test</span> waits for the running test to finish, then stops. A
   running test cannot be interrupted. In an emergency, switch the DropBot's power off.</p></div>
   <div data-read><p>A halt or a lost connection ends the run at once. The test that was running says ERROR and the rest say
-  <em>not run</em>. After a halt MicroDrop turns the output and all electrodes off.</p></div>
+  <em>not run</em>. After a halt MicroDrop turns the output and all electrodes off. After a lost connection it cannot: switch the
+  DropBot's power off. The last line can still say <em>DropBot settings restored</em>; do not rely on it in these two
+  cases.</p></div>
   <div data-typical="Afterwards"><p>Take the test board out, put your chip back and switch Realtime on again
   yourself.</p></div>
 </section>
@@ -839,12 +851,13 @@ when the <a href="#self-test-reminder">reminder</a> says they are due. All of th
 <section data-term id="st-feedback" data-where="Self Tests window ▸ On-board feedback calibration">
   <h3>On-board feedback calibration</h3>
   <p>Checks the capacitance-measuring circuit against reference capacitors built into the DropBot.</p>
-  <div data-what><p>Sets 100 V, switches the output on with every electrode off, and measures with no capacitor and with
+  <div data-what><p>Sets 100 V, switches the output on, then switches every electrode off, and measures with no capacitor and with
   each of three built-in ones, 10 times each.</p></div>
   <div data-when><p>When capacitance readings look wrong on a chip you trust.</p></div>
   <div data-read><p>The plot compares measured with nominal capacitance, with error bars. Points on the dashed line are
   good.</p></div>
-  <div data-typical="Needs and risk"><p>No chip or test board needed. High voltage is on during the test.</p></div>
+  <div data-typical="Needs and risk"><p>No chip or test board needed. <strong>Risk:</strong> electrodes the DropBot remembers can get 100 V for a moment at
+  the start. Take the chip out, or clear the electrodes first as for <a href="#st-voltage">High voltage</a>.</p></div>
 </section>
 
 <section data-term id="st-shorts" data-where="Self Tests window ▸ Shorted channels">
@@ -855,8 +868,8 @@ when the <a href="#self-test-reminder">reminder</a> says they are due. All of th
   <a href="#dlg-shorts">Shorts Detected</a> window does not open.</p></div>
   <div data-when><p>After a <span class="ui">Shorts Detected</span> window you doubt.</p></div>
   <div data-read><p><span class="ui">Disable shorted channels</span> stops the listed channels from being driven.
-  <strong>It replaces the channels that were disabled before</strong>, so a channel you or the DropBot disabled earlier can
-  come back on.</p></div>
+  <strong>It replaces the shorted channels that were disabled before</strong>, so one of those can be driven again. Electrodes
+  you disabled yourself in the Device Viewer stay disabled.</p></div>
   <div data-typical="Needs and risk"><p>Works with a chip, the test board or nothing in the slot. Run it with and without the chip
   to see whether the short is in the chip or in the DropBot.</p></div>
 </section>
@@ -940,7 +953,8 @@ when the <a href="#self-test-reminder">reminder</a> says they are due. All of th
   Frequency (Hz)</span>: the last values it accepted from the pane.</p></div>
   <div data-when><p>Before raising the pane's range, check the maximum here.</p></div>
   <div data-read><p>The maximums show <em>inf</em> until a DropBot has connected. The DropBot starts at the last applied
-  values when it connects. Protocol steps do not change them.</p></div>
+  values when it connects. Running a protocol does not change them, but typing a voltage or frequency
+  in the protocol tree does.</p></div>
   <div data-typical><p>Depends on the DropBot; last applied 100 V and 10 000 Hz on a fresh install.</p></div>
 </section>
 
@@ -964,26 +978,27 @@ when the <a href="#self-test-reminder">reminder</a> says they are due. All of th
 
 <section data-term id="pref-setters" data-where="Protocol Settings ▸ Protocol Setters Config">
   <h3>Protocol Setters Config</h3>
-  <p>The range of the voltage and frequency boxes, in the pane and in the protocol tree.</p>
+  <p>The range of the voltage and frequency boxes in the pane.</p>
   <div data-what><p><span class="ui">Min Voltage (V)</span>, <span class="ui">Max Voltage (V)</span>,
   <span class="ui">Min Frequency (Hz)</span>, <span class="ui">Max Frequency (Hz)</span>, and <span class="ui">Default
   Voltage (V)</span> / <span class="ui">Default Frequency (Hz)</span>, which follow the last value set in the pane.</p></div>
-  <div data-when><p>To stop anyone setting more than your chip can take, or to allow more if your DropBot can.</p></div>
-  <div data-read><p>Open boxes take the new range at once. These are MicroDrop's limits only: keep the maximums at or below
-  the <a href="#pref-hardware">Hardware Config</a> maximums.</p></div>
+  <div data-when><p>To stop anyone setting more in the pane than your chip can take, or to allow more if your DropBot can.</p></div>
+  <div data-read><p><strong>Protocol steps do not follow these limits.</strong> A step accepts any voltage up to the DropBot's own maximum, so
+  check every step against what your chip can take. Open boxes in the pane take the new range at once. Keep the maximums at or
+  below the <a href="#pref-hardware">Hardware Config</a> maximums.</p></div>
   <div data-typical><p>30 to 140 V, default 100 V; 100 to 10 000 Hz, default 10 000 Hz.</p></div>
 </section>
 
 <section data-term id="pref-realtime-persist" data-where="Protocol Settings ▸ Realtime Mode Persistence">
   <h3>Realtime Mode Persistence</h3>
   <p>What happens to Realtime after a protocol run.</p>
-  <div data-what><p><span class="ui">Prompt to keep Realtime Mode?</span> and <span class="ui">Keep Realtime Mode
-  active?</span>, plus <span class="ui">Realtime Mode Pre-Protocol (s)</span>, the wait after switching Realtime on before
-  the first step.</p></div>
+  <div data-what><p><span class="ui">Prompt to keep Realtime Mode?</span> and <span class="ui">Keep Realtime Mode active?</span>. The wait before the first step is in another group,
+  <span class="ui">Protocol Settling Times</span>: <span class="ui">Realtime Mode Pre-Protocol (s)</span>. Every run that is
+  not a preview uses it.</p></div>
   <div data-when><p>Untick the prompt once you always want the same answer.</p></div>
-  <div data-read><p>Used only when Realtime was on before the run. A run started with Realtime off always switches it off
+  <div data-read><p>The two boxes count only when Realtime was on before the run. A run started with Realtime off always switches it off
   again.</p></div>
-  <div data-typical><p>Prompt on, keep on.</p></div>
+  <div data-typical><p>Prompt on, keep on, wait 1 s.</p></div>
 </section>
 
 <section data-term id="pref-status" data-where="DropBot Status &amp; Controls page">
@@ -1045,16 +1060,18 @@ when the <a href="#self-test-reminder">reminder</a> says they are due. All of th
     <em>Realtime Off</em> during a run; do not rely on its label then.</li>
     <li><strong>Find Liquid and three self-tests use high voltage</strong> with Realtime off.</li>
     <li><strong>A DropBot remembers the last electrodes it was sent</strong> when Realtime goes off. Before the High voltage
-    self-test, take the chip out, or clear the electrodes while Realtime is still on.</li>
+    and On-board feedback calibration self-tests, take the chip out, or clear the electrodes while Realtime is still on.</li>
     <li><strong>"done (no verdict)" is not a pass.</strong> Only two of the seven self-tests are judged. Look at the plots of
     the others yourself.</li>
-    <li><strong>Disable shorted channels replaces the list of disabled channels.</strong> Channels that were disabled before,
-    and are not shorted now, are switched back on.</li>
+    <li><strong>Disable shorted channels replaces the DropBot's list of disabled channels.</strong> Channels on the old list that
+    are not shorted now can be driven again.</li>
+    <li><strong>No in the Shorts Detected window does not block a channel in the DropBot.</strong> A protocol step may still
+    switch it on. Use Disable shorted channels in the Self Tests window.</li>
     <li><strong>After an over-current halt, check the chip before switching back on.</strong> The pane locks its Realtime
     button, but the status-bar icon and the <kbd>T</kbd> key check only the connection, not the halt.</li>
     <li><strong>The boxes are locked</strong> while a protocol runs, while a protocol step is selected, and after an
     over-current halt.</li>
-    <li><strong>A value the DropBot refuses gives no warning.</strong> If the pane's maximum is above the DropBot's, the box
+    <li><strong>The pane does not warn you when the DropBot refuses a value.</strong> If the pane's maximum is above the DropBot's, the box
     shows the value but the measured voltage does not follow.</li>
     <li><strong>Calibrate for each chip and liquid.</strong> The calibration survives a restart; an old one gives confident
     but wrong force and volume.</li>
@@ -1078,7 +1095,7 @@ when the <a href="#self-test-reminder">reminder</a> says they are due. All of th
   <dt>pF</dt><dd>Picofarad, a millionth of a millionth of a farad: the unit of the capacitance readings.</dd>
   <dt>mN/m</dt><dd>Millinewtons per metre: force along each metre of droplet edge.</dd>
   <dt>Halted</dt><dd>The DropBot cut the high voltage itself after too much current or too much load.</dd>
-  <dt>Short</dt><dd>A channel the DropBot finds connected where it should not be; MicroDrop offers to disable it.</dd>
+  <dt>Short</dt><dd>A channel the DropBot finds connected where it should not be; MicroDrop offers to disable it in the Device Viewer.</dd>
   <dt>Test board</dt><dd>A board from Sci-Bots that goes in place of a chip. Only the Test board scan needs it.</dd>
   <dt>Self-test verdict</dt><dd>pass or FAIL, given by the Shorted channels test and the Test board scan only.</dd>
   <dt>Pre-flight check</dt><dd>The box that says what a self-test run still needs before you can start it.</dd>
@@ -1181,7 +1198,8 @@ Tutorial.demo("panel", function (figure, T) {
       state.halted = false;
     }
 
-    inputs.chip.disabled = inputs.halt.disabled = inputs.run.disabled = !connected;
+    inputs.chip.disabled = inputs.run.disabled = !connected;
+    inputs.halt.disabled = !connected || state.halted; /* only a reconnection clears it */
 
     var running = inputs.run.checked, freeMode = !inputs.step.checked && !running;
     var canToggle = connected && !state.halted && !running;
@@ -1227,13 +1245,13 @@ Tutorial.demo("panel", function (figure, T) {
     q("pr-sb").textContent = LABELS[colour] + ". Realtime icon: " + iconTip + ".";
 
     var hv = q("pr-hv");
-    hv.textContent = live ? "High voltage ON" : "High voltage off";
+    hv.textContent = !connected ? "High voltage: MicroDrop cannot tell" : live ? "High voltage ON" : "High voltage off";
     hv.className = "hv " + (live ? "on" : "off");
 
     if (!connected) {
       notes.push("Nothing reaches a DropBot. MicroDrop looks for one every 2 seconds.");
     } else if (state.halted) {
-      notes.push("Over-current halt: Realtime and the boxes stay locked until the DropBot reconnects. Unplug and replug it after checking the chip.");
+      notes.push("Over-current halt: Realtime and the boxes stay locked until the DropBot reconnects. Unplug and replug it after checking the chip. Here, choose Disconnected, then Connected.");
       notes.push("Careful: the status-bar icon and the T key can still switch Realtime on.");
     } else if (running) {
       notes.push("The run switched Realtime on and locked the button and the boxes. Each step sets its own voltage and frequency.");
@@ -1359,7 +1377,7 @@ Tutorial.demo("dialogs", function (figure, T) {
       why: "Too much current flowed: for example liquid bridging to a damaged spot, or a faulty chip.",
       hv: "Off. Realtime was switched off.",
       todo: "Check the chip for damage and stray liquid. Unplug the DropBot's USB and power, and plug them back in.",
-      after: "The colour is red and the pane's Realtime button and boxes stay locked until the DropBot reconnects. Channels the DropBot disabled show as disabled in the Device Viewer; re-enable them with right-click ▸ Enable Electrode once you trust them."
+      after: "The colour is red and the pane's Realtime button and boxes stay locked until the DropBot reconnects. Channels the DropBot disabled show as disabled in the Device Viewer; the right-click menu cannot enable them."
     },
     {
       key: "DropBot Halted (chip load)", title: "DropBot Halted",
@@ -1367,7 +1385,7 @@ Tutorial.demo("dialogs", function (figure, T) {
       why: "The lit electrodes together are too big a load: too many droplets or electrodes at once, or damage.",
       hv: "Off. Realtime was switched off.",
       todo: "Light fewer electrodes, check the chip, then switch Realtime on again.",
-      after: "The colour does not change and nothing stays locked. MicroDrop re-enables all channels."
+      after: "The colour does not change and nothing stays locked. MicroDrop enables the channels the DropBot disabled. Electrodes you disabled yourself stay disabled."
     },
     {
       key: "Shorts Detected", title: "Shorts Detected",
@@ -1375,7 +1393,7 @@ Tutorial.demo("dialogs", function (figure, T) {
       why: "The DropBot found shorted channels: on connection, or on its own later. A self-test run never opens this window.",
       hv: "Unchanged. On connection it is off.",
       todo: "Click No unless you know why these channels read shorted.",
-      after: "No: the channels are disabled and shown as disabled in the Device Viewer. Yes: they stay enabled (risky)."
+      after: "No: you cannot click these channels in the Device Viewer, but a protocol step may still switch them on. To block them in the DropBot, use Disable shorted channels in the Self Tests window. Yes: nothing changes (risky)."
     },
     {
       key: "No Shorts Detected", title: "No Shorts Detected",
@@ -1530,7 +1548,7 @@ Tutorial.demo("selftest-preflight", function (figure, T) {
       hint = "Self-test: select at least one test";
       note = "With nothing ticked there is no pre-flight check at all.";
     } else if (hint === "Ready" && needsBoard && slot !== "board") {
-      note = '<span class="bad">Ready, but wrong:</span> the test board is not in, so expect the Test board scan to FAIL. MicroDrop cannot see the mistake.';
+      note = '<span class="bad">Ready, but wrong:</span> the test board is not in, so the result of the Test board scan means nothing, pass or FAIL. MicroDrop cannot see the mistake.';
     } else if (hint === "Ready") {
       note = '<span class="good">Good to go.</span>' + (needsBoard ? "" : " None of these tests needs the test board, so there is no box to tick.");
     }
@@ -1584,9 +1602,9 @@ Tutorial.demo("selftest-run", function (figure, T) {
 
     if (event === "abort") { return "High voltage was allowed to finish; the rest did not run. The reminder stays."; }
 
-    if (event === "halt") { return '<span class="bad">The run was cut short.</span> MicroDrop turned the output and all electrodes off. Look up <a href="#dlg-halted">DropBot Halted</a>. The reminder stays.'; }
+    if (event === "halt") { return '<span class="bad">The run was cut short.</span> MicroDrop turned the output and all electrodes off. The old settings were not restored, whatever the line above says. Look up <a href="#dlg-halted">DropBot Halted</a>. The reminder stays.'; }
 
-    if (event === "unplug") { return '<span class="bad">The run was cut short.</span> Reconnect, then run again. The reminder stays.'; }
+    if (event === "unplug") { return '<span class="bad">The run was cut short.</span> The old settings were not restored, whatever the line above says. Switch the DropBot\'s power off, reconnect, then run again. The reminder stays.'; }
 
     if (fault === "short") { return '<span class="bad">Two tests fail for one fault:</span> the scan checks for shorts first. Run Shorted channels again with nothing in the slot. If it now passes, the short was in the chip or test board.'; }
 

@@ -76,14 +76,16 @@ figure.demo svg.wide-plot { display: block; width: 100%; height: auto; }
   report a chip, so the icon never turns green. The pane says <em>Chip Status: See Instrument</em> for the same
   reason.</p></div>
   <div data-typical="If it drops out"><p>Realtime goes off. MicroDrop reconnects on its own when the board answers again. All electrodes
-  start off, and you must switch Realtime on again.</p></div>
+  start off, and you must switch Realtime on again. While the board does not answer, MicroDrop cannot switch its electrodes
+  off. Switch the board itself off to be sure.</p></div>
 </section>
 
 <section data-term id="realtime" data-where="pane ▸ Realtime On / Off">
   <h3>Realtime</h3>
   <p>Decides whether clicks in the Device Viewer reach the board.</p>
   <div data-what><p><strong>On</strong>: the lit electrodes are sent, then every change. <strong>Off</strong>: all
-  electrodes on the board are switched off. The Device Viewer still shows yours as lit.</p></div>
+  electrodes on the board are switched off. The Device Viewer still shows yours as lit. MicroDrop only remembers what you select
+  and sends it when you switch Realtime on. Changing a setting does not switch any electrode on.</p></div>
   <div data-when><p>Switch it off to plan the next move without driving anything.</p></div>
   <div data-read><p>If the button jumps back to off, the board did not answer. Check the USB cable. The button is locked while a
   protocol runs.</p></div>
@@ -152,7 +154,7 @@ figure.demo svg.wide-plot { display: block; width: 100%; height: auto; }
   <span class="ui">Electrodes / Routes</span>. At 0, MicroDrop does not wait for that reply.</p></div>
   <div data-when><p>Leave all three at 5 seconds. An OpenDrop run does not need other values.</p></div>
   <div data-read><p>With all three at 0, <strong>nothing checks that the board did what it was told</strong>. If it stops
-  answering, the run can carry on without it.</p></div>
+  answering, the run can carry on without it. Only <a href="#connection">Connection</a> then shows <em>Inactive</em>.</p></div>
   <div data-typical="Same for every instrument"><p>5 seconds. The setting is saved for this computer, not for the OpenDrop. If you set a
   row to 0, a DropBot run will not notice a missing reply either.</p></div>
   <figure data-demo="od-run" data-title="OpenDrop: when does a protocol run stop?" aria-label="Choose when the USB cable comes out, set the wait times, and see where a three-step protocol stops">
@@ -179,8 +181,8 @@ figure.demo svg.wide-plot { display: block; width: 100%; height: auto; }
   <div data-what><p><span class="ui">Voltage (V)</span> and <span class="ui">Frequency (Hz)</span> have no effect: set both on
   the board. Anything that needs a capacitance reading or droplet detection gets no data.</p></div>
   <div data-when><p>When you open a protocol that was written for a DropBot.</p></div>
-  <div data-read><p>A step that checks for droplets waits for an answer too, and also ends in an error. Leave that check
-  off.</p></div>
+  <div data-read><p>A step that checks for droplets gets no answer from an OpenDrop. It waits 12 seconds, then <strong>the run goes on
+  without checking and without a message</strong>. Leave that check off.</p></div>
   <div data-typical="Before a run"><p>The pre-flight check does not look whether the OpenDrop is connected. Look at
   <a href="#connection">Connection</a> yourself. For a new protocol, do a first run without samples and watch the
   electrodes.</p></div>
@@ -219,7 +221,8 @@ figure.demo svg.wide-plot { display: block; width: 100%; height: auto; }
     <li><strong>A protocol's voltage and frequency are not used.</strong> Set both on the board before each run.</li>
     <li><strong>Switching Realtime on drives what is already lit.</strong> Clear the electrodes first.</li>
     <li><strong>The temperatures can be old.</strong> Do not use them to control an experiment.</li>
-    <li><strong>MicroDrop has no control for the board's heaters.</strong></li>
+    <li><strong>MicroDrop has no control for the board's heaters.</strong> It asks the board for 25 °C each time it sends
+    something, so do not rely on a temperature you set on the board.</li>
   </ul>
 </div>
 </section>
@@ -335,7 +338,7 @@ Tutorial.demo("od-run", function (figure, T) {
         " s.</span> No reply came for the " + timeout[0] + "." + (lostStep < STEPS ? " The steps after it never run." : "");
     } else {
       q("ow-status").innerHTML = preview ? '<span class="good">The preview finishes.</span> No electrode is switched on.' :
-        lostStep ? '<span class="bad">The run goes to the end, but the board is gone since step ' + lostStep + ".</span> With all waits at 0, MicroDrop does not notice." :
+        lostStep ? '<span class="bad">The run goes to the end, but the board is gone since step ' + lostStep + ".</span> With all waits at 0, the run does not notice. Only Connection turns to Inactive." :
         '<span class="good">The run finishes:</span> each request is answered. The voltage and frequency are the ones set on the board.' +
           (+q("ow-v").value && +q("ow-f").value && +q("ow-e").value ? "" : ' <span class="bad">With a wait at 0, a missing reply can go unnoticed.</span>');
     }
