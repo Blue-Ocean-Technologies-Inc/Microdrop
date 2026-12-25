@@ -23,7 +23,10 @@ from traits.api import Any
 
 # Microdrop package imports.
 from device_viewer.consts import user_disabled_channels_mirror
-from electrode_controller.consts import ELECTRODES_STATE_APPLIED
+from electrode_controller.consts import (
+    ELECTRODES_STATE_APPLIED,
+    ELECTRODES_STATE_CHANGE,
+)
 from opendrop_controller import opendrop_controller_base
 from opendrop_controller.consts import NUM_CONTROL_IN_BYTES, NUM_ELECTRODE_BYTES
 from opendrop_controller.opendrop_controller_base import OpenDropControllerBase
@@ -34,6 +37,7 @@ from opendrop_controller.services import (
 
 # Microdrop utils imports.
 from microdrop_utils import realtime_mode_mixin
+from microdrop_utils.datetime_helpers import TimestampedMessage
 
 
 class _Preferences:
@@ -129,6 +133,19 @@ def test_back_to_back_changes_are_each_written_before_their_ack(acks):
 
     assert [frame[0] for frame in port.electrode_frames] == [0b01, 0b10]
     assert acks == ["1", "1"]
+
+
+def test_a_request_overtaken_by_a_newer_one_is_not_written(acks):
+    controller, port = _controller()
+    older = TimestampedMessage(json.dumps({"channels": [0]}), 1.0)
+    newer = TimestampedMessage(json.dumps({"channels": [1]}), 2.0)
+    controller.timestamps[ELECTRODES_STATE_CHANGE] = newer.timestamp_dt
+
+    controller.on_electrodes_state_change_request(newer)
+    controller.on_electrodes_state_change_request(older)
+
+    assert [frame[0] for frame in port.electrode_frames] == [0b10]
+    assert acks == ["1"]
 
 
 def test_an_unchanged_state_is_acked(acks):

@@ -18,6 +18,7 @@ from traits.api import Dict, HasTraits, Str, provides
 from device_viewer.consts import user_disabled_channels_mirror
 from electrode_controller.consts import (
     ELECTRODES_STATE_APPLIED,
+    ELECTRODES_STATE_CHANGE,
     ElectrodeChannelsRequest,
 )
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
@@ -75,8 +76,6 @@ class OpenDropElectrodesMixinService(HasTraits):
         if channels_to_actuate is not None:
             channel_mask[channels_to_actuate] = True
 
-        app_globals[LAST_CHANNEL_STATES_REQUESTED_KEY] = str(message)
-
         active_channels = int(channel_mask.sum())
 
         # Held across the write, so the frame acknowledged below carries this
@@ -88,6 +87,13 @@ class OpenDropElectrodesMixinService(HasTraits):
                 )
                 return
 
+            # Writes queue on the lock, which does not keep their order: a
+            # newer request, written or still waiting, replaces this one.
+            if self._is_superseded(message):
+                logger.debug("OpenDrop electrode update skipped: a newer one came in")
+                return
+
+            app_globals[LAST_CHANNEL_STATES_REQUESTED_KEY] = str(message)
             proxy.state_of_channels = channel_mask
 
             if model.channels and not self.realtime_mode:
@@ -111,3 +117,9 @@ class OpenDropElectrodesMixinService(HasTraits):
             f"{active_channels}/{NUM_ELECTRODES} active"
         )
         publish_message(topic=ELECTRODES_STATE_APPLIED, message=str(active_channels))
+
+    def _is_superseded(self, message):
+        """Whether the listener has since accepted a newer electrode request."""
+        newest = self.timestamps.get(ELECTRODES_STATE_CHANGE)
+
+        return newest is not None and message.timestamp_dt < newest
