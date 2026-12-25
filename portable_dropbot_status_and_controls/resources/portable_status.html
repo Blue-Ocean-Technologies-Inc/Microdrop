@@ -729,8 +729,8 @@ svg.ps-mdi { width: 26px; height: 26px; fill: currentColor; vertical-align: midd
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="The instrument picture with an amber background: connected, no chip"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="20" y="24" width="90" height="90" rx="6" fill="var(--orange)"/><rect x="36" y="52" width="58" height="34" rx="4" fill="var(--surface)"/><text x="124" y="52" style="font-size:11px;fill:var(--ink)">Grey: not connected</text><text x="124" y="72" style="font-size:11px;fill:var(--ink);font-weight:700">Amber: connected, no chip</text><text x="124" y="92" style="font-size:11px;fill:var(--ink)">Green: chip detected</text></svg></figure>
     <div class="step-text"><h4><span class="step-n">1</span>Wait for the connection</h4>
-    <p>Switch the instrument on. MicroDrop looks for it every 2 seconds by itself. The picture's background turns from grey
-    to amber. High voltage is always off after connecting.</p></div>
+    <p>Keep clear and switch the instrument on: its parts can move while it starts. MicroDrop looks for it every 2 seconds by
+    itself. The picture's background turns from grey to amber. MicroDrop switches high voltage off when it connects.</p></div>
   </li>
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="The Home All button in the Motors pane"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="16" y="28" style="font-size:11px;fill:var(--ink)">Portable Dropbot Motors ▸ Macros</text><rect x="16" y="48" width="80" height="28" rx="4" fill="var(--surface-2)" stroke="var(--line)"/><text x="56" y="66" text-anchor="middle" style="font-size:11px;fill:var(--ink)">Home</text><rect x="108" y="48" width="90" height="28" rx="4" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="153" y="66" text-anchor="middle" style="font-size:11px;fill:var(--ink)">Home All</text><text x="16" y="108" style="font-size:11px;fill:var(--muted)">Takes minutes. Clear the deck first.</text></svg></figure>
@@ -742,14 +742,14 @@ svg.ps-mdi { width: 26px; height: 26px; fill: currentColor; vertical-align: midd
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="The tray slides out of the instrument with a chip on it"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="150" y="30" width="130" height="90" rx="6" fill="var(--surface-2)" stroke="var(--line)"/><rect x="30" y="84" width="140" height="12" rx="2" fill="var(--accent-soft)" stroke="var(--accent)"/><rect x="56" y="74" width="70" height="9" rx="1" fill="var(--blue)"/><path d="M124 56H60M70 49L60 56L70 63" fill="none" stroke="var(--accent)" stroke-width="2"/></svg></figure>
     <div class="step-text"><h4><span class="step-n">3</span>Load the chip</h4>
-    <p>Click the instrument's picture. The contact pads lift, then the tray comes out. Lay the chip on the tray. Click the
-    picture again: the tray goes in and the pads press on the chip.</p></div>
+    <p>Click the instrument's picture and keep your hands clear. When the tray is out and has stopped, check that the pads are
+    up. Then lay the chip on the tray. Click the picture again to bring the tray in. The padlock should close: the pads press on
+    the chip. If a move fails, read <a href="#alarms">Alarms</a> and look at the pads before you reach in.</p></div>
   </li>
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Green background and a closed padlock: the chip is detected"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="20" y="24" width="90" height="90" rx="6" fill="var(--ok)"/><rect x="36" y="52" width="58" height="34" rx="4" fill="var(--surface)"/><use href="#ic-lock" x="130" y="40" width="28" height="28" style="fill:var(--ink)"/><text x="166" y="58" style="font-size:11px;fill:var(--ink)">pads pressed</text><use href="#ic-input" x="130" y="76" width="28" height="28" style="fill:var(--ink)"/><text x="166" y="94" style="font-size:11px;fill:var(--ink)">tray in</text></svg></figure>
     <div class="step-text"><h4><span class="step-n">4</span>Check for green</h4>
-    <p>The background turns green when the instrument detects the chip. Still amber? Open the tray and seat the chip again.
-    Without a detected chip, high voltage will not come on.</p></div>
+    <p>The background turns green when the instrument detects the chip. Still amber? Open the tray and seat the chip again. The instrument refuses high voltage when its own sensor finds no chip.</p></div>
   </li>
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Voltage and frequency boxes and the Realtime button"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="20" y="36" style="font-size:11px;fill:var(--ink)">Voltage</text><rect x="110" y="22" width="80" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="118" y="36" style="font-size:11px;fill:var(--ink)">100</text><text x="20" y="66" style="font-size:11px;fill:var(--ink)">Frequency</text><rect x="110" y="52" width="80" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="118" y="66" style="font-size:11px;fill:var(--ink)">10000</text><rect x="20" y="94" width="110" height="28" rx="4" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="75" y="112" text-anchor="middle" style="font-size:11px;fill:var(--ink)">Realtime On</text></svg></figure>
@@ -761,14 +761,14 @@ svg.ps-mdi { width: 26px; height: 26px; fill: currentColor; vertical-align: midd
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Heater card with a target of 37 degrees and the flame button on"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="20" y="20" width="200" height="104" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><use href="#ic-mode_heat" x="30" y="50" width="34" height="34" style="fill:var(--warn)"/><text x="80" y="46" style="font-size:12px;fill:var(--ink);font-weight:700">Main</text><text x="80" y="72" style="font-size:16px;fill:var(--ink)">31.4 °C</text><text x="80" y="100" style="font-size:11px;fill:var(--ink)">target 37.0</text></svg></figure>
     <div class="step-text"><h4><span class="step-n">6</span>Warm the chip (optional)</h4>
-    <p>In the Heater pane, on the <span class="ui">Main</span> card, tap <span class="ui">37</span>. That only sets the
-    target. Tap the flame to start heating and watch the reading climb.</p></div>
+    <p>In the Heater pane, on the <span class="ui">Main</span> card, tap <span class="ui">37</span> to set the target. If the flame is off, tap it to start heating. If it is already on, the
+    heater goes to the new target at once. Watch the reading climb.</p></div>
   </li>
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Realtime off, heaters off, tray out"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="24" y="42" style="font-size:12px;fill:var(--ink)">1. Realtime Off</text><text x="24" y="72" style="font-size:12px;fill:var(--ink)">2. Flames off, let it cool</text><text x="24" y="102" style="font-size:12px;fill:var(--ink)">3. Click the picture: tray out</text></svg></figure>
     <div class="step-text"><h4><span class="step-n">7</span>Finish</h4>
-    <p>Switch <span class="ui">Realtime</span> off first, so high voltage is off before anything moves. Tap the flames off.
-    When the chip is cool, click the picture and take the chip out.</p></div>
+    <p>Switch <span class="ui">Realtime</span> off first, so high voltage is off before anything moves. Tap the flames off. When
+    the chip is cool, click the picture. Wait until the tray has stopped and the pads are up, then take the chip out.</p></div>
   </li>
 </ol>
 </section>
@@ -806,8 +806,8 @@ box you set. Three more groups fold open below them.</p>
   <strong>6</strong> <a href="#voltage">Readings and settings</a>.
   <strong>7</strong> <a href="#environment">Environment</a>.
   <strong>8</strong> <a href="#board-status">Board Status</a>.
-  <strong>9</strong> <a href="#alarms">Alarms</a>. The last three are folded when MicroDrop starts. Numbers in the drawing
-  are examples.
+  <strong>9</strong> <a href="#alarms">Alarms</a>. The last three are folded when MicroDrop starts. The drawing shows every part at once, with example numbers. After a real
+  halt the picture is red and Realtime is off.
 </figcaption>
 </figure>
 
@@ -831,11 +831,12 @@ box you set. Three more groups fold open below them.</p>
 <article class="term" id="instrument-picture">
   <h3>Instrument picture <span class="where">top left of the main pane</span></h3>
   <p>The quickest way to load and unload a chip.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>A click moves the tray out if it is in, and in if it is out. The contact pads release before the move and
-  press after it.</p></dd>
+  <dl class="facts"><dt>What it is</dt><dd><p>A click moves the tray out if it is in, and in if it is out. The instrument also works the contact pads, so
+  that they are up when the tray is out. If the move fails, the pads can stay pressed: look at them before you reach
+  in.</p></dd>
   <dt>When to use it</dt><dd><p>Every time you put a chip in or take one out.</p></dd>
-  <dt>How to read it</dt><dd><p>A click does nothing while the tray is moving, reports a fault, or its position is unknown.
-  Home the tray in that case (see <a href="#home">Home</a>).</p></dd>
+  <dt>How to read it</dt><dd><p>A click does nothing while the tray is moving: wait. It also does nothing if the tray reports a fault or its position is
+  unknown. Then home the tray (see <a href="#home">Home</a>).</p></dd>
 </dl></article>
 </section>
 
@@ -888,8 +889,7 @@ will do. A closed padlock means the pads are pressed now.</p>
       is the <a href="#status-colours">connection colour</a>.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-live_tv"/></svg></span></td><td class="lbl">Realtime (status bar)</td><td>The same switch as
       the <a href="#realtime">Realtime</a> button. Locked while a protocol runs.</td></tr>
-      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-mode_heat"/></svg></span></td><td class="lbl">Heat on/off (Heater pane)</td><td>The only
-      switch for a heater. Tooltip: <em>Start heating Main</em> or <em>Stop heating Main</em> (or <em>Aux</em>).</td></tr>
+      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-mode_heat"/></svg></span></td><td class="lbl">Heat on/off (Heater pane)</td><td>Switches a heater on or off. Tooltip: <em>Start heating Main</em> or <em>Stop heating Main</em> (or <em>Aux</em>).</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-select_all"/></svg></span><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-deselect"/></svg></span></td><td class="lbl">Select every test,
       Deselect every test (Self Tests)</td><td>Ticks or unticks all tests.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></span><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></span></td><td class="lbl">Start, Do not run
@@ -940,7 +940,8 @@ will do. A closed padlock means the pads are pressed now.</p>
         <div class="ps-log" id="mc-log" aria-live="polite" aria-label="What happened, newest first"></div>
       </div>
     </div>
-    <figcaption>A sketch, not to scale, and far faster than the real moves. The sketch will not move the tray or pads while
+    <figcaption>A sketch, not to scale, and far faster than the real moves. Here every move works; on the instrument a move or a switch-off
+    can fail, so check Alarms. The sketch will not move the tray or pads while
     Realtime is on. That is the sketch's rule, and a good habit: MicroDrop does not grey those buttons out.</figcaption>
   </figure>
 </article>
@@ -948,12 +949,12 @@ will do. A closed padlock means the pads are pressed now.</p>
 <article class="term" id="tray">
   <h3>Tray <span class="where">second button under the picture</span></h3>
   <p>The drawer that carries the chip in and out.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>This button moves the tray <strong>only</strong>; the pads stay where they are. The picture does the full
-  sequence: pads up, tray, pads down.</p></dd>
+  <dl class="facts"><dt>What it is</dt><dd><p>This button moves the tray <strong>only</strong>; the pads stay where they are. The picture moves the tray and works the
+  pads too.</p></dd>
   <dt>When to use it</dt><dd><p>Use the picture for normal loading. Use this button when the pads must not move, for example with nothing on
   the tray.</p></dd>
-  <dt>How to read it</dt><dd><p>Before the tray moves, the instrument brings the magnet to a position that is safe for the tray, or refuses
-  the move. A refusal appears in <a href="#alarms">Alarms</a>.</p></dd>
+  <dt>How to read it</dt><dd><p>Before the tray moves, the instrument can move the magnet and the light detector (PMT) out of the way, or refuse the
+  move. A refusal appears in <a href="#alarms">Alarms</a>.</p></dd>
 </dl></article>
 
 <article class="term" id="chip-lock">
@@ -962,8 +963,8 @@ will do. A closed padlock means the pads are pressed now.</p>
   that connect the chip's electrodes to the instrument.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Locked: both pads are pressed. Unlocked: both are up.</p></dd>
   <dt>When to use it</dt><dd><p>To reseat the contacts without moving the tray, or to press the pads after a tray-only move.</p></dd>
-  <dt>How to read it</dt><dd><p>How the pads press is set by <a href="#pref-engage-mode">Chip engage mode</a>. If locking fails, a
-  <span class="ui">Chip Lock Failed</span> message says why. If it says <span class="ui">Chip Pads May Still Be
+  <dt>How to read it</dt><dd><p>How the pads press is set by <a href="#pref-engage-mode">Chip engage mode</a>. If locking fails in Smart mode, a <span class="ui">Chip Lock Failed</span> message says why. In Classic mode, look in
+  <a href="#alarms">Alarms</a>. If a message says <span class="ui">Chip Pads May Still Be
   Pressed</span>, look at the instrument before you unlock.</p></dd>
 </dl></article>
 
@@ -972,7 +973,8 @@ will do. A closed padlock means the pads are pressed now.</p>
   <p>A magnet under the chip. Raised, it holds magnetic beads in place.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Up is <em>engaged</em>, down is <em>disengaged</em>.</p></dd>
   <dt>When to use it</dt><dd><p>Engage it to hold beads while liquid moves away. Disengage it to let them go.</p></dd>
-  <dt>How to read it</dt><dd><p>It moves only with a chip on the pads. The height it rises to is
+  <dt>How to read it</dt><dd><p>It rises only with the tray in; otherwise the instrument refuses. The magnet buttons in the Motors pane also need a detected
+  chip. Lifting the pads does not lower the magnet. The height it rises to is
   <a href="#pref-magnet">Engage position (mm)</a>.</p></dd>
   <dt>Typical value</dt><dd><p>Engage height 14.000 mm.</p></dd>
 </dl></article>
@@ -1006,7 +1008,10 @@ will do. A closed padlock means the pads are pressed now.</p>
   <h3>Realtime (high voltage on or off) <span class="where">button under the mechanism buttons, and the status bar</span></h3>
   <p>On this instrument, Realtime <strong>is</strong> the high-voltage switch.</p>
   <dl class="facts"><dt>What it is</dt><dd><p><span class="ui">Realtime On</span>: high voltage is on, and changes you make are sent as you make them.
-  <span class="ui">Realtime Off</span>: high voltage is off and every electrode is released.</p></dd>
+  <span class="ui">Realtime Off</span>: MicroDrop switches high voltage off and releases every electrode.</p></dd>
+  <dt>Warning</dt><dd><p>The button shows off before the instrument has answered. If <a href="#alarms">Alarms</a> then shows
+  <em>HV disable</em> or <em>clear channels</em>, or the connection is lost, treat high voltage as still on. Switch the instrument
+  off before you touch the chip.</p></dd>
   <dt>When to use it</dt><dd><p>Switch it on to drive electrodes by hand. Switch it off before you open the tray.</p></dd>
   <dt>How to read it</dt><dd><p>It stays on only if the instrument accepts. If not, the button goes back to off and
   <a href="#alarms">Alarms</a> gets a line starting <em>HV enable:</em>, for example <em>REFUSED (no device on the
@@ -1017,12 +1022,13 @@ will do. A closed padlock means the pads are pressed now.</p>
 <article class="term" id="voltage">
   <h3>Voltage <span class="where">Voltage row</span></h3>
   <p>How strongly the electrodes pull on a droplet, in volts.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>The box is what you ask for. The middle value is what the instrument measures. It is grey while Realtime is
-  off, because that voltage does not reach the chip.</p></dd>
+  <dl class="facts"><dt>What it is</dt><dd><p>The box is what you ask for. The middle value is what the instrument reports. Some instruments cannot measure it and only repeat the value you asked for. It
+  is grey while Realtime is off.</p></dd>
   <dt>When to use it</dt><dd><p>Raise it when droplets do not follow. Use the lowest value that moves them.</p></dd>
-  <dt>How to read it</dt><dd><p>40 to 200 V. The box is locked while a protocol runs or a protocol step is selected; clear the selection to
-  set it by hand. With Realtime off, your value waits and is sent when you switch on.</p></dd>
-  <dt>Typical value</dt><dd><p>100 V. The last value is remembered.</p></dd>
+  <dt>How to read it</dt><dd><p>40 to 200 V. The box is locked while a protocol runs or a protocol step is selected. To set it by hand, click the protocol tree and press
+  <kbd>Esc</kbd>. With Realtime off, your value waits and is sent when you switch on.</p></dd>
+  <dt>Typical value</dt><dd><p>100 V after every connection. If the instrument reconnects, the box can still show your old value while the instrument is back
+  at 100 V. Change the box to another value, then back to yours.</p></dd>
 </dl></article>
 
 <article class="term" id="frequency">
@@ -1030,7 +1036,7 @@ will do. A closed padlock means the pads are pressed now.</p>
   <p>How fast the drive voltage alternates, in hertz (cycles per second).</p>
   <dl class="facts"><dt>What it is</dt><dd><p>50 to 60000 Hz, in steps of 100. It is locked and sent by the same rules as Voltage.</p></dd>
   <dt>When to use it</dt><dd><p>Keep the default unless your chip or method calls for another.</p></dd>
-  <dt>Typical value</dt><dd><p>10000 Hz. The last value is remembered.</p></dd>
+  <dt>Typical value</dt><dd><p>10000 Hz after every connection. After a reconnection, set it again as for Voltage.</p></dd>
 </dl></article>
 
 <article class="term" id="capacitance">
@@ -1058,8 +1064,9 @@ will do. A closed padlock means the pads are pressed now.</p>
   away from the value asked for (01006).</p></dd>
   <dt>When to use it</dt><dd><p>First remove the cause: reseat, dry or replace the chip. Then click <span class="ui">Clear Halt</span> and
   confirm.</p></dd>
-  <dt>How to read it</dt><dd><p>If the cause is still there, the instrument refuses and Alarms gets a line starting <em>halt clear:</em>.
-  After a successful clear, high voltage is still off. Switch Realtime on yourself.</p></dd>
+  <dt>How to read it</dt><dd><p>The instrument can refuse if the cause is still there. Alarms then gets a line starting <em>halt clear:</em>. A successful clear
+  does not prove that the chip is good: after a short circuit, driving the same electrode again halts it again. High voltage stays off
+  after a clear. Switch Realtime on yourself.</p></dd>
 </dl></article>
 
 <article class="term" id="port-row">
@@ -1131,8 +1138,7 @@ will do. A closed padlock means the pads are pressed now.</p>
 <article class="term" id="clear-alarms">
   <h3>Clear Alarms <span class="where">button in the Alarms group</span></h3>
   <p>Acknowledges every latched alarm on both boards. It does not repair anything.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>An alarm whose cause has gone disappears and the log says <em>Cleared</em>. An alarm whose cause remains stays,
-  and the log says <em>Still active on ... (condition persists?)</em>.</p></dd>
+  <dl class="facts"><dt>What it is</dt><dd><p>An alarm whose cause has gone disappears and the log says <em>Cleared</em>. An alarm that could not be cleared stays, and the log says <em>Still active on ... (condition persists?)</em>.</p></dd>
   <dt>When to use it</dt><dd><p>After you have read the alarm and dealt with the cause.</p></dd>
   <dt>How to read it</dt><dd><p>It does not clear a <a href="#halt">halt</a>, and it does not switch a heater back on.</p></dd>
 </dl></article>
@@ -1206,7 +1212,8 @@ will do. A closed padlock means the pads are pressed now.</p>
       <tr><td class="lbl">tray</td><td>The chip drawer</td><td>In, Out</td></tr>
       <tr><td class="lbl">pmt</td><td>The light detector (photomultiplier)</td><td>None</td></tr>
       <tr><td class="lbl">magnet</td><td>The magnet under the chip</td><td>Engage, Disengage. Greyed out without a chip</td></tr>
-      <tr><td class="lbl">filter</td><td>The optical filter wheel</td><td>Prev Pos, Next Pos</td></tr>
+      <tr><td class="lbl">filter</td><td>The optical filter wheel</td><td>Prev Pos, Next Pos. They step through a list that can differ from where the wheel really is. To go to a named filter, use the
+      Fluorescence Capture pane</td></tr>
       <tr><td class="lbl">pogo_left, pogo_right</td><td>One contact pad each</td><td>Press (both), Release (both): always both
       pads</td></tr>
     </tbody>
@@ -1221,8 +1228,8 @@ will do. A closed padlock means the pads are pressed now.</p>
   self-test.</p></dd>
   <dt>When to use it</dt><dd><p>Whenever something moves that should not.</p></dd>
   <dt>How to read it</dt><dd><p><strong>Motors only.</strong> It does not switch off high voltage or heaters: use
-  <a href="#realtime">Realtime</a> and the <a href="#heater-switch">flame buttons</a> for those. If it interrupts homing, that
-  motor must be homed again.</p></dd>
+  <a href="#realtime">Realtime</a> and the <a href="#heater-switch">flame buttons</a> for those. Wait until everything has stopped. A motor that was moving may have to be homed before it moves again. A self-test
+  leaves the pads where they are, so look at them before you reach in.</p></dd>
 </dl></article>
 
 <article class="term" id="home">
@@ -1235,18 +1242,17 @@ will do. A closed padlock means the pads are pressed now.</p>
 
 <article class="term" id="home-all">
   <h3>Home All <span class="where">Macros group</span></h3>
-  <p>Homes every mechanism, one after the other. It takes minutes.</p>
+  <p>Homes the mechanisms, one after the other. It takes minutes.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>It asks first. Then it switches Realtime and high voltage off and homes, in the normal order, the PMT, magnet,
   pads, tray and filter.</p></dd>
-  <dt>When to use it</dt><dd><p>After the motor board has been powered up, or after an E-STOP during homing.</p></dd>
+  <dt>When to use it</dt><dd><p>After the motor board has been powered up, or after an E-STOP.</p></dd>
   <dt>How to read it</dt><dd><p>A step that fails does not stop the later ones, so read <a href="#alarms">Alarms</a> at the end. Clear the
   deck first: every axis moves.</p></dd>
 </dl></article>
 
 <article class="term" id="tray-only">
   <h3>Tray only (pogo pads stay put) <span class="where">Macros group, tray only</span></h3>
-  <p>Ticked: <span class="ui">In</span> and <span class="ui">Out</span> move the tray without lifting and pressing the pads. The
-  magnet still drops out of the way.</p>
+  <p>Ticked: <span class="ui">In</span> and <span class="ui">Out</span> move the tray and leave the pads as they are. The magnet and the PMT can still move out of the way.</p>
   <dl class="facts"><dt>Typical value</dt><dd><p>The tick is not remembered between sessions.</p></dd>
 </dl></article>
 
@@ -1279,7 +1285,7 @@ will do. A closed padlock means the pads are pressed now.</p>
 
 <article class="term" id="rail-simulator">
   <h3>Move By and Move To on a rail <span class="where">interactive motor rail</span></h3>
-  <p>Try this: press <strong>Move By 5</strong> twice, then <strong>Move To 5</strong> twice. Notice that the second Move To goes
+  <p>Try this: press <strong>Move By 5</strong> twice, then <strong>Move To 5</strong> twice. Wait for each move to end. Notice that the second Move To goes
   nowhere. Then try to pass a limit, and press E-STOP during homing.</p>
   <figure class="demo" data-demo="rail" data-title="Portable: move a motor" aria-label="A motor on a rail with two limits">
     <div class="controls">
@@ -1291,8 +1297,8 @@ will do. A closed padlock means the pads are pressed now.</p>
     <div class="controls"><label>Speed <select id="rl-speed"><option value="1000">1000 μm/s (1 mm/s)</option><option value="5000" selected>5000 μm/s (5 mm/s)</option><option value="20000">20000 μm/s (20 mm/s)</option></select></label></div>
     <svg id="rl-svg" class="ps-wide" viewBox="0 0 560 120" role="img" aria-label="Rail from minus 5 to 25 millimetres with soft limits at 0 and 20"></svg>
     <p class="status" id="rl-status" aria-live="polite"></p>
-    <figcaption>The limits, 0 and 20 mm, are made up; each real motor has its own. The sketch refuses an over-limit move before it
-    starts and names the reason in its own words.</figcaption>
+    <figcaption>The limits, 0 and 20 mm, are made up; each real motor has its own. The sketch refuses an over-limit move before it starts and names the reason in its own words. After an E-STOP a real motor may need
+    homing even if it was not homing.</figcaption>
   </figure>
 </article>
 </section>
@@ -1320,7 +1326,8 @@ chip. The main pane calls them Heater 1 and Heater 2.</p>
 
 <article class="term" id="heater-switch">
   <h3>Heat on or off <span class="where">flame on each card</span></h3>
-  <p>The flame is the only thing that starts or stops a heater.</p>
+  <p>The flame starts and stops a heater by hand. A protocol can start Main by itself, with <span class="ui">Set Temp</span>. When a
+  protocol ends, Main is switched off, even if you had started it by hand.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Tap to start, tap again to stop. The card is tinted while the heater is on.</p></dd>
   <dt>How to read it</dt><dd><p>MicroDrop waits up to 3 seconds for the instrument to confirm, then shows what the instrument reports. If the
   flame goes back by itself, the request was not accepted: read <a href="#alarms">Alarms</a>.</p></dd>
@@ -1329,8 +1336,7 @@ chip. The main pane calls them Heater 1 and Heater 2.</p>
 <article class="term" id="heater-target">
   <h3>Target temperature <span class="where">box on each card</span></h3>
   <p>The temperature the heater tries to hold.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>Type it and press <kbd>Enter</kbd>, or tap a preset. The preset that matches the target is highlighted.
-  Neither one switches the heater on.</p></dd>
+  <dl class="facts"><dt>What it is</dt><dd><p>Type it and press <kbd>Enter</kbd>, or tap a preset. The preset that matches the target is highlighted. Neither one switches the heater on. If it is already on, it goes to the new target at once.</p></dd>
   <dt>How to read it</dt><dd><p>−50.0 to 114.9 °C in steps of 0.5. The instrument also refuses targets within 5 °C of its own maximum heater
   temperature. The message then begins <em>target ... °C refused</em> and names the limit.</p></dd>
   <dt>Typical value</dt><dd><p>37.0 °C. Presets 25, 37, 55 and 95, which you can change in <a href="#pref-presets">Preferences</a>.</p></dd>
@@ -1348,8 +1354,10 @@ chip. The main pane calls them Heater 1 and Heater 2.</p>
   <h3>Tolerance in a protocol <span class="where">protocol step, Tolerance (°C)</span></h3>
   <p>A protocol step can set a temperature and wait for it. <em>Tolerance</em> is how close is close enough.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>With target 55 °C and tolerance 1 °C, the step goes on once the reading is between 54 and 56 °C.</p></dd>
-  <dt>How to read it</dt><dd><p>It uses the Main heater. If the reading is not in range after 600 seconds, the step fails with <em>not within
-  ... °C of ... °C after 600 s</em>. A heater safety alarm also fails it.</p></dd>
+  <dt>How to read it</dt><dd><p>It switches the Main heater on. The step waits up to 120 seconds for the reading to come into range. After that the run stops
+  with <em>Timed out after ...</em>. If your heater needs longer, raise the wait for this column in
+  <span class="ui">Edit ▸ Preferences... ▸ Protocol Settings</span>, under <span class="ui">Column Ack Wait Times</span>. 600 seconds is
+  the longest that works. A heater safety alarm also stops the run.</p></dd>
   <dt>Typical value</dt><dd><p>1.0 °C, from 0 to 20 °C.</p></dd>
 </dl></article>
 
@@ -1377,8 +1385,11 @@ chip. The main pane calls them Heater 1 and Heater 2.</p>
 <article class="term" id="heater-safety">
   <h3>Heater safety switch-offs <span class="where">Alarms 09001, 09002, 09004, 09005</span></h3>
   <p>The instrument switches a heater off by itself when it is too hot, does not warm up, loses its sensor, or has not heard from
-  MicroDrop for too long. It stays off until you start it again. Heaters also go off when the connection is lost.</p>
-</article>
+  MicroDrop for too long. It stays off until you start it again.</p>
+  <dl class="facts"><dt>Warning</dt><dd><p>Disconnecting or closing MicroDrop does <strong>not</strong> switch the heaters off. A heater that is on keeps
+  heating until the instrument has heard nothing for a while, normally 5 minutes. Tap the flames off first. If the connection is lost,
+  switch the instrument off or keep away until it is cool.</p></dd>
+</dl></article>
 </section>
 
 <!-- ============================================================ -->
@@ -1469,7 +1480,8 @@ something here, leave it.</p>
     </tbody>
   </table>
   </div>
-  <p><span class="ui">Cancel</span> stops the run and switches the heater off. An E-STOP, a heater alarm or a lost connection ends it
+  <p><span class="ui">Cancel</span> stops the run and switches the heater off. Check that the last message says <em>heater off</em>, not
+  <em>NOT CONFIRMED</em>. An E-STOP, a heater alarm or a lost connection ends it
   too.</p>
 </article>
 
@@ -1507,8 +1519,9 @@ for a report. You can close the window during a run and open it again.</p>
     <li>Tick the tests you want and click <span class="ui">Run selected</span>, or click <span class="ui">Run all</span>.</li>
     <li>The <a href="#preflight">pre-flight check</a> opens. Follow its hint until it says <em>Ready.</em>, then click
     <span class="tbtn tbtn-inline" role="img" aria-label="Start the tests"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></span>.</li>
-    <li>Watch the run log at the top. <span class="ui">Abort self-test</span> stops between steps, switches high voltage off and
-    puts the pads back.</li>
+    <li>Watch the run log at the top. <span class="ui">Abort self-test</span> stops at the next step. MicroDrop then switches high voltage off and puts the pads back.
+    This can fail, so read the end of the log before you touch the board. If it says <em>restore incomplete</em> or
+    <em>skipped</em>, switch the instrument off first.</li>
     <li>Read the results. Every run with a result is <a href="#self-test-history">saved</a> by itself.</li>
   </ol>
   <p>During a run, other requests to the instrument are refused, except abort and <a href="#estop">E-STOP</a>.</p>
@@ -1522,8 +1535,8 @@ for a report. You can close the window during a run and open it again.</p>
     <tbody>
       <tr><td class="lbl">System information, System metrics, Boards</td><td>either</td><td>Versions and readings for the report. No
       pass or fail.</td></tr>
-      <tr><td class="lbl">Voltage</td><td>pressed</td><td>High voltage from 40 to 200 V. Passes if the average error is 10 % or
-      less.</td></tr>
+      <tr><td class="lbl">Voltage</td><td>pressed</td><td>High voltage from 40 to 200 V. Passes if the average error is 10 % or less. Some instruments cannot measure the voltage: they
+      give no verdict.</td></tr>
       <tr><td class="lbl">Shorts</td><td>pressed</td><td>Short circuits between electrodes, using a safe 3.3 V.</td></tr>
       <tr><td class="lbl">Feedback calibration</td><td>up</td><td>The capacitance measurement, against known capacitors inside the
       instrument.</td></tr>
@@ -1532,8 +1545,9 @@ for a report. You can close the window during a run and open it again.</p>
       <tr><td class="lbl">Heaters</td><td>either</td><td>Health test: sensors read 5 to 80 °C, no temperature alarms, and, if chosen,
       each heater warms by 1 °C.</td></tr>
       <tr><td class="lbl">Motors</td><td>either; up with short moves</td><td>Health test: every motor is homed and reports no fault.
-      Nothing moves unless you tick the short moves. Then the pads lift first, and each mechanism in turn goes to its home position
-      and moves 1 mm out and back. At the end the pads go back to where they were.</td></tr>
+      Nothing moves unless you tick the short moves. Then MicroDrop first switches high voltage off, even if the pads are already up.
+      If the instrument does not confirm that, the test does not start and the run ends. Next the pads lift, and each mechanism in turn
+      goes to its home position and moves 1 mm out and back. At the end the pads go back to where they were.</td></tr>
     </tbody>
   </table>
   </div>
@@ -1567,8 +1581,8 @@ for a report. You can close the window during a run and open it again.</p>
   tray.</p></dd>
   <dt>How to read it</dt><dd><p>The test board is recognised only while the pads are pressed. <span class="ui">Run with the tray</span> is fixed to
   <em>In</em> for the motor test and for Run all.</p></dd>
-  <dt>Caution</dt><dd><p><span class="ui">Run without a detected test board</span> lets you start anyway. If the pads then find
-  nothing to touch, the Voltage, Shorts and Channels tests give no verdict.</p></dd>
+  <dt>Caution</dt><dd><p><span class="ui">Run without a detected test board</span> lets you start anyway. High voltage can still switch on and parts can still move. If the pads touch nothing, do not trust the
+  Voltage, Shorts and Channels results, even a pass.</p></dd>
 </dl></article>
 
 <article class="term" id="preflight-simulator">
@@ -1614,8 +1628,8 @@ for a report. You can close the window during a run and open it again.</p>
       measuring range are left out.</td><td>0 to 50, 1.0</td></tr>
       <tr><td class="lbl">Heaters: heat step</td><td>Warms each heater that is off at 30 % power until it rises 1 °C: at most 60 s,
       never past 50 °C.</td><td>on</td></tr>
-      <tr><td class="lbl">Motors: short moves (AXES MOVE)</td><td>Lifts the pads, then moves every mechanism, one at a time: to its
-      home position, then 1 mm out and back. The 1 mm move is skipped where there is no room. Keep hands clear.</td><td>off</td></tr>
+      <tr><td class="lbl">Motors: short moves (AXES MOVE)</td><td>Switches high voltage off, lifts the pads, then moves every mechanism, one at a time: to its home position, then 1 mm out and
+      back. Does not start if the instrument does not confirm that high voltage is off. The 1 mm move is skipped where there is no room. Keep hands clear.</td><td>off</td></tr>
     </tbody>
   </table>
   </div>
@@ -1702,7 +1716,7 @@ unless you enable its group in <span class="ui">Tools ▸ Manage Plugins</span>.
   <figure class="demo" data-demo="battery" data-title="Portable: battery icon" aria-label="Interactive battery icon">
     <div class="controls">
       <label>Charge (%) <input type="range" id="bt-pct" min="0" max="100" step="1" value="62"></label><output for="bt-pct"></output>
-      <label><input type="checkbox" id="bt-charge"> Charger connected</label>
+      <label><input type="checkbox" id="bt-charge"> Charging</label>
       <label><input type="checkbox" id="bt-alert"> Low-voltage alert</label>
       <label>Battery <select id="bt-pack"><option value="ok" selected>Connected</option><option value="absent">Not connected</option><option value="stale">No reading</option></select></label>
     </div>
@@ -1729,6 +1743,8 @@ unless you enable its group in <span class="ui">Tools ▸ Manage Plugins</span>.
   <h3>Chip detected when <span class="where">Portable DropBot Settings</span></h3>
   <p>What counts as a chip, and so turns the picture green.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>The chip sensor detects it, both pads touch the chip, or at least one pad touches it.</p></dd>
+  <dt>How to read it</dt><dd><p>High voltage does not follow this choice. The instrument always uses its own chip sensor. So with the two stricter
+  choices high voltage can be on while the picture is amber.</p></dd>
   <dt>Typical value</dt><dd><p>The chip sensor detects it (vendor default).</p></dd>
 </dl></article>
 
@@ -1777,7 +1793,8 @@ unless you enable its group in <span class="ui">Tools ▸ Manage Plugins</span>.
 <article class="term" id="touchscreen">
   <h3>On the instrument's touchscreen <span class="where">on the instrument's own screen</span></h3>
   <p>MicroDrop fills the screen. Leave it with <span class="ui">File ▸ Minimize</span> or the sidebar's <span class="ui">Exit</span>
-  button. Drag a finger to scroll a pane. Press and hold for what a right click does.</p>
+  button. Drag a finger to scroll a list or settings. Do not do this on the chip picture in the Device Viewer: there a drag switches electrodes
+  or draws a route. Press and hold for what a right click does.</p>
 </article>
 </section>
 
@@ -1789,20 +1806,19 @@ unless you enable its group in <span class="ui">Tools ▸ Manage Plugins</span>.
 <table class="small">
   <thead><tr><th>You...</th><th>The instrument...</th></tr></thead>
   <tbody>
-    <tr id="wh-picture"><td>click the picture with the tray in</td><td>lifts the pads, makes the magnet safe, then brings the tray
-    out.</td></tr>
+    <tr id="wh-picture"><td>click the picture with the tray in</td><td>moves the magnet and PMT out of the way if needed and brings the tray out. If it fails, the pads can stay pressed.</td></tr>
     <tr id="wh-tray"><td>click the tray button instead</td><td>moves the tray but leaves the pads as they are.</td></tr>
     <tr id="wh-realtime-on"><td>switch Realtime on</td><td>switches high voltage on if a chip is detected, then takes the voltage and
     frequency you had set.</td></tr>
-    <tr id="wh-realtime-off"><td>switch Realtime off</td><td>switches high voltage off and releases every electrode.</td></tr>
+    <tr id="wh-realtime-off"><td>switch Realtime off</td><td>switches high voltage off and releases every electrode. If Alarms shows <em>HV disable</em>, it may still be on.</td></tr>
     <tr id="wh-voltage"><td>change Voltage with Realtime off</td><td>does nothing yet. MicroDrop keeps the latest value and sends it when
     Realtime goes on.</td></tr>
     <tr id="wh-preset-heat"><td>tap a temperature preset</td><td>takes the new target. It heats only if the flame is on.</td></tr>
     <tr id="wh-preset-move"><td>tap a move preset</td><td>moves the chosen motor at once.</td></tr>
-    <tr id="wh-estop"><td>click E-STOP Motors</td><td>stops all motors. High voltage and heaters stay as they were.</td></tr>
-    <tr id="wh-disconnect"><td>disconnect or close MicroDrop</td><td>switches high voltage off and releases the electrodes. Heaters go off
-    when the link is lost.</td></tr>
-    <tr id="wh-clear"><td>click Clear Alarms</td><td>drops the alarms whose cause has gone and keeps the others.</td></tr>
+    <tr id="wh-estop"><td>click E-STOP Motors</td><td>stops all motors, a self-test and a heater auto-tune. Otherwise high voltage and heaters stay as they were.</td></tr>
+    <tr id="wh-disconnect"><td>disconnect or close MicroDrop</td><td>switches high voltage off and releases the electrodes. Heaters stay on, normally for 5 more minutes: switch them off
+    first.</td></tr>
+    <tr id="wh-clear"><td>click Clear Alarms</td><td>drops the alarms it can clear and keeps the others.</td></tr>
   </tbody>
 </table>
 </div>
@@ -1834,7 +1850,7 @@ row.</p>
     <tr id="ts-voltage"><td><em>voltage ... refused: the HV supply takes 40-200 V</em></td><td>The value asked for, often by a protocol, is
     outside the range.</td><td>Choose 40 to 200 V. The old value is kept.</td></tr>
     <tr id="ts-locked"><td>Voltage and Frequency are greyed out while connected</td><td>A protocol step is selected, or a protocol
-    runs.</td><td>Clear the selection, or wait for the run to end.</td></tr>
+    runs.</td><td>Click the protocol tree and press <kbd>Esc</kbd>, or wait for the run to end.</td></tr>
     <tr id="ts-fault"><td><em>the mechanism reports FAULT (not homed, or the move failed)</em></td><td>The instrument does not know where the
     part is.</td><td>Look for something in the way. Then <a href="#home">Home</a> that motor.</td></tr>
     <tr id="ts-motor-login"><td><em>motor board login: the motor board did not answer</em></td><td>The board that runs the motors is not
@@ -1849,8 +1865,9 @@ row.</p>
     minutes.</td></tr>
     <tr id="ts-target"><td><em>target ... °C refused</em></td><td>Too close to the board's maximum temperature.</td><td>Choose a target below
     the limit in the message.</td></tr>
-    <tr id="ts-notwithin"><td><em>not within ... °C of ... °C after 600 s</em></td><td>The protocol waited 10 minutes for the
-    heater.</td><td>Widen the <a href="#heater-tolerance">tolerance</a>, lower the target, or see whether PWM is at 100 %.</td></tr>
+    <tr id="ts-notwithin"><td><em>Timed out after ... waiting for a reply on ... temperature_reached</em>, or <em>not within ... °C of ...
+    °C after 600 s</em></td><td>The heater was not in range before the step's wait ended.</td><td>Raise the wait or widen the
+    <a href="#heater-tolerance">tolerance</a>, lower the target, or see whether PWM is at 100 %.</td></tr>
     <tr id="ts-heateroff"><td>A heater went off by itself</td><td>A safety switch-off (09001, 09002, 09004, 09005).</td><td>See
     <a href="#alarm-codes">Alarm codes</a>, then start it again with the flame.</td></tr>
     <tr id="ts-tune-on"><td><em>heater ch0 is on: switch it off first</em></td><td>Auto-tune needs both heaters off. ch0 is Main, ch1 is
@@ -1861,7 +1878,8 @@ row.</p>
     themselves.</td><td>Switch Realtime off.</td></tr>
     <tr id="ts-st-board"><td><em>No test board detected</em></td><td>The pads are up, or the test board is missing.</td><td>Click
     <span class="ui">Pogos engage</span>, or load the test board.</td></tr>
-    <tr id="ts-st-clear"><td><em>Still active on ... (condition persists?)</em></td><td>The cause of that alarm is still there.</td><td>Look up
+    <tr id="ts-st-clear"><td><em>Still active on ... (condition persists?)</em></td><td>The cause of that alarm is still there, or the instrument did not accept the
+    request.</td><td>Look up
     the <a href="#alarm-codes">code</a> and deal with it first.</td></tr>
     <tr id="ts-battery"><td><em>Battery monitor unavailable</em></td><td>No fresh battery reading.</td><td>Restart the instrument. The rest of
     MicroDrop still works.</td></tr>
@@ -2949,11 +2967,11 @@ Tutorial.demo("mechanisms", function (figure, T) {
     if (state.trayIn) {
       state.pads = false;
       state.trayIn = false;
-      psLog(T, log, "Pads up, magnet down, tray out. You can now add or remove the chip.");
+      psLog(T, log, "Tray out, pads up, magnet down. You can now add or remove the chip.");
     } else {
       state.trayIn = true;
       state.pads = true;
-      psLog(T, log, "Tray in, then pads pressed.");
+      psLog(T, log, "Tray in, pads pressed.");
     }
   });
 
@@ -2963,10 +2981,7 @@ Tutorial.demo("mechanisms", function (figure, T) {
     state.pads = !state.pads;
     psLog(T, log, state.pads ? "Pads pressed." : "Pads up. The tray did not move.");
 
-    if (!state.pads && state.magnet) {
-      state.magnet = false;
-      psLog(T, log, "Sketch: magnet lowered too.");
-    }
+    
   });
 
   on("mc-tray", function () {
@@ -2978,8 +2993,8 @@ Tutorial.demo("mechanisms", function (figure, T) {
   });
 
   on("mc-magnet", function () {
-    if (!detected()) {
-      psLog(T, log, "Magnet not moved: it needs a chip on the pads.");
+    if (!state.trayIn) {
+      psLog(T, log, "Magnet not moved: the tray must be in.");
       return;
     }
 
@@ -3185,7 +3200,7 @@ Tutorial.demo("rail", function (figure, T) {
 
 Tutorial.demo("heater", function (figure, T) {
   var q = function (id) { return figure.querySelector("#" + id); };
-  var ROOM = 24, GAIN = 150, TAU = 120, END = 600, FAIL_AT = 60;
+  var ROOM = 24, GAIN = 150, TAU = 120, END = 600, FAIL_AT = 60, STEP_WAIT = 120;
   var svg = q("ht-svg"), status = q("ht-status"), flame = q("ht-flame");
   var on = true;
 
@@ -3246,7 +3261,10 @@ Tutorial.demo("heater", function (figure, T) {
     } else if (broken) {
       say("No warming. After " + FAIL_AT + " s in this sketch: alarm 09002, heater not heating. The heater is switched off and a protocol step fails.", "bad");
     } else if (reached < 0) {
-      say("not within " + tolerance + " °C of " + target + " °C after 600 s. A protocol step would fail here.", "bad");
+      say("Never within " + tolerance + " °C of " + target + " °C in 600 s. A protocol step fails after its wait, normally 120 s.", "bad");
+    } else if (reached > STEP_WAIT) {
+      say("Within " + tolerance + " °C after " + reached + " s. That is longer than the normal wait of " + STEP_WAIT +
+        " s, so a protocol step fails first.", "bad");
     } else {
       say("Within " + tolerance + " °C after " + reached + " s: a protocol step would go on now. PWM at the end: " +
         Math.round(run.duty * 100) + " %.", "good");
