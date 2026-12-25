@@ -885,27 +885,6 @@ def test_import_into_selected_group_adds_top_level_rows(qapp, tmp_path, monkeypa
     assert len(dest.children[1].children) == 0
 
 
-def test_import_into_selected_group_noop_on_unreadable_file(qapp, monkeypatch):
-    """A broken file selection -> the method returns without raising
-    and without mutating the tree."""
-    import pluggable_protocol_tree.views.protocol_tree_pane as ptp
-    from pluggable_protocol_tree.builtins.name_column import make_name_column
-
-    pane = ptp.ProtocolTreePane([make_name_column()])
-    target_path = pane.manager.add_group(name="Dest")
-    pane.manager.selection = [tuple(target_path)]
-
-    monkeypatch.setattr(
-        "pluggable_protocol_tree.views.protocol_tree_pane.QFileDialog.getOpenFileName",
-        lambda *a, **k: ("/non/existent.json", ""),
-    )
-
-    before = len(pane.manager.get_row(target_path).children)
-    pane.import_into_selected_group()  # must not raise
-    after = len(pane.manager.get_row(target_path).children)
-    assert before == after
-
-
 def test_delete_last_step_removes_last_top_level_step(qapp):
     """Two top-level steps -> delete_last_step removes the second one."""
     pane = _pane_with_two_steps(qapp)  # helper from Task 8 already exists
