@@ -491,12 +491,16 @@ def apply_pattern_to_steps(manager, paths, field, values):
 
 
 def step_copy_values(manager, row):
-    """Every column value of ``row`` — the ``add_step`` seed for a copy."""
-    return {
+    """Every column value of ``row``, and which knob controls its route
+    loops — the ``add_step`` seed for a copy."""
+    values = {
         column.model.col_id: getattr(row, column.model.col_id)
         for column in manager.columns
         if hasattr(row, column.model.col_id)
     }
+    values["repeat_duration_controls"] = row.repeat_duration_controls
+
+    return values
 
 
 def insert_pattern_steps(manager, anchor_path, field, values, group_name=""):
@@ -517,6 +521,10 @@ def insert_pattern_steps(manager, anchor_path, field, values, group_name=""):
 
     for enabler_id in field.enabler_ids:
         seed[enabler_id] = True
+
+    if field.col_id == "route_repetitions":
+        # Setting Route Reps takes control back, as editing the cell does.
+        seed["repeat_duration_controls"] = False
 
     if anchor_path is None:
         parent_path, first_index = (), len(manager.root.children)

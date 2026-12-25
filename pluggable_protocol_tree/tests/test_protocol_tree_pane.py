@@ -15,6 +15,9 @@ bar, executor, button state machine)."""
 # Standard library imports.
 from pathlib import Path
 
+# Third-party imports.
+import pytest
+
 # Enthought library imports.
 from traits.api import Directory, Event, HasTraits, Property
 
@@ -1234,6 +1237,60 @@ def test_import_into_selected_group_skips_columns_not_in_live_set(
     # The unknown column id must NOT have leaked onto the row as an
     # orphan attribute.
     assert not hasattr(new_step, "unknown_plugin_col")
+
+
+def _pane_importing(path, monkeypatch):
+    """A pane with one selected group, whose Import dialog picks ``path``."""
+    import pluggable_protocol_tree.views.protocol_tree_pane as ptp
+    from pluggable_protocol_tree.builtins.name_column import make_name_column
+
+    pane = ptp.ProtocolTreePane([make_name_column()])
+    pane.manager.selection = [tuple(pane.manager.add_group(name="Dest"))]
+    monkeypatch.setattr(
+        ptp.QFileDialog, "getOpenFileName", lambda *a, **k: (str(path), "")
+    )
+
+    return pane
+
+
+def test_import_into_selected_group_keeps_loop_control(qapp, tmp_path, monkeypatch):
+    import json
+
+    from pluggable_protocol_tree.builtins.name_column import make_name_column
+    from pluggable_protocol_tree.models.row_manager import RowManager
+
+    source = RowManager(columns=[make_name_column()])
+    source.add_step(values={"repeat_duration_controls": True})
+    source.add_step()
+    path = tmp_path / "p.json"
+    path.write_text(json.dumps(source.to_json()), encoding="utf-8")
+    pane = _pane_importing(path, monkeypatch)
+
+    pane.import_into_selected_group()
+
+    imported = pane.manager.get_row((0,)).children
+    assert [row.repeat_duration_controls for row in imported] == [True, False]
+
+
+@pytest.mark.parametrize("content", [None, "not json", "[]", "{}", '{"fields": []}'])
+def test_import_into_selected_group_reports_unreadable_file(
+    qapp, tmp_path, monkeypatch, content
+):
+    import pluggable_protocol_tree.views.protocol_tree_pane as ptp
+
+    path = tmp_path / "p.json"
+
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+
+    pane = _pane_importing(path, monkeypatch)
+    errors = []
+    monkeypatch.setattr(ptp, "error_dialog", lambda **k: errors.append(k["title"]))
+
+    pane.import_into_selected_group()
+
+    assert errors == ["Import error"]
+    assert pane.manager.get_row((0,)).children == []
 
 
 def test_pane_has_timeline_bar_under_nav_bar(qapp):

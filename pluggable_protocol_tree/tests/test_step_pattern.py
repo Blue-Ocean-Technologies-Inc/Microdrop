@@ -26,6 +26,9 @@ from pluggable_protocol_tree.builtins.name_column import make_name_column
 from pluggable_protocol_tree.builtins.repetitions_column import (
     make_repetitions_column,
 )
+from pluggable_protocol_tree.builtins.route_repetitions_column import (
+    make_route_repetitions_column,
+)
 from pluggable_protocol_tree.builtins.type_column import make_type_column
 from pluggable_protocol_tree.consts import STEP_PATTERN_ALTERNATE, STEP_PATTERN_RAMP
 from pluggable_protocol_tree.demos.enabled_count_compound import (
@@ -180,6 +183,21 @@ def test_create_inserts_copies_after_anchor(manager):
     assert manager.get_row((2,)).duration_s == 6.0
     assert manager.get_row((2,)).repetitions == 4
     assert manager.get_row((2,)).uuid != manager.get_row(anchor).uuid
+
+
+@pytest.mark.parametrize(
+    "col_id, controls", [("duration_s", True), ("route_repetitions", False)]
+)
+def test_create_keeps_duration_control_unless_filling_route_reps(col_id, controls):
+    manager = RowManager(
+        columns=[make_duration_column(), make_route_repetitions_column()]
+    )
+    anchor = manager.add_step(values={"repeat_duration_controls": True})
+    field = _fields_by_id(manager)[col_id]
+
+    new_paths = insert_pattern_steps(manager, anchor, field, [5])
+
+    assert manager.get_row(new_paths[0]).repeat_duration_controls is controls
 
 
 def test_create_without_anchor_appends_copies_of_last_step(manager):

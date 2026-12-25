@@ -10,6 +10,11 @@
 
 """Tests for persistence (save/load)."""
 
+# Standard library imports.
+import json
+import os
+import stat
+
 # Third-party imports.
 import pytest
 
@@ -25,7 +30,11 @@ from pluggable_protocol_tree.builtins.type_column import make_type_column
 from pluggable_protocol_tree.consts import PERSISTENCE_SCHEMA_VERSION
 from pluggable_protocol_tree.models.column import BaseColumnModel, Column
 from pluggable_protocol_tree.models.row_manager import RowManager
+from pluggable_protocol_tree.services.persistence import write_protocol_file
 from pluggable_protocol_tree.views.columns.readonly_label import ReadOnlyLabelColumnView
+
+# Microdrop utils imports.
+from microdrop_utils import file_handler
 
 
 @pytest.fixture
@@ -384,3 +393,65 @@ def test_on_row_loaded_hook_fires_per_loaded_row():
     loaded_root = new_manager.root
 
     assert sorted(seen) == sorted(r.uuid for r in loaded_root.children)
+
+
+# --- writing the file ---
+
+
+def test_write_protocol_file_replaces_the_old_protocol(tmp_path):
+    path = tmp_path / "p.json"
+    path.write_text("old", encoding="utf-8")
+
+    write_protocol_file(path, {"rows": []})
+
+    assert json.loads(path.read_text(encoding="utf-8")) == {"rows": []}
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_failed_write_keeps_the_old_protocol(tmp_path, monkeypatch):
+    path = tmp_path / "p.json"
+    path.write_text("old", encoding="utf-8")
+
+    def disk_full(descriptor):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(file_handler.os, "fsync", disk_full)
+
+    with pytest.raises(OSError, match="No space left"):
+        write_protocol_file(path, {"rows": []})
+
+    assert path.read_text(encoding="utf-8") == "old"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_write_protocol_file_refuses_a_read_only_file(tmp_path):
+    path = tmp_path / "p.json"
+    path.write_text("old", encoding="utf-8")
+    path.chmod(stat.S_IREAD)
+
+    if os.access(path, os.W_OK):
+        pytest.skip("this user (root) may write any file")
+
+    try:
+        with pytest.raises(PermissionError):
+            write_protocol_file(path, {"rows": []})
+
+        assert path.read_text(encoding="utf-8") == "old"
+    finally:
+        path.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_write_protocol_file_writes_through_a_symlink(tmp_path):
+    target = tmp_path / "target.json"
+    target.write_text("old", encoding="utf-8")
+    link = tmp_path / "link.json"
+
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symlinks need a privilege on Windows")
+
+    write_protocol_file(link, {"rows": []})
+
+    assert link.is_symlink()
+    assert json.loads(target.read_text(encoding="utf-8")) == {"rows": []}

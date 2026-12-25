@@ -40,7 +40,13 @@ logger = get_logger(__name__)
 
 
 def build_preflight_context(
-    manager, sync, preferences, run_paths, preview_mode, start_path=None
+    manager,
+    sync,
+    preferences,
+    run_paths,
+    preview_mode,
+    start_path=None,
+    protocol_repeats=1,
 ):
     """The snapshot of a run over ``run_paths`` (None: the whole protocol)
     from ``start_path`` (None: its first step) with ``preview_mode``.
@@ -54,11 +60,14 @@ def build_preflight_context(
     preferences : ProtocolPreferences
         ``suppress_unused_column_hooks_information`` hides unused columns;
         ``protocol_tree_ack_times`` gives the used columns' ack waits.
+    protocol_repeats : int
+        Repeat Protocol: how many times the run goes over ``run_paths``.
     """
     frames = manager.iter_execution_frames(run_paths)
 
-    if start_path is not None:
-        # Play from a step skips the frames before it, as the executor does.
+    if start_path is not None and protocol_repeats <= 1:
+        # Play from a step skips the frames before it, as the executor does:
+        # on the first pass only, so a repeated protocol runs them all.
         frames = dropwhile(lambda frame: tuple(frame[0].path) != start_path, frames)
 
     repeats = Counter(tuple(row.path) for row, _ in frames)

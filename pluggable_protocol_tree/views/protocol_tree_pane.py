@@ -97,7 +97,9 @@ from pluggable_protocol_tree.services.legacy_protocol_import import (
 from pluggable_protocol_tree.services.persistence import (
     _RESERVED_ROW_METADATA_FIELDS,
     read_valid_protocol_file,
+    repeat_duration_controls_in,
     validate_protocol_schema,
+    write_protocol_file,
 )
 from pluggable_protocol_tree.services.preferences import ProtocolPreferences
 from pluggable_protocol_tree.services.protocol_autosave_controller import (
@@ -711,12 +713,7 @@ class ProtocolTreePane(QWidget):
 
     def _dump_protocol_json(self, path):
         """Write the manager's JSON state to ``path``; raise on failure."""
-        # Serialize before opening, so a payload that fails to encode never
-        # truncates the existing file.
-        text = json.dumps(self.manager.to_json(), indent=2)
-
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(text)
+        write_protocol_file(path, self.manager.to_json())
 
     def _write_protocol_json(self, path, parent=None) -> bool:
         """Persist the manager's JSON state to ``path``. Returns True on
@@ -1491,18 +1488,23 @@ class ProtocolTreePane(QWidget):
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
+
+            fields = data.get("fields") if isinstance(data, dict) else None
+
+            if not _RESERVED_ROW_METADATA_FIELDS.issubset(fields or []):
+                raise ValueError("Not a MicroDrop protocol file.")
         except (OSError, ValueError) as e:
             logger.warning(f"import_into_selected_group: read failed: {e}")
+            error_dialog(parent=self, title="Import error", message=str(e))
+
             return
+
         # Look up positions by name so we stay correct if the
         # persistence schema reorders or adds fixed metadata.
-        fields = data.get("fields") or []
-        try:
-            depth_idx = fields.index("depth")
-            type_idx = fields.index("type")
-            name_idx = fields.index("name")
-        except ValueError:
-            return  # malformed file — no fixed metadata
+        depth_idx = fields.index("depth")
+        uuid_idx = fields.index("uuid")
+        type_idx = fields.index("type")
+        name_idx = fields.index("name")
         # (index, col_id) pairs for the column-value positions:
         # everything except the reserved row-metadata fields.
         col_field_positions = [
@@ -1545,6 +1547,9 @@ class ProtocolTreePane(QWidget):
                 # persistence dedup — inject it explicitly from the
                 # fixed metadata position.
                 values["name"] = row[name_idx]
+                values["repeat_duration_controls"] = repeat_duration_controls_in(
+                    data, row[uuid_idx]
+                )
                 self.manager.add_step(
                     parent_path=target_path,
                     values=values,
