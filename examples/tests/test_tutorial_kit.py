@@ -61,6 +61,10 @@ from microdrop_application.consts import (
     SHORTCUTS_TUTORIAL_HTML_PATH,
 )
 from microdrop_application.plugin import MicrodropPlugin
+from mock_dropbot_status.consts import PRACTISE_WITHOUT_DROPBOT_TUTORIAL_HTML_PATH
+from mock_dropbot_status.plugin import MockDropbotStatusPlugin
+from opendrop_status_and_controls.consts import OPENDROP_TUTORIAL_HTML_PATH
+from opendrop_status_and_controls.plugin import OpendropStatusAndControlsPlugin
 from pluggable_protocol_tree.consts import (
     PROTOCOL_FILES_TUTORIAL_HTML_PATH,
     PROTOCOL_TREE_TUTORIAL_HTML_PATH,
@@ -108,6 +112,10 @@ PLUGIN_MANAGEMENT_SOURCE = PLUGIN_MANAGEMENT_TUTORIAL_HTML_PATH.with_name(
 )
 SSH_REMOTE_BACKEND_SOURCE = SSH_REMOTE_BACKEND_TUTORIAL_HTML_PATH.with_name(
     "ssh_remote_backend.src.html"
+)
+OPENDROP_SOURCE = OPENDROP_TUTORIAL_HTML_PATH.with_name("opendrop.src.html")
+PRACTISE_SOURCE = PRACTISE_WITHOUT_DROPBOT_TUTORIAL_HTML_PATH.with_name(
+    "practise_without_dropbot.src.html"
 )
 ZONES_SOURCE = ZONES_TUTORIAL_HTML_PATH.with_name("zones.src.html")
 RECORDING_VIEWER_SOURCE = RECORDING_VIEWER_TUTORIAL_HTML_PATH.with_name(
@@ -331,6 +339,8 @@ def test_bundled_tutorials_reach_the_help_menu(monkeypatch):
     contributors = [
         ImageViewerPlugin(),
         DropbotStatusAndControlsPlugin(),
+        MockDropbotStatusPlugin(),
+        OpendropStatusAndControlsPlugin(),
         PluggableProtocolTreePlugin(),
         DeviceViewerPlugin(),
         MicrodropPlugin(),
@@ -353,6 +363,7 @@ def test_bundled_tutorials_reach_the_help_menu(monkeypatch):
     # managing the app, reference.
     assert [entry.title for entry in entries] == [
         "Getting Started with MicroDrop",
+        "Practise without a DropBot",
         "Device Viewer Tutorial",
         "Device Files, Channels & Connections Tutorial",
         "Camera & Alignment Tutorial",
@@ -361,6 +372,7 @@ def test_bundled_tutorials_reach_the_help_menu(monkeypatch):
         "Protocol Tree Tutorial",
         "Protocol Files & Experiments Tutorial",
         "Dropbot Status & Controls Tutorial",
+        "OpenDrop Tutorial",
         "Image Viewer Tutorial",
         "Image Analysis Tutorial",
         "Plugin Management Tutorial",
@@ -387,6 +399,14 @@ def test_camera_alignment_tutorial_rebuilds_identically():
 
 def test_dropbot_tutorial_rebuilds_identically():
     assert is_up_to_date(DROPBOT_SOURCE)
+
+
+def test_opendrop_tutorial_rebuilds_identically():
+    assert is_up_to_date(OPENDROP_SOURCE)
+
+
+def test_practise_tutorial_rebuilds_identically():
+    assert is_up_to_date(PRACTISE_SOURCE)
 
 
 def test_getting_started_tutorial_rebuilds_identically():

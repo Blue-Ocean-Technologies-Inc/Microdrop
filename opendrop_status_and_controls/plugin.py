@@ -9,13 +9,19 @@
 # Thanks for using Microdrop open source!
 
 # Enthought library imports.
-from traits.api import Any
+from traits.api import Any, List
 
 # Microdrop package imports.
 from template_status_and_controls.base_plugin import BaseStatusPlugin
+from user_help_plugin.consts import TUTORIAL_ORDER_HARDWARE, TUTORIALS, TutorialEntry
 
 # Local imports.
-from .consts import ACTOR_TOPIC_DICT, PKG, PKG_name
+from .consts import (
+    ACTOR_TOPIC_DICT,
+    OPENDROP_TUTORIAL_HTML_PATH,
+    PKG,
+    PKG_name,
+)
 
 
 class OpendropStatusAndControlsPlugin(BaseStatusPlugin):
@@ -24,6 +30,8 @@ class OpendropStatusAndControlsPlugin(BaseStatusPlugin):
     id = PKG + ".plugin"
     name = f"{PKG_name} Plugin"
 
+    tutorials = List(contributes_to=TUTORIALS)
+
     def _get_dock_pane_class(self):
         from .dock_pane import OpendropStatusAndControls
 
@@ -31,6 +39,15 @@ class OpendropStatusAndControlsPlugin(BaseStatusPlugin):
 
     def _get_actor_topic_dict(self) -> dict:
         return ACTOR_TOPIC_DICT
+
+    def _tutorials_default(self):
+        return [
+            TutorialEntry(
+                title="OpenDrop Tutorial",
+                path=OPENDROP_TUTORIAL_HTML_PATH,
+                order=TUTORIAL_ORDER_HARDWARE + 20,
+            )
+        ]
 
     #: The status model and its message listener, made at start: the
     #: listener's routes are registered at launch, so it must exist before

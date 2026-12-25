@@ -8,9 +8,12 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
 import os
+from pathlib import Path
 
-from device_viewer.consts import PROTOCOL_RUNNING, PROTOCOL_GRID_DISPLAY_STATE
+# Microdrop package imports.
+from device_viewer.consts import PROTOCOL_GRID_DISPLAY_STATE, PROTOCOL_RUNNING
 
 # This module's package.
 PKG = ".".join(__name__.split(".")[:-1])
@@ -29,6 +32,9 @@ ACTOR_TOPIC_DICT = {
         "opendrop/signals/#",
         "hardware/signals/#",
         PROTOCOL_RUNNING,
-        PROTOCOL_GRID_DISPLAY_STATE
+        PROTOCOL_GRID_DISPLAY_STATE,
     ]
 }
+
+#: Help > Tutorials page, built from resources/opendrop.src.html.
+OPENDROP_TUTORIAL_HTML_PATH = Path(__file__).parent / "resources" / "opendrop.html"
