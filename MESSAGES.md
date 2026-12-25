@@ -404,7 +404,7 @@ The contract lives in `dropbot_controller/consts.py` and uses the shared schemas
 - `SELF_TEST_PREFLIGHT_UPDATED = "dropbot/signals/self_test_preflight_updated"` — `DropbotSelfTestPreflight {running, run_id, error, realtime_mode, chip_inserted}`. `chip_inserted` can be null when unknown.
 - `SELF_TEST_PROGRESS = "dropbot/signals/self_test_progress"` — `SelfTestProgress {run_id, phase, index, total, name, step, steps, text, error, cancelled}`. The classic backend uses `start` and `done` with a zero-based index, and `choreography` text when an abort is queued.
 - `SELF_TEST_RESULT = "dropbot/signals/self_test_result"` — `SelfTestResult {run_id, name, title, verdict, duration, utc_timestamp, error, cancelled, restore_errors, result, results_path}`. One result per started test, between its `start` and `done`. Informational and errored tests have a null verdict. The classic backend saves the raw JSON to `<experiment>/self_tests/<stamp>/` and leaves `results_path` empty if saving fails.
-- `SELF_TEST_FINISHED = "dropbot/signals/self_test_finished"` — `DropbotSelfTestFinished {run_id, refused_reason, cancelled, error, restore_note, verdicts, directory, errored}`; `errored` names the tests that raised instead of answering. Published once and last for the run, after the board is released. A refusal replies with this signal alone. Halt and disconnect cut the running test short, leave the high voltage and channels off, and set `error`.
+- `SELF_TEST_FINISHED = "dropbot/signals/self_test_finished"` — `DropbotSelfTestFinished {run_id, refused_reason, cancelled, error, restore_note, verdicts, directory, errored, simulated}`; `errored` names the tests that raised instead of answering, and `simulated` is true for the mock DropBot's runs, which never count as the last self-test. Published once and last for the run, after the board is released. A refusal replies with this signal alone. Halt and disconnect cut the running test short, leave the high voltage and channels off, and set `error`.
 
 Each published payload has a matching `self_test_*_publisher` in the classic contract. While a run owns the board, abort, preflight, halt and connection-monitoring requests pass. Other requests are refused, with settings changes replayed in order after the run releases the board. A run request waits up to `SELF_TEST_BUSY_WAIT_S` for board requests already being handled, then is refused. Hub runs mute the driver's shorts notification and report shorts through `SELF_TEST_RESULT`.
 
@@ -1099,8 +1099,8 @@ application.extra_plugins_loaded ─► SelfTestReminderController.start()
     stale (>10 d) ─► NOTIFICATION_POST "Self test last run N days ago"   priority 1
     fresh         ─► nothing
 
-dropbot/signals/self_test_finished  {refused_reason, cancelled, error, verdicts}
-  a full run (not refused, not cancelled, no error, a verdict entry for every test)
+dropbot/signals/self_test_finished  {refused_reason, cancelled, error, errored, simulated, verdicts}
+  a full run (not refused, not cancelled, no error, not simulated, a verdict entry for every test)
                        ─► self_test.json written
                        ─► NOTIFICATION_RESOLVE "Self test passed" | "Self test finished · N failed" (N = verdicts that are false)
 ```

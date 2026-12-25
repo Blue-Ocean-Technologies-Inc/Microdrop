@@ -329,6 +329,9 @@ class DropbotSelfTestFinished(BaseSelfTestFinished):
 
     errored: list[str] = []
 
+    #: The mock DropBot ran it, so it says nothing about a real board.
+    simulated: bool = False
+
 
 def self_test_request_refusal(request):
     """Check the catalogue and the operator's test-board acknowledgement."""
