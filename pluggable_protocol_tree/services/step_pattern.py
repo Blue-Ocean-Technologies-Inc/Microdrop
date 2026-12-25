@@ -522,10 +522,6 @@ def insert_pattern_steps(manager, anchor_path, field, values, group_name=""):
     for enabler_id in field.enabler_ids:
         seed[enabler_id] = True
 
-    if field.col_id == "route_repetitions":
-        # Setting Route Reps takes control back, as editing the cell does.
-        seed["repeat_duration_controls"] = False
-
     if anchor_path is None:
         parent_path, first_index = (), len(manager.root.children)
     else:
@@ -544,10 +540,19 @@ def insert_pattern_steps(manager, anchor_path, field, values, group_name=""):
         if isinstance(value, list):
             value = list(value)
 
+        step_values = {**seed, field.col_id: value}
+
+        # Filling either knob hands it the control, as editing its cell does.
+        if field.col_id == "route_repetitions":
+            step_values["repeat_duration_controls"] = False
+
+        elif field.col_id == "repeat_duration":
+            step_values["repeat_duration_controls"] = value > 0
+
         new_path = manager.add_step(
             parent_path=parent_path,
             index=first_index + offset,
-            values={**seed, field.col_id: value},
+            values=step_values,
         )
         _run_row_loaded_hooks(manager, manager.get_row(new_path))
         new_paths.append(new_path)

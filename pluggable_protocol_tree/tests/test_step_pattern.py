@@ -23,6 +23,9 @@ from pluggable_protocol_tree.builtins.duration_column import make_duration_colum
 from pluggable_protocol_tree.builtins.electrodes_column import make_electrodes_column
 from pluggable_protocol_tree.builtins.id_column import make_id_column
 from pluggable_protocol_tree.builtins.name_column import make_name_column
+from pluggable_protocol_tree.builtins.repeat_duration_column import (
+    make_repeat_duration_column,
+)
 from pluggable_protocol_tree.builtins.repetitions_column import (
     make_repetitions_column,
 )
@@ -186,13 +189,22 @@ def test_create_inserts_copies_after_anchor(manager):
 
 
 @pytest.mark.parametrize(
-    "col_id, controls", [("duration_s", True), ("route_repetitions", False)]
+    "col_id, copied, controls",
+    [
+        ("duration_s", True, True),
+        ("route_repetitions", True, False),
+        ("repeat_duration", False, True),
+    ],
 )
-def test_create_keeps_duration_control_unless_filling_route_reps(col_id, controls):
+def test_create_hands_control_to_the_filled_loop_knob(col_id, copied, controls):
     manager = RowManager(
-        columns=[make_duration_column(), make_route_repetitions_column()]
+        columns=[
+            make_duration_column(),
+            make_route_repetitions_column(),
+            make_repeat_duration_column(),
+        ]
     )
-    anchor = manager.add_step(values={"repeat_duration_controls": True})
+    anchor = manager.add_step(values={"repeat_duration_controls": copied})
     field = _fields_by_id(manager)[col_id]
 
     new_paths = insert_pattern_steps(manager, anchor, field, [5])

@@ -1272,7 +1272,9 @@ def test_import_into_selected_group_keeps_loop_control(qapp, tmp_path, monkeypat
     assert [row.repeat_duration_controls for row in imported] == [True, False]
 
 
-@pytest.mark.parametrize("content", [None, "not json", "[]", "{}", '{"fields": []}'])
+@pytest.mark.parametrize(
+    "content", [None, "not json", "[]", "{}", '{"fields": []}', '{"fields": 3}']
+)
 def test_import_into_selected_group_reports_unreadable_file(
     qapp, tmp_path, monkeypatch, content
 ):
