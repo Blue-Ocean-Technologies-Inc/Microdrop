@@ -70,6 +70,17 @@ def test_upload_succeeds_and_closes_the_client(client):
     assert client.closed
 
 
+def test_a_failed_close_keeps_the_outcome(client, monkeypatch):
+    def fail():
+        raise OSError("transport already gone")
+
+    monkeypatch.setattr(client, "close", fail)
+
+    succeeded, _ = key_upload.upload_key_with_password(**CONNECTION)
+
+    assert succeeded
+
+
 def test_remote_failure_is_reported(client, monkeypatch):
     monkeypatch.setattr(paramiko_helpers, "upload_public_key", lambda *a: 1)
 

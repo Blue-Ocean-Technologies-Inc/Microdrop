@@ -73,7 +73,12 @@ def upload_key_with_password(host, port, username, password, public_key):
 
     finally:
         if ssh_client is not None:
-            ssh_client.close()
+            try:
+                ssh_client.close()
+
+            except Exception as exc:
+                # The upload's outcome stands, and the caller waits for it.
+                logger.warning(f"SSH connection not closed: {type(exc).__name__}")
 
     if exit_status != 0:
         logger.error(f"SSH key upload to {host}: remote exit status {exit_status}")
