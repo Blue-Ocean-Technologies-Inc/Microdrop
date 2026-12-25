@@ -74,6 +74,9 @@ logger = get_logger(__name__)
 # feature degrades gracefully when Redis is unreachable (tests/headless).
 app_globals = get_microdrop_redis_globals_manager()
 
+#: stop_logging's default: stop whichever run is being logged.
+ANY_RUN = object()
+
 #: Longest the app's exit waits for a run another thread is writing.
 CLOSE_WRITE_WAIT_S = 30.0
 
@@ -331,9 +334,15 @@ class ProtocolLoggingController(HasTraits):
             step_id=getattr(row, "uuid", ""), step_idx=self._step_idx
         )
 
-    def stop_logging(self, *, generate_report: bool = True) -> None:
+    def stop_logging(self, *, run_log=ANY_RUN, generate_report: bool = True) -> None:
+        """Stop the run being logged and schedule its files. With ``run_log``,
+        a current_run() token (None included), only if it is still that run:
+        a newer one, started on the executor thread, is left alone."""
         with self._lock:
             if self._ingestion is None:
+                return
+
+            if run_log is not ANY_RUN and run_log is not self._ingestion:
                 return
 
             run = self._end_run(generate_report)

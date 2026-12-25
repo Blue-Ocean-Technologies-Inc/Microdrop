@@ -1251,7 +1251,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
             not self._follows_remote_run()
             and self.logging_controller.current_run() is run_log
         ):
-            self._run_completion_flow(RUN_OUTCOME_ERROR)
+            self._run_completion_flow(RUN_OUTCOME_ERROR, run_log)
 
     @staticmethod
     def _format_error_html(exc, fallback_msg: str) -> str:
@@ -1424,7 +1424,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # dialog blocks. For "error", the caller (_on_error) runs the flow after
         # showing the error dialog, so we skip it here.
         if outcome != RUN_OUTCOME_ERROR:
-            self._run_completion_flow(outcome)
+            self._run_completion_flow(outcome, self.logging_controller.current_run())
 
     def _electrode_ack_time_s(self):
         """Seconds the hardware gets to confirm an electrode change, from
@@ -1463,17 +1463,17 @@ class PluggableProtocolDockPane(TraitsDockPane):
         except Exception as e:
             logger.warning(f"protocol end-message dialog failed: {e}")
 
-    def _run_completion_flow(self, outcome):
+    def _run_completion_flow(self, outcome, run_log):
         """End-of-run UX: auto-save the protocol, prompt per outcome, and stop
         logging (which schedules the deferred flush). ``outcome`` is one of
-        "finished", "aborted", "error". Every dialog is best-effort — failures
+        "finished", "aborted", "error"; ``run_log`` is the ended run's
+        current_run() token, so a run started from a joined laptop while the
+        dialogs are open keeps logging. Every dialog is best-effort — failures
         are logged, never raised, so terminal cleanup is unaffected."""
-        run_log = self.logging_controller.current_run()
-
         # Preview runs produce no artifacts; just confirm completion.
         if self.current_run_preview_mode:
             try:
-                self.logging_controller.stop_logging()
+                self.logging_controller.stop_logging(run_log=run_log)
             except Exception as e:
                 logger.warning(f"stop_logging (preview) failed: {e}")
 
@@ -1550,19 +1550,39 @@ class PluggableProtocolDockPane(TraitsDockPane):
                     )
                     == YES
                 ):
-                    self._pane._on_new_experiment()
+                    self._start_new_experiment_after_run()
             except Exception as e:
                 logger.warning(f"new-experiment confirm failed: {e}")
 
-        # A run started from elsewhere (a joined laptop) while the dialogs were
-        # open; its start saved this run's log, and the log is now its own.
-        if self.logging_controller.current_run() is not run_log:
-            return
-
         try:
-            self.logging_controller.stop_logging(generate_report=generate_report)
+            self.logging_controller.stop_logging(
+                run_log=run_log, generate_report=generate_report
+            )
         except Exception as e:
             logger.warning(f"stop_logging failed: {e}")
+
+    def _start_new_experiment_after_run(self):
+        """Start the new experiment the end-of-run prompt offered, unless a
+        joined laptop started a run while it was open: the folder must not
+        change under a run."""
+        if self._start_pending or self._is_protocol_active():
+            logger.info("New experiment not started: another run is in progress")
+            information(
+                parent=self._pane,
+                message=(
+                    "Another run started before you answered, so the experiment "
+                    "was not changed. Both runs are saved in the current "
+                    "experiment.<br><br>To start a new one, wait for the run to "
+                    "end, then choose <b>File &gt; Experiments &gt; New "
+                    "Experiment</b>."
+                ),
+                title="Experiment Not Changed",
+                cancel=False,
+            )
+
+            return
+
+        self._pane._on_new_experiment()
 
     # --- &Protocol menu action delegates ----------------------------
 
