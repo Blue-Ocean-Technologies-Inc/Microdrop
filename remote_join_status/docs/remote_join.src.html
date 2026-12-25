@@ -17,6 +17,7 @@ ol.howto { padding-left: 1.4em; max-width: 75ch; }
 ol.howto li { margin: 5px 0; }
 .table-wrap { overflow-x: auto; }
 table.small td { overflow-wrap: anywhere; }
+img { max-width: 100%; height: auto; }
 </style>
 
 <header data-hero>
@@ -104,14 +105,15 @@ password again.</p>
   <ol class="howto">
     <li><strong>At the portable:</strong> tap the <span class="ui">Remote Join</span> icon in the status bar and switch on
     <span class="ui">Allow new computers to connect</span>. Password sign-in turns on for 10 minutes, then turns itself off.
-    The popup also shows the portable's <strong>fingerprint</strong> and its <strong>IP address</strong>. If it says
+    The box <span class="ui">New computers</span> then also shows the portable's <span class="ui">Address</span> and its
+    <span class="ui">Host key</span>, the code you compare in step 4. If it says
     <em>Not set up on this portable</em>, ask your administrator.</li>
     <li>Click <span class="ui">Add connection…</span>. The <strong>Add Portable DropBot</strong> form opens.</li>
     <li>Enter the portable's address under <span class="ui">Host</span>, and a <span class="ui">Name</span> for its card if you
     like. Leave the other fields as they are unless your administrator says otherwise. Click <span class="ui">Add</span>.</li>
     <li><strong>Confirm Host Key</strong> shows the portable's <strong>fingerprint</strong>, a code that identifies that one
-    device (it starts with <code>SHA256:</code>). Check that it matches the fingerprint in the portable's popup,
-    and click <span class="ui">Yes</span> only if they match.</li>
+    device (it starts with <code>SHA256:</code>). Check that it matches the <span class="ui">Host key</span> line in the
+    portable's popup, and click <span class="ui">Yes</span> only if they match.</li>
     <li>The first time, a <span class="ui">Password</span> field appears. Enter the portable's password and click
     <span class="ui">Add</span> again. MicroDrop installs its own key; the password is not saved.</li>
     <li>The portable appears as a card in the window. At the portable, switch <span class="ui">Allow new computers to
@@ -168,9 +170,12 @@ password again.</p>
   <p>Tick <span class="ui">Lock portable inputs</span> in the Remote Join details so nobody changes things on the touchscreen by
   accident. The join icon turns amber with a <i data-glyph="ICON_LOCK" data-inline></i> lock (amber means locked). The portable's screen stays
   visible, with a card saying who is in control.</p>
+  <p>If the card covers something, tap the minimise button in its top right corner (<em>Hide this card; tap the status-bar icon to
+  show it again</em>). Only the card goes away: the portable stays locked. Tap the Remote Join icon in the portable's status bar to bring
+  the card back.</p>
   <p>To unlock at the portable, press and hold its <i data-glyph="ICON_LOCK_OPEN" data-inline></i> unlock button until it
-  lets go (<em>Hold to unlock</em>, 2 s unless set otherwise under <span class="ui">Input Lock</span> in the same preferences
-  tab). Your computer is told the lock was overridden.</p>
+  lets go (<em>Hold to unlock</em>, 2 s, or 1 to 10 s if changed on the portable under <span class="ui">Preferences ▸ SSH / Remote
+  Backend ▸ Input Lock</span>). Your computer is told the lock was overridden.</p>
 </section>
 
 <section data-term id="joined-protocol" data-where="Pluggable Protocol Tree">
@@ -198,6 +203,7 @@ password again.</p>
   <thead><tr><th>You see</th><th>What to do</th></tr></thead>
   <tbody>
     <tr><td>Join icon is <strong>amber</strong></td><td>The portable's inputs are locked. Untick <span class="ui">Lock portable inputs</span> to release them.</td></tr>
+    <tr><td>The portable does not react to touch, and no card shows</td><td>It may be locked with its card hidden. Tap the Remote Join icon in its status bar, then hold the unlock button.</td></tr>
     <tr><td>Join icon is <strong>blue</strong></td><td>The connection dropped and MicroDrop is reconnecting. Nothing to do unless it turns red.</td></tr>
     <tr><td>Join icon is <strong>red</strong></td><td>Connection lost. See <strong>Portable unreachable</strong> below.</td></tr>
     <tr><td>Icon on the portable is <strong>teal</strong></td><td><span class="ui">Allow new computers to connect</span> is on: new computers can connect to the portable for now. It turns off by itself after 10 minutes.</td></tr>
@@ -244,7 +250,8 @@ password again.</p>
 <dl class="glossary">
   <dt>Join</dt><dd>Run MicroDrop on your computer as a live mirror of a portable's MicroDrop.</dd>
   <dt>Remote portal</dt><dd>The <strong>Choose Where to Run</strong> window that opens before MicroDrop.</dd>
-  <dt>Fingerprint</dt><dd>A code that identifies one portable, checked once when you add it.</dd>
+  <dt>Fingerprint</dt><dd>A code that identifies one portable, checked once when you add it. The portable's popup labels it
+  <span class="ui">Host key</span>.</dd>
   <dt>Lock</dt><dd>Keeps the portable's touchscreen out of use while you control it from your computer.</dd>
 </dl>
 </section>

@@ -66,7 +66,12 @@ figure.still figcaption { font-size: .88rem; color: var(--muted); margin-top: 4p
 .still-wrap .ann-ring { fill: none; stroke: #ffd400; stroke-width: 2.5; }
 .still-wrap .ann-lead { stroke: #ffd400; stroke-width: 2; }
 ol.legend { padding-left: 1.6em; margin: 4px 0; font-size: .88rem; color: var(--muted); }
+.sb { position: relative; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); background: var(--surface-2); font-size: .85rem; }
+.sb b { font-weight: 600; padding: 1px 9px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.sb b[data-tone="ok"] { border-color: var(--ok); } .sb b[data-tone="warn"] { border-color: var(--warn); } .sb b[data-tone="bad"] { border-color: var(--down); }
+.sb i { position: absolute; left: 0; top: 0; height: 3px; width: 0; background: var(--accent); }
 .still-wrap .ann-nt { font: 700 14px "Segoe UI", system-ui, sans-serif; fill: #1d2328; text-anchor: middle; }
+.ui.wrap { white-space: normal; overflow-wrap: anywhere; }
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="ann-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ffd400"/></marker></defs></svg>
@@ -181,7 +186,8 @@ ol.legend { padding-left: 1.6em; margin: 4px 0; font-size: .88rem; color: var(--
 
 <figure class="still">
 <div class="still-wrap"><img data-media src="getting_started_media/window.webp" width="899" height="489" alt="The MicroDrop window: camera picture of the chip with electrode outlines on the left, the side panel, the Dropbot Status pane top right and the protocol pane below it"><svg viewBox="0 0 899 489" aria-hidden="true"><circle cx="270" cy="70" r="10" class="ann-n"/><text x="270" y="74" class="ann-nt">1</text><circle cx="625" cy="367" r="10" class="ann-n"/><text x="625" y="371" class="ann-nt">2</text><circle cx="634" cy="416" r="10" class="ann-n"/><text x="634" y="420" class="ann-nt">3</text><circle cx="740" cy="18" r="10" class="ann-n"/><text x="740" y="22" class="ann-nt">4</text><circle cx="776" cy="258" r="10" class="ann-n"/><text x="776" y="262" class="ann-nt">5</text><circle cx="78" cy="482" r="10" class="ann-n"/><text x="78" y="486" class="ann-nt">6</text></svg></div>
-<figcaption>The main window, numbered as in the list below. Your panes may be arranged differently; <span class="ui">View</span> brings back any you close.</figcaption>
+<figcaption>The main window, numbered as in the list below. Your panes may be arranged differently; <span class="ui">View</span> brings back any you close. The status bar at the bottom shows
+more in today's MicroDrop than in this picture: see <a href="#status-bar-tour">The status bar</a>.</figcaption>
 </figure>
 
 <ol class="howto">
@@ -193,8 +199,8 @@ ol.legend { padding-left: 1.6em; margin: 4px 0; font-size: .88rem; color: var(--
   <li><strong>Mode buttons</strong> at the bottom of the side panel: what a click or drag on the chip does.</li>
   <li><strong>Dropbot Status.</strong> Is the DropBot connected, is a chip in, voltage, frequency and live readings.</li>
   <li><strong>Pluggable Protocol Tree.</strong> Your protocol: a list of steps, with the buttons that run it.</li>
-  <li><strong>Status bar.</strong> Says whether you are in <strong>Free Mode</strong> (trying things out) or
-  <strong>Editing</strong> a protocol step.</li>
+  <li><strong>Status bar.</strong> Says whether you are in <strong>Free Mode</strong> (trying things out) or on a protocol
+  step, such as <em>Step 1 · 1/8</em>, and whether the protocol is ready to run. <a href="#status-bar-tour">Tour below</a>.</li>
 </ol>
 <div class="two">
 <figure class="still">
@@ -223,7 +229,9 @@ ol.legend { padding-left: 1.6em; margin: 4px 0; font-size: .88rem; color: var(--
 <figcaption><strong>Real example.</strong> One click on the green button switches Realtime off; the same click switches it back on.</figcaption>
 </figure></li>
   <li>Set the voltage and frequency in the boxes on the right of the pane. The exact numbers depend on your chip and liquid;
-  ask whoever supplied the chip, or start with the values MicroDrop opens with.
+  ask whoever supplied the chip, or start with the values MicroDrop opens with. If the boxes are greyed out, a protocol step
+  is selected or a protocol is running: press <kbd>Esc</kbd> in the protocol tree to go back to Free Mode, or wait for the
+  run to end.
 <figure class="clip loop">
 <video data-clip muted loop playsinline controls preload="auto" width="596" height="138" aria-label="Screen recording: the voltage set point changed and the measured voltage following">
 <source src="getting_started_media/set-voltage.webm" type="video/webm">
@@ -233,8 +241,49 @@ ol.legend { padding-left: 1.6em; margin: 4px 0; font-size: .88rem; color: var(--
 </ol>
 <div class="callout"><strong>More on this pane:</strong> <span class="ui">Help ▸ Tutorials ▸ Dropbot Status &amp; Controls
 Tutorial</span> explains every field, the realtime switch and the capacitance calibration.</div>
+<div class="callout"><strong>“Self test has not been run”?</strong> The notifications panel, open when MicroDrop starts, shows
+this card under <em>Needs attention</em> until the DropBot has passed through its whole self test once, and again when the last one is
+more than 10 days old. Connect the DropBot, then click <span class="ui">Open self tests</span> on the card and run them all. The
+Dropbot Status tutorial describes the tests.</div>
 <div class="callout"><strong>Portable DropBot:</strong> to drive it from your own computer instead of its touchscreen, see
 <span class="ui wrap">Help ▸ Tutorials ▸ Control a Portable DropBot from your computer</span>.</div>
+
+<section data-term id="status-bar-tour" data-where="bottom of the window">
+  <h3>The status bar</h3>
+  <p>The strip along the bottom tells you which step you are on, which files are open and whether you can run.</p>
+  <table class="small">
+    <thead><tr><th>Left to right</th><th>What it tells you, and what a click does</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">Pre-flight check</td><td>Green <em>Ready</em>, or how many things need a look: amber for warnings, red for
+      problems that stop a run. Click it for the list. See <a href="#preflight">Before you press Play</a>.</td></tr>
+      <tr><td class="lbl"><i data-glyph="ICON_CHEVRON_LEFT" data-inline></i> Step 1 · 1/8
+      <i data-glyph="ICON_CHEVRON_RIGHT" data-inline></i> <i data-glyph="ICON_BLOCK" data-inline></i></td><td>The selected step, and its place
+      among all steps; <em>Free Mode</em> when none is selected. The arrows go to the previous and next step,
+      <i data-glyph="ICON_BLOCK" data-inline></i> goes back to Free Mode. During a run it reads <em>Running · Step 1</em>.</td></tr>
+      <tr><td class="lbl"><i data-glyph="ICON_DESCRIPTION" data-inline></i> Protocol</td><td>The open protocol: green when saved, amber
+      with unsaved changes, red when it uses electrodes this chip does not have. Click to load, save or find it.</td></tr>
+      <tr><td class="lbl"><i data-glyph="ICON_DEVELOPER_BOARD" data-inline></i> Device</td><td>The open chip layout. Click to change or
+      save it.</td></tr>
+      <tr><td class="lbl">Icons on the right</td><td>AutoSave, the notifications bell, plugins and others: hover for the name, click to
+      use one. Which ones you see depends on your set-up.</td></tr>
+    </tbody>
+  </table>
+  <p>During a run a thin coloured line grows along the top edge of the bar as steps finish. The bell counts notices you have not
+  read; the <em>Notifications, News &amp; Updates Tutorial</em> covers them.</p>
+  <figure data-demo="status-bar" data-title="The status bar and the pre-flight check">
+    <div class="controls">
+      <label><input type="checkbox" data-k="chip" checked> Chip inserted</label>
+      <label><input type="checkbox" data-k="steps" checked> Protocol has steps</label>
+      <label><input type="checkbox" data-k="saved" checked> Protocol saved</label>
+      <label><input type="checkbox" data-k="step" checked> Step selected</label>
+      <button type="button" data-play>Play</button>
+    </div>
+    <div class="sb" role="group" aria-label="Status bar"><i data-line></i><b data-pill></b><span data-nav></span><b data-file>my_protocol</b><b>90_pin_array</b></div>
+    <p class="status" aria-live="polite" data-say></p>
+    <figcaption><strong>Try it.</strong> Take the chip out and press Play: the check stops you first. A simplified drawing with a
+    made-up protocol of 8 steps.</figcaption>
+  </figure>
+</section>
 </section>
 
 <!-- ============================================================ -->
@@ -245,7 +294,7 @@ picture, so the outlines land on the real electrodes and you can click right on 
 camera position; MicroDrop remembers it.</p>
 
 <figure class="clip lead">
-<video class="ui" style="max-width:min(960px, 100%)" data-clip muted loop playsinline controls preload="metadata" width="960" height="540" poster="getting_started_media/camera-alignment.webp" aria-label="Screen recording of a camera alignment: Align Camera, the dots dragged onto the chip corners, the drawing turned to match, Confirm Alignment">
+<video data-media class="ui" style="max-width:min(960px, 100%)" data-clip muted loop playsinline controls preload="metadata" width="960" height="540" poster="getting_started_media/camera-alignment.webp" aria-label="Screen recording of a camera alignment: Align Camera, the dots dragged onto the chip corners, the drawing turned to match, Confirm Alignment">
 <source src="getting_started_media/camera-alignment.webm" type="video/webm">
 </video>
 <figcaption><strong>Real example (edited for length).</strong> Align Camera, show the corners, drag the four dots onto the chip in the camera frame, turn the drawing and the frame to match, move the drawing's dots to the same corners, then Confirm Alignment. Slow drags are sped up (the badge shows how much) and waits are cut out.</figcaption>
@@ -372,7 +421,7 @@ pulled in).</div>
 switches one electrode on or off, and with Realtime on the DropBot follows straight away.</p>
 
 <figure class="clip lead">
-<video data-clip muted loop playsinline controls preload="metadata" width="760" height="422" poster="getting_started_media/dispense-from-reservoir.webp" aria-label="Camera recording of liquid drawn out of reservoir 9 along its neck">
+<video data-media data-clip muted loop playsinline controls preload="metadata" width="760" height="422" poster="getting_started_media/dispense-from-reservoir.webp" aria-label="Camera recording of liquid drawn out of reservoir 9 along its neck">
 <source src="getting_started_media/dispense-from-reservoir.webm" type="video/webm">
 </video>
 <figcaption><strong>Real example, 2× speed.</strong> The same technique on reservoir 9: 10, 4 and 5 come on one after another and the liquid follows, emptying the U in the reservoir.</figcaption>
@@ -752,7 +801,7 @@ can repeat it exactly, as often as you like.</p>
   long. When the protocol runs, MicroDrop does the steps from top to bottom.</p>
   <ul class="uses">
     <li><strong>Select a step</strong> in the tree, and the Device Viewer shows that step: its electrodes and routes. The
-    status bar reads <em>Editing: Step 1</em>.</li>
+    status bar names it, for example <em>Step 1 · 1/8</em>.</li>
     <li><strong>Click electrodes or draw routes</strong> while a step is selected, and they are written straight into that
     step's <span class="ui">Electrodes</span> and <span class="ui">Routes</span> cells.</li>
     <li><strong>Execution Settings</strong> are the exception: they are saved into the step only when you click
@@ -792,7 +841,7 @@ can repeat it exactly, as often as you like.</p>
       <tr><td class="icons"><i data-glyph="save"></i></td><td class="lbl">Save Protocol</td><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td></tr>
       <tr><td class="icons"><i data-glyph="new_window"></i></td><td class="lbl">New protocol</td><td><kbd>Ctrl</kbd>+<kbd>N</kbd></td></tr>
       <tr><td class="icons"><i data-glyph="summarize"></i></td><td class="lbl">Browse session reports</td><td>The run
-      reports of earlier sessions (<kbd>R</kbd>).</td></tr>
+      reports made since you started MicroDrop (<kbd>R</kbd>). Older ones are in each experiment's <em>reports</em> folder.</td></tr>
     </tbody>
   </table>
   <p><strong>Right-click a step</strong> for the rest: <span class="ui">Insert Step Above</span>, <span class="ui">Insert Group
@@ -818,7 +867,7 @@ can repeat it exactly, as often as you like.</p>
   <h3>Build a sequence by clicking</h3>
   <p>The quickest way to write moves down: one step per move, each a copy of the one before with one electrode changed.</p>
   <figure class="clip lead">
-  <video class="ui" style="max-width:min(546px, 100%)" data-clip muted loop playsinline controls preload="metadata" width="546" height="638" poster="getting_started_media/protocol-build.webp" aria-label="Screen recording: a first step added, electrodes clicked under the droplet, then Next Step pressed to add each following step">
+  <video data-media class="ui" style="max-width:min(546px, 100%)" data-clip muted loop playsinline controls preload="metadata" width="546" height="638" poster="getting_started_media/protocol-build.webp" aria-label="Screen recording: a first step added, electrodes clicked under the droplet, then Next Step pressed to add each following step">
   <source src="getting_started_media/protocol-build.webm" type="video/webm">
   </video>
   <figcaption><strong>Real example (edited for length).</strong> Top: the droplet in the Device Viewer. Bottom: the protocol
@@ -827,7 +876,7 @@ can repeat it exactly, as often as you like.</p>
   </figure>
   <ol class="howto">
     <li>In an empty protocol, click <i data-glyph="add" data-inline></i> <em>Add step below selection</em>. A step appears and
-    is selected; the status bar reads <em>Editing: Step 1</em>.</li>
+    is selected; the status bar reads <em>Step 1 · 1/1</em>.</li>
     <li>Click the electrodes under the droplet. They are written into the step (its <span class="ui">Electrodes</span> count goes
     up).</li>
     <li>Click <i data-glyph="ICON_NEXT" data-inline></i> <em>Next Step</em> (<kbd>S</kbd>). On the last step it adds a copy of
@@ -861,7 +910,7 @@ can repeat it exactly, as often as you like.</p>
     <span class="ui">To</span> across the steps. <span class="ui">Alternate</span> cycles the <span class="ui">Values</span>
     you type, separated by commas or spaces, for example <em>120, 125</em>.</li>
     <li>Read the line under the values: it says what will happen, for example <em>Will set 9 selected steps, cycling 120, 125.
-    Values are rounded to whole numbers.</em> A value outside the column's range (30 to 140 V for voltage) shows a message
+    Values are rounded to whole numbers.</em> A value outside the column's range (30 to 140 V for voltage, unless your DropBot reports its own limits) shows a message
     instead, and <span class="ui">OK</span> stays greyed out until it is fixed.</li>
     <li>Click <span class="ui">OK</span>.</li>
   </ol>
@@ -882,10 +931,10 @@ can repeat it exactly, as often as you like.</p>
       move of the route is held.</td></tr>
       <tr><td class="lbl">Electrodes</td><td>How many electrodes the step switches on (set by clicking in the Device Viewer).</td></tr>
       <tr><td class="lbl">Routes</td><td>How many routes the step runs (drawn in the Device Viewer).</td></tr>
-      <tr><td class="lbl">Message</td><td>If filled in, MicroDrop pauses before the step and shows your text, with
+      <tr><td class="lbl">Message</td><td>If filled in, MicroDrop pauses before the step (or group) and shows your text, with
       <span class="ui">Continue</span> and <span class="ui">Stay Paused</span>. Use it for anything a person must do, like
-      pipetting.</td></tr>
-      <tr><td class="lbl">Voltage (V)</td><td>The voltage for this step (30–140 V).</td></tr>
+      pipetting. <span class="ui">Edit ▸ Preferences… ▸ Protocol Settings</span> can move the pause to after the step.</td></tr>
+      <tr><td class="lbl">Voltage (V)</td><td>The voltage for this step: 30–140 V, until a connected DropBot reports its own limits.</td></tr>
       <tr><td class="lbl">Frequency (Hz)</td><td>The frequency for this step.</td></tr>
       <tr><td class="lbl">Force (mN/m)</td><td>Read-only: the pulling force that voltage gives, once calibrated.</td></tr>
     </tbody>
@@ -937,8 +986,10 @@ can repeat it exactly, as often as you like.</p>
     <em>Protocols</em> folder. Open them again with
     <i data-glyph="file_open" data-inline></i>, or <span class="ui">File ▸ Protocol ▸ Load</span>.</li>
   </ol>
-  <div class="callout">The title of the pane shows <em>[modified]</em> while there are unsaved changes. Changes live in memory
-  until you save; MicroDrop asks before throwing them away.</div>
+  <div class="callout">The title of the pane shows <em>[modified]</em> while there are unsaved changes. <strong>AutoSave</strong> is on
+  to begin with: once the protocol has a file, every change is written into that file about a second and a half later. To try
+  something without changing the file, use <span class="ui">File ▸ Protocol ▸ Save As</span> first, or switch AutoSave off with its
+  icon in the status bar. A protocol you have never saved exists only in memory; MicroDrop asks before throwing it away.</div>
 </section>
 </section>
 
@@ -1018,10 +1069,26 @@ can repeat it exactly, as often as you like.</p>
   </ul>
 </section>
 
+<section data-term id="preflight" data-where="left end of the status bar">
+  <h3>Before you press Play: the pre-flight check</h3>
+  <p>MicroDrop looks the protocol and the DropBot over while you work, and says what it found at the left of the status bar.</p>
+  <ul class="uses">
+    <li><strong>Green, <em>Ready</em>:</strong> Play starts the run.</li>
+    <li><strong>Amber number: warnings</strong>, for example <em>DropBot disconnected</em>, <em>No chip inserted</em>, a voltage out of
+    range or a step with nothing in it. Play opens the list instead of running. Fix them, or click
+    <span class="ui">Run anyway</span>. <span class="ui">Ignore…</span> hides a warning for this run or always.</li>
+    <li><strong>Red number: problems</strong> that stop the run, for example <em>Nothing to run</em> or <em>Electrode not on device</em>.
+    <span class="ui">Run</span> stays greyed out until they are fixed; hover it for the reason.</li>
+  </ul>
+  <p>No warning does not mean the droplets will move: the check cannot see the liquid. To switch it off, untick <span class="ui">Pre-flight
+  check before runs</span> in <span class="ui">Edit ▸ Preferences… ▸ Protocol Settings</span>. The <em>Protocol Tree Tutorial</em> lists
+  every check.</p>
+</section>
+
 <section data-term id="run-steps" data-where="your first run">
   <h3>Run it</h3>
   <figure class="clip lead">
-  <video class="ui" style="max-width:min(546px, 100%)" data-clip muted loop playsinline controls preload="metadata" width="546" height="770" poster="getting_started_media/protocol-finish.webp" aria-label="Screen recording of a nine-step protocol running: the droplet follows each step, then the Create New Experiment and Run Summary Generated windows">
+  <video data-media class="ui" style="max-width:min(546px, 100%)" data-clip muted loop playsinline controls preload="metadata" width="546" height="770" poster="getting_started_media/protocol-finish.webp" aria-label="Screen recording of a nine-step protocol running: the droplet follows each step, then the Create New Experiment and Run Summary Generated windows">
   <source src="getting_started_media/protocol-finish.webm" type="video/webm">
   </video>
   <figcaption><strong>Real example (edited for length).</strong> The protocol built above, with its voltages alternating 120 and
@@ -1029,8 +1096,10 @@ can repeat it exactly, as often as you like.</p>
   <em>Run Summary Generated</em>. The wait while the summary is written is cut out.</figcaption>
   </figure>
   <ol class="howto">
-    <li>Load the protocol, check <span class="ui">Connection: Active</span>, and select the first step.</li>
-    <li>Click <i data-glyph="ICON_PLAY" data-inline></i> <em>Play Protocol</em>. If Realtime is off, MicroDrop switches it on for
+    <li>Load the protocol, check <span class="ui">Connection: Active</span> and a green <em>Ready</em> in the status bar, and select
+    the first step.</li>
+    <li>Click <i data-glyph="ICON_PLAY" data-inline></i> <em>Play Protocol</em>. If the <a href="#preflight">pre-flight check</a>
+    found something, its list opens first. If Realtime is off, MicroDrop switches it on for
     the run and off again afterwards. If it is already on, MicroDrop asks <em>Keep Realtime Mode Enabled Post-Protocol?</em>:
     <span class="ui">Yes</span> leaves it on after the run, <span class="ui">No</span> switches it off. Tick
     <span class="ui">Don't ask again</span> to stop the question (it can be changed in preferences).</li>
@@ -1048,14 +1117,15 @@ can repeat it exactly, as often as you like.</p>
     <li>At the end all electrodes switch off. MicroDrop asks <em>Create New Experiment?</em>: <span class="ui">Yes</span> starts a
     fresh experiment folder for your next run.</li>
     <li>A run summary is written: <em>Run Summary Generated</em> names the report file, a web page in the experiment's
-    <em>reports</em> folder. Click the name to open it, or open old ones later with
-    <i data-glyph="summarize" data-inline></i> <em>Browse session reports</em>.
+    <em>reports</em> folder. Click the name to open it, or find it again with
+    <i data-glyph="summarize" data-inline></i> <em>Browse session reports</em> until you close MicroDrop. After that, open it from
+    the <em>reports</em> folder.
     <a data-media href="getting_started_media/report_20261111_123033.html" target="_blank" rel="noopener">Open the example
     report</a> from the run in the clip. <span class="link-note">Its five links to files only work on the computer that
     made it, and its charts load from the internet.</span></li>
   </ol>
   <figure class="clip">
-  <video class="ui" style="max-width:min(546px, 100%)" data-clip muted loop playsinline controls preload="metadata" width="546" height="770" poster="getting_started_media/protocol-run.webp" aria-label="Screen recording of Play pressed with Realtime on, and the Keep Realtime Mode Enabled Post-Protocol question answered Yes">
+  <video data-media class="ui" style="max-width:min(546px, 100%)" data-clip muted loop playsinline controls preload="metadata" width="546" height="770" poster="getting_started_media/protocol-run.webp" aria-label="Screen recording of Play pressed with Realtime on, and the Keep Realtime Mode Enabled Post-Protocol question answered Yes">
   <source src="getting_started_media/protocol-run.webm" type="video/webm">
   </video>
   <figcaption><strong>Real example (one short wait cut).</strong> Play pressed with Realtime already on: MicroDrop asks whether to keep
@@ -1064,6 +1134,14 @@ can repeat it exactly, as often as you like.</p>
   changed.</figcaption>
   </figure>
 </section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="next">
+<h2>Where to go next</h2>
+<p><span class="ui">Help ▸ Tutorials</span> has a page for each part of MicroDrop. To play with the simulations beside your own
+work, choose <span class="ui">Help ▸ Tutorial Simulations...</span>: a pane opens with one tab per tutorial and, inside it, one tab
+per simulation, with nothing sent to the DropBot.</p>
 </section>
 
 <!-- ============================================================ -->
@@ -1077,6 +1155,7 @@ can repeat it exactly, as often as you like.</p>
   <dt>Route</dt><dd>A line drawn across electrodes for a droplet to follow. A route that returns to its start is a loop.</dd>
   <dt>Phase</dt><dd>One moment of a route: the electrodes switched on together for one Duration.</dd>
   <dt>Step</dt><dd>One row of a protocol: electrodes, routes, voltage and timing.</dd>
+  <dt>Pre-flight check</dt><dd>MicroDrop's look for problems before a run, shown at the left of the status bar.</dd>
   <dt>Free Mode</dt><dd>No step selected: clicks are tried out, not saved into the protocol.</dd>
 </dl>
 </section>
@@ -2116,6 +2195,49 @@ can repeat it exactly, as often as you like.</p>
         { step: 6, on: [38, 81], drops: rest.concat([{ id: "d", at: [38] }, { id: "d2", from: "d", at: [81] }]), move: 500, hold: 2800, caption: "Step 7 · Split: …two droplets, half the liquid each. Done." }
       ])
     }));
+  });
+
+  Tutorial.demo("status-bar", function (figure, T) {
+    var q = function (sel) { return figure.querySelector(sel); };
+    var has = {}, step = 0, timer = 0;
+    var play = q("[data-play]"), pill = q("[data-pill]"), file = q("[data-file]"), say = q("[data-say]");
+
+    function read() {
+      figure.querySelectorAll("[data-k]").forEach(function (box) {
+        box.disabled = !!step;
+        has[box.getAttribute("data-k")] = box.checked;
+      });
+    }
+
+    function draw(text) {
+      read();
+      pill.textContent = step ? step + "/8" : !has.steps ? "1" : !has.chip ? "1" : "Ready";
+      pill.setAttribute("data-tone", step ? "" : !has.steps ? "bad" : !has.chip ? "warn" : "ok");
+      q("[data-nav]").textContent = step ? "Running · Step " + step : has.steps && has.step ? "‹ Step 1 · 1/8 ›" : "Free Mode";
+      file.setAttribute("data-tone", has.saved ? "ok" : "warn");
+      q("[data-line]").style.width = step ? (step - 1) / 8 * 100 + "%" : "0";
+      play.textContent = step ? "Stop" : has.steps && !has.chip && text ? "Run anyway" : "Play";
+      say.textContent = text || (!has.steps ? "Red: nothing to run. This stops a run." : !has.chip ? "Amber: no chip inserted. A warning."
+        : !has.saved ? "Ready. Amber file name: changes not saved yet." : "Ready: Play starts the run.");
+    }
+
+    function stop(text) { window.clearInterval(timer); step = 0; draw(text); }
+
+    function advance() {
+      if (step === 8) { stop("Run finished. The line along the top is empty again."); return; }
+      step += 1;
+      draw("The line along the top grows as steps finish.");
+    }
+
+    play.addEventListener("click", function () {
+      if (step) { stop("Stopped."); return; }
+      if (!has.steps) { draw("Can't run yet: the protocol has nothing to run."); return; }
+      if (!has.chip && play.textContent === "Play") { draw("1 thing to look at: no chip inserted. Put it in, or run anyway."); return; }
+      advance();
+      timer = window.setInterval(advance, T.reduceMotion ? 1500 : 700);
+    });
+    figure.querySelectorAll("[data-k]").forEach(function (box) { box.addEventListener("change", function () { draw(); }); });
+    draw();
   });
 })();
 </script>

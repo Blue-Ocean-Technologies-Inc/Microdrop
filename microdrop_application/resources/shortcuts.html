@@ -500,6 +500,12 @@ p.pad-say { min-height: 3em; margin: 6px 0 0; font-size: .92rem; max-width: 60ch
   background: var(--surface); color: var(--ink); font: inherit; }
 .vpad.num { grid-template-columns: repeat(4, 44px); }
 .vpad.num .vpad-title { grid-column: 1 / span 4; }
+.mock-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface-2); }
+.mock-row.helping { border-color: var(--accent); }
+.mock-row button { min-height: 44px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface);
+  color: var(--ink); font: inherit; cursor: pointer; }
+.mock-row button.asked { outline: 3px solid var(--accent); }
 </style>
 <style media="print">
 .finder-controls, .finder-status { display: none; }
@@ -511,6 +517,7 @@ table.finder tr.off { display: table-row; }
 <!-- Material Symbols Outlined glyphs (Apache-2.0), traced from the font the app draws its buttons with. -->
 <defs>
   <symbol id="ic-automation" viewBox="0 5 48 48" data-text=""><path d="M14.80 39.50C13.40 40.67 11.95 41.20 10.43 41.10C8.91 41 7.59 40.48 6.45 39.55C5.32 38.62 4.54 37.40 4.12 35.88C3.71 34.35 3.98 32.80 4.95 31.20L8.70 25C7.87 24.26 7.21 23.38 6.73 22.34C6.24 21.31 6 20.20 6 19C6 16.80 6.78 14.92 8.35 13.35C9.92 11.78 11.80 11 14 11C16.20 11 18.08 11.78 19.65 13.35C21.22 14.92 22 16.80 22 19C22 21.20 21.22 23.08 19.65 24.65C18.08 26.22 16.20 27 14 27C13.70 27 13.40 26.98 13.10 26.95C12.80 26.91 12.52 26.86 12.25 26.80L8.41 33.30C8.03 33.90 7.91 34.49 8.05 35.08C8.18 35.66 8.47 36.14 8.91 36.50C9.33 36.86 9.85 37.07 10.45 37.12C11.04 37.18 11.63 36.97 12.20 36.50L33.20 18.45C34.60 17.29 36.07 16.76 37.60 16.88C39.14 16.99 40.47 17.52 41.61 18.45C42.73 19.38 43.50 20.60 43.90 22.12C44.30 23.63 44.02 25.19 43.05 26.80L39.30 33C40.13 33.73 40.79 34.61 41.27 35.65C41.76 36.68 42 37.80 42 39C42 41.20 41.22 43.08 39.65 44.65C38.08 46.22 36.20 47 34 47C31.80 47 29.92 46.22 28.35 44.65C26.78 43.08 26 41.20 26 39C26 36.80 26.78 34.92 28.35 33.35C29.92 31.78 31.80 31 34 31C34.30 31 34.59 31.02 34.88 31.05C35.16 31.08 35.43 31.13 35.70 31.20L39.61 24.70C39.97 24.10 40.09 23.51 39.95 22.92C39.82 22.34 39.54 21.86 39.11 21.50C38.67 21.14 38.15 20.93 37.55 20.88C36.96 20.82 36.37 21.03 35.80 21.50L14.80 39.50M14 23C15.10 23 16.05 22.61 16.83 21.82C17.61 21.03 18 20.09 18 19C18 17.90 17.61 16.95 16.83 16.17C16.05 15.39 15.10 15 14 15C12.90 15 11.95 15.39 11.17 16.17C10.39 16.95 10 17.90 10 19C10 20.09 10.39 21.03 11.17 21.82C11.95 22.61 12.90 23 14 23M34 43C35.10 43 36.05 42.61 36.83 41.83C37.61 41.05 38 40.10 38 39C38 37.90 37.61 36.95 36.83 36.17C36.05 35.39 35.10 35 34 35C32.91 35 31.97 35.39 31.18 36.17C30.39 36.95 30 37.90 30 39C30 40.10 30.39 41.05 31.18 41.83C31.97 42.61 32.91 43 34 43M34 39"/></symbol>
+  <symbol id="ic-checklist" viewBox="0 5 48 48" data-text="checklist"><path d="M11.09 43L4 35.91L6.80 33.09L11.05 37.34L19.55 28.84L22.34 31.70L11.09 43M11.09 27L4 19.89L6.80 17.09L11.05 21.34L19.55 12.84L22.34 15.70L11.09 27M26 39L26 35L44 35L44 39L26 39M26 23L26 19L44 19L44 23L26 23"/></symbol>
   <symbol id="ic-draw" viewBox="0 5 48 48" data-text=""><path d="M8 47L8 38.50L34.36 12.20C34.76 11.80 35.20 11.49 35.70 11.30C36.20 11.10 36.70 11 37.20 11C37.73 11 38.24 11.10 38.73 11.30C39.21 11.49 39.64 11.80 40 12.20L42.80 15C43.20 15.36 43.51 15.79 43.70 16.27C43.90 16.76 44 17.27 44 17.80C44 18.30 43.90 18.80 43.70 19.30C43.51 19.80 43.20 20.24 42.80 20.64L16.50 47L8 47M12 43L14.80 43L34.45 23.39L33.05 21.95L31.61 20.55L12 40.20L12 43M40 17.84L37.16 15L40 17.84M33.05 21.95L31.61 20.55L34.45 23.39L33.05 21.95M28 47C30.47 47 32.75 46.38 34.85 45.15C36.95 43.91 38 42.20 38 40C38 38.80 37.68 37.77 37.05 36.90C36.42 36.03 35.57 35.28 34.50 34.66L31.55 37.59C32.32 37.93 32.92 38.29 33.35 38.70C33.78 39.10 34 39.53 34 40C34 40.77 33.39 41.46 32.18 42.08C30.97 42.69 29.57 43 28 43C27.44 43 26.96 43.19 26.58 43.58C26.19 43.96 26 44.44 26 45C26 45.56 26.19 46.04 26.58 46.42C26.96 46.81 27.44 47 28 47M9.16 31.70L12.16 28.70C11.49 28.43 10.96 28.16 10.58 27.88C10.19 27.59 10 27.30 10 27C10 26.59 10.30 26.19 10.90 25.80C11.50 25.40 12.77 24.79 14.70 23.95C17.63 22.68 19.58 21.53 20.55 20.50C21.52 19.47 22 18.30 22 17C22 15.17 21.27 13.71 19.80 12.62C18.33 11.54 16.40 11 14 11C12.50 11 11.16 11.27 9.98 11.80C8.79 12.33 7.89 12.98 7.25 13.75C6.89 14.18 6.74 14.66 6.80 15.20C6.87 15.73 7.12 16.17 7.55 16.50C7.98 16.86 8.47 17.01 9 16.95C9.53 16.88 9.98 16.66 10.34 16.30C10.81 15.83 11.33 15.49 11.90 15.30C12.47 15.10 13.17 15 14 15C15.36 15 16.37 15.20 17.02 15.60C17.67 16 18 16.47 18 17C18 17.47 17.71 17.89 17.12 18.27C16.54 18.65 15.20 19.33 13.09 20.30C10.43 21.46 8.58 22.52 7.55 23.47C6.52 24.42 6 25.59 6 27C6 28.06 6.28 28.97 6.85 29.72C7.42 30.47 8.19 31.13 9.16 31.70"/></symbol>
   <symbol id="ic-edit" viewBox="0 5 48 48" data-text=""><path d="M10 43L12.84 43L32.41 23.45L29.55 20.59L10 40.16L10 43M6 47L6 38.50L32.41 12.14C32.80 11.78 33.24 11.49 33.73 11.30C34.21 11.10 34.72 11 35.25 11C35.78 11 36.30 11.10 36.80 11.30C37.30 11.49 37.73 11.80 38.11 12.20L40.86 15C41.26 15.36 41.54 15.80 41.73 16.30C41.91 16.80 42 17.30 42 17.80C42 18.33 41.91 18.84 41.73 19.32C41.54 19.80 41.26 20.24 40.86 20.64L14.50 47L6 47M38 17.80L35.20 15L38 17.80M30.95 22.05L29.55 20.59L32.41 23.45L30.95 22.05"/></symbol>
   <symbol id="ic-first" viewBox="0 5 48 48" data-text=""><path d="M11 41L11 17L15 17L15 41L11 41M37 41L19 29L37 17L37 41M33 33.50L33 24.50L26.20 29L33 33.50"/></symbol>
@@ -518,6 +525,7 @@ table.finder tr.off { display: table-row; }
   <symbol id="ic-joystick" viewBox="0 5 48 48" data-text=""><path d="M13.59 31L24 37L34.41 31L26 26.14L26 33L22 33L22 26.14L13.59 31M22 21.55L22 20.70C20.53 20.27 19.33 19.44 18.40 18.22C17.47 17 17 15.59 17 14C17 12.06 17.68 10.41 19.05 9.05C20.41 7.68 22.06 7 24 7C25.94 7 27.59 7.68 28.95 9.05C30.32 10.41 31 12.06 31 14C31 15.59 30.53 17 29.60 18.22C28.67 19.44 27.47 20.27 26 20.70L26 21.55L40 29.59C40.64 29.97 41.13 30.46 41.48 31.08C41.83 31.69 42 32.36 42 33.09L42 36.91C42 37.64 41.83 38.31 41.48 38.92C41.13 39.54 40.64 40.03 40 40.41L26 48.45C25.36 48.82 24.70 49 24 49C23.30 49 22.64 48.82 22 48.45L8 40.41C7.36 40.03 6.87 39.54 6.52 38.92C6.17 38.31 6 37.64 6 36.91L6 33.09C6 32.36 6.17 31.69 6.52 31.08C6.87 30.46 7.36 29.97 8 29.59L22 21.55M22 40.45L10 33.55L10 36.91L24 45L38 36.91L38 33.55L26 40.45C25.36 40.82 24.70 41 24 41C23.30 41 22.64 40.82 22 40.45M24 17C24.83 17 25.54 16.71 26.12 16.12C26.71 15.54 27 14.83 27 14C27 13.17 26.71 12.46 26.12 11.88C25.54 11.29 24.83 11 24 11C23.17 11 22.46 11.29 21.88 11.88C21.29 12.46 21 13.17 21 14C21 14.83 21.29 15.54 21.88 16.12C22.46 16.71 23.17 17 24 17M24 45"/></symbol>
   <symbol id="ic-last" viewBox="0 5 48 48" data-text=""><path d="M33 41L33 17L37 17L37 41L33 41M11 41L11 17L29 29L11 41M15 33.50L21.80 29L15 24.50L15 33.50"/></symbol>
   <symbol id="ic-layers_clear" viewBox="0 5 48 48" data-text="layers_clear"><path d="M32.20 30.59L29.41 27.70L35.50 23L24 14.09L19.30 17.70L16.50 14.80L24 9L42 23L32.20 30.59M37.95 36.30L35.05 33.41L38.70 30.59L42 33.09L37.95 36.30M39.61 49.20L31.61 41.20L24 47.09L6 33.09L9.30 30.59L24 42L28.70 38.34L25.86 35.55L24 37L6 23L10.16 19.75L2.75 12.45L5.59 9.59L42.41 46.41L39.61 49.20M24.34 22.70"/></symbol>
+  <symbol id="ic-more_vert" viewBox="0 5 48 48" data-text="more_vert"><path d="M24 45C22.90 45 21.95 44.61 21.17 43.83C20.39 43.05 20 42.10 20 41C20 39.90 20.39 38.95 21.17 38.17C21.95 37.39 22.90 37 24 37C25.10 37 26.05 37.39 26.83 38.17C27.61 38.95 28 39.90 28 41C28 42.10 27.61 43.05 26.83 43.83C26.05 44.61 25.10 45 24 45M24 33C22.90 33 21.95 32.61 21.17 31.83C20.39 31.05 20 30.10 20 29C20 27.90 20.39 26.95 21.17 26.17C21.95 25.39 22.90 25 24 25C25.10 25 26.05 25.39 26.83 26.17C27.61 26.95 28 27.90 28 29C28 30.10 27.61 31.05 26.83 31.83C26.05 32.61 25.10 33 24 33M24 21C22.90 21 21.95 20.61 21.17 19.82C20.39 19.03 20 18.09 20 17C20 15.90 20.39 14.95 21.17 14.17C21.95 13.39 22.90 13 24 13C25.10 13 26.05 13.39 26.83 14.17C27.61 14.95 28 15.90 28 17C28 18.09 27.61 19.03 26.83 19.82C26.05 20.61 25.10 21 24 21"/></symbol>
   <symbol id="ic-next" viewBox="0 5 48 48" data-text=""><path d="M5 41L5 17L23 29L5 41M25 41L25 17L43 29L25 41M9 33.50L15.80 29L9 24.50L9 33.50M29 33.50L35.80 29L29 24.50L29 33.50"/></symbol>
   <symbol id="ic-next_phase" viewBox="0 5 48 48" data-text=""><path d="M25.20 29L16 19.80L18.80 17L30.80 29L18.80 41L16 38.20L25.20 29"/></symbol>
   <symbol id="ic-pan_tool" viewBox="0 5 48 48" data-text="pan_tool"><path d="M20.09 51C19.09 51 18.16 50.78 17.30 50.33C16.43 49.88 15.72 49.24 15.16 48.41L2.41 29.75L3.59 28.59C4.23 27.97 4.98 27.60 5.85 27.50C6.72 27.40 7.51 27.59 8.20 28.09L14 32.16L14 13C14 12.43 14.19 11.95 14.58 11.57C14.96 11.19 15.44 11 16 11C16.56 11 17.04 11.19 17.42 11.57C17.81 11.95 18 12.43 18 13L18 39.84L10.59 34.66L18.45 46.09C18.62 46.36 18.85 46.58 19.15 46.75C19.45 46.92 19.76 47 20.09 47L27.05 47L34 47C35.10 47 36.05 46.61 36.83 45.83C37.61 45.05 38 44.10 38 43L38 15C38 14.43 38.19 13.95 38.58 13.57C38.96 13.19 39.44 13 40 13C40.57 13 41.05 13.19 41.43 13.57C41.81 13.95 42 14.43 42 15L42 43C42 45.20 41.22 47.08 39.65 48.65C38.08 50.22 36.20 51 34 51L20.09 51M22 29L22 9C22 8.43 22.19 7.95 22.58 7.57C22.96 7.19 23.44 7 24 7C24.56 7 25.04 7.19 25.42 7.57C25.81 7.95 26 8.43 26 9L26 29L22 29M30 29L30 11C30 10.43 30.19 9.95 30.58 9.57C30.96 9.19 31.44 9 32 9C32.57 9 33.05 9.19 33.43 9.57C33.81 9.95 34 10.43 34 11L34 29L30 29M24.30 38"/></symbol>
@@ -591,13 +599,15 @@ table.finder tr.off { display: table-row; }
       <li><a href="#gamepad">Gamepad plugin</a></li>
     </ol>
   </li>
-  <li><a href="#part-touch">Touch Assist</a>
+  <li><a href="#part-touch">Touch Assist and Touch mode</a>
     <ol>
       <li><a href="#touch-basics">How the tools behave</a></li>
       <li><a href="#numpad">Virtual Numpad</a></li>
       <li><a href="#vkeyboard">Virtual Keyboard</a></li>
       <li><a href="#vdpad">Virtual D-pad</a></li>
       <li><a href="#vmouse">Virtual Mouse</a></li>
+      <li><a href="#help-mode">Help Mode</a></li>
+      <li><a href="#touch-mode">Touch mode</a></li>
     </ol>
   </li>
   <li><a href="#caveats">Caveats</a></li>
@@ -609,7 +619,8 @@ table.finder tr.off { display: table-row; }
   <h1>Keyboard shortcuts, gamepad and Touch Assist</h1>
   <p>Every key MicroDrop answers to, in one place, and the on-screen tools for a bench with only a touch panel: the
   <strong>Virtual Numpad</strong>, <strong>Virtual Keyboard</strong>, <strong>Virtual D-pad</strong> and
-  <strong>Virtual Mouse</strong> under <span class="ui">Tools ▸ Touch Assist</span>. It also says how to add a game
+  <strong>Virtual Mouse</strong> under <span class="ui">Tools ▸ Touch Assist</span>, <strong>Help Mode</strong>, which tells you
+  what a control does, and <strong>Touch mode</strong>, which makes everything finger-sized. It also says how to add a game
   controller.</p>
   <p>Start with the walkthrough. The shortcut finder below it lists every key and can be filtered by pane or by pressing the
   key itself. The two clips are real recordings and loop while they are on screen.</p>
@@ -1127,7 +1138,8 @@ nothing when its button is greyed out or hidden.</p>
   <dl class="facts"><dt>What it is</dt><dd><p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> opens <span class="ui">Tools ▸ Remote Controls ▸ Sync
   Remote Experiments...</span>. A layout preset can have a key of your choice: give it one when you save it
   (<span class="ui">View ▸ Layout Presets ▸ Save Current Layout...</span>) or later in
-  <span class="ui">Manage Layout Presets...</span>.</p></dd>
+  <span class="ui">Manage Layout Presets...</span>. The <em>Help, Logs &amp; Saved Files Tutorial</em> goes through making a preset
+  under <em>Window layout and layout presets</em>.</p></dd>
   <dt>How to read it</dt><dd><p>When you pick a preset key that is already taken (by a menu, or by a Device Viewer key) the dialog warns
   you. A menu key wins over a Device Viewer key, so avoid single letters and the arrows.</p></dd>
 </dl></article>
@@ -1161,16 +1173,34 @@ MicroDrop itself.</p>
 
 <!-- ============================================================ -->
 <section class="part" id="part-touch">
-<h2>Touch Assist</h2>
-<p class="intro">Floating helpers for a bench with a touch panel and no mouse or keyboard. Each is a tick box in
-<span class="ui">Tools ▸ Touch Assist</span>; tick it to show the tool, untick it (or tap the tool's ✕) to hide it.</p>
+<h2>Touch Assist and Touch mode</h2>
+<p class="intro">Help for a bench with a touch panel and no mouse or keyboard: four floating tools, a way to ask what a control does,
+and a setting that enlarges everything. The tools and Help Mode are tick boxes in <span class="ui">Tools ▸ Touch Assist</span>; tick a
+tool to show it, untick it (or tap the tool's ✕) to hide it.</p>
 <figure class="still">
-<img data-media src="shortcuts_media/touch-assist-menu.webp" width="384" height="240" alt="The Tools menu open on Touch Assist, showing its four entries: Virtual Numpad, Virtual Keyboard, Virtual D-pad and Virtual Mouse">
-<figcaption>The Touch Assist menu in a real session.</figcaption>
+<svg viewBox="0 0 360 170" style="max-width:420px" role="img" aria-label="Drawing of the Tools menu open on Touch Assist, showing its five entries: Virtual Numpad, Virtual Keyboard, Virtual D-pad, Virtual Mouse and, below a line, Help Mode">
+  <rect x="0.5" y="0.5" width="359" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+  <rect x="1" y="1" width="358" height="24" rx="5" fill="var(--surface-2)"/>
+  <rect x="78" y="4" width="42" height="18" rx="3" fill="var(--accent-soft)"/>
+  <rect x="78" y="26" width="112" height="66" rx="3" fill="var(--surface)" stroke="var(--line)"/>
+  <rect x="80" y="40" width="108" height="20" fill="var(--accent-soft)"/>
+  <rect x="192" y="38" width="158" height="118" rx="3" fill="var(--surface)" stroke="var(--line)"/>
+  <line x1="198" y1="126" x2="344" y2="126" stroke="var(--line)"/>
+  <g font-size="12" fill="var(--ink)">
+    <text x="12" y="18">File</text><text x="46" y="18">Edit</text><text x="84" y="18">Tools</text><text x="130" y="18">View</text><text x="170" y="18">Help</text>
+    <text x="88" y="54">Touch Assist ▸</text><text x="88" y="80" fill="var(--muted)">…</text>
+    <text x="206" y="56">Virtual Numpad</text>
+    <text x="206" y="76">Virtual Keyboard</text>
+    <text x="206" y="96">Virtual D-pad</text>
+    <text x="206" y="116">Virtual Mouse</text>
+    <text x="206" y="145">Help Mode</text>
+  </g>
+</svg>
+<figcaption>The Touch Assist menu (a drawing). Your Tools menu has more entries than shown.</figcaption>
 </figure>
 
 <article class="term" id="touch-basics">
-  <h3>How the tools behave <span class="where">all four tools</span></h3>
+  <h3>How the tools behave <span class="where">the four floating tools</span></h3>
   <p>They float above MicroDrop and never take the keyboard away from what you tapped.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>A pad sends its keys to the box or pane you tapped last, exactly as a real key would. Tapping a pad key
   does not move that focus, so the order is always: tap the target, then tap the keys.</p></dd>
@@ -1237,6 +1267,55 @@ MicroDrop itself.</p>
   <dt>How to read it</dt><dd><p>The ✕ in its corner hides it. A tap that moves more than a few pixels counts as a drag, not a click.</p></dd>
   <dt>Typical value</dt><dd><p>One scroll notch per 12 px dragged on the strip.</p></dd>
 </dl></article>
+
+<article class="term" id="help-mode">
+  <h3>Help Mode <span class="where">Help ▸ Help Mode; Tools ▸ Touch Assist ▸ Help Mode</span></h3>
+  <p>Touch any control to read what it does, without using it.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>While Help Mode is on, a touch or click does not press anything. It outlines the control and shows its
+  description in a bubble. Slide your finger over the window to explore. A banner says <em>Help mode — touch anything to see what
+  it does</em>.</p></dd>
+  <dt>When to use it</dt><dd><p>On a touch panel, where you cannot hover to see a tooltip, or when you are new to a pane and do not want to set
+  anything off.</p></dd>
+  <dt>How to read it</dt><dd><p>Switch it on from either menu, or with the <span class="ui">?</span> in the status bar, which is there only while
+  <a href="#touch-mode">Touch mode</a> is on. Leave with <kbd>Esc</kbd>, the banner's <span class="ui">Done</span>, or the same switch.
+  Other keys and scrolling do nothing until you leave. <em>No description yet.</em> means nobody has written one for that
+  control.</p></dd>
+  <dt>Typical value</dt><dd><p>Off.</p></dd>
+  </dl><figure class="demo" data-demo="helpmode" data-title="Help Mode: touch without pressing">
+    <div class="controls"><label><input type="checkbox" data-help> Help Mode</label></div>
+    <div class="mock-row" role="group" aria-label="Three controls of a made-up pane">
+      <button type="button" data-c="rt" aria-pressed="false">Realtime Off</button>
+      <button type="button" data-c="up">Voltage + 1</button>
+      <button type="button" data-c="clear">Clear</button>
+    </div>
+    <p class="status" data-state></p>
+    <p class="pad-say" aria-live="polite" data-say></p>
+    <figcaption><strong>Try it.</strong> Press the buttons, then tick Help Mode and press them again: now they only explain themselves and
+    the values stay put. The pane and its texts are invented for the demo.</figcaption>
+  </figure>
+</article>
+
+<article class="term" id="touch-mode">
+  <h3>Touch mode <span class="where">Edit ▸ Preferences... ▸ Microdrop General ▸ Appearance ▸ Touch mode</span></h3>
+  <p>Makes all of MicroDrop easier to use with a finger.</p>
+  <dl class="facts"><dt>What it is</dt><dd><ul class="uses">
+    <li>Buttons, boxes and scroll areas grow to finger size, and lists scroll with a flick.</li>
+    <li>Tapping a number opens a number pad beside it that shows the allowed range. Type the value and tap <span class="ui">OK</span>. <kbd>Esc</kbd> or a tap
+    outside leaves the old value.</li>
+    <li>Tapping a text field opens the <a href="#vkeyboard">Virtual Keyboard</a>.</li>
+    <li>Press and hold a control to read what it does; the bubble stays for about 6 seconds. Where there is a right-click menu, press and
+    hold opens that instead.</li>
+    <li>The protocol tree gets two buttons. <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-checklist"/></svg></span> Select: while it is on, each tap adds a step to
+    the selection or takes it out. <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-more_vert"/></svg></span> More: the right-click menu for the selected
+    steps.</li>
+    <li>The status bar gets the <span class="ui">?</span> for <a href="#help-mode">Help Mode</a>.</li>
+  </ul></dd>
+  <dt>When to use it</dt><dd><p>On a touch panel. With a mouse and keyboard it only takes up room.</p></dd>
+  <dt>How to read it</dt><dd><p>It works as soon as you press Apply. It is not the same as the Virtual Numpad: the number pad of Touch mode opens by
+  itself for the number you tapped and closes when you are done, while the Virtual Numpad stays on screen and types into whatever you
+  tapped last.</p></dd>
+  <dt>Typical value</dt><dd><p>On if MicroDrop runs on a Raspberry Pi, such as the Portable DropBot's own screen; off anywhere else.</p></dd>
+</dl></article>
 </section>
 
 <!-- ============================================================ -->
@@ -1257,6 +1336,8 @@ MicroDrop itself.</p>
     keys are off.</li>
     <li><strong>The Touch Assist pads type into what you tapped last.</strong> Tap the box or the Device Viewer first; with
     nothing tapped, a pad key does nothing.</li>
+    <li><strong>Buttons do nothing?</strong> Look for the Help Mode banner. While it is on, a press only explains the control. Press
+    <kbd>Esc</kbd> to leave.</li>
     <li><strong>The gamepad needs its plugin.</strong> MicroDrop alone has no gamepad support.</li>
   </ul>
 </div>
@@ -1272,6 +1353,8 @@ MicroDrop itself.</p>
   <dt>Display mode</dt><dd>The Device Viewer's mode while a protocol runs: it shows the step and ignores editing keys.</dd>
   <dt>Free mode</dt><dd>No step selected: the Device Viewer shows what you switch on by hand.</dd>
   <dt>Latch</dt><dd>A modifier key on a Touch Assist pad that stays down after you tap it.</dd>
+  <dt>Help Mode</dt><dd>A switch that makes a touch explain a control instead of using it.</dd>
+  <dt>Touch mode</dt><dd>A preference that makes controls finger-sized and opens a number pad for numbers.</dd>
   <dt>Modifier</dt><dd><kbd>Shift</kbd>, <kbd>Ctrl</kbd> or <kbd>Alt</kbd>: held with another key to change what it does.</dd>
   <dt>Quick action</dt><dd>One of the buttons under the step list: Add step, Save, Open and the rest.</dd>
 </dl>
@@ -2512,6 +2595,54 @@ Tutorial.demo("dpad", function (figure, T) {
   });
 
   reset();
+});
+
+Tutorial.demo("helpmode", function (figure) {
+  var HELP = {
+    rt: "Realtime: when on, electrodes you click get voltage at once.",
+    up: "Raise the voltage by 1 V.",
+    clear: "Switch every electrode off."
+  };
+  var help = figure.querySelector("[data-help]"), row = figure.querySelector(".mock-row");
+  var say = figure.querySelector("[data-say]"), state = figure.querySelector("[data-state]");
+  var buttons = Array.prototype.slice.call(figure.querySelectorAll("[data-c]"));
+  var realtime = false, volts = 100, on = 3;
+
+  function draw() {
+    row.classList.toggle("helping", help.checked);
+    buttons[0].textContent = realtime ? "Realtime On" : "Realtime Off";
+    buttons[0].setAttribute("aria-pressed", realtime ? "true" : "false");
+    state.textContent = "Realtime " + (realtime ? "on" : "off") + " · " + volts + " V · " + on + " electrodes on";
+  }
+
+  function setHelp() {
+    buttons.forEach(function (b) { b.classList.remove("asked"); });
+    say.textContent = help.checked ? "Help mode — touch anything to see what it does" : "Help Mode is off: a press does its job.";
+    draw();
+  }
+
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      var key = button.getAttribute("data-c");
+
+      if (help.checked) {
+        buttons.forEach(function (b) { b.classList.toggle("asked", b === button); });
+        say.textContent = HELP[key] + " (Nothing was changed.)";
+        return;
+      }
+
+      if (key === "rt") { realtime = !realtime; }
+      if (key === "up") { volts += 1; }
+      if (key === "clear") { on = 0; }
+      say.textContent = "Done: the values below the buttons changed.";
+      draw();
+    });
+  });
+  figure.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && help.checked) { help.checked = false; setHelp(); }
+  });
+  help.addEventListener("change", setHelp);
+  setHelp();
 });
 
 Tutorial.demo("numpad", function (figure) {
