@@ -28,12 +28,7 @@ from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 # Local imports.
 from ..consts import SELF_TEST_DIAG_INFO_READ, self_test_save_calibration_publisher
 from ..models.consts import UNSAVED_PART_LABELS
-
-#: The vendor tab's extra confirm before the motor test moves axes.
-MOTOR_MOVES_CONFIRM = (
-    "The motor test will MOVE PMT-Y and the filter 1 mm out and back. "
-    "Keep hands clear of the instrument. Continue?"
-)
+from ..models.self_test_parameters import motor_moves_text
 
 
 class SelfTestHubController(BaseSelfTestHubController):
@@ -58,7 +53,8 @@ class SelfTestHubController(BaseSelfTestHubController):
 
         answer = confirm(
             self._parent_control(),
-            MOTOR_MOVES_CONFIRM,
+            f"The motor test will MOVE every mechanism: {motor_moves_text()}. "
+            "Keep hands clear of the instrument. Continue?",
             title="Self-test: motor moves",
         )
 

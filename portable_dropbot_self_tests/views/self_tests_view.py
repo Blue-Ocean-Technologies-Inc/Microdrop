@@ -31,6 +31,7 @@ from ..models.consts import (
     CHANNELS_THRESHOLD_PF_BOUNDS,
     VOLTAGE_POINTS_BOUNDS,
 )
+from ..models.self_test_parameters import motor_moves_text
 from .preflight_view import preflight_view
 
 
@@ -118,10 +119,10 @@ def build_portable_self_tests_view(
         Item(
             "object.parameters.motors_moves",
             label="Motors: short moves (AXES MOVE)",
-            tooltip="Off by default. Moves PMT-Y and the filter 1 mm out and "
-            "back (homed, fault-free axes, inside their soft limits) and checks "
-            "arrival, stall and fault bits. The tray, magnet and pogo pads "
-            "never move. Keep hands clear.",
+            tooltip=f"Off by default. Moves every mechanism: {motor_moves_text()}. "
+            "The short move stays inside the soft limits and is skipped where "
+            "there is no room. Checks homing, arrival and fault bits. Keep hands "
+            "clear.",
         ),
         show_border=True,
         enabled_when="idle",
