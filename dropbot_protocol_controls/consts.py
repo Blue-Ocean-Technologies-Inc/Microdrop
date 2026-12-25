@@ -42,3 +42,7 @@ PREFLIGHT_DROPBOT_CHECK = "voltage:dropbot"
 PREFLIGHT_CHIP_CHECK = "chip:dropbot"
 PREFLIGHT_VOLTAGE_LIMITS_CHECK = "voltage:limits"
 PREFLIGHT_FREQUENCY_LIMITS_CHECK = "frequency:limits"
+# Ids of their own: allowing "set on the board" for good must not silence the
+# range warnings of another device.
+PREFLIGHT_VOLTAGE_MANUAL_CHECK = "voltage:manual"
+PREFLIGHT_FREQUENCY_MANUAL_CHECK = "frequency:manual"

@@ -11,15 +11,17 @@
 # Standard library imports.
 import json
 from datetime import datetime
+from threading import Lock
 
 # Third-party imports.
 import dramatiq
 
 # Enthought library imports.
-from traits.api import Bool, Instance, Int, List, Str, provides
+from traits.api import Any, Bool, Instance, Int, List, Str, provides
 
 # Microdrop package imports.
 from dropbot_controller.consts import START_DEVICE_MONITORING
+from electrode_controller.consts import ELECTRODES_STATE_CHANGE
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_controller_base import (
@@ -69,6 +71,12 @@ class OpenDropControllerBase(RealtimeModeMixin):
     dramatiq_listener_actor = Instance(dramatiq.Actor)
     listener_name = Str(f"{PKG}_listener")
     timestamps = Instance(dict, args=())
+    #: Guards ``timestamps`` across the worker threads. ``Instance(Lock)`` is
+    #: rejected on the Pi's Python 3.12, hence ``Any`` with a default.
+    timestamps_lock = Any()
+
+    def _timestamps_lock_default(self):
+        return Lock()
 
     def __del__(self):
         self.cleanup()
@@ -93,15 +101,7 @@ class OpenDropControllerBase(RealtimeModeMixin):
         specific_sub_topic = topics_tree[-1]
         requested_method = None
 
-        if topic == OPENDROP_CONNECTED:
-            self.opendrop_connection_active = True
-            requested_method = f"on_{specific_sub_topic}_signal"
-
-        elif topic == OPENDROP_DISCONNECTED:
-            self.opendrop_connection_active = False
-            requested_method = f"on_{specific_sub_topic}_signal"
-
-        elif topic in {START_DEVICE_MONITORING, RETRY_CONNECTION, CHANGE_SETTINGS}:
+        if topic in {START_DEVICE_MONITORING, RETRY_CONNECTION, CHANGE_SETTINGS}:
             requested_method = f"on_{specific_sub_topic}_request"
 
         elif primary_sub_topic == "requests":
@@ -114,12 +114,18 @@ class OpenDropControllerBase(RealtimeModeMixin):
                 )
 
         if requested_method:
-            if (
-                self.timestamps.get(topic, datetime.min)
-                > timestamped_message.timestamp_dt
-            ):
-                return
-            self.timestamps[topic] = timestamped_message.timestamp_dt
+            # The electrode handler orders its own requests, once valid: here
+            # an older clear-all would be lost to a newer request that fails.
+            if topic != ELECTRODES_STATE_CHANGE:
+                with self.timestamps_lock:
+                    if (
+                        self.timestamps.get(topic, datetime.min)
+                        > timestamped_message.timestamp_dt
+                    ):
+                        return
+
+                    self.timestamps[topic] = timestamped_message.timestamp_dt
+
             invoke_class_method(
                 self, requested_method, timestamped_message, topic=topic
             )
@@ -178,6 +184,19 @@ class OpenDropControllerBase(RealtimeModeMixin):
                 message=json.dumps({"board_id": self.board_id}),
             )
 
+    def _write_state(self, proxy, max_wait_s=float("inf")):
+        """Write the state to the board behind ``proxy``; return its telemetry.
+
+        Its reply gets the preferred read timeout, at most ``max_wait_s``.
+        """
+        return proxy.write_state(
+            feedback_enabled=self.feedback_enabled,
+            temperatures_c=self.set_temperatures,
+            read_timeout_ms=min(
+                int(self.preferences.read_timeout_ms), max_wait_s * 1000
+            ),
+        )
+
     def _push_state_to_device(self, force: bool = False):
         if self.proxy is None:
             return None
@@ -185,11 +204,7 @@ class OpenDropControllerBase(RealtimeModeMixin):
             return None
 
         try:
-            telemetry = self.proxy.write_state(
-                feedback_enabled=self.feedback_enabled,
-                temperatures_c=self.set_temperatures,
-                read_timeout_ms=int(self.preferences.read_timeout_ms),
-            )
+            telemetry = self._write_state(self.proxy)
         except OSError as e:
             logger.warning(
                 "OpenDrop device disconnected (OSError errno=%s).",
@@ -206,7 +221,6 @@ class OpenDropControllerBase(RealtimeModeMixin):
 
         if not telemetry.get("connected", False):
             logger.warning("OpenDrop response timeout/disconnect detected.")
-            self._publish_disconnected()
             self.on_disconnected_signal("")
             return None
 
@@ -214,11 +228,6 @@ class OpenDropControllerBase(RealtimeModeMixin):
 
         self._publish_telemetry(telemetry)
         return telemetry
-
-    def on_connected_signal(self, message):
-        if not self.opendrop_connection_active:
-            self.opendrop_connection_active = True
-            self.opendrop_connection_active = True
 
     def on_disconnected_signal(self, message):
         self.opendrop_connection_active = False
@@ -230,3 +239,5 @@ class OpenDropControllerBase(RealtimeModeMixin):
             except Exception:
                 pass
             self.proxy = None
+
+        self._publish_realtime_mode()

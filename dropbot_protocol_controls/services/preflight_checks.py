@@ -10,14 +10,15 @@
 
 """Pre-flight checks of the voltage and frequency columns: the DropBot's
 connection and power, its chip, and the run's setpoints against the active
-device's range.
+device's range, or a warning that the device takes none.
 
 The connection and chip checks read app_globals once. This plugin loads
 with every backend, and only the DropBot's (or its mock) writes those keys
 (the connection state as it starts, deleted on a clean stop), so a missing
 value means no DropBot backend and skips its check. The range check takes
 the same device range the column's cells are bounded by, which every
-backend writes, so it judges any device. None blocks a run: a hard kill can
+backend writes, so it judges any device. The manual setpoint warning follows
+a key every backend writes too. None blocks a run: a hard kill can
 leave a stale key, so a disconnected DropBot, a missing chip or a setpoint
 outside the range only warns.
 """
@@ -27,6 +28,7 @@ from dropbot_controller.consts import (
     DROPBOT_CHIP_INSERTED_KEY,
     DROPBOT_CONNECTION_STATE_KEY,
     DROPBOT_NO_POWER_KEY,
+    PROTOCOL_SETPOINTS_MANUAL_KEY,
 )
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
 from pluggable_protocol_tree.preflight.checks import (
@@ -105,6 +107,37 @@ def device_range_check(context, check_id, label, column_id, device_range, unit):
         result = _range_result(context, column_id, device_range, unit, label)
 
     return ColumnCheck(id=check_id, label=label, result=result, category="Hardware")
+
+
+def manual_setpoint_checks(context, check_id, label):
+    """One warning when the active device's ``label`` setpoint is set by hand
+    on the board, so the column's values are not applied; no row for any
+    other device, or for a preview."""
+    if context.preview_mode:
+        return []
+
+    if not get_microdrop_redis_globals_manager().get(PROTOCOL_SETPOINTS_MANUAL_KEY):
+        return []
+
+    result = Result(
+        status="warn",
+        detail="Set on board",
+        tooltip=(
+            f"{label} is set on the board of this device; the column value "
+            f"is not applied."
+        ),
+        problem=f"{label} not applied",
+    )
+
+    return [
+        ColumnCheck(
+            id=check_id,
+            label=label,
+            result=result,
+            category="Hardware",
+            mutable_always=True,
+        )
+    ]
 
 
 def _connection_result(connected, no_power):

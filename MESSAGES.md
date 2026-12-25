@@ -324,10 +324,23 @@ The device viewer keeps two disabled sets on `Electrodes`; `disabled_channels` i
 - A change of the user set republishes `ELECTRODES_STATE_CHANGE` through `publish_electrode_update` (same realtime/connected/mode gating as a click), after the app_globals write, so a newly disabled actuated channel stops being driven at once and a re-enabled one resumes.
 - `DETECT_DROPLETS` — the DropBot and portable backends drop user-disabled channels (the DropBot also its `disabled_channels_mask`); an empty request means "every channel minus the disabled", and a request left empty by the filter replies `{"success": true, "detected_channels": []}` without scanning. The mock answers with its (already filtered) actuated channels.
 
+### OpenDrop connection (#1386)
+
+- `OPENDROP_CONNECTED = "hardware/signals/connected"` goes out only once the board has answered a state write; a port that opens onto a silent board is not a connection. The board gets `BOARD_BOOT_TIMEOUT_S` (5 s) to answer, then the port is closed and the 2 s monitor tries again. Failed attempts publish nothing and are logged once.
+- `OPENDROP_DISCONNECTED = "hardware/signals/disconnected"` goes out once per lost connection. The backend does not subscribe to either signal: it tracks its connection itself, so one delivered late cannot touch a newer connection.
+
+### OpenDrop protocol acknowledgements (#1366)
+
+- `ELECTRODES_STATE_CHANGE` → `opendrop_controller` writes the whole channel state to the board and waits for its reply, then publishes `ELECTRODES_STATE_APPLIED = "hardware/electrodes_state_applied"` — the number of channels switched on (user-disabled ones left out) as a plain integer string, as the DropBot does. The protocol's routes column waits for it.
+- No ack when the board does not answer, the write fails or the payload is invalid: the step fails on its ack wait. With realtime mode off the channels are only remembered and written when it turns on (minus any the user has disabled by then), so there is no ack either; a clear-all (`{"channels": []}`) is written and acked with `0` regardless. The remembered channels are kept apart from the state other requests (feedback, temperatures, settings) write, so those switch nothing on.
+- A request overtaken by a newer one is skipped, without an ack, only once the newer one has passed validation.
+- Board writes are at least 50 ms apart: a changed state waits its turn, an unchanged one is answered from the last reply.
+- `PROTOCOL_SET_VOLTAGE` / `PROTOCOL_SET_FREQUENCY` (subscribed by name, not with `dropbot/requests/#`) → a connected OpenDrop changes nothing, since its voltage and frequency are set on the board, and answers `VOLTAGE_APPLIED` / `FREQUENCY_APPLIED` with `SETPOINT_NOT_CONTROLLED = "not_controlled"` in place of a value. A subscriber must not parse these payloads as a number unchecked. A disconnected board does not answer, so the step still fails on its ack wait.
+
 ### Realtime mode: backend-owned state key (#1073)
 
-- `SET_REALTIME_MODE` (status pane toggle, T shortcut, manual controls, protocol run) → the active backend applies the mode and publishes `REALTIME_MODE_UPDATED`; status panes and the device viewer update their display from that signal.
-- `REALTIME_MODE_KEY` (app_globals, owned by `dropbot_controller`) — written only by the backend. Every backend controller (DropBot, mock, OpenDrop, portable) mixes in `RealtimeModeMixin` (`microdrop_utils/realtime_mode_mixin.py`), whose `@observe` writes the key on every assignment of `realtime_mode`, an unchanged value included. The backend plugin's `start()` assigns False, overwriting a value an earlier session left in a persistent Redis, and every disconnect sets it False. Frontend models never write it, so a pane built mid-session or a frontend-only restart cannot change it.
+- `SET_REALTIME_MODE` (status pane toggle, T shortcut, manual controls, protocol run) → the active backend applies the mode and publishes `REALTIME_MODE_UPDATED`; status panes and the device viewer update their display from that signal. Turning it on, the DropBot backend first clears the channels latched in the firmware and `LAST_CHANNELS_REQUESTED_KEY`, and enables high voltage only if the clear succeeded; the device viewer or protocol tree then re-sends the current selection on `REALTIME_MODE_UPDATED True` (#1363). A repeated `True` clears nothing. While a protocol runs with the viewer locked nobody re-sends: turned off and on mid-phase, the electrodes stay off until the next phase.
+- `REALTIME_MODE_KEY` (app_globals, owned by `dropbot_controller`) — written only by the backend. Every backend controller (DropBot, mock, OpenDrop, portable) mixes in `RealtimeModeMixin` (`microdrop_utils/realtime_mode_mixin.py`), whose `@observe` writes the key on every assignment of `realtime_mode`, an unchanged value included. The backend plugin's `start()` assigns False, overwriting a value an earlier session left in a persistent Redis, and every disconnect sets it False (OpenDrop also publishes `REALTIME_MODE_UPDATED` "False" then). Frontend models never write it, so a pane built mid-session or a frontend-only restart cannot change it.
 - `RealtimeModeHandler` (`pluggable_protocol_tree/execution/lifecycle/realtime_mode.py`) reads the key at run start: off → `SET_REALTIME_MODE True` for the run and `False` after it; on → keep or turn off afterwards, by prompt or preference.
 
 ### Backend → Microdrop task: shorts detected
@@ -752,7 +765,7 @@ The protocol tree's Voltage and Frequency columns (`dropbot_protocol_controls`, 
 
 **Topics (`dropbot_controller/consts.py`, re-exported by `portable_dropbot_controller/consts`)**
 - `PROTOCOL_SET_VOLTAGE = "dropbot/requests/protocol_set_voltage"` / `PROTOCOL_SET_FREQUENCY = "dropbot/requests/protocol_set_frequency"` — the step's setpoint as a plain integer string.
-- Acks: `VOLTAGE_APPLIED = "dropbot/signals/voltage_applied"` / `FREQUENCY_APPLIED = "dropbot/signals/frequency_applied"` — the applied value as a plain integer string, exactly as the DropBot backend sends it.
+- Acks: `VOLTAGE_APPLIED = "dropbot/signals/voltage_applied"` / `FREQUENCY_APPLIED = "dropbot/signals/frequency_applied"` — the applied value as a plain integer string, exactly as the DropBot backend sends it. The OpenDrop answers `SETPOINT_NOT_CONTROLLED` instead (see "OpenDrop protocol acknowledgements").
 
 **Backend (`portable_dropbot_controller/services/portable_dropbot_states_setting_mixin_service.py`)**
 - `on_protocol_set_voltage_request` / `on_protocol_set_frequency_request` go through the same path as `SET_VOLTAGE` / `SET_FREQUENCY` (`portable_dropbot/requests/set_voltage`, `.../set_frequency`): the setpoint is checked against `VOLTAGE_BOUNDS` (40-200 V) / `FREQUENCY_BOUNDS` (50-60000 Hz), then applied with `set_actuation`. The ack goes out only when the board took it.
@@ -765,12 +778,13 @@ The columns are built once and shared by every device, so their spin boxes read 
 
 **app_globals keys (owned by `dropbot_controller`, constants in `dropbot_controller/consts.py`)**
 - `PROTOCOL_VOLTAGE_RANGE_KEY = "protocol_voltage_range"` / `PROTOCOL_FREQUENCY_RANGE_KEY = "protocol_frequency_range"` — `[low, high]` Ints (V / Hz), one key per pair so a reader never sees a half-updated range.
+- `PROTOCOL_SETPOINTS_MANUAL_KEY = "protocol_setpoints_manual"` (#1366) — whether the device's voltage and frequency are set by hand on the board. Every backend plugin writes it beside the range keys: True for the OpenDrop, False for the others. Its only reader is the pre-flight warning (`manual_setpoint_checks` in `dropbot_protocol_controls/services/preflight_checks.py`); the columns publish and wait for their ack whatever it says.
 
-**Writers (the backend plugin loaded; each overwrites both keys at `start()`, never only when absent, since app_globals outlives the session)**
+**Writers (the backend plugin loaded; each overwrites these keys at `start()`, never only when absent, since app_globals outlives the session)**
 - `DropbotControllerPlugin` — `DEFAULT_PROTOCOL_VOLTAGE_RANGE` (30-140 V) and `DEFAULT_PROTOCOL_FREQUENCY_RANGE` (100-100000 Hz). On connect the monitor sets `DropbotPreferences._hardware_max_voltage` / `_hardware_max_frequency` from `proxy.config`, and its `_hardware_limit_changed` observer rewrites each range's maximum alongside the `HARDWARE_MAX_*_KEY` mirror — the preferences are the single writer after `start()`.
 - `PortableDropbotControllerPlugin` — `VOLTAGE_BOUNDS` (40-200 V) / `FREQUENCY_BOUNDS` (50-60000 Hz).
 - `MockDropbotControllerPlugin` — `MOCK_VOLTAGE_RANGE` (30-150 V) / `MOCK_FREQUENCY_RANGE` (100-20000 Hz), the setpoints the mock accepts.
-- `OpenDropControllerPlugin` — does not serve the protocol topics; writes the DropBot fallback range so a previous device's range never lingers.
+- `OpenDropControllerPlugin` — has no range of its own (set on the board); writes the DropBot fallback range so a previous device's range never lingers.
 
 **Reader (`dropbot_protocol_controls/protocol_columns/device_range_model.py`, `device_range_spinbox_view.py`)**
 - `DeviceRangeIntColumnModel.device_range()` reads the key on every call (falling back to the DropBot range when it is missing). The view's `low` / `high` Properties read it, so the cell editor, the step-pattern bounds and the bulk-set dialog all follow the device.
