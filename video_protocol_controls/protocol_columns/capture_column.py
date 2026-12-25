@@ -311,7 +311,8 @@ class CaptureHandler(BaseCompoundColumnHandler):
     row's camera lead (row.capture_lead_ms) has elapsed, and blocks until
     the device viewer acknowledges the saved image (request_id match on
     DEVICE_VIEWER_MEDIA_CAPTURED). TimeoutError and AbortError propagate;
-    an ack time of 0 publishes without waiting.
+    an ack time of 0 publishes without waiting. A preview neither touches
+    the camera nor waits.
 
     Priority 11 — one bucket after Video and Record (10): Video has
     already published this step's camera state when the lead wait starts,
@@ -337,6 +338,9 @@ class CaptureHandler(BaseCompoundColumnHandler):
         `ctx` here is a StepContext; protocol-scoped scratch is accessed via
         `ctx.protocol.scratch`.
         """
+        if getattr(ctx.protocol, "preview_mode", False):
+            return
+
         if not getattr(row, "capture", False):
             return
 
@@ -361,6 +365,9 @@ class CaptureHandler(BaseCompoundColumnHandler):
         `ctx` here is a StepContext; protocol-scoped scratch is accessed via
         `ctx.protocol.scratch`.
         """
+        if getattr(ctx.protocol, "preview_mode", False):
+            return
+
         if not getattr(row, "capture", False):
             return
 

@@ -72,6 +72,8 @@ class VideoHandler(BaseColumnHandler):
     Cross-step state is held in ctx.protocol.scratch[VIDEO_CAMERA_ON_KEY]
     so the change-detection survives across multiple steps of the same
     protocol run, and is reset cleanly between runs (scratch is per-run).
+    A preview publishes nothing and leaves that state unset, so its end hook
+    leaves the camera as the user had it.
 
     Note on hook ordering at protocol end: this handler shares priority 10
     with RecordHandler. on_protocol_end hooks at the same priority run in
@@ -91,6 +93,9 @@ class VideoHandler(BaseColumnHandler):
         `ctx` here is a StepContext; protocol-scoped scratch is accessed via
         `ctx.protocol.scratch`.
         """
+        if getattr(ctx.protocol, "preview_mode", False):
+            return
+
         desired = camera_wanted(row)
         last = bool(ctx.protocol.scratch.get(VIDEO_CAMERA_ON_KEY, False))
 

@@ -109,6 +109,7 @@ def test_on_pre_step_no_publish_when_state_unchanged_false():
     row.record = False
 
     ctx = MagicMock()
+    ctx.protocol.preview_mode = False
     ctx.protocol.scratch = {RECORDING_ACTIVE_KEY: False}
 
     with patch(
@@ -132,6 +133,7 @@ def test_on_pre_step_no_publish_when_state_unchanged_true():
     row.record = True
 
     ctx = MagicMock()
+    ctx.protocol.preview_mode = False
     ctx.protocol.scratch = {RECORDING_ACTIVE_KEY: True}
 
     with patch(
@@ -157,6 +159,7 @@ def test_on_pre_step_publishes_start_json_on_flip_on():
     row.record = True
 
     ctx = MagicMock()
+    ctx.protocol.preview_mode = False
     ctx.protocol.scratch = {
         RECORDING_ACTIVE_KEY: False,
         "experiment_dir": "/tmp/foo",
@@ -194,6 +197,7 @@ def test_on_pre_step_publishes_stop_json_on_flip_off():
     row.record = False
 
     ctx = MagicMock()
+    ctx.protocol.preview_mode = False
     ctx.protocol.scratch = {RECORDING_ACTIVE_KEY: True}
 
     published = []
@@ -220,6 +224,7 @@ def test_on_pre_step_rearming_across_three_calls():
     handler = RecordHandler()
 
     ctx = MagicMock()
+    ctx.protocol.preview_mode = False
     ctx.protocol.scratch = {
         "experiment_dir": "/tmp/bar"
     }  # no RECORDING_ACTIVE_KEY → False
@@ -416,3 +421,29 @@ def test_on_pre_protocol_start_idle_does_not_stop():
         handler.on_pre_protocol_start(ctx)
     assert ctx.stop_event.is_set() is False
     mock_confirm.assert_not_called()
+
+
+def test_preview_leaves_the_users_recording_alone():
+    """A preview neither asks about, stops nor starts a recording."""
+    handler = RecordHandler()
+    ctx = _ProtoCtx()
+    ctx.preview_mode = True
+    ctx.scratch = {}
+    step_ctx = MagicMock()
+    step_ctx.protocol = ctx
+    row = MagicMock()
+    row.record = True
+
+    with (
+        patch(f"{_RECORD_MOD}.app_globals") as ag,
+        patch(f"{_RECORD_MOD}.confirm", return_value=YES) as mock_confirm,
+        patch(f"{_RECORD_MOD}.publish_message") as mock_pub,
+    ):
+        ag.get.return_value = True
+        handler.on_pre_protocol_start(ctx)
+        handler.on_pre_step(row, step_ctx)
+        handler.on_protocol_end(ctx)
+
+    mock_confirm.assert_not_called()
+    mock_pub.assert_not_called()
+    assert ctx.stop_event.is_set() is False
