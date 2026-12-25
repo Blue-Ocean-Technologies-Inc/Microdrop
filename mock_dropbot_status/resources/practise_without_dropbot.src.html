@@ -95,8 +95,7 @@ as the device.</strong> Nothing you do on the mock reaches an instrument.</p></d
   <span class="ui">Capacitance</span>, <span class="ui">Voltage</span> and <span class="ui">Frequency</span>.</p></div>
   <div data-when><p>To check that a click in the Device Viewer reached the instrument.</p></div>
   <div data-read><p>Electrodes you light with Realtime off are not switched on, exactly as on a DropBot.
-  <span class="ui">Frequency</span> always reads "-" in this pane. That is not a fault of yours; read the frequency in the
-  <span class="ui">Dropbot Status And Controls</span> pane.</p></div>
+  The three readings show "-" until you switch Realtime on for the first time.</p></div>
   <div data-typical><p>120 channels, 100 V and 10 kHz.</p></div>
 </section>
 
@@ -197,9 +196,8 @@ as the device.</strong> Nothing you do on the mock reaches an instrument.</p></d
   <ul class="uses">
     <li><strong>Mock results are not data.</strong> A protocol run on the mock saves files like any other run. Use a separate
     experiment for practice, so that nobody mistakes the numbers for a measurement.</li>
-    <li><strong>Self-tests on the mock clear the real reminder.</strong> A finished run of all seven tests on the mock counts as
-    a run, so MicroDrop stops reminding you to test the real DropBot on this computer. Run the tests on the DropBot
-    too.</li>
+    <li><strong>Self-tests on the mock do not count as a test of your DropBot.</strong> The self-test reminder stays until you run
+    all seven tests on the real DropBot.</li>
     <li><strong>Mock runs are listed with the real ones</strong> in the Self Tests window's
     <span class="ui">History</span>. Their <span class="ui">Board ID</span> is <em>00000000</em>. Delete them there when you are
     done.</li>

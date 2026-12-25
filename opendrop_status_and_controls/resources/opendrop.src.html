@@ -29,23 +29,26 @@ figure.demo svg.wide-plot { display: block; width: 100%; height: auto; }
   <p>MicroDrop can switch the electrodes of an OpenDrop from the Device Viewer. The OpenDrop is a simpler instrument than the
   DropBot: you set its voltage and frequency on the board itself, and it measures no capacitance.</p>
   <p>This page shows how to connect it, what the <strong>Opendrop Status And Controls</strong> pane tells you, and what does
-  not work. <strong>Read <a href="#protocols">Protocol runs</a> before you plan an experiment:</strong> with MicroDrop's
-  default settings a protocol run stops with an error at its first step.</p>
+  not work. <strong>Read <a href="#protocols">Protocol runs</a> before you plan an experiment:</strong> protocols run on an
+  OpenDrop, but the voltage and frequency in their steps are not used.</p>
 </header>
 
 <!-- ============================================================ -->
 <section data-part id="connect">
 <h2>Connect and move a droplet</h2>
-<p class="intro">Working by hand, with Realtime on, is what the OpenDrop support is made for.</p>
+<p class="intro">Start by hand, with Realtime on. When that works, try a <a href="#protocols">protocol run</a>.</p>
 <ol class="steps">
   <li class="step wide"><div class="step-text"><h4><span class="step-n">1</span>Start MicroDrop for the OpenDrop</h4>
   <p>In the MicroDrop launcher, pick <strong>opendrop</strong> as the device. From a terminal in the
   <code>microdrop-py</code> folder, you can type <code>pixi run opendrop-microdrop</code> instead. If you start MicroDrop for
   another device, the OpenDrop is not found.</p></div></li>
   <li class="step wide"><div class="step-text"><h4><span class="step-n">2</span>Plug in the USB cable</h4>
-  <p>MicroDrop looks for the board every 2 seconds. <span class="ui">Connection</span> turns to <em>Active</em> and
-  <span class="ui">Board id</span> shows a number. There is no button to search, and no message when the board is not found:
-  <span class="ui">Connection</span> just stays <em>Inactive</em>.</p></div></li>
+  <p>MicroDrop looks for the board every 2 seconds. When the board has answered, <span class="ui">Connection</span> turns to
+  <em>Active</em> and <span class="ui">Board id</span> shows a number. This can take a few seconds. There is no button to
+  search.</p>
+  <p>If the board is plugged in but does not answer, <span class="ui">Connection</span> stays <em>Inactive</em>. MicroDrop keeps
+  trying and writes one warning to its log: <em>Could not connect to OpenDrop on COM3: the board did not answer</em> (your port
+  can have another name). With no board plugged in, there is no message.</p></div></li>
   <li class="step wide"><div class="step-text"><h4><span class="step-n">3</span>Set voltage and frequency on the board</h4>
   <p>The pane says <em>Voltage: On-Board</em> and <em>Frequency: On-Board</em>. MicroDrop can neither read nor change
   them.</p></div></li>
@@ -66,14 +69,14 @@ figure.demo svg.wide-plot { display: block; width: 100%; height: auto; }
 <section data-term id="connection" data-where="pane ▸ Connection">
   <h3>Connection, Board id and the icon colour</h3>
   <p>Whether MicroDrop can talk to the board.</p>
-  <div data-what><p><em>Active</em> or <em>Inactive</em>, and the number the board gives for itself. The picture's background
+  <div data-what><p><em>Active</em> (the board has answered) or <em>Inactive</em>, and the number the board gives for itself. The picture's background
   and the status-bar droplet are orange when connected and grey when not.</p></div>
   <div data-when><p>First thing to check when a click does nothing.</p></div>
   <div data-read><p><strong>Orange is normal here.</strong> It means "connected, no chip reported". The OpenDrop does not
   report a chip, so the icon never turns green. The pane says <em>Chip Status: See Instrument</em> for the same
   reason.</p></div>
-  <div data-typical="If it drops out"><p>MicroDrop reconnects on its own when the board is back. All electrodes start off, and you must
-  switch Realtime on again.</p></div>
+  <div data-typical="If it drops out"><p>Realtime goes off. MicroDrop reconnects on its own when the board answers again. All electrodes
+  start off, and you must switch Realtime on again.</p></div>
 </section>
 
 <section data-term id="realtime" data-where="pane ▸ Realtime On / Off">
@@ -124,20 +127,20 @@ figure.demo svg.wide-plot { display: block; width: 100%; height: auto; }
 <!-- ============================================================ -->
 <section data-part id="protocols">
 <h2>Protocol runs</h2>
-<p class="intro">You can build a protocol for an OpenDrop and preview it. A real run stops early unless you change a
-setting.</p>
+<p class="intro">A protocol runs step by step on an OpenDrop. Set the voltage and frequency on the board first.</p>
 
 <section data-term id="run-stops" data-where="Protocol error window">
-  <h3>Why a run stops at the first step</h3>
-  <p>MicroDrop asks, then waits for an answer that never comes.</p>
-  <div data-what><p>Each step sets a voltage and a frequency, then switches electrodes. After each request MicroDrop waits for
-  a "done" reply, by default 5 seconds. A DropBot sends these replies. The OpenDrop part of MicroDrop does not send any of
-  the three.</p></div>
-  <div data-when="What you see"><p>The first step hangs for 5 seconds. Then a <span class="ui">Protocol error</span> window says
-  <em>Timed out after 5.0s waiting for a reply</em>, and the run ends.</p></div>
-  <div data-read><p>Your chip, your cable and your protocol are not the cause. Trying again gives the same result.</p></div>
-  <div data-typical="What still works"><p>A preview run finishes, because it asks the hardware for nothing. Working by hand with Realtime
-  on works too.</p></div>
+  <h3>What happens in a run, and why it can stop</h3>
+  <p>MicroDrop asks, waits for the answer, then goes on.</p>
+  <div data-what><p>Each step asks for a voltage and a frequency, then switches electrodes. With an OpenDrop, the voltage and
+  frequency requests are answered but change nothing: both are set on the board. For the electrodes, MicroDrop waits until the
+  board itself has answered.</p></div>
+  <div data-when="Before the run"><p>The pre-flight check warns <em>Voltage not applied</em> and <em>Frequency not applied</em>.
+  Set both on the board, then click <span class="ui">Run anyway</span>.</p></div>
+  <div data-read="If the run stops"><p>If the cable comes out or the board stops answering, MicroDrop waits, by default 5 seconds.
+  Then a <span class="ui">Protocol error</span> window says <em>Timed out after 5.0s waiting for a reply</em>, and the run ends.
+  Check the USB cable and <a href="#connection">Connection</a>, then run again.</p></div>
+  <div data-typical="Preview run"><p>A preview run asks the board for nothing, so it also finishes without a board.</p></div>
 </section>
 
 <section data-term id="ack-waits" data-where="Edit ▸ Preferences ▸ Protocol Settings">
@@ -147,17 +150,15 @@ setting.</p>
   <span class="ui">Column Ack Wait Times (0 = don't wait)</span>. The rows that matter are
   <span class="ui">Voltage (V)</span>, <span class="ui">Frequency (Hz)</span> and
   <span class="ui">Electrodes / Routes</span>. At 0, MicroDrop does not wait for that reply.</p></div>
-  <div data-when><p>Only if you want to try real runs on an OpenDrop. All three must be 0.</p></div>
-  <div data-read><p>With all three at 0, the run no longer stops for these replies, and electrodes are still sent step by step.
-  But <strong>nothing then checks that the board did what it was told</strong>: if it stops answering, the run may carry on
-  without it. We have read this in MicroDrop's code and not tried it on a real OpenDrop, so test it without samples
-  first.</p></div>
-  <div data-typical="Put them back"><p>The setting is saved for this computer, not for the OpenDrop. Set the rows back to 5 seconds before
-  you run a DropBot, or a DropBot run will not notice a missing reply either.</p></div>
-  <figure data-demo="od-run" data-title="OpenDrop: when does a protocol run stop?" aria-label="Set the wait times and the kind of run, and see where a three-step protocol stops">
+  <div data-when><p>Leave all three at 5 seconds. An OpenDrop run does not need other values.</p></div>
+  <div data-read><p>With all three at 0, <strong>nothing checks that the board did what it was told</strong>. If it stops
+  answering, the run can carry on without it.</p></div>
+  <div data-typical="Same for every instrument"><p>5 seconds. The setting is saved for this computer, not for the OpenDrop. If you set a
+  row to 0, a DropBot run will not notice a missing reply either.</p></div>
+  <figure data-demo="od-run" data-title="OpenDrop: when does a protocol run stop?" aria-label="Choose when the USB cable comes out, set the wait times, and see where a three-step protocol stops">
     <div class="controls">
       <label>Run <select id="ow-kind"><option value="real">Real run</option><option value="preview">Preview run</option></select></label>
-      <label>On <select id="ow-device"><option value="opendrop">OpenDrop</option><option value="dropbot">DropBot</option></select></label>
+      <label>USB cable <select id="ow-cable"><option value="0">stays in</option><option value="1">comes out before step 1</option><option value="2" selected>comes out before step 2</option><option value="3">comes out before step 3</option></select></label>
     </div>
     <div class="controls">
       <label>Voltage (V) wait <input type="range" id="ow-v" min="0" max="10" step="1" value="5"></label><output for="ow-v"></output>
@@ -166,8 +167,8 @@ setting.</p>
     </div>
     <svg class="wide-plot" id="ow-svg" viewBox="0 0 560 130" role="img" aria-label="Timeline of the run"></svg>
     <p class="status" id="ow-status" aria-live="polite"></p>
-    <figcaption><strong>Try this:</strong> set the voltage and frequency waits to 0 and leave the electrodes wait at 5. Notice that
-    the run still stops: one missing reply is enough. The protocol has three steps of 2 seconds; a DropBot's replies are drawn as
+    <figcaption><strong>Try this:</strong> let the cable come out before step 2, then set all three waits to 0. Notice that the run
+    now goes to the end, although the board is gone. The protocol has three steps of 2 seconds. The board's replies are drawn as
     instant.</figcaption>
   </figure>
 </section>
@@ -180,8 +181,9 @@ setting.</p>
   <div data-when><p>When you open a protocol that was written for a DropBot.</p></div>
   <div data-read><p>A step that checks for droplets waits for an answer too, and also ends in an error. Leave that check
   off.</p></div>
-  <div data-typical="Before a run"><p>The pre-flight check skips its DropBot and chip lines, so "nothing wrong" there does not mean the
-  OpenDrop is ready. Look at <a href="#connection">Connection</a>.</p></div>
+  <div data-typical="Before a run"><p>The pre-flight check does not look whether the OpenDrop is connected. Look at
+  <a href="#connection">Connection</a> yourself. For a new protocol, do a first run without samples and watch the
+  electrodes.</p></div>
 </section>
 </section>
 
@@ -200,7 +202,7 @@ setting.</p>
     <tr><td class="lbl">Chip detected</td><td>No, look at the instrument</td><td>Yes</td></tr>
     <tr><td class="lbl">Halt and shorts windows, self-tests</td><td>No</td><td>Yes</td></tr>
     <tr><td class="lbl">Temperatures</td><td>Three, as of the last answer</td><td>In the self-tests</td></tr>
-    <tr><td class="lbl">Protocol run with default settings</td><td>Stops at the first step</td><td>Yes</td></tr>
+    <tr><td class="lbl">Protocol run</td><td>Yes, at the voltage and frequency set on the board</td><td>Yes</td></tr>
     <tr><td class="lbl">Preview run</td><td>Yes</td><td>Yes</td></tr>
   </tbody>
 </table>
@@ -212,8 +214,9 @@ setting.</p>
 <h2>Caveats</h2>
 <div class="callout warn">
   <ul class="uses">
-    <li><strong>MicroDrop shows no warning if something goes wrong on the board.</strong> No halt or shorts window will open.
+    <li><strong>MicroDrop does not see a short or a fault on the board.</strong> No halt or shorts window will open.
     Watch the instrument.</li>
+    <li><strong>A protocol's voltage and frequency are not used.</strong> Set both on the board before each run.</li>
     <li><strong>Switching Realtime on drives what is already lit.</strong> Clear the electrodes first.</li>
     <li><strong>The temperatures can be old.</strong> Do not use them to control an experiment.</li>
     <li><strong>MicroDrop has no control for the board's heaters.</strong></li>
@@ -254,7 +257,7 @@ Tutorial.demo("od-realtime", function (figure, T) {
     q("or-rt").textContent = state.realtime ? "Realtime On" : "Realtime Off";
     q("or-rt").disabled = !state.connected;
     q("or-usb").textContent = state.connected ? "Unplug USB" : "Plug USB in";
-    q("or-status").innerHTML = message || (!state.connected ? '<span class="bad">Unplugged.</span> The old readings stay on screen.' :
+    q("or-status").innerHTML = message || (!state.connected ? '<span class="bad">Unplugged.</span> Realtime is off. The old readings stay on screen.' :
       !state.realtime && lit ? lit + " lit in the Device Viewer, none driven: Realtime is off." :
       stale ? '<span class="bad">The pane is out of date:</span> the board is at ' + real + " °C, but nothing has been sent since." :
       '<span class="good">The pane matches the board.</span>');
@@ -288,8 +291,8 @@ Tutorial.demo("od-run", function (figure, T) {
   var q = function (id) { return figure.querySelector("#" + id); };
   var svg = q("ow-svg");
 
-  /* The first wait that gets no reply: voltage and frequency are asked for
-     together, the electrodes after both. */
+  /* The first wait that runs out once the board is gone: voltage and
+     frequency are asked for together, the electrodes after both. */
   function firstTimeout() {
     var volts = +q("ow-v").value, hertz = +q("ow-f").value, electrodes = +q("ow-e").value;
     var waits = [["voltage", volts], ["frequency", hertz]].filter(function (wait) { return wait[1] > 0; })
@@ -305,8 +308,9 @@ Tutorial.demo("od-run", function (figure, T) {
   }
 
   function draw() {
-    var waits = q("ow-kind").value === "real" && q("ow-device").value === "opendrop";
-    var timeout = waits ? firstTimeout() : null;
+    var preview = q("ow-kind").value === "preview", lostStep = preview ? 0 : +q("ow-cable").value;
+    var timeout = lostStep ? firstTimeout() : null;
+    var stepsRun = timeout ? lostStep - 1 : STEPS;
     var sx = T.scale(0, SPAN, X0, X1);
 
     T.clear(svg);
@@ -318,25 +322,29 @@ Tutorial.demo("od-run", function (figure, T) {
 
     T.text(svg, (X0 + X1) / 2, 122, "Time (s)", { "text-anchor": "middle", style: "font-size:13px" });
 
-    if (timeout) {
-      bar(0, timeout[1], "var(--warn-soft)", "Step 1: waiting");
-      T.text(svg, sx(timeout[1]) + 4, 57, "✕ Protocol error", { style: "font-size:13px;fill:var(--down);font-weight:700" });
-      q("ow-status").innerHTML = '<span class="bad">The run stops after ' + timeout[1] + " s, in step 1.</span> No reply came for the " + timeout[0] +
-        ". Steps 2 and 3 never run.";
-    } else {
-      for (var step = 0; step < STEPS; step++) { bar(step * STEP_S, (step + 1) * STEP_S, "var(--accent-soft)", "Step " + (step + 1)); }
+    for (var step = 1; step <= stepsRun; step++) {
+      var gone = lostStep && step >= lostStep;
+      bar((step - 1) * STEP_S, step * STEP_S, gone ? "var(--warn-soft)" : "var(--accent-soft)", "Step " + step);
+    }
 
-      q("ow-status").innerHTML = q("ow-kind").value === "preview" ? '<span class="good">The preview finishes.</span> No electrode is switched on.' :
-        waits ? '<span class="bad">No wait stops the run,</span> and electrodes are sent. But nothing checks that the board follows. Watch the chip.' :
-        '<span class="good">The run finishes:</span> the DropBot answers each request.' +
-          (firstTimeout() && +q("ow-v").value && +q("ow-f").value && +q("ow-e").value ? "" : ' <span class="bad">With a wait at 0, a missing reply would go unnoticed.</span>');
+    if (timeout) {
+      var start = stepsRun * STEP_S, end = start + timeout[1];
+      bar(start, end, "var(--warn-soft)", timeout[1] > 2 ? "Step " + lostStep + ": waiting" : "");
+      T.text(svg, sx(end) + 4, 57, "✕ Protocol error", { style: "font-size:13px;fill:var(--down);font-weight:700" });
+      q("ow-status").innerHTML = '<span class="bad">The run stops in step ' + lostStep + ", after waiting " + timeout[1] +
+        " s.</span> No reply came for the " + timeout[0] + "." + (lostStep < STEPS ? " The steps after it never run." : "");
+    } else {
+      q("ow-status").innerHTML = preview ? '<span class="good">The preview finishes.</span> No electrode is switched on.' :
+        lostStep ? '<span class="bad">The run goes to the end, but the board is gone since step ' + lostStep + ".</span> With all waits at 0, MicroDrop does not notice." :
+        '<span class="good">The run finishes:</span> each request is answered. The voltage and frequency are the ones set on the board.' +
+          (+q("ow-v").value && +q("ow-f").value && +q("ow-e").value ? "" : ' <span class="bad">With a wait at 0, a missing reply can go unnoticed.</span>');
     }
 
     svg.setAttribute("aria-label", q("ow-status").textContent);
   }
 
   ["ow-v", "ow-f", "ow-e"].forEach(function (id) { T.bind(q(id), draw, function (x) { return x === "0" ? "don't wait" : x + " s"; }); });
-  ["ow-kind", "ow-device"].forEach(function (id) { q(id).addEventListener("change", draw); });
+  ["ow-kind", "ow-cable"].forEach(function (id) { q(id).addEventListener("change", draw); });
   draw();
 });
 </script>

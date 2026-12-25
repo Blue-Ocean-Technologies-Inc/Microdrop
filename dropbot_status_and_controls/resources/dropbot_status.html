@@ -672,7 +672,7 @@ figure.demo svg.st-plot { display: block; width: 100%; height: auto; }
     the voltage at once, including the ones that were already lit before you switched Realtime on.</li>
     <li><strong>A protocol run</strong> (not a preview run). The run switches Realtime on by itself before the first step.</li>
     <li><strong>Find Liquid.</strong> It switches the high-voltage output on at 1 kHz for the measurement, even with
-    Realtime off, then puts the DropBot back as it was.</li>
+    Realtime off. Then it puts the voltage and frequency back, and with Realtime off it switches the output off again.</li>
     <li><strong>Three self-tests</strong>: High voltage, On-board feedback calibration and Test board scan (see
     <a href="#tb-menu">the tests at a glance</a>).</li>
   </ul>
@@ -883,10 +883,16 @@ switched on.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>The DropBot switches its high-voltage output on at 1 kHz, measures the capacitance of each channel of
   the loaded device, and counts a channel as wet when it reads above the <a href="#pref-drop-detect">Drop Detect
   Capacitance</a>. Then it puts the voltage, frequency and output back as they were. Pressing <kbd>F</kbd> also clears
-  the lit electrodes first; the menu item does not.</p></dd>
+  the lit electrodes first; the menu item does not.</p>
+  <p>With Realtime off, the DropBot first switches off the electrodes it remembers from before, and they stay off. With
+  Realtime on, your lit electrodes stay on.</p></dd>
   <dt>When to use it</dt><dd><p>To find where droplets are after loading a chip, or before running a step that needs to know.</p></dd>
   <dt>How to read it</dt><dd><p>The wet electrodes light up a moment later. <strong>High voltage is on during the measurement, even with
-  Realtime off</strong>, and with Realtime on the newly lit electrodes stay powered.</p></dd>
+  Realtime off</strong>, and with Realtime on the newly lit electrodes stay powered.</p>
+  <p>If the measurement fails, a <em>Find Liquid failed</em> card with the reason appears in the
+  <a href="#notif-cards">notifications</a>, and no electrodes are added. With a DropBot connected, no card and no new electrodes means that no liquid was
+  found. If MicroDrop cannot confirm the DropBot's output after the measurement, it tries to switch the output off, and
+  switches Realtime off too.</p></dd>
   <dt>Typical value</dt><dd><p>Threshold 10 pF (<a href="#pref-drop-detect">Drop Detect Capacitance</a>).</p></dd>
 </dl></article>
 </section>
@@ -924,8 +930,9 @@ switched on.</p>
   <h3>Realtime mode <span class="where">Realtime On / Off button; status-bar icon; key T</span></h3>
   <p>The switch for the DropBot's high-voltage output.</p>
   <dl class="facts"><dt>What it is</dt><dd><p><strong>On:</strong> the output is on; the lit electrodes get the voltage, and new voltage, frequency
-  and electrode changes reach the DropBot as you make them. Switching on also sends the latest voltage, frequency and the
-  set of lit electrodes. <strong>Off:</strong> the output is off. Voltage and frequency changes are kept and sent when you
+  and electrode changes reach the DropBot as you make them. Switching on first clears the electrodes the DropBot remembers
+  from before, so only the ones lit now get the voltage. If the DropBot cannot clear them, the output stays off. Then the
+  latest voltage, frequency and the set of lit electrodes are sent. <strong>Off:</strong> the output is off. Voltage and frequency changes are kept and sent when you
   switch on; electrode clicks only change the picture.</p></dd>
   <dt>When to use it</dt><dd><p>On while you move droplets by hand. Off to set things up, to swap a chip, or whenever nothing should
   be driven.</p></dd>
@@ -1191,7 +1198,8 @@ while you were away from the screen.</p>
   dropped.</p></dd>
   <dt>How to read it</dt><dd><p>Hover over the bell to see how many cards need attention and how many are new. When the DropBot
   disconnects there is no separate <em>Chip removed</em> card. The <a href="#dlg-halted">DropBot Halted</a> and
-  <a href="#dlg-nopower">No Power</a> windows leave a card too, with a link to help.</p></dd>
+  <a href="#dlg-nopower">No Power</a> windows leave a card too, with a link to help. <em>Find Liquid failed</em> gives the
+  reason why <a href="#find-liquid">Find Liquid</a> could not measure.</p></dd>
   <dt>While a protocol runs</dt><dd><p>The bell stays quiet: only errors and things you must act on pop up.</p></dd>
 </dl></article>
 
@@ -1204,7 +1212,7 @@ while you were away from the screen.</p>
   <dt>When to use it</dt><dd><p>Before an experiment you cannot repeat.</p></dd>
   <dt>How to read it</dt><dd><p>Only a run of <strong>all seven tests</strong> clears it, and only if it was not stopped and no test
   ended in ERROR. A run in which a test says FAIL still clears it: the card tracks whether you tested, not whether the
-  DropBot passed.</p></dd>
+  DropBot passed. A run on the mock (a pretend DropBot) does not clear it.</p></dd>
   <dt>When it checks</dt><dd><p>When MicroDrop starts, then every hour. It does not pop up or make a sound.</p></dd>
   </dl><figure class="demo" data-demo="selftest-reminder" data-title="Self-test reminder: when it shows" aria-label="Set the days since the last full self-test run and see the reminder card">
     <div class="controls">
@@ -1583,8 +1591,8 @@ when the <a href="#self-test-reminder">reminder</a> says they are due. All of th
   <p>The OpenDrop sets its voltage and frequency on the board itself, so the pane only says <em>Voltage: On-Board</em>,
   <em>Frequency: On-Board</em>, <em>Capacitance: N/A</em> and <em>Chip Status: See Instrument</em>. Force, volume,
   dielectric, the self-tests and the dialogs on this page are DropBot-only.</p>
-  <p>Protocol runs behave differently too. When MicroDrop is started for an OpenDrop, read the <strong>OpenDrop
-  Tutorial</strong> in <span class="ui">Help ▸ Tutorials</span> before your first run.</p>
+  <p>Protocols run on an OpenDrop, but the voltage and frequency in their steps are not used. When MicroDrop is started for
+  an OpenDrop, read the <strong>OpenDrop Tutorial</strong> in <span class="ui">Help ▸ Tutorials</span> before your first run.</p>
 </div>
 </section>
 
