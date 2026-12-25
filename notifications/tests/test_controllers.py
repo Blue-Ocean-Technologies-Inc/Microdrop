@@ -12,6 +12,9 @@
 and the plugin load failures posted as notifications. Qt-free; nothing is
 published: the controller's publisher is a stub."""
 
+# Standard library imports.
+from types import SimpleNamespace
+
 # Microdrop package imports.
 from notifications.consts import (
     SEVERITY_ERROR,
@@ -152,3 +155,53 @@ def test_load_failures_before_and_after_start_are_posted_once_each():
     assert late.category == "plugins"
     assert late.severity == SEVERITY_ERROR
     assert len(center.entries) == 2
+
+
+def test_a_failure_card_is_marked_loaded_once_its_plugin_loads():
+    status = PluginLoadStatus()
+    status.mark_failed("a.plugin", "ImportError: x", "Traceback ...", name="A")
+    center = NotificationCenter()
+    _notifier = PluginLoadFailureNotifier(center=center, status=status)
+    card = center.entries[0]
+
+    with status.recording(SimpleNamespace(id="a.plugin", name="A")):
+        assert card.acted == ""
+
+    assert card.acted == "Loaded"
+    assert center.unread_count == 0
+
+    status.mark_failed("a.plugin", "ImportError: x", "Traceback ...")
+
+    assert center.entries == [card]
+    assert card.acted == ""
+    assert card.unread
+
+
+def test_a_dropped_failure_record_clears_its_card_only():
+    status = PluginLoadStatus()
+    status.mark_failed("pkg.plugin:A", "ImportError: x", "Traceback ...")
+    status.mark_failed("b.plugin", "ImportError: y", "Traceback ...")
+    center = NotificationCenter()
+    _notifier = PluginLoadFailureNotifier(center=center, status=status)
+    other, card = center.entries
+
+    status.discard("pkg.plugin:A")
+
+    assert card.acted == "Cleared"
+    assert not card.unread
+    assert other.acted == ""
+    assert other.unread
+
+
+def test_dropping_a_loaded_plugins_record_keeps_its_card_marked_loaded():
+    status = PluginLoadStatus()
+    status.mark_failed("a.plugin", "ImportError: x", "Traceback ...")
+    center = NotificationCenter()
+    _notifier = PluginLoadFailureNotifier(center=center, status=status)
+
+    with status.recording(SimpleNamespace(id="a.plugin", name="A")):
+        pass
+
+    status.discard("a.plugin")
+
+    assert center.entries[0].acted == "Loaded"

@@ -8,7 +8,8 @@
 #
 # Thanks for using Microdrop open source!
 
-"""Post an error notification for every plugin that fails to load.
+"""Post an error notification for every plugin that fails to load, and mark it
+dealt with once the plugin loads or its failure is dropped.
 
 Reads the application's plugin load records (``microdrop_utils``), which
 every plugin loader writes, so failures from before this plugin started are
@@ -18,15 +19,36 @@ posted too. Load records change on the GUI thread only.
 # Enthought library imports.
 from traits.api import HasTraits, Instance, observe
 
+# Microdrop package imports.
+from plugin_management.consts import (
+    LOAD_FAILURES_TUTORIAL_ANCHOR,
+    PLUGIN_MANAGEMENT_TUTORIAL_ID,
+)
+
 # Microdrop utils imports.
-from microdrop_utils.plugin_load_status import LOAD_FAILED, PluginLoadStatus
+from microdrop_utils.plugin_load_status import (
+    LOAD_FAILED,
+    LOAD_LOADED,
+    PluginLoadStatus,
+)
 
 # Local imports.
-from ..consts import CATEGORY_ID_PLUGIN_LOAD_FAILED, CATEGORY_PLUGINS, SEVERITY_ERROR
+from ..consts import (
+    CATEGORY_ID_PLUGIN_LOAD_FAILED,
+    CATEGORY_PLUGINS,
+    SEVERITY_ERROR,
+    HelpAction,
+    help_target,
+)
 from ..models.notification_center import NotificationCenter
 
 #: Who the failure notifications come from.
 LOAD_FAILURE_SOURCE = "plugin loader"
+
+#: What a failure's card is marked with: its plugin loaded after all, or its
+#: record was dropped (a retry records a failed import under another id).
+LOADED_RESOLUTION = "Loaded"
+CLEARED_RESOLUTION = "Cleared"
 
 
 class PluginLoadFailureNotifier(HasTraits):
@@ -48,8 +70,18 @@ class PluginLoadFailureNotifier(HasTraits):
             self._post_if_failed(record)
 
     @observe("status:records:items:state")
-    def _post_new_failure(self, event):
-        self._post_if_failed(event.object)
+    def _follow_state(self, event):
+        record = event.object
+        self._post_if_failed(record)
+
+        if record.state == LOAD_LOADED:
+            self._resolve(record, LOADED_RESOLUTION)
+
+    @observe("status:records:items")
+    def _clear_dropped_failures(self, event):
+        for record in event.removed:
+            if record.state == LOAD_FAILED:
+                self._resolve(record, CLEARED_RESOLUTION)
 
     @observe("status:records:items:[error, traceback]")
     def _show_failure_detail(self, event):
@@ -60,6 +92,13 @@ class PluginLoadFailureNotifier(HasTraits):
 
         if record.state == LOAD_FAILED and entry is not None:
             entry.detail = _detail(record)
+
+    def _resolve(self, record, resolution):
+        """Mark the failure's card, if one is listed, read and dealt with."""
+        entry = None if self.center is None else self.center.find(_key(record))
+
+        if entry is not None:
+            entry.trait_set(unread=False, acted=resolution)
 
     def _post_if_failed(self, record):
         if record.state != LOAD_FAILED or self.center is None:
@@ -73,6 +112,11 @@ class PluginLoadFailureNotifier(HasTraits):
             category_id=CATEGORY_ID_PLUGIN_LOAD_FAILED,
             source=LOAD_FAILURE_SOURCE,
             key=_key(record),
+            secondary_action=HelpAction(
+                target=help_target(
+                    PLUGIN_MANAGEMENT_TUTORIAL_ID, LOAD_FAILURES_TUTORIAL_ANCHOR
+                )
+            ),
         )
 
 
