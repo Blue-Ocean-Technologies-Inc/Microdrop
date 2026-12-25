@@ -426,17 +426,34 @@ class DropbotControllerBase(HasTraits):
                 )
 
     def on_halt_request(self, message):
-        message = json.loads(message)
-        name = message.get("name")
-        # XXX Refresh channels since channels were disabled.
-        self.on_refresh_channels_request()
-        # Disable real-time mode.
-        publish_message(topic=SET_REALTIME_MODE, message="False")
+        # Disable real-time mode before anything that can fail or block on a
+        # halted board. Each step below is guarded so that one failing does
+        # not skip the rest.
+        try:
+            publish_message(topic=SET_REALTIME_MODE, message="False")
+        except Exception:
+            logger.exception("Halt: could not request realtime mode off")
+
         logger.error("Halted DropBot: Disconnect everything and reconnect")
 
+        if self.proxy is None:
+            logger.error("Halt: no proxy, channels not refreshed")
+            return
+
+        # XXX Refresh channels since channels were disabled.
+        try:
+            self.on_refresh_channels_request()
+        except Exception:
+            logger.exception("Halt: could not refresh the channels")
+
         # if chip has too much liquid, continue to allow actuation.
-        if name == "chip-load-saturated":
-            self.proxy.disabled_channels_mask *= 0
+        try:
+            if json.loads(message).get("name") == "chip-load-saturated":
+                self.proxy.disabled_channels_mask *= 0
+        except Exception:
+            logger.exception(
+                f"Halt: could not check or clear the disabled channels: {message!r}"
+            )
 
         # Publish the current disabled channels so the device viewer can update
         self._publish_disabled_channels_from_mask()
