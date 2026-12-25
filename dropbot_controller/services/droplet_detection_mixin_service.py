@@ -26,6 +26,7 @@ from device_viewer.consts import user_disabled_channels_mirror
 from dropbot_controller.consts import (
     DROPLET_DETECTION_FREQUENCY,
     DROPLETS_DETECTED,
+    REALTIME_MODE_UPDATED,
 )
 
 # Microdrop utils imports.
@@ -40,6 +41,9 @@ from ..interfaces.i_dropbot_control_mixin_service import IDropbotControlMixinSer
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
+
+#: Reads of the board's state before a restore counts as failed.
+STATE_READ_ATTEMPTS = 3
 
 # --- Constants ---
 PF_SCALE_FACTOR = 1e12  # Scale capacitances to picoFarads
@@ -187,12 +191,14 @@ class DropletDetectionMixinService(HasTraits):
 
         With realtime mode off, the channels last selected are still latched in
         the firmware, so they are cleared before the high voltage comes on, and
-        stay cleared. If the clear raises, the high voltage is never enabled.
+        stay cleared. If the state cannot be read or the clear raises, the high
+        voltage is never enabled.
         """
         # One lock hold throughout: realtime mode must not change between the
         # check, the clear and the restore.
         with proxy.transaction_lock:
             original_state = proxy.state
+            self._high_voltage_enabled(original_state)
             logger.debug(f"Storing original state:\n {original_state}")
 
             if not self.realtime_mode:
@@ -215,8 +221,77 @@ class DropletDetectionMixinService(HasTraits):
                 yield proxy
 
             finally:
-                proxy.state = original_state
-                logger.info(f"Restored original state:\n {proxy.state}")
+                self._restore_state(proxy, original_state)
+
+    def _restore_state(self, proxy, original_state):
+        """Write ``original_state`` back, with the high voltage off unless
+        realtime mode is on.
+
+        Raises unless the board reads back the high voltage it was given, after
+        switching the output and realtime mode off.
+        """
+        target_state = original_state.copy()
+
+        if not self.realtime_mode:
+            target_state["hv_output_enabled"] = False
+
+        try:
+            proxy.state = target_state
+            self._confirm_high_voltage(proxy, target_state["hv_output_enabled"])
+
+        except Exception as restore_error:
+            logger.error(f"Could not restore the DropBot state: {restore_error}")
+
+            try:
+                proxy.update_state(hv_output_enabled=False)
+                self._confirm_high_voltage(proxy, False)
+                outcome = "the high voltage output was switched off"
+
+            except Exception as switch_off_error:
+                logger.error(f"Could not switch off the output: {switch_off_error}")
+                outcome = "the high voltage output may still be on"
+
+            # Realtime mode must not read True over an output that is off.
+            if self.realtime_mode:
+                self.realtime_mode = False
+                publish_message(topic=REALTIME_MODE_UPDATED, message="False")
+
+            raise RuntimeError(
+                f"DropBot state not restored after detection, {outcome}: "
+                f"{restore_error}"
+            ) from restore_error
+
+    @staticmethod
+    def _high_voltage_enabled(state):
+        """Whether ``state`` has the high voltage output on. Raises for the
+        empty state the driver returns when it cannot parse the reply."""
+        if "hv_output_enabled" not in state:
+            raise RuntimeError("Could not read the DropBot state")
+
+        return bool(state["hv_output_enabled"])
+
+    def _confirm_high_voltage(self, proxy, enabled):
+        """Raise unless the board reports its high voltage output as ``enabled``.
+
+        An unreadable reply is asked for again: one garbled reply must not stop
+        a protocol whose output is fine.
+        """
+        for attempts_left in reversed(range(STATE_READ_ATTEMPTS)):
+            try:
+                state = proxy.state
+                high_voltage_enabled = self._high_voltage_enabled(state)
+                break
+
+            except Exception as read_error:
+                if not attempts_left:
+                    raise
+
+                logger.warning(f"DropBot state not read, trying again: {read_error}")
+
+        if high_voltage_enabled != bool(enabled):
+            raise RuntimeError(f"High voltage output did not read back as {enabled}")
+
+        logger.info(f"Restored state:\n {state}")
 
     @staticmethod
     def _get_capacitances(

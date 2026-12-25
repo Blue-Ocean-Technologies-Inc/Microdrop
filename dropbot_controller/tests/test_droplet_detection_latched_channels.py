@@ -10,7 +10,9 @@
 
 """Droplet detection turns the high voltage on itself. With realtime mode off it
 must not energise the channels an earlier selection left latched in the
-firmware; with realtime mode on it must leave the actuation alone. No Redis."""
+firmware; with realtime mode on it must leave the actuation alone. It never
+reports success unless the board confirms the high voltage state it was left in
+(#1391). No Redis."""
 
 # Standard library imports.
 import json
@@ -26,7 +28,11 @@ from traits.api import Any
 
 # Microdrop package imports.
 from device_viewer.consts import user_disabled_channels_mirror
-from dropbot_controller.consts import DROPLETS_DETECTED
+from dropbot_controller.consts import (
+    DROPLETS_DETECTED,
+    REALTIME_MODE_KEY,
+    REALTIME_MODE_UPDATED,
+)
 from dropbot_controller.services import droplet_detection_mixin_service
 from dropbot_controller.services.droplet_detection_mixin_service import (
     DropletDetectionMixinService,
@@ -51,6 +57,15 @@ class _Board:
         self.latched = set(latched)
         self.clear_fails = False
         self.scan_fails = False
+        self.restore_fails = False
+        self.switch_off_fails = False
+
+        #: The state reads, counted from 1, whose reply cannot be parsed.
+        self.unreadable_reads = set()
+        self.state_reads = 0
+
+        #: Called during each scan.
+        self.on_scan = lambda: None
         self._state = {
             "voltage": 100,
             "frequency": 10_000,
@@ -64,10 +79,15 @@ class _Board:
 
     @property
     def state(self):
-        return dict(self._state)
+        self.state_reads += 1
+
+        return {} if self.state_reads in self.unreadable_reads else dict(self._state)
 
     @state.setter
     def state(self, value):
+        if self.restore_fails:
+            raise OSError("Did not receive response.")
+
         self.update_state(**value)
 
     @property
@@ -78,7 +98,14 @@ class _Board:
     def frequency(self):
         return self._state["frequency"]
 
+    @property
+    def output_is_on(self):
+        return self._state["hv_output_enabled"]
+
     def update_state(self, **changes):
+        if self.switch_off_fails and changes == {"hv_output_enabled": False}:
+            raise OSError("Did not receive response.")
+
         self._state.update(changes)
 
         if self._state["hv_output_enabled"]:
@@ -93,6 +120,8 @@ class _Board:
 
     def channel_capacitances(self, channels):
         """Like the firmware, leaves the latched channels as it found them."""
+        self.on_scan()
+
         if self.scan_fails:
             raise OSError("Did not receive response.")
 
@@ -105,11 +134,21 @@ class _Backend(DropletDetectionMixinService, RealtimeModeMixin):
 
 
 @pytest.fixture
-def replies(monkeypatch):
+def realtime_updates():
+    """The REALTIME_MODE_UPDATED payloads, in order."""
+    return []
+
+
+@pytest.fixture
+def replies(monkeypatch, realtime_updates):
     """The DROPLETS_DETECTED replies, in order."""
     messages = []
 
     def publish_message(topic, message):
+        if topic == REALTIME_MODE_UPDATED:
+            realtime_updates.append(message)
+            return
+
         assert topic == DROPLETS_DETECTED
         messages.append(json.loads(message))
 
@@ -176,3 +215,87 @@ def test_the_actuation_is_kept_with_realtime_on(replies):
     assert replies == [
         {"success": True, "detected_channels": [LIQUID_CHANNEL], "error": ""}
     ]
+
+
+@pytest.mark.parametrize("realtime_mode", [False, True])
+def test_an_unreadable_state_refuses_the_detection(replies, realtime_mode):
+    board = _Board(latched={1, 2}, output_on=realtime_mode)
+    board.unreadable_reads = {1}
+    backend = _Backend(proxy=board, realtime_mode=realtime_mode)
+
+    backend.on_detect_droplets_request("[1, 3]")
+
+    assert board.output_was_on == realtime_mode
+    assert board.latched == {1, 2}
+    assert [reply["success"] for reply in replies] == [False]
+
+
+@pytest.mark.parametrize("realtime_mode", [False, True])
+def test_a_failed_restore_switches_the_output_off(
+    replies, realtime_updates, realtime_mode_key_store, realtime_mode
+):
+    board = _Board(latched={1, 2}, output_on=realtime_mode)
+    board.restore_fails = True
+    backend = _Backend(proxy=board, realtime_mode=realtime_mode)
+
+    backend.on_detect_droplets_request("[1, 3]")
+
+    assert not board.output_is_on
+    assert not backend.realtime_mode
+    assert not realtime_mode_key_store.get(REALTIME_MODE_KEY)
+    assert realtime_updates == (["False"] if realtime_mode else [])
+    assert [reply["success"] for reply in replies] == [False]
+    assert "was switched off" in replies[0]["error"]
+
+
+def test_a_failed_switch_off_is_reported(replies):
+    board = _Board(latched=set(), output_on=False)
+    board.restore_fails = True
+    board.switch_off_fails = True
+
+    _Backend(proxy=board).on_detect_droplets_request("[1, 3]")
+
+    assert [reply["success"] for reply in replies] == [False]
+    assert "may still be on" in replies[0]["error"]
+
+
+def test_realtime_turned_off_during_the_scan_leaves_the_output_off(replies):
+    board = _Board(latched={1, 2}, output_on=True)
+    backend = _Backend(proxy=board, realtime_mode=True)
+    board.on_scan = lambda: backend.trait_set(realtime_mode=False)
+
+    backend.on_detect_droplets_request("[1, 3]")
+
+    assert not board.output_is_on
+    assert [reply["success"] for reply in replies] == [True]
+
+
+def test_an_unconfirmed_restore_is_not_a_success(replies):
+    board = _Board(latched=set(), output_on=False)
+
+    def lose_every_later_read():
+        board.unreadable_reads = set(range(board.state_reads + 1, 100))
+
+    board.on_scan = lose_every_later_read
+
+    _Backend(proxy=board).on_detect_droplets_request("[1, 3]")
+
+    assert not board.output_is_on
+    assert [reply["success"] for reply in replies] == [False]
+
+
+def test_one_garbled_read_back_does_not_stop_a_protocol(replies, realtime_updates):
+    board = _Board(latched={1, 2}, output_on=True)
+    backend = _Backend(proxy=board, realtime_mode=True)
+
+    def garble_the_next_read():
+        board.unreadable_reads = {board.state_reads + 1}
+
+    board.on_scan = garble_the_next_read
+
+    backend.on_detect_droplets_request("[1, 3]")
+
+    assert board.output_is_on
+    assert backend.realtime_mode
+    assert realtime_updates == []
+    assert [reply["success"] for reply in replies] == [True]
