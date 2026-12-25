@@ -133,13 +133,19 @@ class PortableDropbotMotorsMixinService(MotionSafetyMixin):
         # The vendor UI's tray move: one CHIP_CABIN_CTRL, the pogo pushpad
         # macro unless tray-only. The firmware's own interlocks park the
         # PMT and make the magnet tray-safe first, or refuse the move.
-        self._motion_call(
-            move,
-            lambda: self.proxy.motor.chip_cabin_ctrl(
-                TRAY_ACTION_CODES[direction], flags
-            ),
-            MotorBoard.CHIP_CABIN_CTRL,
-        )
+        with self._pmt_move_claim() as refusal:
+            if refusal:
+                self._publish_error(move, refusal)
+            else:
+                self._motion_call(
+                    move,
+                    lambda: self.proxy.motor.chip_cabin_ctrl(
+                        TRAY_ACTION_CODES[direction], flags
+                    ),
+                    MotorBoard.CHIP_CABIN_CTRL,
+                )
+
+        # After a refusal too: the pane's tray button re-syncs from it.
         self._publish_status_snapshot()
 
     def _tray_toggle_direction(self):

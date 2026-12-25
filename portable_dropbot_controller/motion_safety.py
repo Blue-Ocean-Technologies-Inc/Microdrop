@@ -81,8 +81,8 @@ _PARKED_AFTER_RESET = (
     | param_layout.HS_UNIT_PAD_R
 )
 _PARK_STEP_PREFIX = "park_"
-#: The plan steps that move the PMT.
-_PMT_STEPS = ("pmt_reset", f"{_PARK_STEP_PREFIX}{MOTOR_IDS['pmt']}")
+#: The plan steps that move the PMT, or may: a tray move parks it first.
+_PMT_STEPS = ("pmt_reset", "tray_reset", f"{_PARK_STEP_PREFIX}{MOTOR_IDS['pmt']}")
 #: Reset step -> its command id, for the driver's account of a failed one.
 _RESET_COMMANDS = {
     "pmt_reset": MotorBoard.PMT_RESET,
@@ -368,9 +368,6 @@ class MotionSafetyMixin(HasTraits):
     def _home_all(self):
         self._home_all_estopped = False
 
-        # Nothing stays energized while the deck moves.
-        self._leave_realtime_mode()
-
         ok, reply = self._proxy_call(
             "home sequence read",
             lambda: self.proxy.motor.get_params(param_layout.HOME_SEQ_KEY),
@@ -390,6 +387,9 @@ class MotionSafetyMixin(HasTraits):
             if refusal:
                 self._publish_error("home all", refusal)
                 return
+
+            # Nothing stays energized while the deck moves.
+            self._leave_realtime_mode()
 
             self._run_home_plan(plan)
 

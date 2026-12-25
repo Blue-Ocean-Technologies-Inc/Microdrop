@@ -194,7 +194,7 @@ def test_an_empty_stored_table_runs_the_compiled_default():
 
     harness.on_home_all_request("")
 
-    assert harness.log == ["realtime off", "get_params", *DEFAULT_PLAN]
+    assert harness.log == ["get_params", "realtime off", *DEFAULT_PLAN]
     assert harness.errors == []
 
 
@@ -203,7 +203,7 @@ def test_home_all_turns_realtime_off_then_runs_the_plan_outside_the_lock():
 
     harness.on_home_all_request("")
 
-    assert harness.log == ["realtime off", "get_params", *DEFAULT_PLAN]
+    assert harness.log == ["get_params", "realtime off", *DEFAULT_PLAN]
     assert harness.errors == []
     assert all(
         serialize is False
@@ -284,8 +284,8 @@ def test_an_estop_ends_home_all_without_an_error():
     harness.on_home_all_request("")
 
     assert harness.log == [
-        "realtime off",
         "get_params",
+        "realtime off",
         "pmt_reset",
         "mag_reset",
         "motor_estop",
@@ -316,7 +316,8 @@ def test_home_all_is_refused_while_a_session_needs_the_pmt(session, reason):
 
     harness.on_home_all_request("")
 
-    assert harness.log == ["realtime off", "get_params"]
+    # The capture keeps its high voltage.
+    assert harness.log == ["get_params"]
     assert harness.errors == [("home all", f"refused: {reason}")]
     assert harness._pmt_manual_moves == 0
 
