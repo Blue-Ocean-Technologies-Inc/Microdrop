@@ -10,8 +10,10 @@
 
 """GUI-thread controller that turns executor lifecycle signals into a
 run's worth of logged artifacts. Owns a LoggingIngestion per run; the
-logging listener forwards capacitance/actuation/media to it. Settling
-flush is deferred so in-flight capacitance after 'done' is captured.
+logging listener forwards capacitance/actuation/media to it. The flush is
+deferred by a settling delay, during which late messages still reach the
+stopped run; each stopped run is its own StoppedRun, so a run started
+meanwhile cannot replace or shorten it.
 
 Decoupled: communicates only via the listener (dramatiq) and the shared
 Redis app_globals — it never imports another plugin's classes/panes. The
@@ -25,7 +27,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 # Enthought library imports.
-from traits.api import Any, Bool, Callable, HasTraits, Instance, Int, List, Str
+from traits.api import Any, Callable, HasTraits, Instance, Int, List, Str
 
 # Microdrop package imports.
 from device_viewer.consts import (
@@ -56,6 +58,7 @@ from pluggable_protocol_tree.services.logging.consts import (
 from pluggable_protocol_tree.services.logging.ingestion import LoggingIngestion
 from pluggable_protocol_tree.services.logging.persistence import LoggingPersistence
 from pluggable_protocol_tree.services.logging.reporting import LoggingReport
+from pluggable_protocol_tree.services.logging.stopped_run import StoppedRun
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join import is_joined_remote
@@ -71,6 +74,12 @@ logger = get_logger(__name__)
 # feature degrades gracefully when Redis is unreachable (tests/headless).
 app_globals = get_microdrop_redis_globals_manager()
 
+#: stop_logging's default: stop whichever run is being logged.
+ANY_RUN = object()
+
+#: Longest the app's exit waits for a run another thread is writing.
+CLOSE_WRITE_WAIT_S = 30.0
+
 
 def _default_settling_provider() -> float:
     """Service-layer default settling delay (seconds). The view injects a
@@ -79,11 +88,11 @@ def _default_settling_provider() -> float:
     return DEFAULT_LOGS_SETTLING_SECONDS
 
 
-def _threading_flush_scheduler(controller) -> None:
+def _threading_flush_scheduler(run) -> None:
     """Service-layer default flush scheduler: defer the flush by the settling
     delay on a plain timer — no Qt (the view injects a Qt/progress-aware
     scheduler in the full app)."""
-    threading.Timer(controller.settling_provider(), controller._flush).start()
+    threading.Timer(run.settling_time_s, run.flush).start()
 
 
 def run_report_card(report_path):
@@ -172,13 +181,15 @@ def _dielectric_thickness_note(ingestion):
 
 class ProtocolLoggingController(HasTraits):
     # Injected collaborators (constructor kwargs). settling_provider returns
-    # the settling delay (s); flush_scheduler defers _flush; completion_callback
-    # is notified with the report path (or None) after a flush.
+    # the settling delay (s); flush_scheduler gets the StoppedRun and calls its
+    # flush after that delay; completion_callback is notified with the report
+    # path (or None) after a flush.
     settling_provider = Callable
     flush_scheduler = Callable
     completion_callback = Callable  # Optional — None when not provided.
-    # Optional — notified with the error message when a report the user asked
-    # for could not be generated, so the failure isn't silent. None = not wired.
+    # Optional — called with (error message, data files saved) when the data
+    # files, or a report the user asked for, could not be written, so the
+    # failure isn't silent. None = not wired.
     report_failure_callback = Callable
     # Per-run state.
     _ingestion = Instance(LoggingIngestion)
@@ -187,8 +198,21 @@ class ProtocolLoggingController(HasTraits):
     _n_steps = Int(0)
     _start_time = Str("")
     _start_dt = Instance(datetime)
-    _generate_report = Bool(True)
     all_report_paths = List()
+
+    #: The stopped run still accepting late messages, if any.
+    _settling_run = Instance(StoppedRun)
+
+    #: Stopped runs whose files are not written yet.
+    _unwritten_runs = List(Instance(StoppedRun))
+
+    #: threading.RLock, set in traits_init. Guards which run messages belong
+    #: to: runs start on the executor thread, stop on the GUI thread and are
+    #: written on a third.
+    _lock = Any()
+
+    def traits_init(self):
+        self._lock = threading.RLock()
 
     def _settling_provider_default(self):
         return _default_settling_provider
@@ -216,16 +240,40 @@ class ProtocolLoggingController(HasTraits):
 
     def log_metadata(self, mapping: dict) -> None:
         """Forward extra report metadata to the active run's ingestion.
-        No-op when no run is logging (e.g. preview, or after flush)."""
+        No-op when no run is logging (e.g. preview, or after stop)."""
         ing = self._ingestion
         if ing is not None:
             ing.log_metadata(mapping)
 
+    def current_run(self):
+        """An opaque token for the run being logged, None between runs. Lets
+        the end-of-run dialogs tell whether a newer run took over."""
+        return self._ingestion
+
     # --- lifecycle ---
+    def detach_last_run(self):
+        """Stop adding messages to the last run, settling or not stopped yet,
+        and save it. Called before a new run's start hooks, so nothing of the
+        new run lands in the old one."""
+        with self._lock:
+            superseded = None
+
+            # The last run's end-of-run dialogs are still open.
+            if self._ingestion is not None:
+                superseded = self._end_run(generate_report=self.has_data())
+
+            self.close_settling_window()
+
+        if superseded is not None:
+            logger.info("A new run started before the last one was stopped: saving it")
+            threading.Thread(target=superseded.flush).start()
+
     def start_logging(self, device_context, n_steps: int, preview_mode: bool) -> None:
+        self.detach_last_run()
+
         if preview_mode:
-            self._ingestion = None
             return
+
         self._device_context = device_context
         self._ingestion = LoggingIngestion()
         self._ingestion.update_capacitance_per_unit_area(
@@ -269,14 +317,14 @@ class ProtocolLoggingController(HasTraits):
             }
         )
         # Reset the shared media-captures bucket so only THIS run's camera
-        # output ends up in this run's report — _flush drains it back. The
+        # output ends up in this run's report — close_settling_window drains
+        # it back, and did so above for a run still settling. The
         # camera capture path (device_viewer's _cache_media_capture actor)
         # publishes DEVICE_VIEWER_MEDIA_CAPTURED live on every capture since
         # #695, and the listener routes it straight to on_media while a run
         # is active. The app_globals[MEDIA_CAPTURES_KEY] bucket is still
-        # drained at flush for captures made outside a run (e.g. before
-        # start_logging); LoggingIngestion.log_media dedupes by path, so a
-        # capture landing both ways is listed once.
+        # drained for captures the live topic missed; LoggingIngestion.log_media
+        # dedupes by path, so a capture landing both ways is listed once.
         try:
             app_globals[MEDIA_CAPTURES_KEY] = []
         except Exception as e:  # pragma: no cover - defensive
@@ -292,10 +340,31 @@ class ProtocolLoggingController(HasTraits):
             step_id=getattr(row, "uuid", ""), step_idx=self._step_idx
         )
 
-    def stop_logging(self, *, generate_report: bool = True) -> None:
-        if self._ingestion is None:
-            return
-        self._generate_report = generate_report
+    def stop_logging(self, *, run_log=ANY_RUN, generate_report: bool = True) -> None:
+        """Stop the run being logged and schedule its files. With ``run_log``,
+        a current_run() token (None included), only if it is still that run:
+        a newer one, started on the executor thread, is left alone."""
+        with self._lock:
+            if self._ingestion is None:
+                return
+
+            if run_log is not ANY_RUN and run_log is not self._ingestion:
+                return
+
+            run = self._end_run(generate_report)
+
+        try:
+            run.settling_time_s = float(self.settling_provider())
+            self.flush_scheduler(run)
+
+        # Nothing would write the run later.
+        except Exception as e:
+            logger.error(f"could not delay the run's flush, writing it now: {e}")
+            run.flush()
+
+    def _end_run(self, generate_report):
+        """Move the current run into a StoppedRun, which still accepts late
+        messages until close_settling_window. Call with the lock held."""
         # Overwrite the "Steps" row seeded in start_logging so the metadata
         # reflects what actually ran (start_logging seeded "0 / n_steps").
         # self._step_idx is the count of step_started signals received,
@@ -303,25 +372,68 @@ class ProtocolLoggingController(HasTraits):
         # (unlike the pane's _repeats_completed which resets on abort).
         stop_dt = datetime.now()
         meta = {"Steps": f"{self._step_idx} / {self._n_steps}"}
+
         if self._start_dt is not None:
             elapsed = stop_dt - self._start_dt
             meta["Start Time"] = self._start_dt.strftime(TIME_FMT)
             meta["Stop Time"] = stop_dt.strftime(TIME_FMT)
             meta["Elapsed Time"] = _format_elapsed(elapsed)
-        self._ingestion.log_metadata(meta)
-        _listener.clear_active_logger()
-        self.flush_scheduler(self)
 
-    def _drain_media_captures(self) -> None:
+        self._ingestion.log_metadata(meta)
+        self._ingestion.end_steps()
+
+        run = StoppedRun(
+            ingestion=self._ingestion,
+            device_context=self._device_context,
+            start_time=self._start_time,
+            generate_report=generate_report,
+        )
+        run.flush = lambda: self._flush(run)
+
+        self._unwritten_runs.append(run)
+        self._settling_run = run
+        self._ingestion = None
+
+        return run
+
+    def close_settling_window(self):
+        """Stop adding late messages to the last stopped run, which is still
+        written when its delay is over."""
+        with self._lock:
+            run = self._settling_run
+
+            if run is None:
+                return
+
+            self._settling_run = None
+            self._drain_media_captures(run.ingestion)
+            _listener.clear_active_logger()
+
+    def close(self):
+        """Write every run not written yet, one still being logged included,
+        for the app's exit: its settling timers never fire. The report dialog
+        is skipped, a failure is still reported."""
+        self.completion_callback = None
+
+        with self._lock:
+            if self._ingestion is not None:
+                self._end_run(generate_report=False)
+
+            runs = list(self._unwritten_runs)
+
+        for run in runs:
+            run.flush()
+
+            # Another thread may already be writing it.
+            if not run.written.wait(CLOSE_WRITE_WAIT_S):
+                logger.error(f"run log {run.start_time} was not written in time")
+
+    def _drain_media_captures(self, ing) -> None:
         """Pull every camera capture cached this run out of the shared
-        app_globals bucket and into the ingestion. Mirrors legacy
+        app_globals bucket and into its ingestion. Mirrors legacy
         ``protocol_data_logger.generate_and_save_report`` which sweeps
         the same Redis key with ``force=True`` because captures land
         asynchronously and may arrive after stop_logging."""
-        ing = self._ingestion
-        if ing is None:
-            return
-
         if is_joined_remote():
             logger.debug("Joined remote: the portable logs its media captures")
             return
@@ -337,52 +449,69 @@ class ProtocolLoggingController(HasTraits):
             except Exception as e:  # pragma: no cover - defensive
                 logger.warning(f"media drain entry failed: {e}")
 
-    def _flush(self) -> None:
-        ing = self._ingestion
-        if ing is None:
-            return
-        # Drain camera captures BEFORE building the report so the Media
-        # Captures section sees this run's videos/images.
-        self._drain_media_captures()
+    def _flush(self, run) -> None:
+        """Write ``run``'s files, unless another caller already does."""
+        with self._lock:
+            if run.claimed:
+                return
+
+            run.claimed = True
+
+            if self._settling_run is run:
+                self.close_settling_window()
+
+        try:
+            self._write_run(run)
+        finally:
+            with self._lock:
+                self._unwritten_runs.remove(run)
+
+            run.written.set()
+
+    def _write_run(self, run) -> None:
+        ing = run.ingestion
+        experiment_directory = run.device_context.experiment_directory
+        data_saved = False
         report_path = None
         report_error = None
         try:
+            entries, late_entries, columns, metadata, media = ing.snapshot()
             json_path, csv_path = LoggingPersistence.write_data_files(
-                self._device_context.experiment_directory,
-                self._start_time,
-                ing.entries,
-                ing.columns,
+                experiment_directory,
+                run.start_time,
+                entries + late_entries,
+                columns,
             )
-            if self._generate_report:
+            data_saved = True
+
+            if run.generate_report:
+                # Late rows belong to no step, so the charts, the summary and
+                # the heatmap leave them out.
                 html = LoggingReport.build_html(
-                    entries=ing.entries,
-                    columns=ing.columns,
-                    metadata=ing.metadata,
-                    media=ing.media,
-                    device_context=self._device_context,
+                    entries=entries,
+                    columns=columns,
+                    metadata=metadata,
+                    media=media,
+                    device_context=run.device_context,
                     notes=None,
                     data_files=[json_path, csv_path],
                     column_notes={
                         DIELECTRIC_THICKNESS_COLUMN: _dielectric_thickness_note(ing)
                     },
                 )
-                report_path = LoggingReport.write_report(
-                    self._device_context.experiment_directory, html
-                )
+                report_path = LoggingReport.write_report(experiment_directory, html)
                 self.all_report_paths.append(report_path)
                 logger.info(f"Report written to {report_path}")
 
         except Exception as e:
-            # Listed by the Run Summary Failed dialog when one is shown.
-            shown = self._generate_report and self.report_failure_callback is not None
+            # Listed by the failure dialog when one is shown.
+            shown = self.report_failure_callback is not None
             logger.error(
                 f"protocol logging flush failed: {e}",
                 extra=LOG_RECORDED_EXTRA if shown else None,
             )
             report_path = None
             report_error = str(e)
-        finally:
-            self._ingestion = None
 
         # Posted where the report is written, so every report has its card.
         if report_path is not None:
@@ -395,15 +524,11 @@ class ProtocolLoggingController(HasTraits):
                 self.completion_callback(report_path)
             except Exception as e:
                 logger.error(f"logging completion callback failed: {e}")
-        # If the user asked for a report and it failed, surface it instead of
-        # leaving them with the same silent no-op as an intentional skip.
-        if (
-            report_error is not None
-            and self._generate_report
-            and self.report_failure_callback is not None
-        ):
+        # Surface lost data or a missing report instead of leaving the user
+        # with the same silence as an intentional skip.
+        if report_error is not None and self.report_failure_callback is not None:
             try:
-                self.report_failure_callback(report_error)
+                self.report_failure_callback(report_error, data_saved)
             except Exception as e:
                 logger.error(f"logging failure callback failed: {e}")
 
@@ -418,25 +543,39 @@ class ProtocolLoggingController(HasTraits):
             logger.warning(f"run report card not posted: {e}")
 
     # --- listener forwards (may run on a worker thread) ---
+    def _receiving(self):
+        """The (ingestion, device context) messages belong to now: the current
+        run's, else the settling run's, else (None, None)."""
+        with self._lock:
+            if self._ingestion is not None:
+                return self._ingestion, self._device_context
+
+            if self._settling_run is not None:
+                run = self._settling_run
+
+                return run.ingestion, run.device_context
+
+        return None, None
+
     def on_capacitance(self, message) -> None:
-        ing = self._ingestion
+        ing, _device_context = self._receiving()
         if ing is not None:
             ing.log_capacitance(message)
 
     def on_actuation(self, message) -> None:
-        ing = self._ingestion
+        ing, device_context = self._receiving()
         if ing is None:
             return
         data = _parse_dict_payload(message)
         if data is None:
             return
         channels = data.get("channels", []) or []
-        areas = getattr(self._device_context, "channel_areas", {}) or {}
+        areas = getattr(device_context, "channel_areas", {}) or {}
         area = sum(float(areas.get(int(ch), 0.0)) for ch in channels)
         ing.set_actuation(actuated_channels=channels, actuated_area=area)
 
     def on_media(self, message) -> None:
-        ing = self._ingestion
+        ing, _device_context = self._receiving()
         if ing is None:
             return
 
@@ -454,7 +593,8 @@ class ProtocolLoggingController(HasTraits):
         filler calibration. Lets the Force column populate and the
         thickness column pick up the filler on a live run (legacy parity);
         ignored until calibration data arrives, and invalid data leaves the
-        previous values untouched."""
+        previous values untouched. A stopped run keeps the calibration its
+        steps used, which the report's footnote quotes."""
         ing = self._ingestion
         if ing is None:
             return
@@ -479,7 +619,7 @@ class ProtocolLoggingController(HasTraits):
         """PROTOCOL_LOGGING_METADATA_CONTRIBUTION payload --> report
         Metadata table. Lets any plugin merge extra key/value rows into
         the report without coupling to the logger."""
-        ing = self._ingestion
+        ing, _device_context = self._receiving()
         if ing is None:
             return
         data = _parse_dict_payload(message)
@@ -491,7 +631,7 @@ class ProtocolLoggingController(HasTraits):
         Numeric columns automatically flow into the report's Data Summary
         / Data Trends sections and the persisted data files; the current
         step context is stamped when the payload omits it."""
-        ing = self._ingestion
+        ing, _device_context = self._receiving()
         if ing is None:
             return
         data = _parse_dict_payload(message)

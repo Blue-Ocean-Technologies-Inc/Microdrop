@@ -28,7 +28,7 @@ def test_two_phase_run_produces_artifacts_with_per_phase_channels(tmp_path):
     phase A actuation + capacitance, phase B actuation + capacitance,
     finish. Assert artifacts + per-phase attribution."""
     c = ProtocolLoggingController(
-        settling_provider=lambda: 0.0, flush_scheduler=lambda ctrl: ctrl._flush()
+        settling_provider=lambda: 0.0, flush_scheduler=lambda run: run.flush()
     )
     ctx = LoggingDeviceContext(
         experiment_directory=tmp_path,

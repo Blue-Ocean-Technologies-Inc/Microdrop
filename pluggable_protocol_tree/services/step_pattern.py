@@ -49,6 +49,10 @@ from traits.api import List as ListTrait
 # Microdrop package imports.
 from pluggable_protocol_tree.consts import ELECTRODES_COL_ID, STEP_PATTERN_RAMP
 from pluggable_protocol_tree.models.row import GroupRow
+from pluggable_protocol_tree.services.repeat_duration_reconciler import (
+    clamp_trail_overlay_for_row,
+    reconcile_repeat_duration_for_row,
+)
 
 #: Trailing '(unit)' / '[col_id]' groups stripped from a default group name.
 _LABEL_SUFFIX = re.compile(r"(\s*(\([^)]*\)|\[[^\]]*\]))+\s*$")
@@ -491,12 +495,16 @@ def apply_pattern_to_steps(manager, paths, field, values):
 
 
 def step_copy_values(manager, row):
-    """Every column value of ``row`` — the ``add_step`` seed for a copy."""
-    return {
+    """Every column value of ``row``, and which knob controls its route
+    loops — the ``add_step`` seed for a copy."""
+    values = {
         column.model.col_id: getattr(row, column.model.col_id)
         for column in manager.columns
         if hasattr(row, column.model.col_id)
     }
+    values["repeat_duration_controls"] = row.repeat_duration_controls
+
+    return values
 
 
 def insert_pattern_steps(manager, anchor_path, field, values, group_name=""):
@@ -536,12 +544,28 @@ def insert_pattern_steps(manager, anchor_path, field, values, group_name=""):
         if isinstance(value, list):
             value = list(value)
 
+        step_values = {**seed, field.col_id: value}
+
+        # Filling either knob hands it the control, as editing its cell does.
+        if field.col_id == "route_repetitions":
+            step_values["repeat_duration_controls"] = False
+
+        elif field.col_id == "repeat_duration":
+            step_values["repeat_duration_controls"] = value > 0
+
         new_path = manager.add_step(
             parent_path=parent_path,
             index=first_index + offset,
-            values={**seed, field.col_id: value},
+            values=step_values,
         )
         _run_row_loaded_hooks(manager, manager.get_row(new_path))
+
+        # add_step fires no cell_changed, which is what brings the values
+        # derived from the filled one up to date after a cell edit.
+        clamp_trail_overlay_for_row(manager, new_path, field.col_id)
+        reconcile_repeat_duration_for_row(
+            manager, new_path, field.col_id, is_protocol_active=False
+        )
         new_paths.append(new_path)
 
     return new_paths

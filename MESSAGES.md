@@ -410,7 +410,7 @@ Each published payload has a matching `self_test_*_publisher` in the classic con
 
 ### Protocol tree run logging: report data collection + external contributions
 
-Everything a protocol run's HTML report contains flows through one dramatiq listener into a per-run collector. A single active-logger registry gates all of it: `ProtocolLoggingController.start_logging` registers the controller (`listener.set_active_logger`), `stop_logging` clears it, and any message arriving outside a run is dropped silently.
+Everything a protocol run's HTML report contains flows through one dramatiq listener into a per-run collector. A single active-logger registry gates all of it: `ProtocolLoggingController.start_logging` registers the controller (`listener.set_active_logger`), the end of the settling delay after `stop_logging` (or the next run's start) clears it, and any message arriving outside a run is dropped silently.
 
 **Listener + routing**
 - Actor `protocol_tree_logging_listener` at `pluggable_protocol_tree/services/logging/listener.py` — `route_to_active_logger()` branches on topic and forwards to the active `ProtocolLoggingController` (`services/logging/controller.py`); subscriptions declared in `ACTOR_TOPIC_DICT[LOGGING_LISTENER_NAME]` in `pluggable_protocol_tree/consts.py`.
@@ -430,7 +430,7 @@ Everything a protocol run's HTML report contains flows through one dramatiq list
 - Payloads are flat scalar-valued JSON objects. Publish through `protocol_logging_metadata_contribution_publisher` / `protocol_logging_data_contribution_publisher` in `pluggable_protocol_tree/consts.py` (RootModel contracts in `pluggable_protocol_tree/models/report_contributions.py` — validated publishers that serialize to the bare object). Subscribers stay lenient: malformed / non-object payloads are ignored, matching the other listener handlers.
 - Metadata → `controller.on_metadata_contribution` merges the object into the report's Metadata table (`LoggingIngestion.log_metadata`).
 - Data → `controller.on_data_contribution` appends the object as a data row (`LoggingIngestion.log_contributed_data`); `step_idx`/`step_id` are stamped from the currently running step unless the payload carries its own. Numeric columns automatically get a Data Summary row and a per-step Data Trends chart in the report, and every column lands in the persisted `data_<t>.json`/`.csv`.
-- Timing: contributions are accepted from `start_logging` until the post-`stop_logging` settling flush, so messages published shortly after the run ends still make the report.
+- Timing: contributions are accepted from `start_logging` until the post-`stop_logging` settling flush, or until the next run starts. Metadata published shortly after the run ends still makes the report. Late data rows, and late capacitance rows, are saved in the data files with `step_idx` 0 but left out of the report, unless the payload names its own `step_idx`.
 - Demo: `examples/demos/protocol_report_contribution_demo.py` runs the whole pipeline headlessly over redis and prints the generated report path.
 
 
@@ -1038,7 +1038,7 @@ caller (GUI thread; device events arrive through a Qt dialog signal or GUI.invok
 | ERROR: No Power (custom dialog, `record_dialog`) | `dropbot_status_and_controls` | `dropbot_status#dlg-nopower` | `dropbot_monitor_mixin_service` "DropBot has no power." |
 | Portable chip lock failed / pads may be pressed, firmware outdated | `portable_dropbot_status_and_controls` | — | motors service "… --> FAILED" (chip lock) |
 | `<Operation> Error` (`attempt_func_execution_with_error_dialog`) | widget's package | — | "<Operation> failed: …" |
-| Run Summary Failed | `pluggable_protocol_tree` | — | "protocol logging flush failed" (when the dialog shows) |
+| Run Summary Failed / Run Data Not Saved | `pluggable_protocol_tree` | — | "protocol logging flush failed" (when the dialog shows) |
 
 ### pluggable_protocol_tree → notifications drawer: run reports
 
