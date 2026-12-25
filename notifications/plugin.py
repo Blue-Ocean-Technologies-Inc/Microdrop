@@ -44,6 +44,7 @@ from traits.observation.api import trait
 # Microdrop package imports.
 from message_router.consts import ACTOR_TOPIC_ROUTES
 from microdrop_status_bar.consts import STATUS_BAR_ICONS
+from user_help_plugin.consts import TUTORIAL_ORDER_MANAGEMENT, TUTORIALS, TutorialEntry
 
 # Microdrop utils imports.
 from microdrop_utils.gui_pacing import invoke_paced
@@ -55,6 +56,7 @@ from .consts import (
     NOTIFICATION_SECTIONS,
     NOTIFICATIONS_CATEGORIES,
     NOTIFICATIONS_PLUGIN_ID,
+    NOTIFICATIONS_TUTORIAL_HTML_PATH,
     NotificationCategorySpec,
     NotificationSection,
     PKG_name,
@@ -105,6 +107,9 @@ class NotificationsPlugin(Plugin):
     #: The bell while the plugin runs.
     status_bar_icons = List(contributes_to=STATUS_BAR_ICONS)
 
+    #: This plugin's page in Help > Tutorials.
+    tutorials = List(contributes_to=TUTORIALS)
+
     #: The model, the drawer's requests and open/close; live from start().
     controller = Instance(NotificationsController)
 
@@ -143,6 +148,15 @@ class NotificationsPlugin(Plugin):
 
     #: Whether the first main window's first paint is awaited, or was.
     _awaits_first_paint = Bool(False)
+
+    def _tutorials_default(self):
+        return [
+            TutorialEntry(
+                title="Notifications, News & Updates Tutorial",
+                path=NOTIFICATIONS_TUTORIAL_HTML_PATH,
+                order=TUTORIAL_ORDER_MANAGEMENT + 40,
+            )
+        ]
 
     def start(self):
         """Start collecting notifications and put the bell in the status
