@@ -177,6 +177,7 @@ def test_a_plugin_loaded_at_runtime_adds_its_tutorials(help_plugin):
     # Contributions that set no order follow every built-in section.
     assert _tutorial_titles(menu) == [
         GETTING_STARTED_TUTORIAL_TITLE,
+        HOW_MICRODROP_WORKS_TUTORIAL_TITLE,
         HELP_LOGS_STORAGE_TUTORIAL_TITLE,
         "Heater & Magnet Tutorial",
         "Zebra Tutorial",
