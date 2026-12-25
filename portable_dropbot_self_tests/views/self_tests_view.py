@@ -155,7 +155,8 @@ def build_portable_self_tests_view(
             "Load the capacitor test board, tick the tests and run. Preparation\n"
             "(the pre-flight check): the tray goes in or out as you choose there\n"
             "(always IN for the motor test and Run all) and the pogo pads press.\n"
-            "Run: only the pads move, per test, with the HV off before every move.\n"
+            "Run: the pads move per test, with the HV off before every move. With\n"
+            "motor moves ticked, the motor test moves every mechanism.\n"
             "Cleanup: the pads go back to where they were and the HV is left off."
         ),
         abort_tooltip="Abort between steps: HV off, pads back to where they were",
