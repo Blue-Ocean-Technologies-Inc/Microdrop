@@ -13,11 +13,15 @@ capture_pane_message_handler.py) plus the Fluorescence Capture pane's
 capture progress and outcome, the camera's exposure readback, and the
 manual frame grab's saved file."""
 
+# Standard library imports.
+import json
+from pathlib import Path, PurePosixPath
+
 # Enthought library imports.
 from traits.api import Instance
 
 # Microdrop package imports.
-from device_viewer.consts import CameraControlsApplied, MediaCaptureMessageModel
+from device_viewer.consts import CameraControlsApplied
 from portable_dropbot_controller.consts import (
     FluorescenceCaptureDone,
     FluorescenceCaptureProgress,
@@ -86,17 +90,20 @@ class PortableDropbotFluorescenceCaptureMessageHandler(CapturePaneMessageHandler
     def _on_media_captured_triggered(self, body):
         """The saved file of the manual frame grab in flight; every other
         capture's file is not ours."""
+        # Read raw: MediaCaptureMessageModel wants the file to exist here,
+        # and the joined portable's does not.
+        captured = json.loads(str(body))
+
+        if not self.model.finish_manual_capture(captured.get("request_id", "")):
+            return
+
         if is_joined_remote():
-            logger.debug("Joined remote: the portable handles its media captures")
+            name = PurePosixPath(captured["path"]).name
+            self.model.progress = f"manual frame saved on the portable: {name}"
+
             return
 
-        captured = MediaCaptureMessageModel.model_validate_json(str(body))
-        request_id = self.model.manual_capture_request_id
-
-        if not request_id or captured.request_id != request_id:
-            return
-
-        self.model.manual_capture_request_id = ""
-        self.model.results_directory = str(captured.path.parent)
-        self.model.add_manual_frame(captured.path)
-        self.model.progress = f"manual frame saved: {captured.path.name}"
+        path = Path(captured["path"])
+        self.model.results_directory = str(path.parent)
+        self.model.add_manual_frame(path)
+        self.model.progress = f"manual frame saved: {path.name}"
