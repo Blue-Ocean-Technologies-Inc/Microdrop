@@ -33,11 +33,12 @@ from pluggable_protocol_tree.models.column import (
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 
 # Local imports.
-from ..consts import PREFLIGHT_VOLTAGE_LIMITS_CHECK
+from ..consts import PREFLIGHT_VOLTAGE_LIMITS_CHECK, PREFLIGHT_VOLTAGE_MANUAL_CHECK
 from ..services.preflight_checks import (
     chip_check,
     device_range_check,
     dropbot_connection_check,
+    manual_setpoint_checks,
 )
 from .device_range_model import DeviceRangeIntColumnModel, remember_last_setpoint
 from .device_range_spinbox_view import DeviceRangeIntSpinBoxColumnView
@@ -105,7 +106,8 @@ class VoltageHandler(BaseColumnHandler):
 
     def preflight_checks(self, context):
         """The DropBot's connection and chip, and every run step's voltage against
-        the device range its cells are bounded by."""
+        the device range its cells are bounded by; a warning if the device
+        takes its voltage on the board."""
         return [
             dropbot_connection_check(context),
             chip_check(context),
@@ -117,6 +119,7 @@ class VoltageHandler(BaseColumnHandler):
                 self.model.device_range(),
                 "V",
             ),
+            *manual_setpoint_checks(context, PREFLIGHT_VOLTAGE_MANUAL_CHECK, "Voltage"),
         ]
 
 

@@ -38,6 +38,9 @@ from dropbot_controller.consts import (
 )
 from dropbot_controller.consts import PROTOCOL_SET_VOLTAGE as PROTOCOL_SET_VOLTAGE
 from dropbot_controller.consts import (
+    PROTOCOL_SETPOINTS_MANUAL_KEY as PROTOCOL_SETPOINTS_MANUAL_KEY,
+)
+from dropbot_controller.consts import (
     PROTOCOL_VOLTAGE_RANGE_KEY as PROTOCOL_VOLTAGE_RANGE_KEY,
 )
 from dropbot_controller.consts import VOLTAGE_APPLIED as VOLTAGE_APPLIED
