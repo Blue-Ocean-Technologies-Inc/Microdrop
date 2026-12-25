@@ -92,10 +92,22 @@ class PortableSelfTestProvider(HasTraits):
                 name=name,
                 title=self_test.test_title(name),
                 informational=name in INFO_TESTS,
-                pads=PADS_LABELS[self_test.TEST_PADS.get(name, self_test.PADS_ANY)],
+                pads=self.pads_label(name),
             )
             for name in self_test.ALL_TESTS + self_test.HEALTH_TESTS
         ]
+
+    def pads_label(self, name, moves=False):
+        """Where a run puts the pads for test ``name``; ``moves`` is the motor
+        test's switch, with which it wants them up."""
+        from dropbot_portable import self_test
+
+        need = self_test.TEST_PADS.get(name, self_test.PADS_ANY)
+
+        if moves:
+            need = self_test.TEST_PADS_MOVES.get(name, need)
+
+        return PADS_LABELS[need]
 
     def history_device_id(self, results):
         board = results.get("system_info", {}).get("signal board")

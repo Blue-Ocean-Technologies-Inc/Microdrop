@@ -37,6 +37,9 @@ class PreflightModel(BasePreflightModel):
     #: The pending run needs the tray IN (Run all, or a tray-in test).
     tray_required = Bool(False)
 
+    #: The pending run's motor test moves every axis (its moves switch).
+    motors_move = Bool(False)
+
     #: The operator's tray position for runs that allow either (True =
     #: in); kept across runs, as the vendor keeps it for the session.
     chosen_tray_in = Bool(True)
@@ -88,10 +91,16 @@ class PreflightModel(BasePreflightModel):
 
         self.chip_absent_acknowledged = False
         self.tray_required = tray_in_required([row.name for row in rows], run_all)
+
+        moves_text = (
+            "the pads move, and lift before the motor test moves every axis"
+            if self.motors_move
+            else "only the pads move"
+        )
         self.tests_text += (
             " Preparation: the tray goes to the chosen position and the pogo "
             "pads press (by hand, with the buttons below). Run: the tests "
-            "switch HV and electrodes and only the pads move. Cleanup: the "
+            f"switch HV and electrodes and {moves_text}. Cleanup: the "
             "pads go back to where they were and the HV is left off."
         )
 

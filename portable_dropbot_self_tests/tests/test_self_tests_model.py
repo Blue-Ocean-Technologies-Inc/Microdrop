@@ -375,6 +375,27 @@ def test_motor_moves_only_with_the_motor_test_and_its_switch(model):
     assert not parameters.motor_moves([HEATERS_TEST])
 
 
+def test_the_motor_test_row_shows_the_pads_up_with_moves_on(model):
+    row = model._row(MOTORS_TEST)
+    assert row.pads == "either"
+
+    model.parameters.motors_moves = True
+    assert row.pads == "up"
+
+    model.parameters.motors_moves = False
+    assert row.pads == "either"
+
+
+def test_the_preflight_says_when_the_motor_test_moves_the_axes(model):
+    model.parameters.motors_moves = True
+
+    model.request_preflight([MOTORS_TEST])
+    assert "lift before the motor test" in model.preflight.tests_text
+
+    model.request_preflight([HEATERS_TEST])
+    assert "only the pads move" in model.preflight.tests_text
+
+
 def test_a_missing_heater_reading_stays_none_in_the_report(model):
     from dropbot_portable import self_test
 
