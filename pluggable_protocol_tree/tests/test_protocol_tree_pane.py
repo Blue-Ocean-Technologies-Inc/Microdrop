@@ -694,6 +694,33 @@ def test_flush_without_report_skips_progress_dialog(qapp, monkeypatch):
     assert shown == []  # dialog must NOT appear on fast path
 
 
+@pytest.mark.parametrize("generate_report", [True, False])
+def test_flush_scheduling_failure_reaches_the_caller(
+    qapp, monkeypatch, generate_report
+):
+    """stop_logging writes the run at once only if it sees the failure."""
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import pluggable_protocol_tree.views.protocol_tree_pane as ptp
+    from pluggable_protocol_tree.builtins.name_column import make_name_column
+
+    pane = ptp.ProtocolTreePane([make_name_column()])
+    progress = MagicMock()
+    timer = MagicMock()
+    timer.singleShot.side_effect = RuntimeError("no timer")
+    monkeypatch.setattr(ptp, "QProgressDialog", lambda *a: progress)
+    monkeypatch.setattr(ptp, "QTimer", timer)
+    run = SimpleNamespace(
+        settling_time_s=0.0, generate_report=generate_report, flush=lambda: None
+    )
+
+    with pytest.raises(RuntimeError, match="no timer"):
+        pane._schedule_flush_with_progress(run)
+
+    assert progress.close.called == generate_report
+
+
 def test_on_report_failed_says_whether_the_data_was_saved(qapp, monkeypatch):
     import pluggable_protocol_tree.views.protocol_tree_pane as ptp
     from pluggable_protocol_tree.builtins.name_column import make_name_column
