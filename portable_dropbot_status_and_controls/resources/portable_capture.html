@@ -871,8 +871,8 @@ a.link-missing { color: var(--muted); text-decoration: none; cursor: default; }
 </article>
 <article class="term" id="pmt-move-to">
   <h3>Move to and Home PMT <span class="where">Live stream &amp; acquire</span></h3>
-  <p><span class="ui">Move to</span> starts at Park. Pick a spot to move there immediately, even during a live stream. Do not use these two while
-    <span class="ui">Acquire</span> is running: the file would mix readings from different places. <span class="ui">Home PMT</span> homes the motor (runs it to its
+  <p><span class="ui">Move to</span> starts at Park. Pick a spot to move there immediately, even during a live stream. Both are grey while
+    <span class="ui">Acquire</span> is running. <span class="ui">Home PMT</span> homes the motor (runs it to its
     reference point, so that it knows where it is) and sets the picker to Park. The picker changes before the motor has arrived. If a move fails, the message appears in the alarms of the Portable Dropbot status pane.</p>
 </article>
 <article class="term" id="pmt-live">
@@ -897,8 +897,8 @@ a.link-missing { color: var(--muted); text-decoration: none; cursor: default; }
 </article>
 <article class="term" id="pmt-buffered-acquire">
   <h3>Buffered acquire and Acquire <span class="where">Live stream &amp; acquire</span></h3>
-  <p>Records about 10 seconds at 1 kHz (1,000 samples per second) at the current position and gain. Move the PMT to your spot first, and do not move it until Acquire has
-    finished.
+  <p>Records about 10 seconds at 1 kHz (1,000 samples per second) at the current position and gain. Move the PMT to your spot first, and do not move it with
+    the motor controls until Acquire has finished: the file would mix readings from different places.
     It ignores <span class="ui">Avg</span> and <span class="ui">OSR</span>. Use it when you need every sample,
     for instance to look for fast flicker. Stop the live stream first. The LED is off meanwhile.
     <span class="ui">Acquire</span> shows <span class="ui">acquiring (~20 s)...</span> while the
