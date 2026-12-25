@@ -52,6 +52,25 @@ ol.legend li { margin: 2px 0; }
 .dlg[hidden] { display: none; }
 .dlg .dlg-title { font-weight: 700; margin-bottom: 4px; }
 .dlg .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.mock .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin: 0 0 8px; align-items: center; }
+.mock .tab { padding: 4px 10px; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; border-bottom: 2px solid transparent; }
+.mock .tab.sel { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.mock .fake { display: inline-block; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-2); padding: 2px 10px; }
+.mock .fake.off, .mock button:disabled { opacity: .5; cursor: default; }
+.mock svg.ic { width: 18px; height: 18px; fill: currentColor; vertical-align: middle; }
+.mock .g-ok, .g-ok svg.ic { color: var(--ok); }
+.mock .g-info, .g-info svg.ic { color: var(--blue); }
+.mock .g-warn, .g-warn svg.ic { color: var(--orange); }
+.mock .g-bad, .g-bad svg.ic { color: var(--down); }
+.mock .g-mute, .g-mute svg.ic { color: var(--muted); }
+.mock tr.locked td { color: var(--muted); }
+.mock tr.locked td.lockcell { color: var(--ink); }
+.num { display: inline-block; min-width: 1.5em; line-height: 1.5em; border-radius: 1em; background: var(--accent); color: var(--surface); font-size: .74rem; font-weight: 700; text-align: center; }
+.card-mock { border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 6px; background: var(--surface); padding: 6px 10px; margin: 6px 0; font-size: .86rem; }
+.card-mock.good { border-left-color: var(--ok); }
+.card-mock.warn { border-left-color: var(--orange); }
+.card-mock.bad { border-left-color: var(--down); }
+.card-mock strong { display: block; }
 .log { font-size: .86rem; color: var(--muted); min-height: 1.4em; margin: 6px 0 0; }
 </style>
 
@@ -60,8 +79,8 @@ ol.legend li { margin: 2px 0; }
   <p>Plugins add hardware and features to MicroDrop: the heater, the magnet (Z-Stage), fluorescence imaging and more.
   <strong>Tools ▸ Manage Plugins…</strong> is where you switch them on and off, install new ones, pick a version, update
   them and remove them.</p>
-  <p>Most changes take effect straight away, without closing MicroDrop. When one cannot, MicroDrop says why and offers
-  to restart. Start with the short walkthrough; the rest is a reference for every button, window and message.</p>
+  <p>Changes run in the background while you keep working, and a notification card tells you how each one ended. Most
+  take effect without closing MicroDrop; when one cannot, the card says why and asks for a relaunch. Start with the short walkthrough; the rest is a reference for every button, window and message.</p>
 </header>
 
 <!-- ============================================================ -->
@@ -77,29 +96,42 @@ ol.legend li { margin: 2px 0; }
   themselves. One package can hold several groups. Here you read a plugin's documentation, change its version,
   upgrade it or remove it.</li>
 </ul>
-<p>New plugins come from the <a href="#term-channel">plugin channel</a>, an online list of MicroDrop plugins.
-<span class="ui">Install Plugin…</span> opens it in a second window, <strong>Browse Plugins</strong>. A third window,
-<strong>Plugin Updates</strong>, appears by itself at start-up when an update is waiting.</p>
+<p>New plugins come from a <a href="#channels">plugin channel</a>, an online shelf of plugins.
+<span class="ui">Browse Plugins…</span>, at the bottom of Manage Plugins, opens the channels in a second window,
+<strong>Browse Plugins</strong>. A third window, <strong>Plugin Updates</strong>, can appear by itself at start-up.</p>
 
 <figure class="still">
-<div class="still-wrap"><img data-media src="plugin_management_media/manage-plugins.webp" width="760" height="461" alt="Real screenshot of the Manage Plugins window on its Installed Packages tab: a refresh button at the top left, the Available Groups and Installed Packages tabs, two installed packages (magnet-microdrop-plugin 1.2.0 and scipy_analysis 0.2.0) each with a documentation icon, a version drop-down, a grey upgrade arrow and a delete icon, a chevron at the right edge, and the Apply, Install Plugin and Close buttons"><svg viewBox="0 0 760 461" aria-hidden="true"><circle cx="92" cy="52" r="10" class="ann-n"/><text x="92" y="56" class="ann-nt">1</text><circle cx="168" cy="78" r="10" class="ann-n"/><text x="168" y="82" class="ann-nt">2</text><circle cx="206" cy="108" r="10" class="ann-n"/><text x="206" y="112" class="ann-nt">3</text><circle cx="256" cy="106" r="10" class="ann-n"/><text x="256" y="110" class="ann-nt">4</text><circle cx="336" cy="106" r="10" class="ann-n"/><text x="336" y="110" class="ann-nt">5</text><circle cx="410" cy="106" r="10" class="ann-n"/><text x="410" y="110" class="ann-nt">6</text><circle cx="464" cy="106" r="10" class="ann-n"/><text x="464" y="110" class="ann-nt">7</text><circle cx="735" cy="236" r="10" class="ann-n"/><text x="735" y="240" class="ann-nt">8</text><circle cx="428" cy="443" r="10" class="ann-n"/><text x="428" y="447" class="ann-nt">9</text></svg></div>
-<figcaption><strong>Real screenshot.</strong> Manage Plugins, <span class="ui">Installed Packages</span> tab:
+<div class="mock" role="group" aria-label="Drawing of the Manage Plugins window on its Installed Packages tab">
+  <div class="mock-title">Manage Plugins</div>
+  <div class="tabs"><span class="num">1</span><span class="tab">Available Groups</span><span class="tab sel">Installed Packages</span></div>
+  <p class="hint"><span class="num">2</span> <i data-glyph="ICON_REFRESH" data-inline></i></p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Package</th><th>Source <span class="num">3</span></th><th>Version <span class="num">4</span></th><th>Docs <span class="num">5</span></th><th>Status <span class="num">6</span></th><th>Remove <span class="num">7</span></th></tr></thead>
+    <tbody>
+      <tr><td>heater-microdrop-plugin</td><td>MicroDrop</td><td>1.12.0 ▾</td><td class="g-info"><i data-glyph="ICON_DESCRIPTION" data-inline></i></td><td class="g-ok"><i data-glyph="upgrade" data-inline></i></td><td><i data-glyph="ICON_DELETE" data-inline></i></td></tr>
+      <tr><td>magnet-microdrop-plugin</td><td>MicroDrop</td><td>1.2.0 ▾</td><td class="g-info"><i data-glyph="ICON_DESCRIPTION" data-inline></i></td><td class="g-mute"><i data-glyph="ICON_CHECK" data-inline></i></td><td><i data-glyph="ICON_DELETE" data-inline></i></td></tr>
+      <tr class="locked"><td>lab-pump-plugin</td><td>lab-private</td><td>0.3.0</td><td class="g-mute"><i data-glyph="ICON_DESCRIPTION" data-inline></i></td><td class="lockcell"><i data-glyph="ICON_LOCK" data-inline></i></td><td><i data-glyph="ICON_DELETE" data-inline></i></td></tr>
+    </tbody>
+  </table></div>
+  <div class="btns"><span class="num">8</span><i data-glyph="chevron_left" data-inline></i><span class="num">9</span><span class="fake">Browse Plugins…</span><span class="fake">Close</span></div>
+</div>
+<figcaption><strong>Drawing</strong> of Manage Plugins, <span class="ui">Installed Packages</span> tab. The package
+<em>lab-pump-plugin</em> and the version numbers are made up.
 <ol class="legend">
-  <li><i data-glyph="ICON_REFRESH" data-inline></i> Refresh the version lists from the plugin channel.</li>
-  <li>The two tabs.</li>
-  <li>The package name.</li>
-  <li><i data-glyph="ICON_DESCRIPTION" data-inline></i> Documentation: blue opens it in your browser; grey means the
-  package has no link yet.</li>
+  <li>The two tabs. <span class="ui">Apply</span> is on the other one, <span class="ui">Available Groups</span>.</li>
+  <li><span class="ui">Refresh plugins</span>: read the channels again.</li>
+  <li>Source: the channel the package came from.</li>
   <li>The installed version. Pick another one here to install it.</li>
-  <li><i data-glyph="upgrade" data-inline></i> Upgrade: green when a newer version exists, grey (as here) when up to
-  date.</li>
-  <li><i data-glyph="ICON_DELETE" data-inline></i> Uninstall.</li>
-  <li>Show or hide the details pane.</li>
-  <li><span class="ui">Apply</span>, <span class="ui">Install Plugin…</span>, <span class="ui">Close</span>.</li>
+  <li>Docs: blue opens the plugin's documentation in your browser; grey means the package has no link yet.</li>
+  <li>Status: a green arrow means an update, a grey tick means up to date, a lock means it needs a sign-in. All its
+  states are <a href="#tb-status">listed below</a>.</li>
+  <li>Remove: uninstall the package.</li>
+  <li>Show or hide the details pane. In the window, this button is at the right of the table.</li>
+  <li><span class="ui">Browse Plugins…</span> to find new plugins, and <span class="ui">Close</span>.</li>
 </ol></figcaption>
 </figure>
-<p>While Manage Plugins (or Browse Plugins) is open, the main window waits. <kbd>Esc</kbd> only clears the selected
-row; use <span class="ui">Close</span> to leave.</p>
+<p>While Manage Plugins (or Browse Plugins) is open, the main window waits. You can close both while a change is still
+running: it carries on. <kbd>Esc</kbd> only clears the selected row; use <span class="ui">Close</span> to leave.</p>
 </section>
 
 <!-- ============================================================ -->
@@ -112,49 +144,189 @@ connection; switching groups on and off does not.</p>
     <div class="step-text"><h4><span class="step-n">1</span>Open Manage Plugins</h4>
     <p>Choose <span class="ui">Tools ▸ Manage Plugins…</span>. The window opens on <span class="ui">Available
     Groups</span>: one row per plugin group, with a tick box under <span class="ui">Enabled</span> and its name under
-    <span class="ui">Plugin group</span>. A ticked box means the group is loaded now.</p></div>
+    <span class="ui">Plugin group</span>. A ticked box means the group is <em>switched on</em>. It does not promise that
+    the group works: see <a href="#loading">Is my plugin running?</a> A crossed-out box with a lock beside it needs a
+    <a href="#locks">sign-in</a> first.</p></div>
   </li>
   <li class="step">
     <div class="step-text"><h4><span class="step-n">2</span>Switch a group on or off</h4>
-    <p>Tick a group (or untick it) and click <span class="ui">Apply</span>. Its panes, menu items, protocol columns and
+    <p>Tick a group (or untick it) and click <span class="ui">Apply</span>, below the table. Its panes, menu items, protocol columns and
     status-bar icons appear (or disappear) at once; MicroDrop does not restart. Your choice is remembered at the next
     start. Clicking <span class="ui">Close</span> without <span class="ui">Apply</span> changes nothing. Try it in
     <a href="#groups-demo">the demo below</a>.</p></div>
   </li>
   <li class="step">
     <div class="step-text"><h4><span class="step-n">3</span>Install a new plugin</h4>
-    <p>Click <span class="ui">Install Plugin…</span>. <strong>Browse Plugins</strong> opens and fetches the list from
-    the plugin channel (<em>Fetching available plugins…</em>). It shows only plugins you do not have yet. Click one: the
-    right side shows its details, including what it depends on. The version cell defaults to the newest; click it to
-    choose an older one. Click <span class="ui">Install</span>, read the <span class="ui">Install Plugin?</span>
-    question and answer <span class="ui">Yes</span>. When it is done, <span class="ui">Plugin ready</span> says
-    <em>Installed and enabled …</em>: its groups are already on.</p></div>
+    <p>Click <span class="ui">Browse Plugins…</span>. <strong>Browse Plugins</strong> opens with one tab per
+    <a href="#channels">channel</a>, <span class="ui">MicroDrop</span> first, and reads the list (<em>Loading
+    plugins…</em>). Every plugin of the channel is listed. Under <span class="ui">Status</span>, a green tick means you
+    have it, and a blue arrow means you have it and a newer version exists. Type in <span class="ui">Search
+    plugins…</span> to shorten the list.</p>
+    <p>Click a plugin: the right side shows its details. The version cell shows the newest; click it to choose an older
+    one. The button at the bottom names what you will get, for example <span class="ui">Install 2.1.0</span>. It stays
+    grey for a plugin you already have: update that one from <span class="ui">Installed Packages</span>. Click it, read
+    the <span class="ui">Install Plugin?</span> question and answer <span class="ui">Yes</span>.</p>
+    <p>The install runs in the background. Its <a href="#cards">notification card</a> changes from <em>Installing …</em>
+    to <em>… installed</em>, with <em>Enabled and ready to use.</em>: its groups are already on.</p></div>
   </li>
   <li class="step">
     <div class="step-text"><h4><span class="step-n">4</span>Choose a version, or upgrade</h4>
-    <p>In <span class="ui">Installed Packages</span>, click a package's version and pick another one: MicroDrop asks
-    <span class="ui">Install version?</span> and swaps it in. The version you pick stays until you change it. When the
-    <i data-glyph="upgrade" data-inline></i> arrow is green, a newer version exists; click it and answer
-    <span class="ui">Upgrade plugin?</span>. If the version list looks out of date, click
+    <p>In <span class="ui">Installed Packages</span>, click a package's <span class="ui">Version</span> and pick another one: MicroDrop asks
+    <span class="ui">Install version?</span> and swaps it in. The version you pick stays until you change it. When
+    <span class="ui">Status</span> shows a green arrow <i data-glyph="upgrade" data-inline></i>, a newer version exists;
+    click it and answer <span class="ui">Upgrade plugin?</span>. If the version list looks out of date, click
     <i data-glyph="ICON_REFRESH" data-inline></i> first.</p></div>
   </li>
   <li class="step">
     <div class="step-text"><h4><span class="step-n">5</span>Uninstall</h4>
     <p>Click <i data-glyph="ICON_DELETE" data-inline></i> on the package's row and answer <span class="ui">Uninstall
-    Plugin?</span>. MicroDrop switches the plugin's groups off, removes the package and forgets its on/off choices.
+    Plugin?</span>. MicroDrop switches the plugin's groups off, removes the package and forgets its on/off choices. The
+    card then says <em>Removed and unloaded.</em>
     If you only want it out of the way, untick its groups instead: that is quicker to undo.</p></div>
   </li>
   <li class="step">
     <div class="step-text"><h4><span class="step-n">6</span>Answer the Plugin Updates window</h4>
-    <p>Each time MicroDrop starts, it checks the channel in the background. If an installed plugin has a newer version,
-    or new plugins have appeared since the last check, a <strong>Plugin Updates</strong> window lists them.
-    <span class="ui">Update All</span> updates every listed plugin; <span class="ui">Later</span> closes the window and
-    changes nothing. Without a connection the check stays silent.</p></div>
+    <p>Each time MicroDrop starts, it checks the channels in the background. A <strong>Plugin Updates</strong> window
+    appears only if there is something to tell: a newer version, a new plugin, or a channel it could not check.
+    <span class="ui">Update 1 plugin</span> (or <span class="ui">Update 3 plugins</span>, and so on) updates every
+    listed plugin; <span class="ui">Later</span> closes the window and changes nothing. With no internet, nothing
+    appears.</p></div>
   </li>
 </ol>
-<div class="callout"><p>After an install, a version change, an upgrade or an uninstall, MicroDrop either says
-<span class="ui">Plugin ready</span> (done, nothing else to do) or asks <span class="ui">Relaunch required</span>, with
-the reason. See <a href="#live-or-relaunch">Live or relaunch</a>.</p></div>
+<div class="callout"><p>After an install, a version change, an upgrade or an uninstall, <strong>look at the card</strong>
+in the notifications panel (click the bell in the status bar). It says whether the change is live or needs a relaunch.
+Wait for it before you quit MicroDrop. See <a href="#live-or-relaunch">Live or relaunch</a>.</p></div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="channels">
+<h2>Channels and sign-in</h2>
+<p class="intro">A channel is an online shelf of plugins. MicroDrop's own shelf is open to everyone. A lab or company can
+have a private one, which asks you to sign in.</p>
+
+<figure class="still">
+<div class="mock" role="group" aria-label="Drawing of the Browse Plugins window with two channel tabs">
+  <div class="mock-title">Browse Plugins</div>
+  <div class="tabs"><span class="tab sel g-mute"><i data-glyph="ICON_PUBLIC" data-inline></i>MicroDrop</span><span class="tab"><span class="g-warn"><i data-glyph="ICON_LOCK" data-inline></i></span>lab-private</span><span style="margin-left:auto"><span class="num">1</span> <i data-glyph="ICON_ADD" data-inline></i></span></div>
+  <p class="hint">https://prefix.dev/microdrop-plugins <span class="num">2</span> <i data-glyph="ICON_COPY" data-inline></i> <i data-glyph="ICON_REFRESH" data-inline></i></p>
+  <p class="hint"><span class="num">3</span> <i data-glyph="ICON_SEARCH" data-inline></i> <span class="fake">Search plugins…</span> 3 packages</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Package</th><th>Version</th><th>Status <span class="num">4</span></th></tr></thead>
+    <tbody>
+      <tr><td>fluorescence-microdrop-plugin</td><td>2.1.0 ▾</td><td></td></tr>
+      <tr><td>heater-microdrop-plugin</td><td>1.13.0 ▾</td><td class="g-info"><i data-glyph="upgrade" data-inline></i></td></tr>
+      <tr><td>magnet-microdrop-plugin</td><td>1.2.0 ▾</td><td class="g-ok"><i data-glyph="ICON_CHECK" data-inline></i></td></tr>
+    </tbody>
+  </table></div>
+  <div class="btns"><span class="num">5</span><span class="fake">Install 2.1.0</span><span class="fake">Close</span></div>
+</div>
+<figcaption><strong>Drawing</strong> of Browse Plugins; the version numbers are made up. The details of the selected
+plugin fill the right half of the real window.
+<ol class="legend">
+  <li><span class="ui">Add channel</span>, at the right of the tabs.</li>
+  <li>The channel's address, with <span class="ui">Copy channel URL</span> and <span class="ui">Refresh
+  plugins</span>. A channel you added also has <i data-glyph="ICON_MORE_VERT" data-inline></i>
+  <span class="ui">Channel actions</span>.</li>
+  <li>Search by name.</li>
+  <li>Empty: not installed. Green tick: installed. Blue arrow: installed, and this channel has a newer version.</li>
+  <li>Installs the selected plugin at the version shown.</li>
+</ol></figcaption>
+</figure>
+
+<h3 id="channel-add">Add a channel</h3>
+<ol class="howto">
+  <li>Click <i data-glyph="ICON_ADD" data-inline></i> <span class="ui">Add channel</span>. <strong>Add Plugin
+  Channel</strong> opens.</li>
+  <li>Type the <span class="ui">Channel</span> name, and the <span class="ui">Owner (optional)</span> if you were given
+  one. <em>Leave Owner blank for a public channel.</em> For a full web address, click
+  <i data-glyph="ICON_LINK" data-inline></i> <span class="ui">Enter full channel URL</span>. The paste button accepts
+  either form.</li>
+  <li><em>Channel address recognised</em> means the address is well formed. It does not mean the channel exists. Click
+  <span class="ui">Add</span>.</li>
+  <li>The new tab opens and reads its list. <span class="ui">Channel not found</span> means the address is wrong: remove
+  the channel and add it again.</li>
+</ol>
+<p>Never put a password or token in the address. MicroDrop refuses such an address, because it would be saved as plain
+text.</p>
+
+<h3 id="channel-badges">What the icon on a tab means</h3>
+<table class="small icons-table">
+  <thead><tr><th>Icon</th><th>Tooltip</th><th>What it means</th></tr></thead>
+  <tbody>
+    <tr><td class="icons"><i data-glyph="ICON_PUBLIC"></i></td><td class="lbl">Public channel</td><td>MicroDrop's own channel. No sign-in.</td></tr>
+    <tr><td class="icons"><i data-glyph="ICON_LINK"></i></td><td class="lbl">Added channel · access unknown</td><td>A channel you added. If its plugins are listed, all is well. You also see this for a private channel you signed in to earlier: the green icon lasts only until Browse Plugins closes.</td></tr>
+    <tr><td class="icons g-ok"><i data-glyph="ICON_CHECK_CIRCLE"></i></td><td class="lbl">Signed in</td><td>Green. You signed in just now, and it worked.</td></tr>
+    <tr><td class="icons g-warn"><i data-glyph="ICON_LOCK"></i></td><td class="lbl">Sign in required</td><td>Amber lock. The channel is private and this computer has no valid sign-in.</td></tr>
+    <tr><td class="icons g-bad"><i data-glyph="ICON_LOCK"></i></td><td class="lbl">Sign-in rejected</td><td>Red lock. Your sign-in did not open this channel. Check the token, or that your account has access.</td></tr>
+  </tbody>
+</table>
+
+<h3 id="channel-sign-in">Sign in and out</h3>
+<ul class="uses">
+  <li>The tab of a private channel shows <span class="ui">Sign in to access this channel</span>. For channels on
+  prefix.dev, click <span class="ui">Sign in with browser</span> and finish in your web browser within two minutes.
+  <span class="ui">Cancel</span> stops waiting.</li>
+  <li>If you were given an access token instead, open <span class="ui">Use an access token</span>, paste it and click
+  <span class="ui">Sign in</span>. Channels on other sites accept only a token.</li>
+  <li><strong>One sign-in per site.</strong> It covers every channel on that site (for example prefix.dev) that your
+  account can open, and it replaces the sign-in saved before.</li>
+  <li><strong>Sign out:</strong> <i data-glyph="ICON_MORE_VERT" data-inline></i> ▸ <span class="ui">Sign out of
+  prefix.dev…</span>. This signs out of every channel on that site, and their private plugins lock at once. You cannot
+  update or remove those plugins until you sign in again.</li>
+  <li><strong>Remove a channel:</strong> <i data-glyph="ICON_MORE_VERT" data-inline></i> ▸ <span class="ui">Remove
+  channel…</span>. Plugins installed from it stay installed. While you still have one, the tab comes back the next time
+  you open Browse Plugins.</li>
+</ul>
+
+<h3 id="locks">Locked plugins</h3>
+<p>A plugin from a private channel runs only while MicroDrop can confirm your access. Without it, the plugin's groups are
+locked. In <span class="ui">Available Groups</span>, a locked group has a crossed-out box
+<i data-glyph="ICON_BLOCK" data-inline></i> that you cannot tick, and a lock <i data-glyph="ICON_LOCK" data-inline></i>
+under <span class="ui">Access</span>. Your on/off choice is kept for later. Hover over the lock for the reason, then
+click it:</p>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>The tooltip says</th><th>What a click does</th></tr></thead>
+  <tbody>
+    <tr><td><em>Sign in to … on … to unlock …</em></td><td>Opens Browse Plugins on that channel, ready to sign in.</td></tr>
+    <tr><td><em>Checking access to …</em>, then <em>Click to retry.</em></td><td>Checks again. Normal for a short while after start-up.</td></tr>
+    <tr><td><em>Could not check access to … Click to retry.</em></td><td>Checks again. Look at the network first.</td></tr>
+    <tr><td><em>Requires locked plugin …</em></td><td>Nothing. Unlock the plugin it names.</td></tr>
+    <tr><td><em>Source channel could not be determined.</em></td><td>Nothing. Uninstall the plugin and install it again from its channel.</td></tr>
+  </tbody>
+</table>
+</div>
+<p><strong>Without internet</strong>, a private plugin normally keeps working for 7 days after the last successful check.
+Then it locks until MicroDrop can check again.</p>
+
+<figure data-demo="access" data-title="Channel sign-in and locks">
+<div class="two">
+  <div class="mock">
+    <div class="mock-title">Browse Plugins</div>
+    <div class="tabs"><span class="tab g-mute"><i data-glyph="ICON_PUBLIC" data-inline></i>MicroDrop</span><span class="tab sel"><span data-badge></span>lab-private</span></div>
+    <p class="hint" data-tab-text></p>
+    <div class="btns" style="justify-content:flex-start">
+      <button type="button" data-act="signin">Sign in with browser</button>
+      <button type="button" data-act="wrong">Sign in with a wrong token</button>
+      <button type="button" data-act="signout">Sign out of prefix.dev…</button>
+      <button type="button" data-act="reopen">Close and reopen this window</button>
+    </div>
+    <div class="mock-title" style="margin-top:12px">Manage Plugins · Available Groups</div>
+    <table><thead><tr><th class="c">Enabled</th><th>Plugin group</th><th class="c">Access</th></tr></thead><tbody data-rows></tbody></table>
+  </div>
+  <div class="mock app-now" aria-live="polite">
+    <div class="mock-title">MicroDrop now</div>
+    <p style="margin:0"><label><input type="checkbox" data-running> A protocol is running</label></p>
+    <h5>Lab Pump pane</h5><p style="margin:0" data-pane></p>
+    <h5>Newest notification card</h5><div data-card></div>
+  </div>
+</div>
+<p class="log" data-log aria-live="polite"></p>
+<figcaption><strong>Try it.</strong> Sign in, tick <em>A protocol is running</em>, then sign out: the lock appears at
+once, but the pane stays until the run ends. Notice that the lock never changes your saved on/off choice. The channel and
+the pump plugin are made up. The cards use the app's wording and count plugin <em>groups</em>, so one plugin can count
+as two.</figcaption>
+</figure>
 </section>
 
 <!-- ============================================================ -->
@@ -181,13 +353,14 @@ the reason. See <a href="#live-or-relaunch">Live or relaunch</a>.</p></div>
 </ol></figcaption>
 </figure>
 
-<figure data-demo="groups" id="groups-mock">
+<figure data-demo="groups" id="groups-mock" data-title="Switch groups on and off">
 <div class="two">
   <div class="mock" aria-label="Mock Manage Plugins window, Available Groups tab">
     <div class="mock-title">Manage Plugins · Available Groups</div>
     <p class="hint">Tick a group and Apply to load it now; untick to unload. Choices persist across launches.</p>
     <table><thead><tr><th class="c">Enabled</th><th>Plugin group</th></tr></thead><tbody data-rows></tbody></table>
-    <div class="btns"><button type="button" data-act="apply">Apply</button><button type="button" data-act="close">Close</button></div>
+    <div class="btns"><button type="button" data-act="apply">Apply</button></div>
+    <div class="btns"><button type="button" data-act="close">Close</button></div>
   </div>
   <div class="mock app-now" aria-live="polite">
     <div class="mock-title">MicroDrop now</div>
@@ -223,55 +396,70 @@ placeholders, except the magnet's pane.</figcaption>
 <section data-part id="versions">
 <h2>Versions, pinning and updates</h2>
 <p class="intro">MicroDrop never changes a plugin's version on its own. A version changes only when you install,
-pick a version, click upgrade or click <span class="ui">Update All</span>.</p>
+pick a version, click upgrade, or click the update button in the Plugin Updates window.</p>
 <ul class="uses">
   <li><strong>Install</strong> (Browse Plugins) installs exactly the version shown in the row, the newest unless you
   picked another, and records that exact version.</li>
   <li><strong>Picking a version</strong> in Installed Packages removes the package and installs the one you picked, so
   nothing of the old one is left behind. That version is fixed (pinned) until you change it again.</li>
-  <li><strong>Upgrade</strong> <i data-glyph="upgrade" data-inline></i> and <strong>Update All</strong> install the
-  newest version on the channel, the same remove-and-install way. That also ends a pin.</li>
-  <li>The version lists come from MicroDrop's saved copy of the channel list. It is refreshed whenever the channel is
-  read: when Browse Plugins opens, at start-up, and when you click <i data-glyph="ICON_REFRESH" data-inline></i>.</li>
+  <li><strong>Upgrade</strong> <i data-glyph="upgrade" data-inline></i> and the <strong>Plugin Updates</strong> window
+  install the newest version on the plugin's own channel. That also ends a pin.</li>
+  <li><strong>All of these switch every group of that plugin on</strong>, including one you had switched off. Check
+  <span class="ui">Available Groups</span> afterwards.</li>
+  <li>The version lists come from MicroDrop's saved copy of each channel's list. It is renewed whenever the channel is
+  read: when you open the channel's tab in Browse Plugins, at start-up, and when you click
+  <i data-glyph="ICON_REFRESH" data-inline></i>. Until then, <em>Up to date</em> means "as far as the saved list
+  knows".</li>
   <li>A pinned older version still counts as <em>out of date</em>: the Plugin Updates window lists it at every start.
   Click <span class="ui">Later</span> to keep it.</li>
 </ul>
 
-<figure data-demo="versions">
+<figure data-demo="versions" data-title="Pin, publish, upgrade">
 <div class="mock" aria-label="Mock Installed Packages row">
   <div class="mock-title">Manage Plugins · Installed Packages</div>
-  <table><tbody><tr>
+  <div class="table-wrap"><table><thead><tr><th>Package</th><th>Source</th><th>Version</th><th>Docs</th><th>Status</th><th>Remove</th></tr></thead><tbody><tr>
     <td>magnet-microdrop-plugin</td>
-    <td><button type="button" class="ic-btn info" title="Open documentation" aria-label="Open documentation" data-act="docs"><svg class="ic" aria-hidden="true"><use href="#ic-description"/></svg></button></td>
+    <td>MicroDrop</td>
     <td><select data-version aria-label="Version"></select></td>
+    <td><button type="button" class="ic-btn info" title="Open documentation" aria-label="Open documentation" data-act="docs"><svg class="ic" aria-hidden="true"><use href="#ic-description"/></svg></button></td>
     <td><button type="button" class="ic-btn" data-act="upgrade" aria-label="Upgrade"><svg class="ic" aria-hidden="true"><use href="#ic-upgrade"/></svg></button></td>
     <td><button type="button" class="ic-btn off" title="Not in this demo" aria-label="Uninstall (not in this demo)" disabled><svg class="ic" aria-hidden="true"><use href="#ic-delete"/></svg></button></td>
-  </tr></tbody></table>
+  </tr></tbody></table></div>
   <div class="dlg" data-dlg hidden><div class="dlg-title" data-dlg-title></div><div data-dlg-text></div>
     <div class="btns"><button type="button" data-act="yes">Yes</button><button type="button" data-act="no">No</button></div></div>
   <div class="btns">
     <button type="button" data-act="publish">Publish a new version on the channel</button>
-    <button type="button" class="ic-btn" data-act="refresh" title="Refresh available versions from the plugin channel" aria-label="Refresh available versions"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg></button>
+    <button type="button" class="ic-btn" data-act="refresh" title="Refresh plugins" aria-label="Refresh plugins"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg></button>
     <button type="button" data-act="launch">Start MicroDrop again</button>
   </div>
 </div>
 <p class="status" data-state></p>
 <p class="log" data-log></p>
-<figcaption><strong>Try it.</strong> Publish a new version: the upgrade arrow stays grey until the saved list is
+<figcaption><strong>Try it.</strong> Publish a new version: <span class="ui">Status</span> keeps its grey tick until the saved list is
 refreshed (<i data-glyph="ICON_REFRESH" data-inline></i>, or a new start). Pick an older version to pin it, start
 again to see the Plugin Updates window, then upgrade. Version numbers are made up.</figcaption>
 </figure>
 
 <h3 id="updates-window">The Plugin Updates window</h3>
-<p>It has up to two boxes. <span class="ui">Updates available</span> lists installed plugins with a newer version, as
-<em>name: installed --&gt; newest</em>. <span class="ui">New plugins available</span> lists plugins that appeared on the
-channel since the previous check, with a hint to install them from Manage Plugins (the hint says <em>Browse</em>; the
-button is <span class="ui">Install Plugin…</span>). New plugins are not listed on the very first check, which only
-records what the channel offers.</p>
-<p><span class="ui">Update All</span> (shown only when there are updates) switches each plugin off, updates it, and
-switches it back on. If some fail, <span class="ui">Some updates failed</span> names them and why; those stay on their
-old version. <span class="ui">Later</span> closes the window; it comes back at the next start while an update is
-waiting.</p>
+<p>At start-up MicroDrop checks the channels in the background. The window opens only if one of these has something in
+it:</p>
+<ul class="uses">
+  <li><strong>1 update available</strong> (or <em>2 updates available</em>…): installed plugins with a newer version, as
+  <em>name, installed → newest, channel</em>. Each plugin is checked against the channel it came from.</li>
+  <li><strong>New plugins available</strong>: plugins that appeared since the previous check. Only the public MicroDrop
+  channel announces new plugins. Install them from <span class="ui">Tools ▸ Manage Plugins… ▸ Browse Plugins…</span>.
+  The very first check lists none; it only records what the channel offers.</li>
+  <li><strong>Channels it could not check</strong>: an added channel you have plugins from. <em>… could not be
+  checked.</em> comes with a <span class="ui">Sign in</span> button. <em>… could not be reached.</em> is a network
+  problem.</li>
+</ul>
+<p>The update button names the number: <span class="ui">Update 1 plugin</span>, <span class="ui">Update 2
+plugins</span>. It appears only when there are updates. Click it and the window closes at once; one card reports the
+work. It ends as <em>Updated 2 plugins</em>. If some failed, it says <em>Updated 1 of 2 plugins</em> or <em>Plugin update
+failed</em>, with the reasons; a plugin that failed stays on its old version. No relaunch question appears here, so read
+the card.</p>
+<p><span class="ui">Later</span> closes the window; it comes back at the next start while an update is waiting. With no
+internet the check is skipped and no window appears.</p>
 </section>
 
 <!-- ============================================================ -->
@@ -279,21 +467,47 @@ waiting.</p>
 <h2>Live or relaunch</h2>
 <p class="intro">Python cannot unload code it has already loaded. So MicroDrop applies a change live only when that is
 safe, and otherwise asks you to restart.</p>
+
+<h3 id="cards">Follow the notification card</h3>
+<p>Installs, version changes, upgrades and uninstalls run in the background, one at a time. You can close the dialogs and
+keep working. Each change has one card in the notifications panel (click the bell in the status bar), and that card is
+updated in place:</p>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>The card</th><th>What it means</th></tr></thead>
+  <tbody>
+    <tr><td><em>Installing …</em>, <em>Upgrading …</em>, <em>Uninstalling …</em>, <em>Updating 2 plugins</em></td><td>Still working. It arrives without a pop-up.</td></tr>
+    <tr><td><em>… installed</em> or <em>… upgraded</em><br><em>Enabled and ready to use.</em></td><td>Done, and live. Nothing else to do.</td></tr>
+    <tr><td><em>… uninstalled</em><br><em>Removed and unloaded.</em></td><td>Done, and gone from the window.</td></tr>
+    <tr><td><em>Relaunch MicroDrop to finish (reason).</em></td><td>The package has changed, but MicroDrop must restart to use it.</td></tr>
+    <tr><td><em>… installed — pending verification</em></td><td>A plugin from a private channel. It loads by itself once your access is confirmed.</td></tr>
+    <tr><td><em>… installation failed</em>, <em>… upgrade failed</em>, <em>… uninstall failed</em></td><td>Nothing was changed for good. The reason is on the card, which stays under <span class="ui">Needs attention</span>.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>While a change runs, the plugin buttons are greyed: <em>Wait for the current plugin change to finish.</em> A line at
+the bottom of the window names the change.</p>
+
+<h3 id="live-rules">When a change is live</h3>
 <ul class="uses">
   <li><strong>Switching groups</strong> with <span class="ui">Apply</span> is always live.</li>
   <li><strong>Install, version change, upgrade</strong>: MicroDrop first switches the plugin off and clears its code,
   then changes the package, then loads the new code. This is live as long as the change touched only this plugin's
   package and added new ones. If it also changed or removed <em>other</em> packages that may already be in use, a
-  relaunch is needed.</li>
+  relaunch is needed. The same goes if another running plugin uses the one you changed.</li>
   <li><strong>Uninstall</strong> is live when only packages were removed.</li>
 </ul>
-<p>When a relaunch is needed, <span class="ui">Relaunch required</span> says what was done, then <em>Could not apply
-without a relaunch:</em> and the reason, and asks <em>Relaunch MicroDrop now to apply?</em>
+<h3 id="relaunch-question">The relaunch question</h3>
+<p>If the dialog you started from is still open, <span class="ui">Relaunch required</span> also appears. It says what was
+done, then <em>Could not apply without a relaunch:</em> and the reason, and asks <em>Relaunch MicroDrop now to apply?</em>
 <span class="ui">Yes</span> closes MicroDrop (saving the window layout) and starts it again with its standard
 <code>microdrop</code> task. <span class="ui">No</span> shows <span class="ui">Relaunch later</span>: <em>The change
-takes effect the next time you launch MicroDrop.</em></p>
+takes effect the next time you launch MicroDrop.</em> If you closed the dialog, there is no question: only the card tells
+you.</p>
+<p>Until you relaunch, the changed plugin is off: its panes and columns are missing, and it may be missing from Manage
+Plugins too.</p>
 
-<figure data-demo="relaunch">
+<figure data-demo="relaunch" data-title="Live or relaunch?">
 <div class="mock">
   <div class="mock-title">After clicking Install: what did the install do?</div>
   <div class="controls" style="flex-direction: column; align-items: flex-start;">
@@ -302,10 +516,14 @@ takes effect the next time you launch MicroDrop.</em></p>
     <label><input type="checkbox" data-c="unknown"> MicroDrop could not read the environment before or after</label>
     <label><input type="checkbox" data-c="nomanifest"> The package did not describe its plugin groups</label>
   </div>
-  <div class="dlg" data-out><div class="dlg-title" data-out-title></div><div data-out-text></div></div>
+  <div aria-live="polite">
+    <div class="card-mock" data-out-card><strong data-card-title></strong><span data-card-text></span></div>
+    <div class="dlg" data-out><div class="dlg-title" data-out-title></div><div data-out-text></div></div>
+  </div>
 </div>
 <figcaption><strong>Try it.</strong> Tick what happened during an install of <em>heater-microdrop-plugin 1.12.0</em>
-and read the message MicroDrop would show. The reasons are the app's own wording.</figcaption>
+and read the card. The question under it appears only when a relaunch is needed and the dialog is still open. The
+reasons are the app's own wording; the version is made up.</figcaption>
 </figure>
 <div class="callout"><p>The relaunch always starts MicroDrop's standard <code>microdrop</code> task. If you normally
 start MicroDrop some other way, for example from the Launcher with a saved profile, answer <span class="ui">No</span>
@@ -321,15 +539,94 @@ and start it again yourself.</p></div>
   <table class="small icons-table">
     <thead><tr><th>Icon</th><th>Button</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td class="icons"><i data-glyph="ICON_REFRESH"></i></td><td class="lbl">Refresh available versions from the plugin channel</td><td>Manage Plugins, top left. Reads the channel again and updates every version list. Needs a connection; a failure shows <span class="ui">Refreshing versions</span> with the reason.</td></tr>
-      <tr><td class="icons"><i data-glyph="ICON_REFRESH"></i></td><td class="lbl">Refresh the plugin list from the channel</td><td>Browse Plugins, top left. Fetches the list of plugins again.</td></tr>
-      <tr><td class="icons"><i data-glyph="ICON_DESCRIPTION"></i></td><td class="lbl">Open documentation</td><td>Opens the plugin's documentation (or home page) in your web browser. Greyed, with the tooltip <em>Documentation link available after the plugin's next release.</em>, when the package does not give a link.</td></tr>
-      <tr><td class="icons"><i data-glyph="upgrade"></i></td><td class="lbl">Upgrade to …</td><td>Green when a newer version is in the saved channel list; the tooltip names it. Grey with <em>Already up to date</em> otherwise, and then it does nothing.</td></tr>
-      <tr><td class="icons"><i data-glyph="ICON_DELETE"></i></td><td class="lbl">(uninstall)</td><td>Asks <span class="ui">Uninstall Plugin?</span>, then removes the package.</td></tr>
-      <tr><td class="icons"><i data-glyph="chevron_left"></i> <i data-glyph="chevron_right"></i></td><td class="lbl">Show/Hide Details</td><td>The tall button at the right of the Installed Packages table. It opens a details pane (package, installed version, available versions, documentation link, plugin groups) for the selected row. Hidden at first.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_REFRESH"></i></td><td class="lbl">Refresh plugins</td><td>In Manage Plugins, at the top of the <span class="ui">Installed Packages</span> tab: reads every channel again and updates <span class="ui">Version</span> and <span class="ui">Status</span>. If the MicroDrop channel cannot be read, <span class="ui">Refreshing versions</span> shows why. In Browse Plugins, beside the channel's address: reads that channel again.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_DESCRIPTION"></i></td><td class="lbl">Open documentation</td><td><span class="ui">Docs</span> column. Opens the plugin's documentation (or home page) in your web browser. Greyed, with the tooltip <em>Documentation link available after the plugin's next release.</em>, when the package does not give a link.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_DELETE"></i></td><td class="lbl">Uninstall …</td><td><span class="ui">Remove</span> column. Asks <span class="ui">Uninstall Plugin?</span>, then removes the package.</td></tr>
+      <tr><td class="icons"><i data-glyph="chevron_left"></i> <i data-glyph="chevron_right"></i></td><td class="lbl">Show details, Hide details</td><td>At the right of the Installed Packages table. It opens a details pane (package, source, installed version, status, available versions, documentation, plugin groups) for the selected row. Hidden at first.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_ADD"></i></td><td class="lbl">Add channel</td><td>Browse Plugins, right of the tabs. See <a href="#channel-add">Add a channel</a>.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_COPY"></i></td><td class="lbl">Copy channel URL</td><td>Browse Plugins. Copies the shown channel's address.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_MORE_VERT"></i></td><td class="lbl">Channel actions</td><td>Browse Plugins, only on channels you added. Sign out, or remove the channel.</td></tr>
     </tbody>
   </table>
 </section>
+
+<section data-term id="tb-status" data-where="Manage Plugins, Installed Packages tab">
+  <h3>Status column</h3>
+  <table class="small icons-table">
+    <thead><tr><th>Icon</th><th>Tooltip</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td class="icons g-ok"><i data-glyph="upgrade"></i></td><td class="lbl">Update to …</td><td>Green. Click it to upgrade.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_CHECK"></i></td><td class="lbl">Up to date</td><td>Grey. Nothing newer in the saved list. A click does nothing.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_LOCK"></i></td><td class="lbl">Sign in required — click to sign in to this channel</td><td>Click it to sign in. A <a href="#locks">locked</a> plugin has a lock here too; its tooltip gives the reason.</td></tr>
+      <tr><td class="icons g-warn"><i data-glyph="ICON_SYNC_PROBLEM"></i></td><td class="lbl">Offline · could not check for updates</td><td>Check the network, then refresh.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_WARNING"></i></td><td class="lbl">Source unknown · updates unavailable</td><td>MicroDrop cannot tell which channel the plugin came from. You can still uninstall it.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section data-term id="tb-statusbar" data-where="status bar, bottom of the main window">
+  <h3>Plugin load icon</h3>
+  <table class="small icons-table">
+    <thead><tr><th>Icon</th><th>State</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td class="icons g-info"><i data-glyph="ICON_EXTENSION"></i></td><td class="lbl">Pulsing</td><td>Plugins are still loading.</td></tr>
+      <tr><td class="icons g-ok"><i data-glyph="ICON_CHECK"></i></td><td class="lbl">Green tick</td><td>No plugin failed.</td></tr>
+      <tr><td class="icons g-bad"><i data-glyph="ICON_CLOSE"></i></td><td class="lbl">Red cross</td><td>At least one plugin failed. Click it for the list.</td></tr>
+    </tbody>
+  </table>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="loading">
+<h2>Is my plugin running?</h2>
+<p class="intro">A tick in Manage Plugins is your wish. Two other places show what really happened.</p>
+<table class="small">
+  <thead><tr><th>Where</th><th>What it tells you</th></tr></thead>
+  <tbody>
+    <tr><td>The box in <span class="ui">Available Groups</span></td><td>Ticked = you switched the group on. It stays ticked even if the group fails to load.</td></tr>
+    <tr><td>The puzzle piece in the status bar</td><td>How loading went, for all plugins together. Click it for the <span class="ui">Plugins</span> list, one row per plugin.</td></tr>
+    <tr><td>The notification card</td><td>Whether your last install or upgrade is live, or waits for a relaunch.</td></tr>
+  </tbody>
+</table>
+
+<h3 id="load-starting">At start-up</h3>
+<p>The MicroDrop window appears first, and many plugins load after it. Until a plugin is in, its pane shows
+<em>Loading …</em>, and the puzzle piece <i data-glyph="ICON_EXTENSION" data-inline></i> in the status bar pulses. This is
+normal: wait until the icon changes.</p>
+<ul class="uses">
+  <li>A green tick <i data-glyph="ICON_CHECK" data-inline></i>: every plugin that tried to load is running.</li>
+  <li>A red cross <i data-glyph="ICON_CLOSE" data-inline></i>: at least one failed. If a plugin's pane is missing, look
+  here first, then read <a href="#load-failures">When a plugin fails to load</a>.</li>
+</ul>
+<p>A <a href="#locks">locked</a> plugin does not try to load, so it causes no red cross. The same goes for a group you
+switched off, and for a plugin that waits for a relaunch.</p>
+
+<figure data-demo="states" data-title="Tick, red cross and relaunch">
+<div class="two">
+  <div class="mock">
+    <div class="mock-title">Manage Plugins · Available Groups</div>
+    <table><thead><tr><th class="c">Enabled</th><th>Plugin group</th></tr></thead><tbody><tr data-row><td class="c"><input type="checkbox" data-tick aria-label="Heater UI enabled"></td><td>Heater UI</td></tr><tr data-gone hidden><td colspan="2"><em>Heater is not listed until the relaunch</em></td></tr></tbody></table>
+    <div class="btns"><button type="button" data-act="apply">Apply</button></div>
+    <p style="margin:10px 0 0"><label><input type="checkbox" data-fault> The plugin has a fault and cannot start</label></p>
+    <div class="btns" style="justify-content:flex-start">
+      <button type="button" data-act="upgrade">Upgrade that also changes a shared library</button>
+      <button type="button" data-act="relaunch">Relaunch MicroDrop</button>
+    </div>
+  </div>
+  <div class="mock app-now" aria-live="polite">
+    <div class="mock-title">MicroDrop now</div>
+    <h5>Puzzle piece in the status bar</h5><p style="margin:0"><span data-icon></span> <span data-icon-text></span></p>
+    <h5>Heater pane</h5><p style="margin:0" data-pane></p>
+    <h5>Newest notification card</h5><div data-card></div>
+  </div>
+</div>
+<p class="status" data-verdict aria-live="polite"></p>
+<figcaption><strong>Try it.</strong> Tick the fault, then tick the group and click <span class="ui">Apply</span>: the box
+stays ticked, but the icon turns into a red cross. Clear the fault and click <span class="ui">Apply</span> again. Then
+try the upgrade: the icon shows a green tick, yet the heater is off until you relaunch. The version and the error are
+made up.</figcaption>
+</figure>
 </section>
 
 <!-- ============================================================ -->
@@ -395,12 +692,42 @@ start at all, so you never see this notification for them.</p>
   <li><strong>Try again by restarting.</strong> Parts of MicroDrop that are not in that list load only at start-up.
   Close MicroDrop and start it again.</li>
   <li><strong>Switch it off.</strong> Untick the group and click <span class="ui">Apply</span>. MicroDrop then leaves it
-  alone at every start, and the notification stops coming back.</li>
+  alone at every start, and the notification stops coming back. The red cross can stay until you next start
+  MicroDrop.</li>
   <li><strong>Go back a version.</strong> If it began after an upgrade, pick the earlier version on the
   <span class="ui">Installed Packages</span> tab.</li>
 </ul>
 <div class="callout"><p>The old notification stays in the panel after a successful retry. Trust the
 <span class="ui">Plugins</span> list: a green tick there means the plugin is running.</p></div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="battery">
+<h2>The battery icon</h2>
+<p class="intro">On the portable rig, the group <span class="ui">Battery status icon (portable rig)</span> adds a battery
+and a percentage to the status bar. Hover over it for a summary; click or tap it for the full readings.</p>
+<p><strong>Colour:</strong> green at 40 % or more, amber below 40 %, red below 15 % or while a <em>low-voltage alert</em>
+is on, grey when there is no reading. The battery symbol has a bolt while it charges.</p>
+<table class="small">
+  <thead><tr><th>Row</th><th>Example</th><th>How to read it</th></tr></thead>
+  <tbody>
+    <tr><td>Charge</td><td>34 %</td><td>How full the battery is.</td></tr>
+    <tr><td>State</td><td>Charging</td><td>What the battery is doing. <em>low-voltage alert</em> here means: plug in the charger now, whatever the percentage says.</td></tr>
+    <tr><td>Time</td><td>11 h 03 min to full</td><td>An estimate of the time <em>to full</em> while charging, or <em>to empty</em> otherwise. Absent when unknown.</td></tr>
+    <tr><td>Voltage</td><td>23.6 V (3.94 V/cell)</td><td>The whole battery, then the share of each cell inside it. It drops as the battery empties.</td></tr>
+    <tr><td>Current</td><td>5.9 A into the pack</td><td><em>into the pack</em> = charging. <em>draw</em> = the instrument is using the battery.</td></tr>
+    <tr><td>Power</td><td>139 W</td><td>The same flow in watts. The direction is on the Current row.</td></tr>
+    <tr><td>Pack</td><td>6 cells · li-ion · 34.5 Ah left</td><td>The kind of battery, and the charge left in it.</td></tr>
+    <tr><td>Estimate</td><td>voltage curve</td><td>How the percentage is worked out.</td></tr>
+  </tbody>
+</table>
+<ul class="uses">
+  <li><strong>Battery monitor unavailable</strong>: no fresh reading for 10 seconds or more. The small program on the
+  Raspberry Pi that measures the battery is not running. This is normal on any other computer; switch the group off
+  there. On the portable rig, do not rely on the battery until the icon is back.</li>
+  <li><strong>No battery connected</strong>: the rig runs from the charger alone. Unplugging it switches the rig
+  off.</li>
+</ul>
 </section>
 
 <!-- ============================================================ -->
@@ -416,19 +743,20 @@ start at all, so you never see this notification for them.</p>
   <em>Heater backend (board driver)</em>. The name usually lists what the group adds.</p></div>
   <div data-when><p>Switch a group off when you do not have that hardware on the bench, or to tidy the window; switch
   it on when you need it.</p></div>
-  <div data-read><p>Ticked = switched on. A ticked group whose panes and columns are missing could not be loaded: see
-  <a href="#load-failures">When a plugin fails to load</a>.</p></div>
+  <div data-read><p>Ticked = switched on. If a ticked group's panes and columns are missing, see
+  <a href="#loading">Is my plugin running?</a> Crossed out, with a lock = <a href="#locks">locked</a>.</p></div>
   <div data-typical><p>Groups of a newly installed plugin start on.</p></div>
 </section>
 
 <section data-term id="term-enabled" data-where="Available Groups tab, Enabled column">
   <h3>Enabled</h3>
-  <p>Whether a group is loaded, and whether it loads at the next start.</p>
+  <p>Your choice: should this group run, now and at every start?</p>
   <div data-what><p>The tick box. <span class="ui">Apply</span> loads or unloads the groups you changed and saves each
   choice in MicroDrop's settings file, so it survives a restart, even a crash.</p></div>
   <div data-when><p>Every time you want a plugin's panes and columns, or want them gone.</p></div>
-  <div data-read><p>The box shows your saved choice when the window opens, also for a group that then
-  <a href="#load-failures">failed to load</a>. Ticks you have not applied yet do nothing.</p></div>
+  <div data-read><p>The box shows your saved choice, not whether the group works. The choice is saved even when the group
+  <a href="#load-failures">fails to load</a>. To see what loaded, use the puzzle piece in the status bar. Ticks you have
+  not applied yet do nothing.</p></div>
   <div data-typical><p>A group you never touched uses its plugin's default: on for the heater, magnet and fluorescence
   groups. <span class="ui">Battery status icon (portable rig)</span> is on by default only on the portable rig's
   Raspberry Pi.</p></div>
@@ -451,7 +779,8 @@ start at all, so you never see this notification for them.</p>
   <h3>Version</h3>
   <p>Which release of a plugin is installed, or will be.</p>
   <div data-what><p>Plugins are released with numbers like 1.2.0; a bigger number is newer. The drop-down lists the
-  versions in MicroDrop's saved copy of the channel list, newest first, and always includes the one installed.</p></div>
+  versions in MicroDrop's saved copy of the channel's list, newest first, and always includes the one installed. It is
+  locked while the plugin needs a sign-in or its source is unknown.</p></div>
   <div data-when><p>Pick an older version when a newer one causes a problem in your experiments, or to match another
   instrument.</p></div>
   <div data-read><p>The shown value is what is installed. Picking another asks <span class="ui">Install version?</span>;
@@ -463,7 +792,7 @@ start at all, so you never see this notification for them.</p>
   <h3>Pinned version</h3>
   <p>A version you picked on purpose, kept until you change it.</p>
   <div data-what><p>Installing from Browse Plugins, or picking a version, records that exact version in the
-  environment. Upgrade and Update All replace it with "the newest". MicroDrop shows no pin label; the version simply
+  environment. Upgrading replaces it with "the newest". MicroDrop shows no pin label; the version simply
   stays.</p></div>
   <div data-when><p>To stay on a known-good version during a study.</p></div>
   <div data-read><p>A green upgrade arrow next to it is normal: a newer version exists, and you chose not to take it.
@@ -471,16 +800,16 @@ start at all, so you never see this notification for them.</p>
   <div data-typical><p>Not pinned to an old version: most labs run the newest.</p></div>
 </section>
 
-<section data-term id="term-upgrade" data-where="Installed Packages tab, upgrade arrow; Plugin Updates, Update All">
+<section data-term id="term-upgrade" data-where="Installed Packages tab, Status column; Plugin Updates window">
   <h3>Upgrade</h3>
   <p>Replace a plugin with the newest version on the channel.</p>
   <div data-what><p>MicroDrop switches the plugin off, removes the package, installs the newest one and switches it
-  back on, live when it can. If a step fails, the old version is put back and switched on again, and a message shows
+  back on, live when it can. If a step fails, the old version is put back and switched on again, and the card says
   what went wrong.</p></div>
-  <div data-when><p>When the arrow is green, or the Plugin Updates window lists the plugin. Not in the middle of a
+  <div data-when><p>When Status shows a green arrow, or the Plugin Updates window lists the plugin. Not in the middle of a
   run: the plugin's panes close while it is replaced.</p></div>
-  <div data-read><p>Green arrow = a newer version is in the saved list (its tooltip names it). Grey = up to date, as far
-  as the saved list knows.</p></div>
+  <div data-read><p>Green arrow = a newer version is in the saved list (its tooltip names it). Grey tick = up to date, as
+  far as the saved list knows. The other icons are in the <a href="#tb-status">Status column</a> table.</p></div>
   <div data-typical><p>Upgrade when you are between experiments.</p></div>
 </section>
 
@@ -489,34 +818,51 @@ start at all, so you never see this notification for them.</p>
   <p>Remove a plugin package from MicroDrop's environment.</p>
   <div data-what><p>After <span class="ui">Uninstall Plugin?</span> (<em>This removes its package from the
   environment.</em>), MicroDrop switches the plugin's groups off, forgets their on/off choices and removes the
-  package. If removing fails, it shows the error and switches the plugin back on.</p></div>
+  package. If removing fails, the card shows the error and the plugin is switched back on.</p>
+  <p>If other plugins were installed only because this one needed them, the question lists them and offers
+  <span class="ui">Uninstall Only This</span> (keep them), <span class="ui">Uninstall All</span> (remove them too) or
+  <span class="ui">Cancel</span>.</p></div>
   <div data-when><p>When you no longer use that hardware at all. To hide a plugin for a while, untick its groups
   instead.</p></div>
-  <div data-read><p><span class="ui">Plugin ready</span> with <em>Uninstalled …</em> means done; protocols that use its
+  <div data-read><p>The card <em>… uninstalled</em>, <em>Removed and unloaded.</em> means done; protocols that use its
   columns will then warn when opened (see <a href="#columns">above</a>).</p></div>
   <div data-typical><p>Rare.</p></div>
 </section>
 
-<section data-term id="term-channel" data-where="Browse Plugins; Refresh buttons; start-up check">
+<section data-term id="term-channel" data-where="Browse Plugins, one tab each; Source column">
   <h3>Plugin channel</h3>
-  <p>The online list MicroDrop plugins are installed from.</p>
-  <div data-what><p>A conda channel at <code>https://prefix.dev/microdrop-plugins</code>. Browse Plugins lists it, and
-  every install makes sure MicroDrop's environment knows about it. Every read saves a copy of the list on this computer.</p></div>
-  <div data-when><p>Read when Browse Plugins opens, when you click a refresh button, and once at every start.</p></div>
-  <div data-read><p>Browse Plugins shows a package's file details for its newest version: version, build, size, date,
-  web address, checksums and dependencies.</p></div>
-  <div data-typical><p><code>https://prefix.dev/microdrop-plugins</code></p></div>
+  <p>An online shelf that plugins are installed from.</p>
+  <div data-what><p>MicroDrop's own is <code>https://prefix.dev/microdrop-plugins</code>, shown as
+  <span class="ui">MicroDrop</span>. You can add others, public or private. Each time a channel is read, a copy of its
+  list is saved on this computer.</p></div>
+  <div data-when><p>Read when you open its tab in Browse Plugins, when you click a refresh button, and once at every
+  start.</p></div>
+  <div data-read><p>The icon on the tab shows whether you have access: see
+  <a href="#channel-badges">What the icon on a tab means</a>. A plugin's file details (build, checksums, web address) are
+  under <span class="ui">Package metadata</span>.</p></div>
+  <div data-typical><p>Just the MicroDrop channel.</p></div>
 </section>
 
-<section data-term id="term-offline" data-where="Browse Plugins, Offline message">
-  <h3>Offline mode</h3>
-  <p>What MicroDrop does when it cannot reach the plugin channel.</p>
-  <div data-what><p>Browse Plugins then shows the last saved list, with the message <span class="ui">Offline</span>:
-  <em>Could not reach the plugin channel — showing the last cached list.</em> The start-up update check says nothing.
-  Version drop-downs use the saved list.</p></div>
+<section data-term id="term-locked" data-where="Available Groups tab, Access column; Installed Packages tab, Status column">
+  <h3>Locked plugin</h3>
+  <p>An installed plugin that may not run until your access to its private channel is confirmed.</p>
+  <div data-what><p>Its groups are unloaded, or do not load at start-up. Your on/off choice is kept. If access ends while
+  a protocol runs, the plugin keeps going until the run ends.</p></div>
+  <div data-when><p>After you sign out, when your access is withdrawn, or after 7 days without a successful check.</p></div>
+  <div data-read><p>Hover over the lock for the reason; click it to sign in or to check again. See
+  <a href="#locks">Locked plugins</a>.</p></div>
+  <div data-typical><p>Never, if you use only the MicroDrop channel.</p></div>
+</section>
+
+<section data-term id="term-offline" data-where="Browse Plugins, banner">
+  <h3>Offline</h3>
+  <p>What MicroDrop does when it cannot reach a channel.</p>
+  <div data-what><p>Browse Plugins shows the last saved list under a banner, <span class="ui">Offline · showing cached
+  plugins</span>, with a retry button. If no list was ever saved, the table is empty. The start-up update check says
+  nothing. Version lists use the saved copy.</p></div>
   <div data-when><p>On an instrument without internet, or when the network is down.</p></div>
-  <div data-read><p>You can look, but installing, changing versions and upgrading still need the channel and will fail
-  with pixi's message. Switching groups on and off works offline.</p></div>
+  <div data-read><p>You can look, but installing, changing versions and upgrading still need the channel and will fail;
+  the card gives the reason. Switching groups on and off works offline.</p></div>
   <div data-typical><p>Online.</p></div>
 </section>
 
@@ -527,19 +873,22 @@ start at all, so you never see this notification for them.</p>
   out. Ticking a group is always hot. Installs, version changes, upgrades and uninstalls are hot when they are
   safe.</p></div>
   <div data-when><p>Automatic; you do not choose it.</p></div>
-  <div data-read><p><span class="ui">Plugin ready</span> = it was applied live. A newly loaded pane docks where
+  <div data-read><p><em>Enabled and ready to use.</em> or <em>Removed and unloaded.</em> on the card = it was applied
+  live. A newly loaded pane docks where
   MicroDrop puts it; move it as you like.</p></div>
   <div data-typical><p>Usually live for a first install of a plugin.</p></div>
 </section>
 
-<section data-term id="term-relaunch" data-where="Relaunch required message">
+<section data-term id="term-relaunch" data-where="Notification card; Relaunch required message">
   <h3>Relaunch required</h3>
   <p>A change that only takes effect after MicroDrop restarts.</p>
   <div data-what><p>Shown when a change could not be applied live, with the reason, for example <em>existing packages
-  were changed or removed: …</em>. The package change itself is already done.</p></div>
+  were changed or removed: …</em>. The package change itself is already done. The card always says so; the
+  <span class="ui">Relaunch required</span> question appears only while the dialog is still open.</p></div>
   <div data-when><p>Answer <span class="ui">Yes</span> when you are not running anything; <span class="ui">No</span> to
   restart later yourself.</p></div>
-  <div data-read><p>Until you restart, the old code may still be the one running.</p></div>
+  <div data-read><p>Until you restart, the changed plugin is off and its panes are missing. After an uninstall, some of
+  its old parts may still be in memory.</p></div>
   <div data-typical><p>Uncommon for a plain install; more likely when an update also moved a shared library.</p></div>
 </section>
 </section>
@@ -547,29 +896,42 @@ start at all, so you never see this notification for them.</p>
 <!-- ============================================================ -->
 <section data-part id="messages">
 <h2>Messages you may see</h2>
-<p class="intro">Every window title in plugin management, in the order you are likely to meet them.</p>
+<p class="intro">The windows and banners of plugin management, in the order you are likely to meet them. Results of
+installs and updates are on <a href="#cards">cards</a>, not in windows.</p>
 <div class="table-wrap">
 <table class="small">
   <thead><tr><th>Title</th><th>When</th><th>What to do</th></tr></thead>
   <tbody>
-    <tr><td>Loading plugins</td><td>Browse Plugins is fetching the channel.</td><td>Wait.</td></tr>
-    <tr><td>Offline</td><td>The channel could not be reached; the saved list is shown.</td><td>Check the network, then refresh.</td></tr>
-    <tr><td>Could not load plugins</td><td>Fetching failed for another reason.</td><td>Read the message; try again.</td></tr>
-    <tr><td>No selection</td><td><span class="ui">Install</span> with no row selected.</td><td>Click a plugin first.</td></tr>
+    <tr><td>Loading plugins…</td><td>Browse Plugins is reading the channel.</td><td>Wait.</td></tr>
+    <tr><td>Offline · showing cached plugins</td><td>The channel could not be reached; the saved list is shown.</td><td>Check the network, then click the retry button beside it.</td></tr>
+    <tr><td>Could not load channel, Could not load plugins</td><td>Reading the list failed for another reason.</td><td>Read the message; try again.</td></tr>
+    <tr><td>Channel not found</td><td>Nothing is at the channel's address.</td><td>Remove the channel and add it again with the right address.</td></tr>
+    <tr><td>This channel is already added.</td><td>In Add Plugin Channel.</td><td>Click <span class="ui">Open existing channel</span>.</td></tr>
+    <tr><td>No token, Sign-in failed</td><td>You clicked Sign in with an empty box, or signing in hit an error.</td><td>Paste the token; read the message.</td></tr>
+    <tr><td>Sign out?, Remove channel?</td><td>Before either action. Sign out lists the plugins it affects.</td><td><span class="ui">Yes</span> to go ahead.</td></tr>
     <tr><td>Install Plugin?</td><td>Before installing: name, version, dependencies, and <em>installing runs third-party code that has not been verified. Only install plugins you trust.</em></td><td><span class="ui">Yes</span> to install.</td></tr>
-    <tr><td>Installing plugin</td><td>An install from Browse Plugins is running.</td><td>Wait.</td></tr>
-    <tr><td>Installing version, Upgrading plugin, Uninstalling plugin</td><td>Work in progress; also the title of the error if that step fails.</td><td>Wait. On an error, the plugin is put back as it was.</td></tr>
-    <tr><td>Install failed</td><td>An install from Browse Plugins failed.</td><td>Read pixi's message (often a network problem). MicroDrop puts its package list back as it was.</td></tr>
-    <tr><td>Install version?, Upgrade plugin?, Uninstall Plugin?</td><td>Before changing an installed package.</td><td><span class="ui">Yes</span> to go ahead.</td></tr>
-    <tr><td>Plugin ready</td><td>The change is done and live.</td><td>Nothing.</td></tr>
-    <tr><td>Relaunch required</td><td>The change is done but needs a restart.</td><td>See <a href="#live-or-relaunch">Live or relaunch</a>.</td></tr>
+    <tr><td>Install version?, Upgrade plugin?, Uninstall Plugin?</td><td>Before changing an installed package.</td><td><span class="ui">Yes</span> to go ahead. Some uninstalls offer <a href="#term-uninstall">two ways</a>.</td></tr>
+    <tr><td>Relaunch required</td><td>The change is done but needs a restart, and the dialog is still open.</td><td>See <a href="#live-or-relaunch">Live or relaunch</a>.</td></tr>
     <tr><td>Relaunch later</td><td>You answered No to the relaunch.</td><td>Restart MicroDrop when convenient.</td></tr>
-    <tr><td>Refreshing versions</td><td>The Manage Plugins refresh is running, or failed.</td><td>Check the network.</td></tr>
+    <tr><td>Plugin change in progress</td><td>You are closing MicroDrop while a change runs: <em>Quitting now can leave the environment half-changed. Quit anyway?</em></td><td><span class="ui">No</span>. Wait for the card to finish, then quit.</td></tr>
+    <tr><td>Refreshing versions</td><td>The refresh in Manage Plugins failed.</td><td>Check the network.</td></tr>
     <tr><td>Apply failed</td><td>Switching groups hit an error.</td><td>Read the message; check the log.</td></tr>
-    <tr><td>Plugin Updates</td><td>At start-up, updates or new plugins are waiting.</td><td><span class="ui">Update All</span> or <span class="ui">Later</span>.</td></tr>
-    <tr><td>Updating plugins, Some updates failed, Update failed</td><td>Update All is running, or some or all of it failed.</td><td>Failed plugins stay on their old version.</td></tr>
+    <tr><td>Plugin Updates</td><td>At start-up: updates, new plugins, or channels that could not be checked.</td><td>The update button, <span class="ui">Sign in</span>, or <span class="ui">Later</span>.</td></tr>
     <tr><td>Protocol has errors</td><td>Opening a protocol whose columns' plugin is not loaded.</td><td><span class="ui">Cancel</span>, switch the group on, open it again.</td></tr>
     <tr><td>Update required, Updating MicroDrop, Update complete, Update failed</td><td>A feature needs a package the environment does not have.</td><td>See below.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="access-cards">Cards about locked plugins</h3>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>Card</th><th>When</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td>N plugins locked · Sign in to use.</td><td>At start-up, private plugins are locked.</td><td>Open Manage Plugins and click a lock.</td></tr>
+    <tr><td>N plugins locked · Signed out of ….</td><td>You signed out, and the plugins were unloaded.</td><td>Sign in again to use them.</td></tr>
+    <tr><td>Access locked. Plugins will stop when the protocol ends.</td><td>Access ended during a run.</td><td>Let the run finish, then sign in.</td></tr>
+    <tr><td>N plugins unlocked · M enabled.</td><td>Access is back. M groups were switched on and have loaded.</td><td>Nothing.</td></tr>
   </tbody>
 </table>
 </div>
@@ -613,14 +975,19 @@ reinstall them from Manage Plugins afterwards.</figcaption>
     channel. Switching groups does not.</li>
     <li><strong>Not during a run.</strong> Install, upgrade, version changes and uninstall switch the plugin off while
     its package changes; its panes close and its hardware stops being driven.</li>
-    <li><strong>Some changes need a relaunch.</strong> MicroDrop says so and why. The relaunch uses the standard
+    <li><strong>Do not quit in the middle of a change.</strong> Wait until its card has finished.</li>
+    <li><strong>A tick is not proof.</strong> A ticked group can have failed to load. Check the puzzle piece in the status
+    bar.</li>
+    <li><strong>An upgrade switches all of a plugin's groups on</strong>, also the ones you had switched off.</li>
+    <li><strong>Private plugins need a sign-in</strong>, and lock after 7 days without a successful check.</li>
+    <li><strong>Some changes need a relaunch.</strong> The card says so and why. The relaunch uses the standard
     <code>microdrop</code> task, not a Launcher profile.</li>
     <li><strong>Columns and saved protocols.</strong> Switching a group off hides its protocol columns; the values come
     back if you switch it on again before closing MicroDrop. Saving meanwhile, or opening a protocol without the plugin,
     loses those values (opening warns first).</li>
     <li><strong>Pinned versions keep asking.</strong> An older version you chose is listed in Plugin Updates at every
     start; answer <span class="ui">Later</span>.</li>
-    <li><strong>The saved channel list can be old.</strong> If an upgrade arrow or version list looks wrong, click
+    <li><strong>The saved channel list can be old.</strong> If the Status or Version column looks wrong, click
     <i data-glyph="ICON_REFRESH" data-inline></i>.</li>
     <li><strong>Only install plugins you trust.</strong> A plugin is code that runs inside MicroDrop with your access to
     the instrument and files.</li>
@@ -637,7 +1004,11 @@ reinstall them from Manage Plugins afterwards.</figcaption>
   <dt>Package</dt><dd>A downloadable piece of software; a plugin ships as one.</dd>
   <dt>Environment</dt><dd>The set of packages MicroDrop runs on, kept in the pixi-microdrop folder.</dd>
   <dt>pixi</dt><dd>The tool that installs and removes those packages. MicroDrop runs it for you.</dd>
-  <dt>Channel</dt><dd>An online list of packages to install from; MicroDrop's is prefix.dev/microdrop-plugins.</dd>
+  <dt>Channel</dt><dd>An online shelf of packages to install from; MicroDrop's is prefix.dev/microdrop-plugins.</dd>
+  <dt>Private channel</dt><dd>A channel that lists its plugins only after you sign in.</dd>
+  <dt>Access token</dt><dd>A long code that works like a password for a private channel.</dd>
+  <dt>Locked</dt><dd>Installed, but not allowed to run until your access is confirmed.</dd>
+  <dt>Card</dt><dd>One message in the notifications panel. A plugin change keeps one card and updates it.</dd>
   <dt>Backend</dt><dd>The part of a plugin that talks to the board, with no window of its own.</dd>
   <dt>Dock pane</dt><dd>A panel inside the MicroDrop window; the View menu lists them.</dd>
   <dt>Pin</dt><dd>Keep a chosen version until you change it.</dd>
@@ -750,7 +1121,7 @@ Tutorial.demo("groups", function (figure, T) {
   figure.querySelector('[data-act="close"]').addEventListener("click", function () {
     resetTicks();
     changed = {};
-    log.textContent = "Closed without Apply: nothing changed. Reopening shows the loaded groups ticked.";
+    log.textContent = "Closed. Ticks you did not apply are gone; reopening shows your saved choices.";
     drawRows();
     drawApp();
   });
@@ -797,7 +1168,9 @@ Tutorial.demo("versions", function (figure, T) {
     var latest = list[0];
     var canUp = latest !== installed;
     up.className = "ic-btn " + (canUp ? "ok" : "off");
-    up.title = canUp ? "Upgrade to " + latest : "Already up to date";
+    up.title = canUp ? "Update to " + latest : "Up to date";
+    up.setAttribute("aria-label", up.title);
+    up.querySelector("use").setAttribute("href", canUp ? "#ic-upgrade" : "#ic-check");
     state.innerHTML = "Installed: <strong>" + installed + "</strong>" + (pinned ? " (pinned)" : "") +
       " · newest on the channel: <strong>" + newest(channel) + "</strong> · newest in the saved list: <strong>" + newest(saved) + "</strong>";
   }
@@ -816,7 +1189,7 @@ Tutorial.demo("versions", function (figure, T) {
       if (yes) {
         installed = v;
         pinned = v !== newest(channel);
-        log.textContent = "Plugin ready: Installed Magnet Peripherals (Z-Stage) " + v + ". It stays on " + v + " until you change it.";
+        log.textContent = "Card: Magnet Peripherals (Z-Stage) " + v + " installed. Enabled and ready to use. It stays on " + v + " until you change it.";
       } else {
         log.textContent = "No: the drop-down goes back to " + installed + ".";
       }
@@ -824,12 +1197,12 @@ Tutorial.demo("versions", function (figure, T) {
   });
 
   up.addEventListener("click", function () {
-    if (up.classList.contains("off")) { log.textContent = "Already up to date: the grey arrow does nothing."; return; }
+    if (up.classList.contains("off")) { log.textContent = "Up to date, as far as the saved list knows: the grey tick does nothing."; return; }
     ask("Upgrade plugin?", "Upgrade Magnet Peripherals (Z-Stage) to the latest version (" + newest(saved) + ")?", function (yes) {
       if (!yes) { log.textContent = "Not upgraded."; return; }
       installed = newest(channel);
       pinned = false;
-      log.textContent = "Plugin ready: Upgraded Magnet Peripherals (Z-Stage). It is on " + installed + " and no longer pinned.";
+      log.textContent = "Card: Magnet Peripherals (Z-Stage) " + installed + " upgraded. Enabled and ready to use. It is no longer pinned.";
     });
   });
 
@@ -862,7 +1235,7 @@ Tutorial.demo("versions", function (figure, T) {
     saved = channel.slice();
     var latest = newest(channel);
     log.textContent = newer(latest, installed)
-      ? "Start-up check: the Plugin Updates window lists magnet-microdrop-plugin: " + installed + " --> " + latest + ". Update All or Later."
+      ? "Start-up check: the Plugin Updates window says 1 update available: magnet-microdrop-plugin " + installed + " → " + latest + ". Its buttons: Later, Update 1 plugin."
       : "Start-up check: everything up to date, no window.";
     draw();
   });
@@ -878,6 +1251,10 @@ Tutorial.demo("relaunch", function (figure, T) {
   var boxes = figure.querySelectorAll("[data-c]");
   var title = figure.querySelector("[data-out-title]");
   var text = figure.querySelector("[data-out-text]");
+  var dialog = figure.querySelector("[data-out]");
+  var card = figure.querySelector("[data-out-card]");
+  var cardTitle = figure.querySelector("[data-card-title]");
+  var cardText = figure.querySelector("[data-card-text]");
   var REASONS = {
     unknown: "the environment change could not be determined",
     other: "existing packages were changed or removed: libtiff",
@@ -891,11 +1268,15 @@ Tutorial.demo("relaunch", function (figure, T) {
     boxes.forEach(function (b) { on[b.getAttribute("data-c")] = b.checked; });
     var first = ORDER.filter(function (k) { return on[k]; })[0];
 
+    cardTitle.textContent = "heater-microdrop-plugin 1.12.0 installed";
+    dialog.hidden = !first;
+    card.className = "card-mock good";
+
     if (!first) {
-      title.textContent = "Plugin ready";
-      text.textContent = "Installed and enabled heater-microdrop-plugin 1.12.0. Its groups are on; no restart.";
+      cardText.textContent = "Enabled and ready to use.";
       return;
     }
+    cardText.textContent = "Relaunch MicroDrop to finish (" + REASONS[first] + ").";
     title.textContent = "Relaunch required";
     text.textContent = "Installed heater-microdrop-plugin 1.12.0. Could not apply without a relaunch: " +
       REASONS[first] + ". Relaunch MicroDrop now to apply?  [Yes] [No]";
@@ -903,5 +1284,195 @@ Tutorial.demo("relaunch", function (figure, T) {
 
   boxes.forEach(function (b) { b.addEventListener("change", update); });
   update();
+});
+
+/* One of the page's traced icons, coloured by a g-* class. */
+function pluginGlyph(id, colour) {
+  return '<span class="' + colour + '"><svg class="ic" aria-hidden="true"><use href="#ic-' + id + '"/></svg></span>';
+}
+
+function showCard(box, card) {
+  box.className = card ? "card-mock " + card.tone : "";
+  box.textContent = "";
+  if (!card) { box.textContent = "none"; return; }
+  var title = document.createElement("strong");
+  title.textContent = card.title;
+  box.appendChild(title);
+  box.appendChild(document.createTextNode(card.text || ""));
+}
+
+Tutorial.demo("access", function (figure, T) {
+  var HOST = "prefix.dev";
+  var GROUPS = ["Lab Pump UI", "Lab Pump backend"];
+  var BADGES = {
+    required: ["lock", "g-warn", "Amber lock: sign in required. The tab asks you to sign in and lists nothing."],
+    rejected: ["lock", "g-bad", "Red lock: sign-in rejected. That token was not accepted for this channel."],
+    signedIn: ["check_circle", "g-ok", "Green: signed in. The channel's plugins are listed."],
+    unknown: ["link", "g-mute", "Link: access unknown. The plugins are listed, so your earlier sign-in still works."]
+  };
+  var badge = "required";
+  var access = false;
+  var loaded = false;
+  var card = { tone: "warn", title: "2 plugins locked · Sign in to use.", text: "Open Manage Plugins to sign in to the required private channel." };
+  var running = figure.querySelector("[data-running]");
+  var log = figure.querySelector("[data-log]");
+
+  function button(name) { return figure.querySelector('[data-act="' + name + '"]'); }
+
+  function draw() {
+    var spec = BADGES[badge];
+    var rows = figure.querySelector("[data-rows]");
+
+    figure.querySelector("[data-badge]").innerHTML = pluginGlyph(spec[0], spec[1]);
+    figure.querySelector("[data-tab-text]").textContent = spec[2];
+    button("signin").disabled = access;
+    button("wrong").disabled = access;
+    button("signout").disabled = !access;
+
+    T.clear(rows);
+    GROUPS.forEach(function (name) {
+      var tr = document.createElement("tr");
+      tr.className = access ? "" : "locked";
+      tr.innerHTML = '<td class="c">' + (access
+        ? '<input type="checkbox" checked disabled aria-label="' + name + ': enabled">'
+        : pluginGlyph("block", "g-mute")) + "</td><td>" + name + '</td><td class="c lockcell">' +
+        (access ? "" : pluginGlyph("lock", "")) + "</td>";
+      if (!access) { tr.title = name + " is locked. Saved setting is enabled. Sign in to use it or change this setting."; }
+      rows.appendChild(tr);
+    });
+
+    figure.querySelector("[data-pane]").textContent = loaded
+      ? (access ? "Shown and working." : "Still working, until the protocol ends.")
+      : "Missing: the plugin is locked.";
+    showCard(figure.querySelector("[data-card]"), card);
+  }
+
+  button("signin").addEventListener("click", function () {
+    var fresh = loaded ? 0 : GROUPS.length;
+    access = true;
+    loaded = true;
+    badge = "signedIn";
+    card = { tone: "good", title: "2 plugins unlocked · " + fresh + " enabled." };
+    log.textContent = fresh
+      ? "Signed in. The locks are gone, and the groups load because your saved choice was On."
+      : "Signed in before the run ended: the plugin never stopped, so no group had to be loaded.";
+    draw();
+  });
+
+  button("wrong").addEventListener("click", function () {
+    badge = "rejected";
+    log.textContent = "Rejected. The plugins stay locked, and nothing new is saved.";
+    draw();
+  });
+
+  button("signout").addEventListener("click", function () {
+    access = false;
+    badge = "required";
+    if (running.checked) {
+      card = { tone: "warn", title: "Access locked. Plugins will stop when the protocol ends." };
+      log.textContent = "Signed out during a run. The groups are locked, but the plugin finishes the protocol.";
+    } else {
+      loaded = false;
+      card = { tone: "warn", title: "2 plugins locked · Signed out of " + HOST + "." };
+      log.textContent = "Signed out. The plugin is unloaded at once. The MicroDrop channel is public, so it is not affected.";
+    }
+    draw();
+  });
+
+  button("reopen").addEventListener("click", function () {
+    badge = access ? "unknown" : "required";
+    log.textContent = access
+      ? "Reopened. The green icon is gone, but you are still signed in: the plugins are listed."
+      : "Reopened. The channel still needs a sign-in.";
+    draw();
+  });
+
+  running.addEventListener("change", function () {
+    log.textContent = running.checked ? "A protocol is running." : "The protocol has ended.";
+    if (!running.checked && loaded && !access) {
+      loaded = false;
+      card = { tone: "warn", title: "2 plugins locked · Signed out of " + HOST + "." };
+      log.textContent = "The protocol has ended, so the locked plugin is unloaded now.";
+    }
+    draw();
+  });
+
+  draw();
+});
+
+Tutorial.demo("states", function (figure, T) {
+  var saved = false;
+  var loaded = false;
+  var failed = false;
+  var waiting = false;
+  var card = null;
+  var tick = figure.querySelector("[data-tick]");
+  var fault = figure.querySelector("[data-fault]");
+  var verdict = figure.querySelector("[data-verdict]");
+  var upgrade = figure.querySelector('[data-act="upgrade"]');
+  var apply = figure.querySelector('[data-act="apply"]');
+
+  function load() {
+    failed = saved && fault.checked;
+    loaded = saved && !fault.checked;
+    if (failed) { card = { tone: "bad", title: "Heater UI failed to load", text: "ModuleNotFoundError: No module named 'heater_lib'" }; }
+  }
+
+  function draw() {
+    var say;
+    tick.checked = saved;
+    figure.querySelector("[data-row]").hidden = waiting;
+    figure.querySelector("[data-gone]").hidden = !waiting;
+    upgrade.disabled = waiting;
+    apply.disabled = waiting;
+
+    figure.querySelector("[data-icon]").innerHTML = failed ? pluginGlyph("close", "g-bad") : pluginGlyph("check", "g-ok");
+    figure.querySelector("[data-icon-text]").textContent = failed ? "Red cross: a plugin failed." : "Green tick: no plugin failed.";
+    figure.querySelector("[data-pane]").textContent = loaded ? "Shown and working." : "Missing.";
+    showCard(figure.querySelector("[data-card]"), card);
+
+    if (waiting) { say = ['<span class="bad">Waiting for a relaunch.</span>', "The new version is installed but not running. The card says so, not the icon."]; }
+    else if (loaded) { say = ['<span class="good">Running.</span>', "Ticked, green tick, pane shown."]; }
+    else if (failed && saved) { say = ['<span class="bad">Switched on, but failed.</span>', "The tick is only your choice. Click the red cross for the error."]; }
+    else if (failed) { say = ["Switched off.", "The red cross is left over from the earlier failure and goes at the next start."]; }
+    else { say = ["Switched off.", "Nothing failed: you chose this."]; }
+    verdict.innerHTML = "<strong>" + say[0] + "</strong> " + say[1];
+  }
+
+  tick.addEventListener("change", function () {
+    verdict.textContent = "Not applied yet: nothing has changed. Click Apply.";
+  });
+
+  fault.addEventListener("change", function () {
+    verdict.textContent = fault.checked
+      ? (loaded ? "The heater already runs, so the fault shows only at the next relaunch."
+        : "Now tick the group and click Apply.")
+      : "The fault is repaired. MicroDrop notices when the plugin is loaded again: click Apply.";
+  });
+
+  apply.addEventListener("click", function () {
+    var wasLoaded = loaded;
+    saved = tick.checked;
+    if (!saved) { loaded = false; }
+    else if (!wasLoaded) { load(); }
+    draw();
+  });
+
+  upgrade.addEventListener("click", function () {
+    waiting = true;
+    loaded = false;
+    saved = true;
+    card = { tone: "good", title: "Heater 1.13.0 upgraded", text: "Relaunch MicroDrop to finish (existing packages were changed or removed: libtiff)." };
+    draw();
+  });
+
+  figure.querySelector('[data-act="relaunch"]').addEventListener("click", function () {
+    waiting = false;
+    card = null;
+    load();
+    draw();
+  });
+
+  draw();
 });
 </script>
