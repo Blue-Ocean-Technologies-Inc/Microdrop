@@ -8,6 +8,8 @@
 #
 # Thanks for using Microdrop open source!
 
+# Microdrop package imports.
+from dropbot_controller.consts import PROTOCOL_SET_FREQUENCY, PROTOCOL_SET_VOLTAGE
 
 # This module's package.
 PKG = ".".join(__name__.split(".")[:-1])
@@ -64,6 +66,9 @@ ACTOR_TOPIC_DICT = {
     f"{PKG}_listener": [
         "opendrop/requests/#",
         "hardware/requests/#",
+        # By name: every other DropBot request is the DropBot's alone.
+        PROTOCOL_SET_VOLTAGE,
+        PROTOCOL_SET_FREQUENCY,
         OPENDROP_CONNECTED,
         OPENDROP_DISCONNECTED,
     ]

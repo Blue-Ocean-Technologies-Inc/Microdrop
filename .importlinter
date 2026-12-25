@@ -149,11 +149,6 @@ ignore_imports =
 
     # --- Seeded debt: other direct model/service/interface reach-ins ---
     portable_dropbot_controller.services.portable_dropbot_electrodes_mixin_service -> electrode_controller.models
-    # opendrop_controller/services was invisible to grimp (no __init__.py) until
-    # #679; reuses electrode_controller's pydantic request model directly
-    # instead of via consts, same shape as the portable_dropbot_controller
-    # reach-in above.
-    opendrop_controller.services.opendrop_electrodes_mixin_service -> electrode_controller.models
     electrode_controller.plugin -> dropbot_controller.interfaces.i_dropbot_control_mixin_service
     # electrode_controller/services was likewise invisible until #679. Durable
     # fix: move IDropbotControlMixinService out of dropbot_controller.interfaces

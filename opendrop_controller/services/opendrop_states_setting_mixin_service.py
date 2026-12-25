@@ -14,6 +14,16 @@ import json
 # Enthought library imports.
 from traits.api import HasTraits, Str, provides
 
+# Microdrop package imports.
+from dropbot_controller.consts import (
+    FREQUENCY_APPLIED,
+    SETPOINT_NOT_CONTROLLED,
+    VOLTAGE_APPLIED,
+)
+
+# Microdrop utils imports.
+from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+
 # Local imports.
 from ..interfaces.i_opendrop_control_mixin_service import IOpenDropControlMixinService
 
@@ -51,11 +61,36 @@ class OpenDropStatesSettingMixinService(HasTraits):
             self.realtime_mode = False
             self._publish_realtime_mode()
 
-            if self.proxy is not None:
-                self.proxy.state_of_channels[:] = False
-                self._push_state_to_device(force=True)
+            proxy = self.proxy
+
+            if proxy is not None:
+                # Held across the write, so an electrode request being
+                # written is not cleared under its acknowledgement.
+                with proxy.transaction_lock:
+                    proxy.state_of_channels[:] = False
+                    self._push_state_to_device(force=True)
 
         logger.info(f"OpenDrop realtime mode set to {self.realtime_mode}")
+
+    def on_protocol_set_voltage_request(self, message):
+        """Answer a protocol step's voltage, which is set on the board."""
+        self._answer_manual_setpoint(VOLTAGE_APPLIED, f"{message} V")
+
+    def on_protocol_set_frequency_request(self, message):
+        """Answer a protocol step's frequency, which is set on the board."""
+        self._answer_manual_setpoint(FREQUENCY_APPLIED, f"{message} Hz")
+
+    def _answer_manual_setpoint(self, applied_topic, setpoint):
+        """Publish SETPOINT_NOT_CONTROLLED, so the step goes on; without a
+        connected board send nothing, so its wait still times out."""
+        proxy = self.proxy
+
+        if proxy is None or not proxy.is_connected:
+            logger.warning(f"OpenDrop not connected: {setpoint} not acknowledged")
+            return
+
+        logger.debug(f"OpenDrop: {setpoint} not applied, it is set on the board")
+        publish_message(topic=applied_topic, message=SETPOINT_NOT_CONTROLLED)
 
     def on_set_feedback_request(self, message):
         self.feedback_enabled = str(message) == "True"

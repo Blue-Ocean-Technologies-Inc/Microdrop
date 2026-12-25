@@ -15,6 +15,7 @@ from traits.api import List
 # Microdrop package imports.
 from dropbot_controller.consts import (
     PROTOCOL_FREQUENCY_RANGE_KEY,
+    PROTOCOL_SETPOINTS_MANUAL_KEY,
     PROTOCOL_VOLTAGE_RANGE_KEY,
 )
 from message_router.consts import ACTOR_TOPIC_ROUTES
@@ -57,6 +58,7 @@ class MockDropbotControllerPlugin(Plugin):
         app_globals = get_microdrop_redis_globals_manager()
         app_globals[PROTOCOL_VOLTAGE_RANGE_KEY] = list(MOCK_VOLTAGE_RANGE)
         app_globals[PROTOCOL_FREQUENCY_RANGE_KEY] = list(MOCK_FREQUENCY_RANGE)
+        app_globals[PROTOCOL_SETPOINTS_MANUAL_KEY] = False
 
         # Publish connected signal so the UI picks it up
         publish_message(topic=DROPBOT_CONNECTED, message="mock_dropbot")
