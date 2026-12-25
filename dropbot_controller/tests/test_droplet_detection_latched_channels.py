@@ -217,6 +217,22 @@ def test_the_actuation_is_kept_with_realtime_on(replies):
     ]
 
 
+def test_an_output_the_board_switched_off_is_not_switched_on_again(
+    replies, realtime_updates, realtime_mode_key_store
+):
+    board = _Board(latched={1, 2}, output_on=False)
+    backend = _Backend(proxy=board, realtime_mode=True)
+
+    backend.on_detect_droplets_request("[1, 3]")
+
+    assert not board.output_was_on
+    assert not backend.realtime_mode
+    assert realtime_mode_key_store == {REALTIME_MODE_KEY: False}
+    assert realtime_updates == ["False"]
+    assert [reply["success"] for reply in replies] == [False]
+    assert "switched its high voltage off" in replies[0]["error"]
+
+
 @pytest.mark.parametrize("realtime_mode", [False, True])
 def test_an_unreadable_state_refuses_the_detection(replies, realtime_mode):
     board = _Board(latched={1, 2}, output_on=realtime_mode)

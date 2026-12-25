@@ -192,17 +192,26 @@ class DropletDetectionMixinService(HasTraits):
         With realtime mode off, the channels last selected are still latched in
         the firmware, so they are cleared before the high voltage comes on, and
         stay cleared. If the state cannot be read or the clear raises, the high
-        voltage is never enabled.
+        voltage is never enabled. Nor is it when the board has switched it off
+        under realtime mode (a halt): that turns realtime mode off and raises.
         """
         # One lock hold throughout: realtime mode must not change between the
         # check, the clear and the restore.
         with proxy.transaction_lock:
             original_state = proxy.state
-            self._high_voltage_enabled(original_state)
+            high_voltage_enabled = self._high_voltage_enabled(original_state)
             logger.debug(f"Storing original state:\n {original_state}")
 
             if not self.realtime_mode:
                 proxy.turn_off_all_channels()
+
+            elif not high_voltage_enabled:
+                self._turn_realtime_mode_off()
+
+                raise RuntimeError(
+                    "The DropBot has switched its high voltage off, so droplets "
+                    "were not detected and realtime mode was turned off"
+                )
 
             try:
                 proxy.update_state(
@@ -253,13 +262,17 @@ class DropletDetectionMixinService(HasTraits):
 
             # Realtime mode must not read True over an output that is off.
             if self.realtime_mode:
-                self.realtime_mode = False
-                publish_message(topic=REALTIME_MODE_UPDATED, message="False")
+                self._turn_realtime_mode_off()
 
             raise RuntimeError(
                 f"DropBot state not restored after detection, {outcome}: "
                 f"{restore_error}"
             ) from restore_error
+
+    def _turn_realtime_mode_off(self):
+        """Match realtime mode to a high voltage output that is already off."""
+        self.realtime_mode = False
+        publish_message(topic=REALTIME_MODE_UPDATED, message="False")
 
     @staticmethod
     def _high_voltage_enabled(state):
