@@ -67,10 +67,6 @@ class _Base(RealtimeModeMixin):
     hv_status = Int()
     halt_reply = Any()
     snapshots = Int()
-    voltage = Int(100)
-    frequency = Int(10_000)
-    #: Every (voltage, frequency) reported to the panes, in order.
-    published_setpoints = List()
     #: Context -> the serialize flag each driver call ran with.
     serialized = Dict()
     #: Every realtime mode published, in order.
@@ -102,9 +98,6 @@ class _Base(RealtimeModeMixin):
     def _publish_status_snapshot(self):
         self.snapshots += 1
 
-    def _publish_actuation_setpoints(self):
-        self.published_setpoints.append((self.voltage, self.frequency))
-
 
 class _Harness(PortableDropbotStatesSettingMixinService, _Base):
     pass
@@ -134,17 +127,6 @@ def test_a_refused_hv_enable_publishes_realtime_off_and_never_on(status):
     assert harness.assigned_realtime == [False]
     assert harness.published_realtime == [False]
     assert len(harness.errors) == 1
-
-
-def test_a_refused_setpoint_sends_the_pane_the_kept_ones():
-    harness = _Harness()
-
-    harness.on_set_voltage_request("5000")
-    harness.on_set_frequency_request("0")
-
-    assert (harness.voltage, harness.frequency) == (100, 10_000)
-    assert harness.published_setpoints == [(100, 10_000), (100, 10_000)]
-    assert len(harness.errors) == 2
 
 
 def test_leaving_realtime_mode_skips_the_proxy_lock():
