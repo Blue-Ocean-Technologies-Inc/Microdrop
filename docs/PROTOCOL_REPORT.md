@@ -90,7 +90,9 @@ still lands in the old experiment folder.
    Accepted Post-Protocol (s)** setting (Protocol Settings tab, default
    3 s, range 0.5 to 15 s) and then builds the page.
 5. A "Run Summary Generated" dialog shows a clickable link to the file. If
-   generation fails, a "Run Summary Failed" dialog shows the error.
+   generation fails, a "Run Summary Failed" dialog shows the error. If the
+   data files themselves cannot be written, a "Run Data Not Saved" dialog
+   says so, whether or not you asked for a report.
 
 ### Finding reports later
 
@@ -308,6 +310,7 @@ plus a lifecycle handler and the dock pane that owns it.
 | Contribution contracts | `pluggable_protocol_tree/models/report_contributions.py` | Pydantic `RootModel` flat-mapping payloads + `ValidatedTopicPublisher` subclasses |
 | Listener + registry | `services/logging/listener.py` | One dramatiq actor for all logging topics. A module-level "active logger" slot, lock-guarded, decides whether a message is kept |
 | Controller | `services/logging/controller.py` | `ProtocolLoggingController`: run lifecycle, step counting, payload parsing, flush |
+| Stopped run | `services/logging/stopped_run.py` | `StoppedRun`: one run waiting to be written, with everything its files need |
 | Ingestion | `services/logging/ingestion.py` | `LoggingIngestion`: per-run rows, column order, metadata, media buckets, force math. No Qt, no broker |
 | Device context | `services/logging/models.py` | `LoggingDeviceContext`: experiment dir, device SVG path, channel areas, calibration snapshot, filler calibration, dielectric material and constant |
 | Persistence | `services/logging/persistence.py` | `LoggingPersistence`: columnar JSON + CSV, rollover correction |
@@ -338,8 +341,10 @@ through dramatiq topics and reads device data from Redis app_globals
    asks for the step count of one repetition, and calls
    `start_logging(device_ctx, n_steps, preview_mode)`. This runs on the
    executor worker thread.
-   - `start_logging` (`controller.py:159`) returns early in preview mode.
-     Otherwise it creates a fresh `LoggingIngestion`, hands it the
+   - `start_logging` first closes the settling window of the last run (see
+     step 6), and stops and saves a run whose end-of-run prompt is still
+     open, which a joined laptop's start can cause. It then returns in
+     preview mode. Otherwise it creates a fresh `LoggingIngestion`, hands it the
      dielectric constant and the filler calibration, seeds metadata
      (Experiment Directory, Device SVG, Dielectric Material, Dielectric
      Constant, Filler Capacitance Over Area, `Steps: 0 / n`), records the start
@@ -359,21 +364,27 @@ through dramatiq topics and reads device data from Redis app_globals
      `controller.log_metadata`,
    - decides `generate_report = controller.has_data()` (at least one step
      started), then lets the "Generate Run Summary?" answer turn it off,
-   - calls `stop_logging(generate_report=...)` (`controller.py:203`), which
-     writes Steps / Start / Stop / Elapsed metadata, calls
-     `listener.clear_active_logger()`, and hands itself to the flush
-     scheduler.
-6. **Settling + flush.** The scheduler waits `settling_provider()` seconds,
-   then runs `controller._flush()`:
+   - calls `stop_logging(generate_report=...)`, which writes Steps / Start /
+     Stop / Elapsed metadata, moves the run into a `StoppedRun` and hands
+     that to the flush scheduler. If a newer run is already logging, the
+     pane skips this call: the newer run's start saved this one.
+6. **Settling + flush.** The stopped run still receives messages for
+   `settling_provider()` seconds, unless a new run (preview included) starts
+   first. The scheduler then calls the run's `flush()`:
    - with a report: on a `QThread` under a modal "Generating Run Report..."
      progress dialog,
    - without a report: directly on the GUI thread via `QTimer.singleShot`,
-   - service default (tests, demos): a `threading.Timer`.
-7. **`_flush`** (`controller.py:243`) drains `app_globals[MEDIA_CAPTURES_KEY]`
-   into the media buckets, writes the data files, builds and writes the HTML
-   if requested, appends the path to `all_report_paths`, sets
-   `_ingestion = None`, then calls `completion_callback(report_path or None)`
-   and, if a requested report failed, `report_failure_callback(message)`.
+   - service default (tests, demos): a `threading.Timer`,
+   - pane destroyed (app exit): `controller.close()` writes every waiting run
+     at once, and the data files of a run still logging.
+7. **`_flush`** closes the settling window (drains
+   `app_globals[MEDIA_CAPTURES_KEY]` into the media buckets and clears the
+   listener), writes the data files, builds and writes the HTML if requested
+   and appends the path to `all_report_paths`. It then calls
+   `completion_callback(report_path or None)` and, if the data files or a
+   requested report failed, `report_failure_callback(message, data_saved)`.
+   A run is written once, from its own `StoppedRun`, whatever run is
+   logging by then.
 
 ### Data flow
 
@@ -403,11 +414,11 @@ sequenceDiagram
     Exec-->>Pane: protocol_finished / aborted / error
     Pane->>Ctl: log_metadata(Protocol Path)
     Pane->>Ctl: stop_logging(generate_report)
-    Ctl->>Reg: clear_active_logger()
-    Ctl->>Pane: flush_scheduler(ctl)
-    Note over Pane: wait logs_settling_time_s
-    Pane->>Ctl: _flush() (QThread)
+    Ctl->>Pane: flush_scheduler(stopped run)
+    Note over Pane: wait logs_settling_time_s, late messages still kept
+    Pane->>Ctl: run.flush() (QThread)
     Ctl->>Ing: drain app_globals media
+    Ctl->>Reg: clear_active_logger()
     Ctl->>Ctl: write data_<t>.json/.csv, report_<t>.html
     Ctl-->>Pane: completion_callback(path)
 ```
@@ -420,11 +431,10 @@ sequenceDiagram
 - `stop_logging` runs on the GUI thread. `_flush` runs on a `QThread`
   (report) or the GUI thread (no report).
 - `LoggingIngestion.log_data`, `log_metadata` and `log_media` hold a
-  `threading.Lock`. The step and actuation context setters do not; they
-  are single attribute writes.
-- The registry (`listener._active`) has its own lock. Each handler reads
-  `self._ingestion` into a local first, so a handler racing `_flush` sees
-  either the old ingestion or `None`.
+  `threading.Lock`, as do the step setters. The actuation setter does not.
+- The registry (`listener._active`) has its own lock. The controller's
+  `_lock` decides which run a message belongs to (`_receiving`): the current
+  run, else the settling one, else none. `_flush` works on a snapshot.
 
 ---
 
@@ -517,10 +527,14 @@ active logger:
   own `on_pre_protocol_start`. Anything a column publishes in
   `on_pre_protocol_start` is dropped. `on_protocol_start` (per repetition)
   and all step hooks are inside the window.
-- **Closes** in `stop_logging` (`controller.py:220`), which runs when the
-  user answers the end-of-run prompt. Messages processed after that are
-  dropped, including during the settling delay. In practice the prompt
-  itself gives in-flight messages time to arrive.
+- **Closes** when the settling delay after `stop_logging` is over, or when
+  the next run starts, whichever comes first. `stop_logging` runs when the
+  user answers the end-of-run prompt.
+- **During the settling delay** metadata and media are added as usual. Data
+  and capacitance rows no longer belong to a step: they go at the end of the
+  data files with `step_idx` 0 and an empty `step_id`, and are left out of
+  the summary, charts and heatmap. A contributed row that names its own
+  `step_idx` still counts for that step. `CALIBRATION_DATA` is ignored.
 - Outside the window, messages are dropped silently.
 
 ### What happens to your columns
@@ -669,6 +683,7 @@ come from reading the code.
   empties `MEDIA_CAPTURES_KEY`, so the drain only adds captures that land
   between the run start and the flush (for example a video finalised after
   stop).
+- **Same-second names are numbered** (`data_<t>_2.json`), never overwritten.
 - **Report and data timestamps differ** (`report_<flush time>` vs
   `data_<start time>`).
 - **Session-only report browser.** `all_report_paths` is in memory and
@@ -717,16 +732,12 @@ come from reading the code.
 
 Things that look surprising, inconsistent or buggy. Not changed here.
 
-1. **Post-stop window is not real.** `MESSAGES.md` says "contributions are
-   accepted from `start_logging` until the post-`stop_logging` settling
-   flush". The controller docstring and
-   `_schedule_flush_with_progress` say the delay captures in-flight
-   capacitance, and the preference is labelled "Logs Accepted
-   Post-Protocol (s)". But `stop_logging` calls
-   `listener.clear_active_logger()` (`controller.py:220`) before scheduling
-   the flush, and `route_to_active_logger` drops everything when no logger
-   is active. No test covers post-stop delivery. Either clear the registry
-   in `_flush`, or fix the docs and the label.
+1. **Readings during the end-of-run prompt count for the last step.** The
+   run is stopped when the prompt is answered, so samples that arrive while
+   it is open are stamped with the last step and enter its averages, with no
+   actuated channels once the end-of-run clear has arrived. Rows that arrive
+   later, during the settling delay, belong to no step and stay out of the
+   report (see [Timing window](#timing-window)).
 2. **Late step stamping.** Contributed rows and capacitance rows are
    stamped with the step current when the listener runs. A PMT `at_end`
    row published in `on_post_step` can be stamped with the next step. A
@@ -742,39 +753,28 @@ Things that look surprising, inconsistent or buggy. Not changed here.
    `instrument_time_us`, become NaN, and `fillna(0)` turns them into zero
    intervals. Each contributed row lowers the average interval, so PMT rows
    shrink every electrode's estimated actuation time.
-5. **Shared per-run state across a pending flush.** `_flush` reads
-   `self._ingestion`, `self._device_context` and `self._generate_report`
-   at flush time. If a new run starts during the settling delay (possible
-   on the no-report path, which shows no modal dialog), `_flush` writes the
-   new run's partial data and sets its ingestion to `None`, losing the
-   first run and silently stopping the second.
-6. **`step_idx` override is untyped.** The contract allows any scalar.
+5. **`step_idx` override is untyped.** The contract allows any scalar.
    A string `step_idx` mixed with ints would make `_trends_section` sort
    fail, which fails the whole flush and the report.
-7. **`utc_time` is seconds, truncated.** `reception_time` is a float epoch
+6. **`utc_time` is seconds, truncated.** `reception_time` is a float epoch
    from `datetime.now(UTC).timestamp()`, cast to `int`. Sub-second timing
    lives only in `instrument_time_us`.
-8. **Docstring drift.** `ingestion.py` says step context updates arrive on
+7. **Docstring drift.** `ingestion.py` says step context updates arrive on
    the GUI thread; they arrive on the executor worker thread.
    `_channel_durations_seconds` mentions an on-disk
    `corr_instrument_time_us` column; persistence corrects
    `instrument_time_us` in place and writes no such column.
-   `start_logging`'s comment says the drain covers captures "made before
-   start_logging", but `start_logging` empties the bucket.
-9. **Failure dialog wording.** `_on_report_failed` says the data files
-    were still saved. `write_data_files` is inside the same `try`, so a
-    persistence failure also triggers that dialog with no files saved.
-10. **Dead code.** `LoggingReport._notes_section` is unreachable (`_flush`
-    always passes `notes=None`; the sticky-note feature does not feed it).
-    `ProtocolTreePane._logs_settling_time_s` is unused (the dock pane
-    passes its own lambda). `ProtocolLoggingController.update_capacitance_per_unit_area`
-    has no caller in application code.
-11. **Media bucket race.** `_cache_media_capture` does a read-modify-write
-    on `app_globals[MEDIA_CAPTURES_KEY]` without a lock, so two concurrent
-    captures can lose one entry from the bucket. The live topic still
-    delivers it during a run.
-12. **Committed scratch output.** `logging_manual_test_output/` (a CSV and
+8. **Dead code.** `LoggingReport._notes_section` is unreachable (`_flush`
+   always passes `notes=None`; the sticky-note feature does not feed it).
+   `ProtocolTreePane._logs_settling_time_s` is unused (the dock pane
+   passes its own lambda). `ProtocolLoggingController.update_capacitance_per_unit_area`
+   has no caller in application code.
+9. **Media bucket race.** `_cache_media_capture` does a read-modify-write
+   on `app_globals[MEDIA_CAPTURES_KEY]` without a lock, so two concurrent
+   captures can lose one entry from the bucket. The live topic still
+   delivers it during a run.
+10. **Committed scratch output.** `logging_manual_test_output/` (a CSV and
     an HTML report from `run_logging_manual_test.py`) is tracked at the repo
     root.
-13. **`docs/pluggable_protocol.md`** is the original design brief and has
+11. **`docs/pluggable_protocol.md`** is the original design brief and has
     no logging section, so there was nothing there to align with.
