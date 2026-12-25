@@ -64,6 +64,11 @@ PKG_name = PKG.title().replace("_", " ")
 #: user here, falling back to its own UI when the plugin is not loaded.
 NOTIFICATIONS_PLUGIN_ID = f"{PKG}.plugin"
 
+#: Help > Tutorials page, built from resources/notifications.src.html.
+NOTIFICATIONS_TUTORIAL_HTML_PATH = (
+    Path(__file__).parent / "resources" / "notifications.html"
+)
+
 # ---------------------------------------------------------------------------
 # Severities, in ascending urgency, with their glyph and colour.
 # ---------------------------------------------------------------------------

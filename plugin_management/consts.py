@@ -14,6 +14,7 @@ from pathlib import Path
 # Microdrop package imports.
 from notifications.consts import TONE_COMPLETION, NotificationCategorySpec
 from plugin_access_controller.consts import PLUGIN_ACCESS_STATUS
+from user_help_plugin.consts import tutorial_id
 
 # Microdrop style imports.
 from microdrop_style.colors import ERROR_COLOR, GREY, INFO_COLOR, SUCCESS_COLOR
@@ -178,6 +179,11 @@ GROUP_ENABLED_PREFERENCES_PATH = "microdrop.plugin_groups"
 PLUGIN_MANAGEMENT_TUTORIAL_HTML_PATH = (
     Path(__file__).parent / "resources" / "plugin_management.html"
 )
+
+#: The tutorial's id for OPEN_TUTORIAL, and its section on plugins that fail
+#: to load: the help link of the notification each failure posts.
+PLUGIN_MANAGEMENT_TUTORIAL_ID = tutorial_id(PLUGIN_MANAGEMENT_TUTORIAL_HTML_PATH)
+LOAD_FAILURES_TUTORIAL_ANCHOR = "load-failures"
 
 #: Glyph (icon font) and colour of each plugin load state, shared by the
 #: status-bar indicator (aggregate state) and the load-status panel (per row).
