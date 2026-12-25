@@ -21,6 +21,7 @@ from device_viewer.consts import VolumeEstimateMessage
 from microdrop_application.dialogs.pyface_wrapper import error, warning
 from portable_dropbot_controller.consts import (
     FLUORESCENCE_LED_RAW_MAX,
+    ActuationSetpointsUpdated,
     AlarmRaised,
     AlarmsCleared,
     ChipLockFailed,
@@ -281,6 +282,13 @@ class PortableDropbotStatusAndControlsMessageHandler(BaseMessageHandler):
 
         finally:
             self.model.applying_light_fan_report = False
+
+    def _on_actuation_setpoints_updated_triggered(self, body):
+        """Hand the backend's HV setpoints to the controller, which knows the
+        edits still waiting for realtime mode."""
+        self.model.setpoints_reported = ActuationSetpointsUpdated.model_validate_json(
+            str(body)
+        )
 
     def _on_alarm_triggered(self, body):
         """One REPORT_ALARM frame: a raise adds its code to the active

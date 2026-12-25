@@ -227,12 +227,18 @@ live = VGroup(
                 "live_spot",
                 label="Move to",
                 editor=EnumEditor(name="live_spot_labels"),
-                enabled_when="connected and not capturing and not protocol_running",
+                enabled_when=(
+                    "connected and not capturing and not acquiring "
+                    "and not protocol_running"
+                ),
             ),
             UItem(
                 "home_pmt_button",
                 editor=IconButtonEditor(glyph=ICON_HOME, tooltip="Home PMT"),
-                enabled_when="connected and not capturing and not protocol_running",
+                enabled_when=(
+                    "connected and not capturing and not acquiring "
+                    "and not protocol_running"
+                ),
             ),
         ),
         HGroup(

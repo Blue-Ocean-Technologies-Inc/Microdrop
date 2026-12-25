@@ -11,6 +11,12 @@
 """Buttons -> topics for the PMT Capture pane. The validated publishers and
 publish_message are patched; no Redis."""
 
+# Third-party imports.
+import pytest
+
+# Enthought library imports.
+from traitsui.api import Group
+
 # Microdrop package imports.
 from portable_dropbot_controller.consts import (
     MOTOR_HOME,
@@ -35,6 +41,7 @@ from portable_dropbot_status_and_controls.models.pmt_capture_model import (
     PmtSpotRow,
     PortableDropbotPmtCaptureModel,
 )
+from portable_dropbot_status_and_controls.views.pmt_capture_view import live
 
 
 def _wire(monkeypatch):
@@ -117,6 +124,29 @@ def test_home_pmt_publishes_motor_home_only_and_resets_live_spot(monkeypatch):
 
     assert sent["raw"] == [(MOTOR_HOME, "pmt")]
     assert model.live_spot == 0
+
+
+def _view_items(group):
+    for element in group.content:
+        if isinstance(element, Group):
+            yield from _view_items(element)
+        else:
+            yield element
+
+
+@pytest.mark.parametrize("name", ["live_spot", "home_pmt_button"])
+@pytest.mark.parametrize(
+    ("session", "enabled"),
+    [("streaming", True), ("capturing", False), ("acquiring", False)],
+)
+def test_pmt_moves_are_enabled_only_where_the_backend_allows(name, session, enabled):
+    [item] = [item for item in _view_items(live) if item.name == name]
+    state = dict.fromkeys(
+        ("streaming", "capturing", "acquiring", "protocol_running"), False
+    )
+    state.update({"connected": True, session: True})
+
+    assert eval(item.enabled_when, {}, state) is enabled
 
 
 def test_stream_start_clears_live_data_and_publishes_request(monkeypatch):

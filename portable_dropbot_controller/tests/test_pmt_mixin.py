@@ -463,14 +463,35 @@ def test_park_refused_by_the_motor_is_reported(published):
     assert len(h.errors) == 1 and "-7" in h.errors[0]
 
 
-def test_move_to_spot_refused_while_a_capture_is_running(published):
+@pytest.mark.parametrize(
+    "session, reason",
+    [
+        ("_pmt_capturing", "a PMT capture is running"),
+        ("_pmt_acquiring", "a buffered acquire is running"),
+    ],
+)
+def test_move_to_spot_refused_while_a_session_needs_the_spot(
+    published, session, reason
+):
     h = _Harness()
     h.proxy = _Session(h.log)
-    h._pmt_capturing = True
+    h.trait_set(**{session: True})
 
     h.on_pmt_move_to_spot_request("1")
 
     assert h.log == []
+    assert h.errors == [f"PMT move to spot 1: refused: {reason}"]
+
+
+def test_move_to_spot_allowed_while_streaming(published):
+    h = _Harness()
+    h.proxy = _Session(h.log)
+    h._pmt_streaming = True
+
+    h.on_pmt_move_to_spot_request("1")
+
+    assert h.log != []
+    assert h.errors == []
 
 
 def test_capture_runs_each_spot_and_tears_down(published, tmp_path):

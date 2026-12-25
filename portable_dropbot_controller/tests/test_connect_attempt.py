@@ -110,6 +110,7 @@ class _Base(HasTraits):
     light_intensity = Int()
     realtime_mode = Bool(False)
     errors = List()
+    setpoints_published = List()
     connected_published = Bool(False)
     cleaned_up = Bool(False)
 
@@ -124,6 +125,9 @@ class _Base(HasTraits):
 
     def _publish_light_fan_state(self):
         pass
+
+    def _publish_actuation_setpoints(self):
+        self.setpoints_published.append((self.voltage, self.frequency))
 
     def _publish_status_snapshot(self):
         pass

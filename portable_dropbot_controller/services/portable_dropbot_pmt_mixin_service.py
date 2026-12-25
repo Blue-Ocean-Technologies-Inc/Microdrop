@@ -292,18 +292,12 @@ class PortableDropbotPmtMixinService(PmtMotionMixin):
         logger.info(f"Portable Dropbot PMT spots --> {[s['slot'] for s in spots]}")
 
     def on_pmt_move_to_spot_request(self, message):
-        """Move the PMT to a spot (0 = park). Refused while a capture runs —
-        the capture routine owns the motor; a live stream or acquire keeps
-        running, so the operator can watch the signal at the new spot."""
+        """Move the PMT to a spot (0 = park), unless a session refuses it
+        (see _pmt_move_refusal)."""
         spot = int(float(str(message)))
         context = f"PMT move to spot {spot}"
 
-        if self._pmt_capturing:
-            logger.warning(f"{context} refused: a capture is running")
-
-            return
-
-        failure = self._move_pmt(context, spot)
+        failure = self._pmt_move_refusal() or self._move_pmt(context, spot)
 
         if failure:
             self._publish_error(context, failure)

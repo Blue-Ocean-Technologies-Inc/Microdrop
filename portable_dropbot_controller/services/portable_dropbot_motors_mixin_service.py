@@ -445,10 +445,17 @@ class PortableDropbotMotorsMixinService(MotionSafetyMixin):
         motor firmware PMT_PRESET_PARK_MOTOR_FIRMWARE and newer: there it
         runs the driver's PMT_RESET, which homes and then parks at
         `_dp_park`, so it ends where the PMT pane's spot pick says homing
-        ends. Older firmware parks where its raw home ends."""
+        ends. Older firmware parks where its raw home ends. The PMT is not
+        homed under a capture or acquire (the PMT mixin's refusal)."""
         motor_id = self._motor_id(message)
 
         if motor_id is None:
+            return
+
+        refusal = self._pmt_move_refusal() if motor_id == MOTOR_IDS["pmt"] else ""
+
+        if refusal:
+            self._publish_error("motor pmt home", refusal)
             return
 
         self._stopped_motor_ids.discard(motor_id)

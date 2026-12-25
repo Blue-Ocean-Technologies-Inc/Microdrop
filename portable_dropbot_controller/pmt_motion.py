@@ -186,9 +186,9 @@ def pmt_park_failure(reply):
 
 class PmtMotionMixin(HasTraits):
     """PMT moves for the PMT mixin service. Composes into the controller,
-    which provides ``proxy``, ``_proxy_call``, ``_publish_error`` and the
-    board firmware mixin's ``_motor_firmware_known`` /
-    ``_motor_firmware_at_least``."""
+    which provides ``proxy``, ``_proxy_call``, ``_publish_error``, the PMT
+    mixin's session flags and ``_pmt_busy_reason``, and the board firmware
+    mixin's ``_motor_firmware_known`` / ``_motor_firmware_at_least``."""
 
     #: The session the location-1 warning was given for: once per connection.
     _pmt_location_one_warned_for = Any()
@@ -202,6 +202,16 @@ class PmtMotionMixin(HasTraits):
             return None
 
         return self._motor_firmware_at_least(PMT_PRESET_PARK_MOTOR_FIRMWARE)
+
+    def _pmt_move_refusal(self):
+        """Why the PMT must stay where it is, or "": a capture owns the
+        motor and a buffered acquire records one spot. A live stream allows
+        moves, so the operator can watch the signal at the new spot."""
+
+        if self._pmt_capturing or self._pmt_acquiring:
+            return f"refused: {self._pmt_busy_reason()}"
+
+        return ""
 
     def _pmt_spot_location(self, spot):
         return pmt_spot_location(spot, self._pmt_presets_supported())

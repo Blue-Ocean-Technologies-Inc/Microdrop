@@ -143,9 +143,12 @@ class _Base(HasTraits):
     errors = List()
     realtime_mode = Bool(False)
     realtime_published = List()
+    setpoints_published = List()
     voltage = Int()
     frequency = Int()
     light_intensity = Int()
+    light_on = Bool(True)
+    fan_on = Any()
 
     def _publish_error(self, context, error):
         self.errors.append(f"{context}: {error}")
@@ -161,6 +164,9 @@ class _Base(HasTraits):
 
     def _publish_light_fan_state(self):
         pass
+
+    def _publish_actuation_setpoints(self):
+        self.setpoints_published.append((self.voltage, self.frequency))
 
     def _publish_status_snapshot(self):
         pass
@@ -266,7 +272,9 @@ class _ConnectingSession:
         pass
 
 
-def test_a_connect_never_reenables_hv_on_its_own(harness, monkeypatch):
+@pytest.fixture
+def connectable(harness, monkeypatch):
+    """The harness, ready for _attempt_connect on a fake session."""
     _ConnectingSession.instances = []
     monkeypatch.setattr(mod, "DropBotSession", _ConnectingSession)
     monkeypatch.setattr(mod.firmware_versions_publisher, "publish", lambda p: None)
@@ -277,6 +285,29 @@ def test_a_connect_never_reenables_hv_on_its_own(harness, monkeypatch):
         default_light_intensity=50,
         port_hint="",
     )
+
+    return harness
+
+
+def test_a_reconnect_reports_the_setpoints_it_applied(connectable):
+    # What the previous connection was left at.
+    connectable.voltage, connectable.frequency = 150, 5_000
+
+    assert connectable._attempt_connect("COM5") is True
+    assert connectable.setpoints_published == [(100, 10_000)]
+
+
+def test_a_joining_frontend_gets_the_current_setpoints(harness):
+    _connected(harness, [])
+    harness.voltage, harness.frequency = 120, 8_000
+
+    harness.on_start_device_monitoring_request("")
+
+    assert harness.setpoints_published == [(120, 8_000)]
+
+
+def test_a_connect_never_reenables_hv_on_its_own(connectable):
+    harness = connectable
     # A realtime left on by a path that skipped the reset.
     harness.realtime_mode = True
 
