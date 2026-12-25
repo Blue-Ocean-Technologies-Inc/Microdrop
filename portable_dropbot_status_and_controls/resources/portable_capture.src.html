@@ -53,19 +53,20 @@
   <tr><td><strong>The fluorescence LED</strong></td><td>On at the level you set</td><td>Switched off</td></tr>
 </tbody>
 </table>
-<p>One protocol step can use only one of them. To use both, put them in two steps.</p>
+<p>One protocol step can use only one of them. To use both, put them in two steps. By hand, let one finish before you start the
+  other: MicroDrop does not stop you, and the camera's lamp spoils the PMT readings.</p>
 </section>
 
 <section data-part id="walkthrough">
 <h2>Take your first capture</h2>
 <ol class="steps">
   <li class="step" id="step-connect"><div class="step-text"><h4><span class="step-n">1</span> Get ready</h4>
-    <p>Connect the Portable DropBot. For a picture, also check that Device Viewer shows a live camera view.
-    Open <span class="ui">Portable Dropbot Fluorescence Capture</span> or
+    <p>Connect the Portable DropBot. For a picture, open <span class="ui">Camera Controls</span> in Device Viewer, choose the instrument's camera under
+    <span class="ui">Camera</span> and check that you see a live view. Open <span class="ui">Portable Dropbot Fluorescence Capture</span> or
     <span class="ui">Portable Dropbot PMT Capture</span> from the <span class="ui">View</span> menu.</p></div></li>
   <li class="step" id="step-choose"><div class="step-text"><h4><span class="step-n">2</span> Choose one filter or one spot</h4>
     <p>Check that <span class="ui">Mode</span> says <span class="ui">Manual capture</span>. If it says
-    <span class="ui">Editing step</span>, clear the selection in the protocol tree or select a group.</p>
+    <span class="ui">Editing step</span>, click the protocol tree and press <kbd>Esc</kbd>.</p>
     <p><strong>Camera:</strong> leave <span class="ui">Capture</span> ticked on the filter named after your dye and
     clear the other rows. Leave <span class="ui">Auto exposure</span> on for a first image.</p>
     <p><strong>PMT:</strong> leave <span class="ui">Capture</span> ticked on one spot and clear the others. If the
@@ -77,7 +78,8 @@
     <p><span class="ui">Status</span> ends with <span class="ui">1 frame(s) saved</span> or
     <span class="ui">1/1 spots saved</span>. <span class="ui">Saved to</span> gives the folder. Expand
     <span class="ui">Results</span> and click the <span class="ui">File</span> name to open it in your computer’s
-    default app, or <a href="#image-viewer">open the picture in Image Viewer</a>.</p></div></li>
+    default app, or <a href="#image-viewer">open the picture in Image Viewer</a>. On a computer joined to a portable, the
+    <span class="ui">File</span> link does not work, because the file is on the portable.</p></div></li>
 </ol>
 </section>
 
@@ -120,7 +122,7 @@
   <h3>Mode</h3>
   <p><span class="ui">Manual capture</span> uses your own setup. Select a protocol step and the line
     changes to <span class="ui">Editing step</span> followed by its number and name when available.
-    Select a group or clear the selection to recover your manual setup.</p>
+    To get your manual setup back, click the protocol tree and press <kbd>Esc</kbd>, or select a group.</p>
   <p>Ticks and settings you change while a step is being edited belong to that step.</p>
 </section>
 <section data-term id="exposure-range" data-where="header">
@@ -148,8 +150,8 @@
 </section>
 <section data-term id="abort" data-where="below the table">
   <h3>Abort</h3>
-  <p>Stops a running capture. Files already saved stay on disk. If the PMT is part-way through a spot, the
-    readings recorded so far are saved too.</p>
+  <p>Stops a running capture. Files already saved stay on disk. If the PMT is part-way through a spot, the readings received so far are saved too, so that file
+    is shorter than the others.</p>
 </section>
 <section data-term id="park" data-where="below the table">
   <h3>Park Filter and Park PMT</h3>
@@ -185,7 +187,8 @@
 <section data-term id="result-file" data-where="Results table">
   <h3>File</h3>
   <p>Click the saved PNG or CSV filename to open it in the system’s default application.
-    Paging through results changes which run’s files you can click.</p>
+    Paging through results changes which run’s files you can click. On a computer joined to a portable, open PMT files on the portable,
+    or copy them first. Pictures are copied to your computer: open them in Image Viewer.</p>
 </section>
 </section>
 
@@ -199,7 +202,8 @@
     The Results table shows which filter was used for each frame.</p>
   <div data-read><p>1 HEX, 2 CY5, 3 White (park), 4 FAM, 5 Empty. In
     <span class="ui">Manual controls</span>, choosing a filter moves the wheel immediately.
-    <span class="ui">Home filter</span> sends it back to position 1, HEX.</p></div>
+    <span class="ui">Home filter</span> sends it back to position 1, HEX. The list shows the new filter before the wheel has arrived,
+    and also if the move fails. Failures appear in the alarms of the Portable Dropbot status pane.</p></div>
   <figure data-demo="capture-wheel" data-title="Filter wheel and park" aria-label="Simulate choosing, homing and parking the filter wheel">
     <div class="capture-controls">
       <label>Filter <select data-filter aria-label="Choose a filter position">
@@ -225,7 +229,7 @@
     </svg>
     <p class="status" data-status role="status">Position 1 · HEX</p>
     <figcaption>Pick FAM, then tick Park Filter and finish the capture. The wheel ends at White.
-      The drawing skips motor travel and camera timing.</figcaption>
+      The drawing skips motor travel and camera timing, and its moves never fail.</figcaption>
   </figure>
 </section>
 <section data-term id="led-percent" data-where="capture table">
@@ -260,7 +264,9 @@
 </section>
 <section data-term id="capture-frame" data-where="Manual controls, closed at first">
   <h3>Capture frame</h3>
-  <p>Saves one image with the current filter and camera settings. Set the lamp with
+  <p>Saves one image. It does not wait for the filter wheel or the camera: after a change, wait until the wheel has stopped and
+    <span class="ui">Camera</span> shows the new exposure. The file name uses the filter shown in the list, even if the wheel did not
+    get there. Set the lamp with
     <span class="ui">Light</span> in the Portable Dropbot status pane; it is the same lamp as
     <span class="ui">LED %</span>, which applies only during <span class="ui">Start capture</span>.
     The button is greyed out until the saved image comes back, for 15 seconds at most. If no image is saved in that time,
@@ -281,7 +287,8 @@
 <section data-term id="pmt-refresh-spots" data-where="below the capture table">
   <h3>Refresh spots</h3>
   <p>Re-read the positions from the motor board. This keeps the settings and order of spots that
-    still exist, drops removed spots and adds new ones at the end.</p>
+    still exist, drops removed spots and adds new ones at the end. Settings belong to the spot number. If someone changed the stored
+    positions, check that each number is still the place you want, in your protocol steps too.</p>
 </section>
 <section data-term id="pmt-gain" data-where="capture table and Live stream &amp; acquire">
   <h3>Gain</h3>
@@ -305,8 +312,7 @@
     based on a 1,000-sample-per-second stream. The default is <span class="ui">16 (62 Hz)</span>.
     Larger groups smooth brief fluctuations and give fewer values. The setting applies
     to live streaming and spot captures.</p>
-  <div data-read><p>The rate in the list is nominal. The board can run slower, and the CSV file records the rate that was
-    measured. Values arrive in packets of 62. At a high Avg a packet takes several seconds to fill
+  <div data-read><p>The rate in the list is nominal. The board can run slower, and the CSV file gives the rate. Its <code>period_source</code> line says if that rate was measured or only estimated. Values arrive in packets of 62. At a high Avg a packet takes several seconds to fill
     (about 8 s at 128), so a short exposure can end before one arrives. Then raise
     <span class="ui">Exposure (s)</span> or lower <span class="ui">Avg</span>.</p></div>
 </section>
@@ -318,10 +324,9 @@
 </section>
 <section data-term id="pmt-move-to" data-where="Live stream &amp; acquire">
   <h3>Move to and Home PMT</h3>
-  <p><span class="ui">Move to</span> starts at Park. Pick a spot to move there immediately, even
-    during a live stream. <span class="ui">Home PMT</span> homes the motor (runs it to its
-    reference point, so that it knows where it is) and sets the picker to Park.
-    If a move fails, the message appears in the alarms of the Portable Dropbot status pane.</p>
+  <p><span class="ui">Move to</span> starts at Park. Pick a spot to move there immediately, even during a live stream. Do not use these two while
+    <span class="ui">Acquire</span> is running: the file would mix readings from different places. <span class="ui">Home PMT</span> homes the motor (runs it to its
+    reference point, so that it knows where it is) and sets the picker to Park. The picker changes before the motor has arrived. If a move fails, the message appears in the alarms of the Portable Dropbot status pane.</p>
 </section>
 <section data-term id="pmt-live" data-where="Live stream &amp; acquire, open at first">
   <h3>Start live and Stop live</h3>
@@ -345,7 +350,8 @@
 </section>
 <section data-term id="pmt-buffered-acquire" data-where="Live stream &amp; acquire">
   <h3>Buffered acquire and Acquire</h3>
-  <p>Records about 10 seconds at 1 kHz (1,000 samples per second) at the current position and gain.
+  <p>Records about 10 seconds at 1 kHz (1,000 samples per second) at the current position and gain. Move the PMT to your spot first, and do not move it until Acquire has
+    finished.
     It ignores <span class="ui">Avg</span> and <span class="ui">OSR</span>. Use it when you need every sample,
     for instance to look for fast flicker. Stop the live stream first. The LED is off meanwhile.
     <span class="ui">Acquire</span> shows <span class="ui">acquiring (~20 s)...</span> while the
@@ -386,8 +392,9 @@
 <section data-term id="pmt-sd" data-where="Results table">
   <h3>SD (counts)</h3>
   <p>Standard deviation measures the spread among the recorded values. A small SD can mean a
-    steady signal. If readings hit the converter’s ceiling, they can also bunch up there and give
-    a small SD.</p>
+    steady signal. If readings hit the converter’s ceiling, they can also bunch up there and give a small SD. With averaging, some readings can hit the
+    ceiling while the average stays below it. The pane does not warn you. If you suspect it, use a lower gain, or check with
+    <a href="#pmt-buffered-acquire">Acquire</a>, which does not average.</p>
   <figure data-demo="pmt-readout" data-title="PMT gain, exposure and averaging" aria-label="Simulate PMT measurements with exposure, gain and stream averaging">
     <div class="capture-controls">
       <label>Exposure (s) <input data-exposure type="range" min="1" max="20" value="10" aria-label="Simulated exposure in seconds">
@@ -435,8 +442,8 @@
   <p>The step waits for its capture to finish before it goes on. If a capture fails, the run stops with
     <span class="ui">Protocol error</span>.</p>
   <div data-when><p><span class="ui">Edit ▸ Preferences... ▸ Protocol Settings</span> lists both columns under
-    <span class="ui">Column Ack Wait Times</span>. Setting a column to 0 makes the protocol continue
-    without waiting for its capture. Keep the other value (60 s by default) unless you want that. MicroDrop
+    <span class="ui">Column Ack Wait Times</span>. Setting a column to 0 makes the protocol continue without waiting for its capture: droplets can move during the capture, you are not
+    told if it fails, and a capture still running when the protocol ends is aborted. Keep the other value (60 s by default) unless you want that. MicroDrop
     works out the real time limit from the number of rows and their exposures.</p></div>
 </section>
 <section data-term id="fluorescence-column" data-where="protocol tree">
@@ -502,11 +509,13 @@
     in the rolling window until new values replace them.</dd>
   <dt>Run the protocol</dt>
   <dd>The selected Start captures run before the step’s actions, and End captures after.
-    A PMT step stops an active live stream before its capture. <span class="ui">Preview Mode</span> (in the
+    A PMT step stops an active live stream before its capture. It fails if <span class="ui">Acquire</span> is still running, so let that
+    finish first. <span class="ui">Preview Mode</span> (in the
     play button’s menu) skips the captures. During a real run the capture table is locked for editing.
     Stopping the run also aborts its capture.</dd>
   <dt>Read the protocol report</dt>
-  <dd>The run report shows the pictures and links to the captures folder. For PMT captures it lists the numbers for each spot.</dd>
+  <dd>The run report shows the pictures and links to the captures folder. For PMT captures it lists the numbers for each spot. A failed spot is listed with zeros: check <span class="ui">PMT error</span>
+    before you use the numbers.</dd>
 </dl>
 </section>
 
@@ -540,11 +549,10 @@
   <h3>Open the PNG inside MicroDrop</h3>
   <ol>
     <li>Open <span class="ui">Image Viewer</span> from <span class="ui">View</span>. Use the home
-      icon to return to the current experiment’s captures, or choose the folder where
-      <span class="ui">Saved to</span> says the image was written.</li>
+      icon to return to the current experiment’s captures, or choose the folder where <span class="ui">Saved to</span> says the image was
+      written. On a joined computer that folder is on the portable: use the home icon.</li>
     <li>Under <span class="ui">Image Groups</span>, use <span class="ui">All</span> for
-      <span class="ui">Subdirectory</span> and <span class="ui">Capture Session</span> (when shown) if you
-    need to widen the list. In <span class="ui">Images</span>, choose the PNG by filename from
+      <span class="ui">Subdirectory</span> and <span class="ui">Capture Session</span> (when shown) if you need to widen the list. Also clear the file type, metadata and image name filters. In <span class="ui">Images</span>, choose the PNG by filename from
     <span class="ui">Image</span>.</li>
   </ol>
   <p>Image Viewer lists images. Use the PMT CSV in a spreadsheet or text editor.</p>
@@ -563,8 +571,8 @@
     <td>Connect, wait for the run to end, or click <span class="ui">Stop live</span>.</td></tr>
   <tr id="help-no-spots"><td>The PMT table is empty</td>
     <td>No spot positions are stored on the instrument, or MicroDrop could not read them.</td>
-    <td>Click <span class="ui">Refresh spots</span>. Look in the status pane’s alarms for a message that starts with
-      <span class="ui">PMT spots read:</span>. If the positions are missing, they have to be taught first.</td></tr>
+    <td>Click <span class="ui">Refresh spots</span>. If the table stays empty, there is often no message. Check that the instrument is connected. Then ask the person who set up the
+      instrument to store the spot positions.</td></tr>
   <tr><td><span class="ui">No filter ticked</span> or <span class="ui">No spot ticked</span></td>
     <td>The pane found no selected rows.</td><td>Tick Capture in manual mode or Start/End for the selected step.</td></tr>
   <tr><td><span class="ui">This step captures PMT</span> or <span class="ui">This step captures fluorescence</span></td>
@@ -576,7 +584,9 @@
     <td>A run or stream already holds the capture hardware for that pane.</td>
     <td>Wait for the run to finish, or click Stop live if the live stream is the blocker.</td></tr>
   <tr><td><span class="ui">camera: no QCamera is selected</span></td>
-    <td>No camera is active in Device Viewer.</td><td>Select a camera there and wait for the live view.</td></tr>
+    <td>No camera that MicroDrop can control is selected. This can happen even if you see a live picture.</td><td>In Device Viewer, open
+      <span class="ui">Camera Controls</span> and choose the instrument's camera under <span class="ui">Camera</span>. Wait for the live
+      view.</td></tr>
   <tr><td><span class="ui">camera: this camera has no manual exposure</span></td>
     <td>The selected camera only supports auto.</td><td>Tick <span class="ui">Auto exposure</span> on the row.</td></tr>
   <tr><td><span class="ui">camera: controls not applied</span> or <span class="ui">camera: no reply for … within 5 s</span></td>
@@ -586,8 +596,9 @@
     <td>MicroDrop did not receive a matching saved-image reply in time.</td>
     <td>Check the live view and experiment folder. Look for images already saved before retrying.</td></tr>
   <tr><td><span class="ui">FAILED: no manual frame saved within 15 s</span></td>
-    <td>After <span class="ui">Capture frame</span>, the camera took no picture or the file could not be saved.</td>
-    <td>Check that a camera is selected and the live view moves. Then click <span class="ui">Capture frame</span> again.</td></tr>
+    <td>After <span class="ui">Capture frame</span>, MicroDrop heard of no saved picture in time.</td>
+    <td>Look in the captures folder: the picture may have been saved late. Check that a camera is selected and the live view moves. Then
+      click <span class="ui">Capture frame</span> again.</td></tr>
   <tr><td><span class="ui">no stream frames received</span> in the PMT Error column</td>
     <td>The recording ended before the first packet of readings arrived. A high Avg with a short exposure does this.</td>
     <td>Raise <span class="ui">Exposure (s)</span> or lower <span class="ui">Avg</span>. If it still happens, use
@@ -602,7 +613,8 @@
     <td>Wait for any moving part to stop and retry. If it repeats, reconnect the instrument.</td></tr>
   <tr id="help-acquire"><td><span class="ui">FAILED: acquire incomplete:</span> followed by packet numbers</td>
     <td>Part of the buffered acquire did not arrive.</td>
-    <td>Run <span class="ui">Acquire</span> again. An incomplete CSV from the first try may be in the folder; do not mix them up.</td></tr>
+    <td>Run <span class="ui">Acquire</span> again. The first try may have left an incomplete CSV in the folder. It has an <code>error=</code> text near the top, and its times are wrong
+      after the gap. Do not use it.</td></tr>
   <tr><td><span class="ui">FAILED: aborted</span> or <span class="ui">Aborted after 1 spot(s)</span></td>
     <td>The run stopped early. The number of saved PMT spots can vary.</td>
     <td>Open Results to see what was saved. Check the connection if you did not press Abort.</td></tr>
