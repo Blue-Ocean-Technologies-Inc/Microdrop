@@ -25,6 +25,7 @@ from traits.api import List
 from ..consts import (
     GETTING_STARTED_TUTORIAL_TITLE,
     HELP_LOGS_STORAGE_TUTORIAL_TITLE,
+    HOW_MICRODROP_WORKS_TUTORIAL_TITLE,
     TUTORIAL_ORDER_DEVICE,
     TUTORIAL_ORDER_REFERENCE,
     TUTORIAL_ORDER_START,
@@ -44,7 +45,11 @@ PAGE = Path(__file__).resolve()
 PLUGIN_MODULE = "user_help_plugin.plugin"
 
 #: The Help plugin's own pages, as the Tutorials submenu orders them.
-OWN_TUTORIAL_TITLES = [GETTING_STARTED_TUTORIAL_TITLE, HELP_LOGS_STORAGE_TUTORIAL_TITLE]
+OWN_TUTORIAL_TITLES = [
+    GETTING_STARTED_TUTORIAL_TITLE,
+    HOW_MICRODROP_WORKS_TUTORIAL_TITLE,
+    HELP_LOGS_STORAGE_TUTORIAL_TITLE,
+]
 
 
 class TutorialContributingPlugin(Plugin):
@@ -172,6 +177,7 @@ def test_a_plugin_loaded_at_runtime_adds_its_tutorials(help_plugin):
     # Contributions that set no order follow every built-in section.
     assert _tutorial_titles(menu) == [
         GETTING_STARTED_TUTORIAL_TITLE,
+        HOW_MICRODROP_WORKS_TUTORIAL_TITLE,
         HELP_LOGS_STORAGE_TUTORIAL_TITLE,
         "Heater & Magnet Tutorial",
         "Zebra Tutorial",

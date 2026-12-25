@@ -1,0 +1,328 @@
+<!--
+  (C) Copyright 2026 Blue Ocean Technologies, Inc., Toronto, ON
+  All rights reserved.
+
+  This software is provided without warranty under the terms of the AGPL-3.0
+  license included in LICENSE and may be redistributed only under the
+  conditions described in the aforementioned license. The license is also
+  available online at https://www.gnu.org/licenses/agpl-3.0.txt
+
+  Thanks for using Microdrop open source!
+-->
+<title>Practise without a DropBot</title>
+<nav data-contents></nav>
+
+<style>
+ol.steps li.step.wide { grid-template-columns: minmax(0, 1fr); }
+.table-wrap { overflow-x: auto; }
+table.small td { overflow-wrap: anywhere; }
+kbd { white-space: nowrap; }
+figure.demo svg.wide-plot { display: block; width: 100%; height: auto; }
+.mk { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
+.mk div { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 6px 10px; font-size: .88rem; }
+.mk b { display: block; color: var(--muted); font-weight: 600; font-size: .8rem; }
+.mk .dot { display: inline-block; width: 12px; height: 12px; border-radius: 6px; margin-right: 6px; vertical-align: -1px; }
+</style>
+
+<header data-hero>
+  <h1>Practise without a DropBot</h1>
+  <p>MicroDrop can pretend that a DropBot is connected. This pretend instrument is called the <strong>mock</strong>. You can
+  switch Realtime on, light electrodes, run a protocol and meet the error windows, with no instrument, no chip and no high
+  voltage.</p>
+  <p>Use it to learn the app, to try out a protocol before lab time, or to train someone. It takes about 15 minutes to work
+  through this page. The figures work on their own, so you can also read it without starting MicroDrop.</p>
+</header>
+
+<!-- ============================================================ -->
+<section data-part id="first-steps">
+<h2>Start MicroDrop with the mock</h2>
+<p class="intro">You choose the mock when MicroDrop starts. You cannot switch to it while a DropBot is in use.</p>
+<ol class="steps">
+  <li class="step wide"><div class="step-text"><h4><span class="step-n">1</span>Choose the device</h4>
+  <p>In the MicroDrop launcher, pick <strong>mock</strong> as the device, then launch. From a terminal in the
+  <code>microdrop-py</code> folder, you can type this instead:</p>
+  <p><code>pixi run python -m examples.run_device_viewer_pluggable --device mock</code></p></div></li>
+  <li class="step wide"><div class="step-text"><h4><span class="step-n">2</span>Find two panes</h4>
+  <p><span class="ui">Dropbot Status And Controls</span> is the pane you will use with a real DropBot.
+  <span class="ui">Mock Dropbot Status Dock Pane</span> is extra: it is the remote control of the pretend DropBot.</p></div></li>
+  <li class="step wide"><div class="step-text"><h4><span class="step-n">3</span>Check that it is connected</h4>
+  <p>MicroDrop starts with the mock connected and a pretend chip in it. In the mock pane, <span class="ui">Connection</span>
+  should read <em>Active</em> and <span class="ui">Chip</span> should read <em>Present</em>. If not, click
+  <span class="ui">Connect</span>, then <span class="ui">Toggle Chip Insert</span>.</p></div></li>
+</ol>
+<div class="callout warn"><p><strong>Before you work with a real DropBot, close MicroDrop and start it again with the DropBot
+as the device.</strong> Nothing you do on the mock reaches an instrument.</p></div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="first-session">
+<h2>A first practice session</h2>
+<p class="intro">Do these in order. Each one takes a minute or two.</p>
+<ol class="steps">
+  <li class="step wide"><div class="step-text"><h4><span class="step-n">1</span>See a reading appear</h4>
+  <p>Click <span class="ui">Realtime Off</span> so that it reads <span class="ui">Realtime On</span>. Click an electrode in the
+  Device Viewer. <span class="ui">Capacitance</span> goes up by about 15 pF for each electrode you light.</p></div></li>
+  <li class="step wide"><div class="step-text"><h4><span class="step-n">2</span>Run a protocol</h4>
+  <p>Add a few steps in the protocol tree and run them. The mock answers each voltage, frequency and electrode request, so the
+  run goes from step to step as it would on a DropBot. This is a good way to check the order and timing of steps.</p></div></li>
+  <li class="step wide"><div class="step-text"><h4><span class="step-n">3</span>Meet a halt</h4>
+  <p>Set <span class="ui">Error Type</span> to <em>output-current-exceeded</em> and click
+  <span class="ui">Simulate Halt</span>. Read the <span class="ui">DropBot Halted</span> window. The <span class="ui">Dropbot Status And Controls</span> pane turns red and its
+  Realtime button locks. On a real DropBot you would now check the chip. Here, click <span class="ui">Disconnect</span>,
+  <span class="ui">Connect</span>, then <span class="ui">Toggle Chip Insert</span>.</p></div></li>
+  <li class="step wide"><div class="step-text"><h4><span class="step-n">4</span>Meet a short</h4>
+  <p>Leave <span class="ui">Channels</span> at <em>5, 12, 18</em> and click <span class="ui">Simulate Shorts</span>. The
+  <span class="ui">Shorts Detected</span> window asks whether to keep the channels enabled. On a real DropBot, answer
+  <span class="ui">No</span> unless you know why they read shorted.</p></div></li>
+  <li class="step wide"><div class="step-text"><h4><span class="step-n">5</span>Run the self-tests</h4>
+  <p>Switch Realtime off, open <span class="ui">Tools ▸ DropBot® ▸ Self Tests...</span> and click
+  <span class="ui">Run all</span>. Tick <span class="ui">The test board is inserted</span> and start.
+  <strong>Shorted channels</strong> and <strong>Test board scan</strong> always say FAIL on the mock, because it pretends
+  that channel 18 is shorted. That is on purpose, so you can see what a failure looks like.</p></div></li>
+</ol>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="mock-pane">
+<h2>The mock pane</h2>
+<p class="intro">Four sections, each with a tick that folds it away.</p>
+
+<section data-term id="mock-status" data-where="mock pane ▸ Status and Readings">
+  <h3>Status and Readings</h3>
+  <p>What the pretend DropBot is doing now.</p>
+  <div data-what><p><span class="ui">Connection</span>, <span class="ui">Chip</span>, the list of
+  <span class="ui">Actuated</span> channels and a <span class="ui">Realtime</span> button. Below them,
+  <span class="ui">Capacitance</span>, <span class="ui">Voltage</span> and <span class="ui">Frequency</span>.</p></div>
+  <div data-when><p>To check that a click in the Device Viewer reached the instrument.</p></div>
+  <div data-read><p>Electrodes you light with Realtime off are not switched on, exactly as on a DropBot.
+  The three readings show "-" until you switch Realtime on for the first time.</p></div>
+  <div data-typical><p>120 channels, 100 V and 10 kHz.</p></div>
+</section>
+
+<section data-term id="mock-capacitance" data-where="mock pane ▸ Capacitance Simulation">
+  <h3>Capacitance Simulation</h3>
+  <p>Sets how the pretend capacitance behaves.</p>
+  <div data-what><p>Reading = <span class="ui">Base</span> + <span class="ui">Delta/electrode</span> × number of electrodes
+  switched on, plus or minus a random amount up to <span class="ui">Noise</span>. A new reading comes every
+  <span class="ui">Interval</span>.</p></div>
+  <div data-when><p>Raise the noise to see how steady a plot or a threshold is with a poor signal.</p></div>
+  <div data-read><p>The mock knows nothing of droplets. Every lit electrode counts the same, wet or dry, so do not use these
+  readings to judge a calibration, a volume or a force.</p></div>
+  <div data-typical><p>Base 3 pF, 15 pF per electrode, noise 0.2 pF, every 200 ms. The interval can be 50 to 5000 ms.</p></div>
+  <figure data-demo="mock-capacitance" data-title="Mock capacitance reading" aria-label="Set the simulation values and see five seconds of capacitance readings">
+    <div class="controls">
+      <label><input type="checkbox" id="mc-rt" checked> Realtime on</label>
+      <label>Electrodes on <input type="range" id="mc-n" min="0" max="10" step="1" value="2"></label><output for="mc-n"></output>
+    </div>
+    <div class="controls">
+      <label>Base <input type="range" id="mc-base" min="0" max="20" step="1" value="3"></label><output for="mc-base"></output>
+      <label>Delta/electrode <input type="range" id="mc-delta" min="0" max="30" step="1" value="15"></label><output for="mc-delta"></output>
+    </div>
+    <div class="controls">
+      <label>Noise <input type="range" id="mc-noise" min="0" max="20" step="0.2" value="0.2"></label><output for="mc-noise"></output>
+      <label>Interval <input type="range" id="mc-int" min="50" max="2000" step="50" value="200"></label><output for="mc-int"></output>
+    </div>
+    <svg class="wide-plot" id="mc-svg" viewBox="0 0 560 230" role="img" aria-label="Capacitance over five seconds"></svg>
+    <p class="status" id="mc-status" aria-live="polite"></p>
+    <figcaption><strong>Try this:</strong> switch on one more electrode, then raise the noise until you can no longer see that
+    step. Notice that a longer interval gives fewer points, not calmer ones. This uses the mock's own formula; the noise
+    pattern is an example.</figcaption>
+  </figure>
+</section>
+
+<section data-term id="mock-events" data-where="mock pane ▸ Event Simulation">
+  <h3>Event Simulation</h3>
+  <p>Makes things happen that you cannot easily, or safely, cause on a real DropBot.</p>
+  <div data-what><p><span class="ui">Connect</span> and <span class="ui">Disconnect</span>,
+  <span class="ui">Toggle Chip Insert</span>, <span class="ui">Simulate Shorts</span> with a list of channels, and
+  <span class="ui">Simulate Halt</span> with an <span class="ui">Error Type</span>.</p></div>
+  <div data-when><p>To learn the windows and the recovery steps before you need them.</p></div>
+  <div data-read><p><em>output-current-exceeded</em> locks the <span class="ui">Dropbot Status And Controls</span> pane until the next connection.
+  <em>chip-load-saturated</em> only switches Realtime off. The mock pane's own Realtime button does not lock, so watch the other
+  pane to see the lock. After <span class="ui">Disconnect</span> the chip reads Absent,
+  and <span class="ui">Connect</span> does not put it back: click <span class="ui">Toggle Chip Insert</span>.</p></div>
+  <div data-typical><p>Channels 5, 12, 18; output-current-exceeded.</p></div>
+  <figure data-demo="mock-events" data-title="Mock events: halt, shorts and connection" aria-label="Press the mock pane's buttons and see how MicroDrop reacts">
+    <div class="controls">
+      <button type="button" id="me-connect">Connect</button>
+      <button type="button" id="me-disconnect">Disconnect</button>
+      <button type="button" id="me-chip">Toggle Chip Insert</button>
+      <button type="button" id="me-rt">Realtime Off</button>
+    </div>
+    <div class="controls">
+      <button type="button" id="me-shorts">Simulate Shorts</button>
+      <label>Error Type <select id="me-type"><option>output-current-exceeded</option><option>chip-load-saturated</option></select></label>
+      <button type="button" id="me-halt">Simulate Halt</button>
+    </div>
+    <div class="mk">
+      <div><b>Connection</b><span id="me-conn-v"></span></div>
+      <div><b>Chip</b><span id="me-chip-v"></span></div>
+      <div><b>Droplet icon</b><span class="dot" id="me-dot"></span><span id="me-colour"></span></div>
+      <div><b>High voltage</b><span id="me-hv"></span></div>
+    </div>
+    <p class="status" id="me-status" aria-live="polite"></p>
+    <figcaption><strong>Try this:</strong> switch Realtime on, simulate an <em>output-current-exceeded</em> halt, then find the
+    way back to a green icon. Notice that you need three buttons. "High voltage" shows what a real DropBot would do; the mock
+    has none.</figcaption>
+  </figure>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="real-or-not">
+<h2>What carries over to a real DropBot</h2>
+<p class="intro">The app is real; the physics is not.</p>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>You can practise</th><th>On the mock</th><th>Trust it for a real run?</th></tr></thead>
+  <tbody>
+    <tr><td class="lbl">Buttons, panes and locks</td><td>Same app, same rules</td><td>Yes</td></tr>
+    <tr><td class="lbl">Order and length of protocol steps</td><td>Every request is answered</td><td>Mostly: a real DropBot takes its own time to answer</td></tr>
+    <tr><td class="lbl">Halt and shorts windows</td><td>Appear when you ask</td><td>Yes, for what to click. The advice in the halt window is shorter</td></tr>
+    <tr><td class="lbl">Capacitance</td><td>A formula</td><td>No</td></tr>
+    <tr><td class="lbl">Force, volume, calibration</td><td>Worked out from the formula above</td><td>No</td></tr>
+    <tr><td class="lbl">Find Liquid</td><td>Returns the electrodes that are already on</td><td>No, it finds nothing</td></tr>
+    <tr><td class="lbl">Droplets moving or merging</td><td>Not simulated</td><td>No</td></tr>
+    <tr><td class="lbl">Voltage limits</td><td>Accepts 30 to 150 V and 100 to 20 000 Hz</td><td>No, your DropBot has its own limits</td></tr>
+    <tr><td class="lbl">Self-tests</td><td>Made-up values; two tests always FAIL</td><td>No</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="caveats">
+<h2>Caveats</h2>
+<div class="callout warn">
+  <ul class="uses">
+    <li><strong>Mock results are not data.</strong> A protocol run on the mock saves files like any other run. Use a separate
+    experiment for practice, so that nobody mistakes the numbers for a measurement.</li>
+    <li><strong>Self-tests on the mock do not count as a test of your DropBot.</strong> The self-test reminder stays until you run
+    all seven tests on the real DropBot.</li>
+    <li><strong>Mock runs are listed with the real ones</strong> in the Self Tests window's
+    <span class="ui">History</span>. Their <span class="ui">Board ID</span> is <em>00000000</em>, or empty if the run did not include System information. Delete
+    them there when you are done, but check the date first: a run on a real DropBot can also have an empty Board ID.</li>
+    <li><strong>You see two sets of status-bar icons</strong>, one for each pane.</li>
+  </ul>
+</div>
+</section>
+
+<section data-part id="next">
+<h2>Where to go next</h2>
+<p class="intro">In <span class="ui">Help ▸ Tutorials</span>.</p>
+<ul class="uses">
+  <li><strong>Dropbot Status &amp; Controls Tutorial</strong>: every reading, window and self-test of the real DropBot.</li>
+  <li><strong>Protocol Tree Tutorial</strong>: build the protocol you will run.</li>
+  <li><strong>Device Viewer Tutorial</strong>: draw paths and use Find Liquid.</li>
+</ul>
+</section>
+
+<script>
+Tutorial.demo("mock-capacitance", function (figure, T) {
+  var BOX = [58, 14, 546, 188], SECONDS = 5;
+  var q = function (id) { return figure.querySelector("#" + id); };
+  var svg = q("mc-svg");
+
+  function draw() {
+    var count = +q("mc-n").value, noise = +q("mc-noise").value, interval = +q("mc-int").value / 1000;
+    var level = +q("mc-base").value + count * +q("mc-delta").value;
+    var top = Math.max(50, Math.ceil((level + noise) / 50) * 50);
+    var random = T.random(7), on = q("mc-rt").checked, points = 0;
+
+    T.clear(svg);
+    var plot = T.plot(svg, { box: BOX, x: [0, SECONDS], y: [0, top],
+      series: on ? [{ xs: [0, SECONDS], ys: [level, level], dash: "5 5", stroke: "var(--muted)", width: 1.5 }] : [] });
+
+    for (var t = 0; on && t <= SECONDS + 1e-9; t += interval) {
+      var pF = Math.max(0, level + noise * (2 * random() - 1));
+      T.el("circle", { cx: plot.sx(Math.min(t, SECONDS)), cy: plot.sy(pF), r: 3, fill: "var(--blue)" }, svg);
+      points += 1;
+    }
+
+    for (var second = 0; second <= SECONDS; second++) {
+      T.text(svg, plot.sx(second), 204, second, { "text-anchor": "middle", style: "font-size:12px" });
+    }
+
+    [0, top / 2, top].forEach(function (tick) {
+      T.text(svg, BOX[0] - 5, plot.sy(tick) + 4, tick, { "text-anchor": "end", style: "font-size:12px" });
+    });
+    T.text(svg, (BOX[0] + BOX[2]) / 2, 222, "Time (s)", { "text-anchor": "middle", style: "font-size:13px" });
+    T.text(svg, 0, 0, "Capacitance (pF)", { "text-anchor": "middle", transform: "translate(14 101) rotate(-90)", style: "font-size:13px" });
+
+    q("mc-status").innerHTML = !on ? '<span class="bad">No readings:</span> the mock sends capacitance only with Realtime on.' :
+      q("mc-base").value + " + " + count + " × " + q("mc-delta").value + " = <strong>" + level + " pF</strong>, give or take " + noise.toFixed(1) +
+      " pF. " + points + " readings in 5 seconds." + (noise > +q("mc-delta").value && count ? ' <span class="bad">The noise is larger than the step of one electrode.</span>' : "");
+  }
+
+  T.bind(q("mc-n"), draw);
+  ["mc-base", "mc-delta"].forEach(function (id) { T.bind(q(id), draw, function (x) { return x + " pF"; }); });
+  T.bind(q("mc-noise"), draw, function (x) { return (+x).toFixed(1) + " pF"; });
+  T.bind(q("mc-int"), draw, function (x) { return x + " ms"; });
+  q("mc-rt").addEventListener("change", draw);
+  draw();
+});
+
+Tutorial.demo("mock-events", function (figure, T) {
+  var q = function (id) { return figure.querySelector("#" + id); };
+  var state = { connected: true, chip: true, realtime: false, halted: false };
+
+  function show(message) {
+    var colour = !state.connected ? ["grey", "var(--muted)"] : state.halted ? ["red", "var(--down)"] :
+      state.chip ? ["green", "var(--ok)"] : ["orange", "var(--orange)"];
+
+    q("me-conn-v").textContent = state.connected ? "Active" : "Inactive";
+    q("me-chip-v").textContent = state.chip ? "Present" : "Absent";
+    q("me-colour").textContent = colour[0];
+    q("me-dot").style.background = colour[1];
+    q("me-hv").textContent = state.realtime ? "ON" : "off";
+    q("me-rt").textContent = state.realtime ? "Realtime On" : "Realtime Off";
+    q("me-rt").disabled = !state.connected || state.halted;
+    q("me-status").innerHTML = message;
+  }
+
+  function on(id, action) { q(id).addEventListener("click", function () { show(action()); }); }
+
+  on("me-connect", function () {
+    if (state.connected) { return "Already connected, so nothing changes." + (state.halted ? " To unlock the pane, click Disconnect first." : ""); }
+
+    state.connected = true;
+
+    return '<span class="good">Connected,</span> but no chip is reported. Click Toggle Chip Insert.';
+  });
+  on("me-disconnect", function () {
+    state = { connected: false, chip: false, realtime: false, halted: false };
+
+    return "Disconnected: Realtime is off and the chip reads Absent. On a real DropBot, this is the cable coming out.";
+  });
+  on("me-chip", function () {
+    if (!state.connected) { return "Click Connect first."; }
+
+    state.chip = !state.chip;
+
+    return state.chip ? "Chip in: the icon can turn green." : "Chip out: the icon turns orange. Realtime does not change.";
+  });
+  on("me-rt", function () {
+    state.realtime = !state.realtime;
+
+    return state.realtime ? "Realtime is on. Electrodes you light are driven at once, and readings arrive." : "Realtime is off. Readings stop.";
+  });
+  on("me-shorts", function () {
+    if (!state.connected) { return "Click Connect first."; }
+
+    return 'Window <strong>Shorts Detected</strong>: "Shorts detected on channels: [5, 12, 18]. [RISKY] Would you like keep these channels enabled?" No: you can no longer click them in the Device Viewer. Yes: nothing changes.';
+  });
+  on("me-halt", function () {
+    if (!state.connected) { return "Click Connect first."; }
+
+    var current = q("me-type").value === "output-current-exceeded";
+    state.realtime = false;
+    state.halted = state.halted || current;
+
+    return '<span class="bad">Window DropBot Halted.</span> Realtime is off. ' + (current ?
+      "The pane is red and locked until the next connection: click Disconnect, then Connect." :
+      state.halted ? "The pane is still locked from the over-current halt: click Disconnect, then Connect." :
+      "Nothing is locked: light fewer electrodes and switch Realtime on again.");
+  });
+  show("The mock starts connected, with a chip and with Realtime off. Press a button.");
+});
+</script>

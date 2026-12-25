@@ -76,10 +76,10 @@ sections:
 
 | Section | Constant | Bundled tutorials |
 |---|---|---|
-| Start here | `TUTORIAL_ORDER_START` (0) | Getting Started with MicroDrop |
+| Start here | `TUTORIAL_ORDER_START` (0) | Getting Started with MicroDrop; How MicroDrop Works; Practise without a DropBot |
 | Device | `TUTORIAL_ORDER_DEVICE` (100) | Device Viewer; Device Files, Channels & Connections; Camera & Alignment; Recording Viewer; Zones |
 | Protocols | `TUTORIAL_ORDER_PROTOCOLS` (200) | Protocol Tree, Protocol Files & Experiments |
-| Hardware | `TUTORIAL_ORDER_HARDWARE` (300) | Dropbot Status & Controls |
+| Hardware | `TUTORIAL_ORDER_HARDWARE` (300) | Dropbot Status & Controls; OpenDrop |
 | Analysis | `TUTORIAL_ORDER_ANALYSIS` (400) | Image Viewer, Image Analysis |
 | Managing the app | `TUTORIAL_ORDER_MANAGEMENT` (500) | Plugin Management, Preferences, SSH & Remote Backend |
 | Reference | `TUTORIAL_ORDER_REFERENCE` (600) | Shortcuts, Gamepad & Touch Assist; Help, Logs & Saved Files |

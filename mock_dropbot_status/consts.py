@@ -8,20 +8,21 @@
 #
 # Thanks for using Microdrop open source!
 
-from dropbot_controller.consts import (
-    CAPACITANCE_UPDATED, CHIP_INSERTED, SHORTS_DETECTED,
-    HALTED, DROPBOT_CONNECTED, DROPBOT_DISCONNECTED,
-    REALTIME_MODE_UPDATED, DROPLETS_DETECTED,
-)
-from mock_dropbot_controller.consts import (
-    MOCK_SIMULATE_CONNECT, MOCK_SIMULATE_DISCONNECT,
-    MOCK_CHANGE_SIM_SETTINGS, MOCK_SIMULATE_CHIP_INSERT,
-    MOCK_SIMULATE_SHORTS, MOCK_SIMULATE_HALT,
-    MOCK_ACTUATED_CHANNELS_UPDATED, MOCK_STREAM_STATUS_UPDATED,
-)
-from device_viewer.consts import PROTOCOL_RUNNING, PROTOCOL_GRID_DISPLAY_STATE
+# Standard library imports.
+from pathlib import Path
 
-PKG = '.'.join(__name__.split('.')[:-1])
+# Microdrop package imports.
+from device_viewer.consts import PROTOCOL_GRID_DISPLAY_STATE, PROTOCOL_RUNNING
+from mock_dropbot_controller.consts import (
+    MOCK_CHANGE_SIM_SETTINGS,  # noqa: F401  # re-exported
+    MOCK_SIMULATE_CHIP_INSERT,  # noqa: F401  # re-exported
+    MOCK_SIMULATE_CONNECT,  # noqa: F401  # re-exported
+    MOCK_SIMULATE_DISCONNECT,  # noqa: F401  # re-exported
+    MOCK_SIMULATE_HALT,  # noqa: F401  # re-exported
+    MOCK_SIMULATE_SHORTS,  # noqa: F401  # re-exported
+)
+
+PKG = ".".join(__name__.split(".")[:-1])
 PKG_name = PKG.title().replace("_", " ")
 
 listener_name = f"{PKG}_listener"
@@ -35,3 +36,8 @@ ACTOR_TOPIC_DICT = {
         PROTOCOL_GRID_DISPLAY_STATE,
     ]
 }
+
+#: Help > Tutorials page, built from resources/practise_without_dropbot.src.html.
+PRACTISE_WITHOUT_DROPBOT_TUTORIAL_HTML_PATH = (
+    Path(__file__).parent / "resources" / "practise_without_dropbot.html"
+)
