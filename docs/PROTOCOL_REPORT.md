@@ -80,23 +80,37 @@ still lands in the old experiment folder.
 1. Make sure the experiment you want is active. The experiment id is shown
    on the protocol tree's navigation bar; clicking it opens the folder.
    **File > Experiments > New Experiment** starts a fresh folder.
-2. Run the protocol normally (not **Preview**).
-3. At the end of the run:
-   - **Finished**: you are asked "Would you like to start a new
-     experiment?". Either answer still produces the report.
+2. Run the protocol normally (not **Preview**). The pre-flight check runs
+   first; a blocked run writes nothing.
+3. At the end of the run MicroDrop asks the DropBot to switch all
+   electrodes off (a request, not a confirmation), then:
+   - **Finished**: the protocol's end message shows first, if it has one
+     ("Protocol Finished"). Then you are asked "Would you like to start a
+     new experiment?". Either answer still produces the report.
    - **Stopped / error**: you are asked "Generate Run Summary?". **No**
      keeps the data files but skips the HTML.
 4. A "Generating Run Report..." dialog appears. It waits the **Logs
    Accepted Post-Protocol (s)** setting (Protocol Settings tab, default
-   3 s, range 0.5 to 15 s) and then builds the page.
-5. A "Run Summary Generated" dialog shows a clickable link to the file. If
-   generation fails, a "Run Summary Failed" dialog shows the error.
+   3 s, range 0.5 to 15 s) and then builds the page. Despite its name the
+   setting only delays the files: readings that arrive after the run has
+   ended are not added, so raising it does not recover late readings.
+5. A "Run Summary Generated" dialog shows a clickable link to the file, and
+   a **Report generated** card appears in the Notifications panel. If
+   generation fails, a "Run Summary Failed" dialog shows the error. It says
+   the data files were saved, but a failure to write them shows the same
+   dialog: check the experiment's `data/` folder.
+
+When a laptop is joined to a portable DropBot, the portable runs the
+protocol, asks the end-of-run questions and keeps the report.
 
 ### Finding reports later
 
 - **Browse session reports** quick action (toolbar button, shortcut `R`)
   lists every report generated **since the app started**. It does not scan
   the disk, so older reports are not listed there.
+- The **Report generated** card in the Notifications panel: **Show** opens
+  the report. The separate **Protocol finished** card, with its chime, means
+  the steps are done, not that the report is saved.
 - **File > Experiments > Open Experiment Folder**, or click the experiment
   id label, then open `reports/`.
 - Reports are plain HTML files. Open them in any browser. Charts load
@@ -238,7 +252,17 @@ run's `Dielectric Constant`. In the column's units this is
 
 To map a row back to the tree, use the `step_id` column in the data files.
 It is the step's `uuid`, which is also stored in the auto-saved protocol
-JSON (`protocols/protocol_<t>.json`, `rows[*][1]`).
+JSON (`protocols/protocol_<t>.json`, `rows[*][1]`). For example, to find
+"Step 7":
+
+1. In `data_<t>.csv`, find the rows with `step_idx` 7 and copy their
+   `step_id`.
+2. Open the protocol copy that the report's **Protocol Path** links to.
+3. Search it for that id. The row that holds it also holds the step's name
+   and settings.
+
+Give steps distinct names before a long run: the name is the quickest way
+back to the tree.
 
 **Media Captures.** Camera output saved during the run, grouped as Video
 Captures, Image Captures and Other Captures. Images show a 360x240
@@ -324,7 +348,7 @@ through dramatiq topics and reads device data from Redis app_globals
 
 ### Lifecycle
 
-1. **Construction** (`PluggableProtocolDockPane`, `views/dock_pane.py:243`).
+1. **Construction** (`PluggableProtocolDockPane`, `views/dock_pane.py`).
    The pane builds one `ProtocolLoggingController` for the app's lifetime
    and injects `completion_callback`, `report_failure_callback` (Qt signals
    with queued connections), `flush_scheduler`
@@ -332,13 +356,13 @@ through dramatiq topics and reads device data from Redis app_globals
    (reads `ProtocolPreferences.logs_settling_time_s`). `attach()` observes
    only `executor.signals.step_started`.
 2. **Start** (`LoggingHandler.on_pre_protocol_start`,
-   `execution/lifecycle/logging.py:55`). Priority 1000, so it runs after
+   `execution/lifecycle/logging.py`). Priority 1000, so it runs after
    every column's `on_pre_protocol_start` and after `RealtimeModeHandler`
    (900). It builds a `LoggingDeviceContext` with the experiment directory,
    asks for the step count of one repetition, and calls
    `start_logging(device_ctx, n_steps, preview_mode)`. This runs on the
    executor worker thread.
-   - `start_logging` (`controller.py:159`) returns early in preview mode.
+   - `start_logging` (`controller.py`) returns early in preview mode.
      Otherwise it creates a fresh `LoggingIngestion`, hands it the
      dielectric constant and the filler calibration, seeds metadata
      (Experiment Directory, Device SVG, Dielectric Material, Dielectric
@@ -354,12 +378,14 @@ through dramatiq topics and reads device data from Redis app_globals
    (`listener.py:route_to_active_logger`), which parses it and updates the
    ingestion. See [section 4](#4-built-in-data-sources).
 5. **Stop** (`dock_pane.py:_run_completion_flow`). After hardware teardown
-   and the end-of-run prompt, the pane:
+   the pane:
    - auto-saves the protocol and adds `Protocol Path` via
      `controller.log_metadata`,
+   - shows the protocol's end message, for a finished run that has one,
    - decides `generate_report = controller.has_data()` (at least one step
-     started), then lets the "Generate Run Summary?" answer turn it off,
-   - calls `stop_logging(generate_report=...)` (`controller.py:203`), which
+     started), then lets the "Generate Run Summary?" answer turn it off (a
+     finished run asks "Create New Experiment?" instead),
+   - calls `stop_logging(generate_report=...)` (`controller.py`), which
      writes Steps / Start / Stop / Elapsed metadata, calls
      `listener.clear_active_logger()`, and hands itself to the flush
      scheduler.
@@ -369,10 +395,12 @@ through dramatiq topics and reads device data from Redis app_globals
      progress dialog,
    - without a report: directly on the GUI thread via `QTimer.singleShot`,
    - service default (tests, demos): a `threading.Timer`.
-7. **`_flush`** (`controller.py:243`) drains `app_globals[MEDIA_CAPTURES_KEY]`
-   into the media buckets, writes the data files, builds and writes the HTML
+7. **`_flush`** (`controller.py`) drains `app_globals[MEDIA_CAPTURES_KEY]`
+   into the media buckets (skipped on a joined laptop, where the portable
+   logs the captures), writes the data files, builds and writes the HTML
    if requested, appends the path to `all_report_paths`, sets
-   `_ingestion = None`, then calls `completion_callback(report_path or None)`
+   `_ingestion = None`, posts the "Report generated" notification card for a
+   written report (`_post_report_card`), then calls `completion_callback(report_path or None)`
    and, if a requested report failed, `report_failure_callback(message)`.
 
 ### Data flow
@@ -517,7 +545,7 @@ active logger:
   own `on_pre_protocol_start`. Anything a column publishes in
   `on_pre_protocol_start` is dropped. `on_protocol_start` (per repetition)
   and all step hooks are inside the window.
-- **Closes** in `stop_logging` (`controller.py:220`), which runs when the
+- **Closes** in `stop_logging` (`controller.py`), which runs when the
   user answers the end-of-run prompt. Messages processed after that are
   dropped, including during the settling delay. In practice the prompt
   itself gives in-flight messages time to arrive.
@@ -683,11 +711,11 @@ come from reading the code.
 
 | Concern | Where |
 |---|---|
-| Topic constants, publishers, actor subscriptions | `pluggable_protocol_tree/consts.py:166-223` |
+| Topic constants, publishers, actor subscriptions | `pluggable_protocol_tree/consts.py:PROTOCOL_LOGGING_METADATA_CONTRIBUTION`, `PROTOCOL_LOGGING_DATA_CONTRIBUTION`, `LOGGING_LISTENER_NAME` |
 | Contribution payload contracts | `pluggable_protocol_tree/models/report_contributions.py` |
 | Active-logger registry, dispatch by topic | `pluggable_protocol_tree/services/logging/listener.py:set_active_logger`, `route_to_active_logger`, `logging_listener` |
 | Run start (once per run) | `pluggable_protocol_tree/execution/lifecycle/logging.py:LoggingHandler.on_pre_protocol_start` |
-| Controller construction and wiring | `pluggable_protocol_tree/views/dock_pane.py:243-285` |
+| Controller construction and wiring | `pluggable_protocol_tree/views/dock_pane.py` (`self.logging_controller = ProtocolLoggingController(...)`) |
 | Start / stop / has_data | `pluggable_protocol_tree/services/logging/controller.py:start_logging`, `stop_logging`, `has_data` |
 | Step counting | `controller.py:_on_step_started`, fired by `execution/executor.py:_run_one_frame` |
 | Payload handlers | `controller.py:on_capacitance`, `on_actuation`, `on_media`, `on_calibration`, `on_metadata_contribution`, `on_data_contribution` |
@@ -701,6 +729,7 @@ come from reading the code.
 | End-of-run UX, report decision | `views/dock_pane.py:_run_completion_flow` |
 | Progress dialog, flush thread | `views/protocol_tree_pane.py:_schedule_flush_with_progress` |
 | Success / failure dialogs | `protocol_tree_pane.py:_on_logging_complete`, `_on_report_failed` |
+| Report notification card | `controller.py:_post_report_card`, `run_report_card` |
 | Data files | `pluggable_protocol_tree/services/logging/persistence.py:write_data_files`, `_correct_rollover` |
 | HTML sections | `pluggable_protocol_tree/services/logging/reporting.py:build_html`, `_metadata_section`, `_data_files_section`, `_summary_section`, `_trends_section`, `_collapsible`, `_media_section` |
 | Heatmap | `reporting.py:_heatmap`, `_channel_durations_seconds`, `microdrop_utils/plotly_helpers.py:create_plotly_svg_dropbot_device_heatmap` |
@@ -723,7 +752,7 @@ Things that look surprising, inconsistent or buggy. Not changed here.
    `_schedule_flush_with_progress` say the delay captures in-flight
    capacitance, and the preference is labelled "Logs Accepted
    Post-Protocol (s)". But `stop_logging` calls
-   `listener.clear_active_logger()` (`controller.py:220`) before scheduling
+   `listener.clear_active_logger()` (in `controller.py`) before scheduling
    the flush, and `route_to_active_logger` drops everything when no logger
    is active. No test covers post-stop delivery. Either clear the registry
    in `_flush`, or fix the docs and the label.

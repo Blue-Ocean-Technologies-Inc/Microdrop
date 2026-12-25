@@ -510,6 +510,14 @@ table.mini td.in { padding-left: 22px; }
 .nb button[hidden] { display: none; }
 .nb-confirm { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 6px 0; background: var(--surface); max-width: 46ch; }
 .nb-confirm[hidden] { display: none; }
+.pf-card { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 6px 0; background: var(--surface); max-width: 52ch; }
+.pf-card[hidden] { display: none; }
+.pf-row { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.pf-row span { flex: 1; }
+.pf-card button { font: inherit; font-size: .82rem; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: var(--ink); cursor: pointer; }
+.pf-card button:disabled, .pf-bar button:disabled { opacity: .45; cursor: default; }
+#pf-full { border: 0; background: none; color: var(--muted); padding: 6px 0; }
+.pf-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; }
 .nb-status { font-family: "Cascadia Mono", Consolas, monospace; font-size: .8rem; color: var(--muted); margin: 4px 0; }
 </style>
 </head>
@@ -518,15 +526,22 @@ table.mini td.in { padding-left: 22px; }
 <!-- Material Symbols Outlined glyphs (Apache-2.0), traced from the font the app draws its buttons with. -->
 <defs>
   <symbol id="ic-add" viewBox="0 5 48 48" data-text="add"><path d="M22 31L10 31L10 27L22 27L22 15L26 15L26 27L38 27L38 31L26 31L26 43L22 43L22 31"/></symbol>
+  <symbol id="ic-block" viewBox="0 5 48 48" data-text="block"><path d="M24 49C21.23 49 18.63 48.47 16.20 47.42C13.76 46.37 11.65 44.95 9.85 43.15C8.05 41.35 6.63 39.24 5.58 36.80C4.53 34.37 4 31.77 4 29C4 26.23 4.53 23.63 5.58 21.20C6.63 18.76 8.05 16.65 9.85 14.84C11.65 13.04 13.76 11.62 16.20 10.57C18.63 9.52 21.23 9 24 9C26.77 9 29.37 9.52 31.80 10.57C34.24 11.62 36.35 13.04 38.16 14.84C39.96 16.65 41.38 18.76 42.43 21.20C43.48 23.63 44 26.23 44 29C44 31.77 43.48 34.37 42.43 36.80C41.38 39.24 39.96 41.35 38.16 43.15C36.35 44.95 34.24 46.37 31.80 47.42C29.37 48.47 26.77 49 24 49M24 45C25.80 45 27.54 44.71 29.20 44.12C30.87 43.54 32.40 42.70 33.80 41.59L11.41 19.20C10.30 20.60 9.46 22.13 8.88 23.80C8.29 25.46 8 27.20 8 29C8 33.47 9.55 37.25 12.65 40.35C15.75 43.45 19.53 45 24 45M36.61 38.80C37.70 37.40 38.54 35.87 39.12 34.20C39.71 32.54 40 30.80 40 29C40 24.53 38.45 20.75 35.35 17.65C32.25 14.55 28.47 13 24 13C22.20 13 20.46 13.29 18.80 13.88C17.13 14.46 15.60 15.30 14.20 16.39L36.61 38.80"/></symbol>
+  <symbol id="ic-cancel" viewBox="0 5 48 48" data-text=""><path d="M16.80 39L24 31.80L31.20 39L34 36.20L26.80 29L34 21.80L31.20 19L24 26.20L16.80 19L14 21.80L21.20 29L14 36.20L16.80 39M24 49C21.23 49 18.63 48.47 16.20 47.42C13.76 46.37 11.65 44.95 9.85 43.15C8.05 41.35 6.63 39.24 5.58 36.80C4.53 34.37 4 31.77 4 29C4 26.23 4.53 23.63 5.58 21.20C6.63 18.76 8.05 16.65 9.85 14.84C11.65 13.04 13.76 11.62 16.20 10.57C18.63 9.52 21.23 9 24 9C26.77 9 29.37 9.52 31.80 10.57C34.24 11.62 36.35 13.04 38.16 14.84C39.96 16.65 41.38 18.76 42.43 21.20C43.48 23.63 44 26.23 44 29C44 31.77 43.48 34.37 42.43 36.80C41.38 39.24 39.96 41.35 38.16 43.15C36.35 44.95 34.24 46.37 31.80 47.42C29.37 48.47 26.77 49 24 49M24 45C28.47 45 32.25 43.45 35.35 40.35C38.45 37.25 40 33.47 40 29C40 24.53 38.45 20.75 35.35 17.65C32.25 14.55 28.47 13 24 13C19.53 13 15.75 14.55 12.65 17.65C9.55 20.75 8 24.53 8 29C8 33.47 9.55 37.25 12.65 40.35C15.75 43.45 19.53 45 24 45M24 29"/></symbol>
+  <symbol id="ic-check_circle" viewBox="0 5 48 48" data-text="check_circle"><path d="M21.20 38.20L35.30 24.09L32.50 21.30L21.20 32.59L15.50 26.89L12.70 29.70L21.20 38.20M24 49C21.23 49 18.63 48.47 16.20 47.42C13.76 46.37 11.65 44.95 9.85 43.15C8.05 41.35 6.63 39.24 5.58 36.80C4.53 34.37 4 31.77 4 29C4 26.23 4.53 23.63 5.58 21.20C6.63 18.76 8.05 16.65 9.85 14.84C11.65 13.04 13.76 11.62 16.20 10.57C18.63 9.52 21.23 9 24 9C26.77 9 29.37 9.52 31.80 10.57C34.24 11.62 36.35 13.04 38.16 14.84C39.96 16.65 41.38 18.76 42.43 21.20C43.48 23.63 44 26.23 44 29C44 31.77 43.48 34.37 42.43 36.80C41.38 39.24 39.96 41.35 38.16 43.15C36.35 44.95 34.24 46.37 31.80 47.42C29.37 48.47 26.77 49 24 49M24 45C28.47 45 32.25 43.45 35.35 40.35C38.45 37.25 40 33.47 40 29C40 24.53 38.45 20.75 35.35 17.65C32.25 14.55 28.47 13 24 13C19.53 13 15.75 14.55 12.65 17.65C9.55 20.75 8 24.53 8 29C8 33.47 9.55 37.25 12.65 40.35C15.75 43.45 19.53 45 24 45M24 29"/></symbol>
+  <symbol id="ic-checklist" viewBox="0 5 48 48" data-text="checklist"><path d="M11.09 43L4 35.91L6.80 33.09L11.05 37.34L19.55 28.84L22.34 31.70L11.09 43M11.09 27L4 19.89L6.80 17.09L11.05 21.34L19.55 12.84L22.34 15.70L11.09 27M26 39L26 35L44 35L44 39L26 39M26 23L26 19L44 19L44 23L26 23"/></symbol>
   <symbol id="ic-delete" viewBox="0 5 48 48" data-text="delete"><path d="M14 47C12.90 47 11.95 46.61 11.17 45.83C10.39 45.05 10 44.10 10 43L10 17L8 17L8 13L18 13L18 11L30 11L30 13L40 13L40 17L38 17L38 43C38 44.10 37.61 45.05 36.83 45.83C36.05 46.61 35.10 47 34 47L14 47M34 17L14 17L14 43L34 43L34 17M18 39L22 39L22 21L18 21L18 39M26 39L30 39L30 21L26 21L26 39M14 17L14 43L14 17"/></symbol>
   <symbol id="ic-file_open" viewBox="0 5 48 48" data-text="file_open"><path d="M12 49C10.90 49 9.95 48.61 9.17 47.83C8.39 47.05 8 46.10 8 45L8 13C8 11.90 8.39 10.95 9.17 10.17C9.95 9.39 10.90 9 12 9L28 9L40 21L40 33L36 33L36 23L26 23L26 13L12 13L12 45L30 45L30 49L12 49M43.91 49.75L38 43.84L38 48.30L34 48.30L34 37L45.30 37L45.30 41L40.80 41L46.70 46.91L43.91 49.75M12 45L12 33L12 23L12 13L12 45"/></symbol>
   <symbol id="ic-first" viewBox="0 5 48 48" data-text=""><path d="M11 41L11 17L15 17L15 41L11 41M37 41L19 29L37 17L37 41M33 33.50L33 24.50L26.20 29L33 33.50"/></symbol>
   <symbol id="ic-last" viewBox="0 5 48 48" data-text=""><path d="M33 41L33 17L37 17L37 41L33 41M11 41L11 17L29 29L11 41M15 33.50L21.80 29L15 24.50L15 33.50"/></symbol>
   <symbol id="ic-mail" viewBox="0 5 48 48" data-text="mail"><path d="M8 45C6.90 45 5.95 44.61 5.17 43.83C4.39 43.05 4 42.10 4 41L4 17C4 15.90 4.39 14.95 5.17 14.17C5.95 13.39 6.90 13 8 13L40 13C41.10 13 42.05 13.39 42.83 14.17C43.61 14.95 44 15.90 44 17L44 41C44 42.10 43.61 43.05 42.83 43.83C42.05 44.61 41.10 45 40 45L8 45M24 31L8 21L8 41L40 41L40 21L24 31M24 27L40 17L8 17L24 27M8 21L8 17L8 21L8 41L8 21"/></symbol>
+  <symbol id="ic-more_vert" viewBox="0 5 48 48" data-text="more_vert"><path d="M24 45C22.90 45 21.95 44.61 21.17 43.83C20.39 43.05 20 42.10 20 41C20 39.90 20.39 38.95 21.17 38.17C21.95 37.39 22.90 37 24 37C25.10 37 26.05 37.39 26.83 38.17C27.61 38.95 28 39.90 28 41C28 42.10 27.61 43.05 26.83 43.83C26.05 44.61 25.10 45 24 45M24 33C22.90 33 21.95 32.61 21.17 31.83C20.39 31.05 20 30.10 20 29C20 27.90 20.39 26.95 21.17 26.17C21.95 25.39 22.90 25 24 25C25.10 25 26.05 25.39 26.83 26.17C27.61 26.95 28 27.90 28 29C28 30.10 27.61 31.05 26.83 31.83C26.05 32.61 25.10 33 24 33M24 21C22.90 21 21.95 20.61 21.17 19.82C20.39 19.03 20 18.09 20 17C20 15.90 20.39 14.95 21.17 14.17C21.95 13.39 22.90 13 24 13C25.10 13 26.05 13.39 26.83 14.17C27.61 14.95 28 15.90 28 17C28 18.09 27.61 19.03 26.83 19.82C26.05 20.61 25.10 21 24 21"/></symbol>
   <symbol id="ic-new_window" viewBox="0 5 48 48" data-text="new_window"><path d="M10 47C8.90 47 7.95 46.61 7.17 45.83C6.39 45.05 6 44.10 6 43L6 15C6 13.90 6.39 12.95 7.17 12.17C7.95 11.39 8.90 11 10 11L22 11L22 15L10 15L10 43L38 43L38 31L42 31L42 43C42 44.10 41.61 45.05 40.83 45.83C40.05 46.61 39.10 47 38 47L10 47M32 27L32 21L26 21L26 17L32 17L32 11L36 11L36 17L42 17L42 21L36 21L36 27L32 27"/></symbol>
   <symbol id="ic-next" viewBox="0 5 48 48" data-text=""><path d="M5 41L5 17L23 29L5 41M25 41L25 17L43 29L25 41M9 33.50L15.80 29L9 24.50L9 33.50M29 33.50L35.80 29L29 24.50L29 33.50"/></symbol>
   <symbol id="ic-next_phase" viewBox="0 5 48 48" data-text=""><path d="M25.20 29L16 19.80L18.80 17L30.80 29L18.80 41L16 38.20L25.20 29"/></symbol>
   <symbol id="ic-note_add" viewBox="0 5 48 48" data-text="note_add"><path d="M22.02 41L26 41L26 35L32 35L32 31L26 31L26 25L22.02 25L22.02 31L16.02 31L16.02 35L22.02 35L22.02 41M12 49C10.90 49 9.95 48.61 9.17 47.83C8.39 47.05 8 46.10 8 45L8 13C8 11.90 8.39 10.95 9.17 10.17C9.95 9.39 10.90 9 12 9L28 9L40 21L40 45C40 46.10 39.61 47.05 38.83 47.83C38.05 48.61 37.10 49 36 49L12 49M26 23L26 13L12.02 13L12.02 45L36 45L36 23L26 23M12 13L12 23L12 13L12 23L12 45L12 13"/></symbol>
+  <symbol id="ic-notifications_active" viewBox="0 5 48 48" data-text="notifications_active"><path d="M4 25C4 21.67 4.74 18.61 6.23 15.82C7.71 13.03 9.70 10.72 12.20 8.89L14.55 12.09C12.55 13.56 10.96 15.41 9.77 17.65C8.59 19.88 8 22.33 8 25L4 25M40 25C40 22.33 39.41 19.88 38.23 17.65C37.04 15.41 35.45 13.56 33.45 12.09L35.80 8.89C38.30 10.72 40.29 13.03 41.77 15.82C43.26 18.61 44 21.67 44 25L40 25M8 43L8 39L12 39L12 25C12 22.23 12.83 19.77 14.50 17.62C16.17 15.47 18.33 14.06 21 13.39L21 12C21 11.17 21.29 10.46 21.88 9.88C22.46 9.29 23.17 9 24 9C24.83 9 25.54 9.29 26.12 9.88C26.71 10.46 27 11.17 27 12L27 13.39C29.67 14.06 31.83 15.47 33.50 17.62C35.17 19.77 36 22.23 36 25L36 39L40 39L40 43L8 43M24 49C22.90 49 21.95 48.61 21.17 47.83C20.39 47.05 20 46.10 20 45L28 45C28 46.10 27.61 47.05 26.83 47.83C26.05 48.61 25.10 49 24 49M16 39L32 39L32 25C32 22.80 31.22 20.92 29.65 19.35C28.08 17.78 26.20 17 24 17C21.80 17 19.92 17.78 18.35 19.35C16.78 20.92 16 22.80 16 25L16 39"/></symbol>
+  <symbol id="ic-notifications_off" viewBox="0 5 48 48" data-text="notifications_off"><path d="M8 43L8 39L12 39L12 25C12 23.90 12.14 22.81 12.42 21.74C12.70 20.67 13.13 19.66 13.70 18.70L16.70 21.70C16.46 22.23 16.29 22.77 16.17 23.32C16.06 23.87 16 24.43 16 25L16 39L28.41 39L2.80 13.39L5.59 10.59L42.41 47.41L39.61 50.20L32.30 43L8 43M36 35.30L32 31.30L32 25C32 22.80 31.22 20.92 29.65 19.35C28.08 17.78 26.20 17 24 17C23.14 17 22.30 17.13 21.50 17.40C20.70 17.66 19.96 18.06 19.30 18.59L16.41 15.70C17.07 15.16 17.79 14.69 18.55 14.30C19.32 13.90 20.14 13.60 21 13.39L21 12C21 11.17 21.29 10.46 21.88 9.88C22.46 9.29 23.17 9 24 9C24.83 9 25.54 9.29 26.12 9.88C26.71 10.46 27 11.17 27 12L27 13.39C29.67 14.06 31.83 15.47 33.50 17.62C35.17 19.77 36 22.23 36 25L36 35.30M24 49C22.90 49 21.95 48.61 21.17 47.83C20.39 47.05 20 46.10 20 45L28 45C28 46.10 27.61 47.05 26.83 47.83C26.05 48.61 25.10 49 24 49M25.66 24.95"/></symbol>
   <symbol id="ic-pause" viewBox="0 5 48 48" data-text="pause"><path d="M26 43L26 15L38 15L38 43L26 43M10 43L10 15L22 15L22 43L10 43M30.02 39L34 39L34 19L30.02 19L30.02 39M14.02 39L18 39L18 19L14.02 19L14.02 39M14 19L14 39L14 19M30 19L30 39L30 19"/></symbol>
   <symbol id="ic-play" viewBox="0 5 48 48" data-text="play_arrow"><path d="M16 43L16 15L38 29L16 43M20 35.70L30.50 29L20 22.30L20 35.70"/></symbol>
   <symbol id="ic-playlist_add" viewBox="0 5 48 48" data-text="playlist_add"><path d="M6 37L6 33L20 33L20 37L6 37M6 29L6 25L28 25L28 29L6 29M6 21L6 17L28 17L28 21L6 21M32 45L32 37L24 37L24 33L32 33L32 25L36 25L36 33L44 33L44 37L36 37L36 45L32 45"/></symbol>
@@ -543,6 +558,7 @@ table.mini td.in { padding-left: 22px; }
   <symbol id="ic-unarchive" viewBox="0 5 48 48" data-text="unarchive"><path d="M24 25L16 33L18.80 35.80L22 32.59L22 41L26 41L26 32.59L29.20 35.80L32 33L24 25M10 21L10 43L38 43L38 21L10 21M10 47C8.90 47 7.95 46.61 7.17 45.83C6.39 45.05 6 44.10 6 43L6 18.05C6 17.58 6.08 17.13 6.23 16.70C6.38 16.26 6.60 15.86 6.91 15.50L9.41 12.45C9.77 11.98 10.23 11.62 10.77 11.38C11.32 11.12 11.90 11 12.50 11L35.50 11C36.10 11 36.68 11.12 37.23 11.38C37.77 11.62 38.23 11.98 38.61 12.45L41.11 15.50C41.40 15.86 41.62 16.26 41.77 16.70C41.92 17.13 42 17.58 42 18.05L42 43C42 44.10 41.61 45.05 40.83 45.83C40.05 46.61 39.10 47 38 47L10 47M10.80 17L37.20 17L35.50 15L12.50 15L10.80 17M24 32"/></symbol>
   <symbol id="ic-undo" viewBox="0 5 48 48" data-text="undo"><path d="M14 43L14 39L28.20 39C30.31 39 32.13 38.33 33.68 37C35.23 35.67 36 34 36 32C36 30 35.23 28.33 33.68 27C32.13 25.67 30.31 25 28.20 25L15.59 25L20.80 30.20L18 33L8 23L18 13L20.80 15.80L15.59 21L28.20 21C31.43 21 34.21 22.05 36.52 24.15C38.84 26.25 40 28.86 40 32C40 35.14 38.84 37.75 36.52 39.85C34.21 41.95 31.43 43 28.20 43L14 43"/></symbol>
   <symbol id="ic-video_search" viewBox="0 5 48 48" data-text="video_search"><path d="M39.20 47L26.61 34.41C25.60 35.20 24.45 35.83 23.15 36.30C21.85 36.77 20.47 37 19 37C15.36 37 12.29 35.74 9.77 33.23C7.26 30.71 6 27.64 6 24C6 20.36 7.26 17.29 9.77 14.77C12.29 12.26 15.36 11 19 11C22.64 11 25.71 12.26 28.23 14.77C30.74 17.29 32 20.36 32 24C32 25.47 31.77 26.85 31.30 28.15C30.84 29.45 30.21 30.59 29.41 31.59L42 44.20L39.20 47M19 33C21.50 33 23.62 32.12 25.38 30.38C27.12 28.62 28 26.50 28 24C28 21.50 27.12 19.38 25.38 17.62C23.62 15.88 21.50 15 19 15C16.50 15 14.38 15.88 12.62 17.62C10.88 19.38 10 21.50 10 24C10 26.50 10.88 28.62 12.62 30.38C14.38 32.12 16.50 33 19 33M16 29L16 19L24 24L16 29"/></symbol>
+  <symbol id="ic-warning" viewBox="0 5 48 48" data-text="warning"><path d="M2 47L24 9L46 47L2 47M8.91 43L39.11 43L24 17L8.91 43M24 41C24.56 41 25.04 40.81 25.42 40.42C25.81 40.04 26 39.56 26 39C26 38.44 25.81 37.96 25.42 37.58C25.04 37.19 24.56 37 24 37C23.44 37 22.96 37.19 22.58 37.58C22.19 37.96 22 38.44 22 39C22 39.56 22.19 40.04 22.58 40.42C22.96 40.81 23.44 41 24 41M22 35L26 35L26 25L22 25L22 35M24 30"/></symbol>
 </defs>
 </svg>
 <details class="toc-mobile" id="toc-mobile">
@@ -584,6 +600,7 @@ table.mini td.in { padding-left: 22px; }
       <li><a href="#force">Force (mN/m)</a></li>
       <li><a href="#check-droplets">Check Droplets</a></li>
       <li><a href="#volume-threshold">Volume Threshold %</a></li>
+      <li><a href="#zone-target">Zone Target and Zone Criterion</a></li>
       <li><a href="#video-record">Video and Record</a></li>
       <li><a href="#capture">Capture</a></li>
       <li><a href="#other-columns">Columns from other plugins</a></li>
@@ -602,6 +619,17 @@ table.mini td.in { padding-left: 22px; }
       <li><a href="#step-phase-rep">Step repetition and phase repetition</a></li>
     </ol>
   </li>
+  <li><a href="#part-preflight">The pre-flight check</a>
+    <ol>
+      <li><a href="#preflight">What it does</a></li>
+      <li><a href="#preflight-pill">The status bar item</a></li>
+      <li><a href="#preflight-card">The card</a></li>
+      <li><a href="#preflight-problems">What each line means, and how to fix it</a></li>
+      <li><a href="#preflight-mute">Ignoring a warning</a></li>
+      <li><a href="#preflight-running">During a run, and the wait times</a></li>
+      <li><a href="#preflight-demo-card">Break and fix a protocol</a></li>
+    </ol>
+  </li>
   <li><a href="#part-run">Running a protocol</a>
     <ol>
       <li><a href="#nav-buttons">Transport buttons</a></li>
@@ -610,6 +638,7 @@ table.mini td.in { padding-left: 22px; }
       <li><a href="#running">While it runs</a></li>
       <li><a href="#timers">Protocol, Step and Phase timers</a></li>
       <li><a href="#timeline">Timeline</a></li>
+      <li><a href="#status-navigator">Step navigator in the status bar</a></li>
       <li><a href="#show-full">Show full timeline</a></li>
       <li><a href="#phase-nav">Phase navigation</a></li>
       <li><a href="#preview">Preview Mode</a></li>
@@ -637,7 +666,7 @@ table.mini td.in { padding-left: 22px; }
       <li><a href="#settings">Realtime Mode Pre-Protocol (s) and Logs Accepted Post-Protocol (s)</a></li>
       <li><a href="#realtime-prefs">Prompt to keep Realtime Mode? and Keep Realtime Mode active?</a></li>
       <li><a href="#message-prefs">Show a step's message and Show a group's message</a></li>
-      <li><a href="#dialog-settings">Unused columns notice</a></li>
+      <li><a href="#dialog-settings">Pre-flight check settings</a></li>
       <li><a href="#ack-times">Column Ack Wait Times</a></li>
       <li><a href="#setters-config">Protocol Setters Config</a></li>
     </ol>
@@ -653,7 +682,7 @@ table.mini td.in { padding-left: 22px; }
   repeat them, set what each step does, and then run it: play, pause, step through, stop and recover when something goes
   wrong.</p>
   <p>Start with the short walkthrough. The rest is a reference: every button, column, timer and dialog, with what it is,
-  when to use it, how to read it and the value MicroDrop starts with. The short clips loop while they are on screen. The three demos are live: change their settings and watch.</p>
+  when to use it, how to read it and the value MicroDrop starts with. The short clips loop while they are on screen. The five demos are live: change their settings and watch.</p>
 </header>
 
 <!-- ============================================================ -->
@@ -665,8 +694,8 @@ Device Viewer; the <em>Getting Started</em> tutorial covers that.</p>
   <li class="step">
     <div class="step-text"><h4><span class="step-n">1</span>Add a step and give it electrodes</h4>
     <p>Click <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-add"/></svg></span> <em>Add step below selection</em> under the tree, or press
-    <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. A row called <em>Step</em> appears and is selected; the status bar reads
-    <em>Editing: Step&nbsp;1</em>. Double-click its <span class="ui">Name</span> to rename it. Now click electrodes in the
+    <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. A row called <em>Step</em> appears and is selected; the status bar
+    reads <em>Step&nbsp;1&nbsp;· 1/1</em>. Double-click its <span class="ui">Name</span> to rename it. Now click electrodes in the
     Device Viewer, or draw a route there: they are written into the selected step's <span class="ui">Electrodes</span> and
     <span class="ui">Routes</span> cells (the cells show how many).</p></div>
     <figure class="clip">
@@ -710,7 +739,8 @@ Device Viewer; the <em>Getting Started</em> tutorial covers that.</p>
   </li>
   <li class="step">
     <div class="step-text"><h4><span class="step-n">4</span>Run, pause, step, stop</h4>
-    <p>Click <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></span> <em>Play Protocol</em>. The running step turns blue in the tree and
+    <p>Click <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></span> <em>Play Protocol</em>. If a card opens instead, the
+    <a href="#part-preflight">pre-flight check</a> found something to look at first. The running step turns blue in the tree and
     the <span class="ui">Protocol</span>, <span class="ui">Step</span> and <span class="ui">Phase</span> timers count. Click
     the same button (now <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-pause"/></svg></span>) to pause; while paused,
     <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-previous"/></svg></span> / <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-next"/></svg></span> (<kbd>W</kbd> /
@@ -743,7 +773,8 @@ Device Viewer; the <em>Getting Started</em> tutorial covers that.</p>
     <div class="step-text"><h4><span class="step-n">6</span>Fix what the dialogs report, then run again</h4>
     <p>If a protocol opens with <em>Protocol has errors</em> or <em>Protocol warnings</em>, read the list before you click
     on; if a run stops with <em>Protocol error</em>, the dialog names the step and the column that failed. Fix that cell (or
-    the hardware it talks to) and press Play again. <a href="#part-errors">Errors and recovery</a> lists every case.</p></div>
+    the hardware it talks to) and press Play again. <a href="#part-errors">Errors and recovery</a> lists every case, and the <a href="#part-preflight">pre-flight check</a>
+    catches many of them before the run.</p></div>
   </li>
 </ol>
 </section>
@@ -960,8 +991,9 @@ loaded, and several are hidden until you show them.</p>
   <dt>Typical value</dt><dd><p>Hidden at first: <span class="ui">Trail Len</span>, <span class="ui">Trail Overlay</span>,
   <span class="ui">Soft Start</span>, <span class="ui">Soft End</span>, <span class="ui">Lin Reps</span>,
   <span class="ui">Lanes In</span>, <span class="ui">Lanes Out</span>, <span class="ui">In/Out</span>,
-  <span class="ui">Rot Lock</span>, <span class="ui">Re-centre</span>, <span class="ui">Check Droplets</span> and
-  <span class="ui">Volume Threshold %</span>. The route ones are easier to set in the Device Viewer's
+  <span class="ui">Rot Lock</span>, <span class="ui">Re-centre</span>, <span class="ui">Check Droplets</span>,
+  <span class="ui">Volume Threshold %</span>, <span class="ui">Zone Target</span> and
+  <span class="ui">Zone Criterion</span>. The route ones are easier to set in the Device Viewer's
   <em>Execution Settings</em>, which write the same values.</p></dd>
 </dl></article>
 
@@ -1075,18 +1107,24 @@ loaded, and several are hidden until you show them.</p>
   <h3>Voltage (V) <span class="where">Voltage (V) column (DropBot)</span></h3>
   <p>The voltage this step drives the electrodes with.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Sent to the DropBot at the start of the step, before any electrode switches; the step waits for the
-  DropBot to confirm it (up to the <a href="#ack-times">ack wait</a>). Editing a cell also makes it the starting value for
-  the next new step and the next session.</p></dd>
+  DropBot to confirm it (up to the <a href="#ack-times">ack wait</a>). The cell takes only values inside the connected device's own range.</p></dd>
   <dt>When to use it</dt><dd><p>Raise it where droplets move sluggishly; lower it where they split or stick.</p></dd>
-  <dt>Typical value</dt><dd><p>The voltage you last applied (whole volts, from 30 V up to the DropBot's limit, 140 V on most
-  boards).</p></dd>
+  <dt>How to read it</dt><dd><p>A protocol made for another device can hold a voltage outside the range. The value is kept, hovering the
+  cell says so (<em>… is outside 30–140 V, the connected device's range.</em>), and the
+  <a href="#preflight-problems">pre-flight check</a> warns. Opening the cell and leaving it does not change it: type a new
+  value.</p></dd>
+  <dt>Typical value</dt><dd><p>Whole volts, 30 to 140 V on most DropBots. A new step starts with the voltage MicroDrop remembered
+  when it started. What you type now is remembered for the next session; it does not change what the next new step starts
+  with today. To carry a value on, copy the step.</p></dd>
 </dl></article>
 
 <article class="term" id="frequency">
   <h3>Frequency (Hz) <span class="where">Frequency (Hz) column (DropBot)</span></h3>
   <p>The drive frequency for this step.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Sent with the voltage at the start of the step and confirmed the same way.</p></dd>
-  <dt>Typical value</dt><dd><p>The frequency you last applied, in whole hertz (from 100 Hz).</p></dd>
+  <dt>How to read it</dt><dd><p>Values outside the device's range are kept, flagged and warned about as for
+  <a href="#voltage">Voltage</a>.</p></dd>
+  <dt>Typical value</dt><dd><p>Whole hertz, 100 to 100,000 Hz on a DropBot. A new step's starting value works as for Voltage.</p></dd>
 </dl></article>
 
 <article class="term" id="force">
@@ -1094,9 +1132,10 @@ loaded, and several are hidden until you show them.</p>
   <p>The pull this step's voltage gives, worked out from your capacitance calibration.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Read-only and never saved: it follows the step's voltage and the latest calibration in the Device
   Viewer.</p></dd>
-  <dt>How to read it</dt><dd><p>Empty until both calibrations (filler and liquid) are measured. Doubling the voltage gives four times the
-  force.</p></dd>
-  <dt>Typical value</dt><dd><p>Empty (0.0) before calibration.</p></dd>
+  <dt>How to read it</dt><dd><p>mN/m is force for each metre of the droplet's edge, so a wider droplet is pulled harder in total.
+  Doubling the voltage gives four times the force.</p></dd>
+  <dt>Typical value</dt><dd><p>Blank until both calibrations (filler and liquid) are measured, then two decimals. Blank means
+  unknown, not zero.</p></dd>
 </dl></article>
 
 <article class="term" id="check-droplets">
@@ -1106,6 +1145,9 @@ loaded, and several are hidden until you show them.</p>
   of each route. If any is missing, the run pauses with <em>Droplet Detection Failed</em>, listing
   <em>Expected</em>, <em>Detected</em> and <em>Missing</em> channels: <span class="ui">Continue</span> carries on,
   <span class="ui">Stay Paused</span> leaves the run paused for you to fix it and resume.</p></dd>
+  <dt>How to read it</dt><dd><p><strong>A run that carries on does not prove the liquid is there.</strong> If the DropBot does not answer
+  in time, or the ack wait is 0, the run goes on unchecked, with only a line in the log. A step whose electrodes have no
+  channel is not checked either.</p></dd>
   <dt>When to use it</dt><dd><p>After dispensing or splitting, where a lost droplet would spoil the rest of the run.</p></dd>
   <dt>Typical value</dt><dd><p>Off. Skipped in Preview Mode; the check waits up to 12 s (its ack wait).</p></dd>
 </dl></article>
@@ -1113,22 +1155,60 @@ loaded, and several are hidden until you show them.</p>
 <article class="term" id="volume-threshold">
   <h3>Volume Threshold % <span class="where">Volume Threshold % column (hidden)</span></h3>
   <p>End each phase as soon as the liquid has arrived.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>A percentage of the actuated electrodes' full (liquid-covered) capacitance. Each phase moves on as soon
-  as the measured capacitance reaches it. If it is not reached within the phase's Duration, the run pauses with
+  <dl class="facts"><dt>What it is</dt><dd><p>How far the reading must climb from <em>filler only</em> (0%) to <em>fully covered by liquid</em> (100%)
+  over the electrodes that are on: 50 is halfway between the two. Each phase moves on as soon as the measured capacitance
+  gets there. If it is not reached within the phase's Duration, the run pauses with
   <em>Volume Threshold Not Reached</em> (see <a href="#part-errors">Errors</a>).</p></dd>
   <dt>When to use it</dt><dd><p>Slow or variable liquids, where a fixed Duration is either too short or wastes time.</p></dd>
-  <dt>How to read it</dt><dd><p>Needs a calibration and a loaded device; without them the column is skipped (it says so in the log).
-  Skipped in Preview Mode.</p></dd>
+  <dt>How to read it</dt><dd><p>Needs both calibrations (filler and liquid) and a loaded device. Without them each phase just lasts its
+  Duration, unchecked, and only the log says so. Skipped in Preview Mode.</p></dd>
   <dt>Typical value</dt><dd><p>0 = off (0 to 100).</p></dd>
 </dl></article>
 
+<article class="term" id="zone-target">
+  <h3>Zone Target and Zone Criterion <span class="where">Zone Target and Zone Criterion columns (DropBot, hidden)</span></h3>
+  <p>Let the step pick a region by itself: the first one that has a droplet, or the first one that is free.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p><span class="ui">Zone Target</span> is a zone type drawn on the device (see the <em>Zones</em> tutorial).
+  At the start of the step the DropBot is asked which regions of that type hold liquid. MicroDrop goes through the regions
+  in the order they were made, takes the first that fits <span class="ui">Zone Criterion</span> (<em>Has Droplet</em> or
+  <em>No Droplet</em>), and switches it on together with the step's own electrodes.</p></dd>
+  <dt>When to use it</dt><dd><p>Take a droplet from whichever reservoir still has one; park a droplet in the first free spot.</p></dd>
+  <dt>How to read it</dt><dd><p>Hover the cell for the order the regions are checked in. A type this device does not have shows
+  <em>(missing)</em>. The step fails with a <a href="#run-error">Protocol error</a> when the type is missing, none of its
+  electrodes has a channel, no region fits, or the DropBot does not answer. A wait of 0 also fails it: it cannot choose
+  without an answer. Skipped in Preview Mode.</p></dd>
+  <dt>Typical value</dt><dd><p>(none), which leaves Zone Criterion blank and locked. With a type chosen, <em>Has Droplet</em>. Waits up
+  to 12 s.</p></dd>
+  </dl><figure class="demo" data-demo="zone-pick" data-title="Which region will the step pick?" aria-label="Interactive chip diagram: three regions with or without droplets, and the region the step switches on">
+    <svg viewBox="0 0 480 130" role="img" aria-label="Three regions, A, B and C; the chosen one is dark with a thick outline">
+      <g style="stroke:var(--electrode-edge)"><rect id="zp-box-A" x="30" y="14" width="120" height="76"/><rect id="zp-box-B" x="180" y="14" width="120" height="76"/><rect id="zp-box-C" x="330" y="14" width="120" height="76"/></g>
+      <g style="fill:var(--drop-green)"><circle id="zp-drop-A" cx="90" cy="52" r="26"/><circle id="zp-drop-B" cx="240" cy="52" r="26"/><circle id="zp-drop-C" cx="390" cy="52" r="26"/></g>
+      <g text-anchor="middle" style="fill:var(--ink);font-size:11px"><text id="zp-label-A" x="90" y="112"></text><text id="zp-label-B" x="240" y="112"></text><text id="zp-label-C" x="390" y="112"></text></g>
+    </svg>
+    <div class="controls">
+      <label><input type="checkbox" id="zp-A"> Droplet in A</label>
+      <label><input type="checkbox" id="zp-B" checked> Droplet in B</label>
+      <label><input type="checkbox" id="zp-C" checked> Droplet in C</label>
+      <label>Zone Criterion <select id="zp-rule"><option value="liquid">Has Droplet</option><option value="none">No Droplet</option></select></label>
+      <button type="button" id="zp-redraw">Delete and redraw the first region</button>
+    </div>
+    <p class="status" id="zp-note" aria-live="polite"></p>
+    <figcaption><strong>Try this:</strong> redraw the first region twice. B and C both still hold a droplet, but the step now
+    picks C: only the order decides between them. The regions are invented.</figcaption>
+  </figure>
+</article>
+
 <article class="term" id="video-record">
   <h3>Video and Record <span class="where">Video and Record columns</span></h3>
-  <p>Camera on, and screen recording, per step.</p>
+  <p>Camera on, and camera recording, per step.</p>
   <dl class="facts"><dt>What it is</dt><dd><p><span class="ui">Video</span> ticked turns the live camera on for the step, unticked turns it off. A run
   of ticked <span class="ui">Record</span> steps is recorded as one video into the experiment folder, starting at the first
-  and stopping at the first unticked step (or the end of the run).</p></dd>
-  <dt>How to read it</dt><dd><p>If a recording is already going when you press Play, MicroDrop asks <em>Video Recording In
+  and stopping at the first unticked step (or the end of the run). It records the camera, not the MicroDrop window, and
+  turns the camera on by itself if it was off.</p></dd>
+  <dt>How to read it</dt><dd><p>The camera also comes on without Video for a step that captures with a
+  <a href="#capture">Camera Lead</a>. A camera the run turned on is turned off at the end. <a href="#preview">Preview
+  Mode</a> does not stop any of this: recordings and pictures are still made.</p>
+  <p>If a recording is already going when you press Play, MicroDrop asks <em>Video Recording In
   Progress</em>: <span class="ui">Continue</span> stops it and lets the protocol make its own,
   <span class="ui">Cancel</span> does not start the run.</p></dd>
   <dt>Typical value</dt><dd><p>Both off.</p></dd>
@@ -1139,9 +1219,13 @@ loaded, and several are hidden until you show them.</p>
   <p>One picture per step, saved into the experiment folder.</p>
   <dl class="facts"><dt>What it is</dt><dd><p><span class="ui">Capture</span> ticked takes a picture during the step; <span class="ui">Capture At</span>
   says when (<em>Step Start</em> or <em>Step End</em>); <span class="ui">Camera Lead (ms)</span> keeps the camera on that
-  long before the picture so it can settle; <span class="ui">Camera Settings</span> shows the resolution the step captures
-  with, taken from the Device Viewer's camera panel while the step is selected (hover for the camera properties).</p></dd>
-  <dt>How to read it</dt><dd><p>The other three cells are blank and locked until Capture is ticked. The step waits until the picture is
+  long before the picture so it can settle (0 to 60,000 ms); <span class="ui">Camera Settings</span> shows the resolution the step captures
+  with, taken from the Device Viewer's camera panel while the step is selected (hover for the camera properties), or
+  <em>Camera defaults</em>.</p></dd>
+  <dt>How to read it</dt><dd><p>With a lead, <em>Step Start</em> waits the whole lead before the picture; <em>Step End</em> waits only
+  what is left of it after the step's phases. A setting the camera cannot apply is skipped with the message <em>Capture
+  settings not supported</em>, and the picture is still taken: check it.</p>
+  <p>The other three cells are blank and locked until Capture is ticked. The step waits until the picture is
   on disk (up to its ack wait, 15 s).</p></dd>
   <dt>Typical value</dt><dd><p>Capture off, Step Start, 0 ms (no lead), camera defaults.</p></dd>
 </dl></article>
@@ -1172,7 +1256,7 @@ loaded, and several are hidden until you show them.</p>
   switch question once for all the rows.</p>
   </div>
   <figure class="clip">
-  <video data-clip data-simulated="Bulk Set Values with Apply to all nested groups (sim_toolkit shots/pt_bulk_set_nested.py)" muted loop playsinline controls preload="metadata" width="700" height="580" poster="data:image/webp;base64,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" aria-label="Simulated clip: a group holding a step and a nested group, and a step after it, are selected; Bulk Set Values is opened from the right-click menu, Voltage is ticked and set to 120, Apply to all nested groups is ticked, OK; every step in both groups and the selected step now read 120">
+  <video data-media data-clip data-simulated="Bulk Set Values with Apply to all nested groups (sim_toolkit shots/pt_bulk_set_nested.py)" muted loop playsinline controls preload="metadata" width="700" height="580" poster="protocol_tree_media/bulk-set-nested.webp" aria-label="Simulated clip: a group holding a step and a nested group, and a step after it, are selected; Bulk Set Values is opened from the right-click menu, Voltage is ticked and set to 120, Apply to all nested groups is ticked, OK; every step in both groups and the selected step now read 120">
   <source src="protocol_tree_media/bulk-set-nested.webm" type="video/webm">
   </video>
   <figcaption>Group 2 (with group 2.2
@@ -1296,11 +1380,16 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <dl class="facts"><dt>What it is</dt><dd><p>Click the envelope <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-mail"/></svg></span> beside
   <span class="ui">AutoSave</span> and fill in either box; the envelope is coloured once a message is set. The first
   shows on the <em>Preparing protocol run…</em> screen, whose <span class="ui">OK</span> is greyed out until the
-  <a href="#settings">settling time</a> is over; the first step runs when you click it. The second shows when the run
-  finishes. It waits for the electrodes to be confirmed off, and warns you when they were not (unless the electrode wait in
-  <a href="#ack-times">Column Ack Wait Times</a> is 0).</p></dd>
+  <a href="#settings">settling time</a> is over; the first step runs when you click it. The second shows as
+  <em>Protocol Finished</em> when the run finishes, before <em>Create New Experiment?</em>.</p></dd>
   <dt>When to use it</dt><dd><p>Load the chip, close the lid; at the end, remove the chip.</p></dd>
-  <dt>How to read it</dt><dd><p>Each shows once per run, whatever Repeat Protocol says. A run that is stopped or fails skips the second.
+  <dt>How to read it</dt><dd><p>The end message first gives the DropBot up to 6 s to confirm that the electrodes are off. If it does not,
+  the message adds <em>The electrodes could not be confirmed off. Check the DropBot before touching the chip.</em> Take that
+  seriously. With the electrode wait in <a href="#ack-times">Column Ack Wait Times</a> at 0, nothing is checked and no
+  warning is shown.</p>
+  <p>On a laptop joined to a portable, <span class="ui">OK</span> reads <em>Waiting for OK on the portable</em>: the
+  person at the portable answers.</p>
+  <p>Each shows once per run, whatever Repeat Protocol says. A run that is stopped or fails skips the second.
   Both are saved in the protocol file.</p></dd>
   <dt>Typical value</dt><dd><p>Empty: no message, and no OK to click.</p></dd>
 </dl></article>
@@ -1331,6 +1420,157 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
 </section>
 
 <!-- ============================================================ -->
+<section class="part" id="part-preflight">
+<h2>The pre-flight check</h2>
+<p class="intro">Before a run starts, MicroDrop looks the protocol over for things that would spoil it: an electrode this
+chip does not have, a step that does nothing, a DropBot that is not connected. It tells you before the droplets move.</p>
+
+<article class="term" id="preflight">
+  <h3>What it does <span class="where">Play, Run Selected Steps</span></h3>
+  <p>Every run goes through the check first.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>When everything is fine you hardly notice it: <em>All clear</em> flashes in the status bar and the run
+  starts. When something needs a look, a card opens above the status bar and the run does <strong>not</strong> start until
+  you fix it, or choose <span class="ui">Run anyway</span>.</p>
+  <ul class="uses">
+    <li><strong>A blocker</strong> <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-cancel"/></svg></span>: the run cannot start until you fix it.</li>
+    <li><strong>A warning</strong> <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-warning"/></svg></span>: the run can start, but read the line
+    first.</li>
+  </ul></dd>
+  <dt>How to read it</dt><dd><p>Only the steps this run covers are checked: from the selected step on, or just the rows of Run Selected
+  Steps. A problem in an earlier step does not show. The check looks at settings and connections; it cannot see whether a
+  droplet is on the chip.</p></dd>
+  <dt>Typical value</dt><dd><p>On. Turn it off with <span class="ui">Pre-flight check before runs</span> under
+  <a href="#dialog-settings">Dialog Settings</a>: the status bar item goes away and Play starts the run unchecked.</p></dd>
+</dl></article>
+
+<article class="term" id="preflight-pill">
+  <h3>The status bar item <span class="where">left end of the status bar</span></h3>
+  <p>One small button that says whether the protocol is ready. Click it to open or close the card at any time.</p>
+  <div class="table-wrap">
+  <table class="small icons-table">
+    <thead><tr><th>Icon</th><th>Text</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-check_circle"/></svg></span></td><td class="lbl">Ready</td><td>Nothing to look at. Play starts at once.</td></tr>
+      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-warning"/></svg></span></td><td class="lbl">a number</td><td>That many warnings, and no blockers.</td></tr>
+      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-cancel"/></svg></span></td><td class="lbl">a number</td><td>That many blockers. Play will not start the run.</td></tr>
+      <tr><td class="icons"></td><td class="lbl">3/8 · 01:24</td><td>Running: step 3 of 8, 1 min 24 s in.</td></tr>
+      <tr><td class="icons"></td><td class="lbl">3/8 · Waiting on Magnet · 12s left</td><td>Step 3 is waiting for the magnet to confirm. When the time left runs out, the run stops with a <a href="#run-error">Protocol error</a>.</td></tr>
+      <tr><td class="icons"></td><td class="lbl">Paused · 3/8 · 01:24</td><td>The run is paused.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <dl class="facts"><dt>How to read it</dt><dd><p>Hover it for the size of the run: <em>8 steps · ~1m 30s · 12 electrodes</em>. It checks again by itself a
+  moment after you change something; a turning ring means it is about to. It does not check again during a run.</p></dd>
+</dl></article>
+
+<article class="term" id="preflight-card">
+  <h3>The card <span class="where">opens above the status bar item</span></h3>
+  <p>The list of what was found, blockers first, then warnings.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Each line has an icon, the problem and where it is, such as <em>Empty step</em>, <em>Step 4</em>. Hover a
+  line for the full explanation, with every step and electrode it means. The top line sums up: <em>Can't run yet</em>, how
+  many things there are to look at, or <em>Ready to run</em>.</p>
+  <p>The grey line under the list, for example <em>9 passed · 2 not checked · 1 muted</em>, opens the full list in four
+  groups: Hardware, Protocol, Peripherals and Data. A check shown with a dash was not made, and says why
+  (<em>Preview</em>, <em>No device</em>, <em>No DropBot</em>). <strong>Not checked is not the same as passed.</strong></p></dd>
+  <dt>How to read it</dt><dd><p>The button at the bottom tells you where you stand:</p>
+  <ul class="uses">
+    <li><span class="ui">Run</span>: all clear.</li>
+    <li><span class="ui">Run anyway</span>: warnings only. It starts the run as it is.</li>
+    <li><span class="ui">Run</span>, greyed: there is a blocker. Hover it for the first reason.</li>
+  </ul>
+  <p>Close the card with <kbd>Esc</kbd> or ×.</p></dd>
+</dl></article>
+
+<article class="term" id="preflight-problems">
+  <h3>What each line means, and how to fix it <span class="where">lines on the card</span></h3>
+  <p>The built-in checks and the DropBot's. Plugins can add lines of their own.</p>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Line</th><th>What it means</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td colspan="3"><strong>Blockers</strong></td></tr>
+      <tr><td class="lbl">Nothing to run</td><td>This run covers no steps.</td><td>Add a step, or select one that is not an empty group.</td></tr>
+      <tr><td class="lbl">Electrode not on device</td><td>The step uses electrodes the loaded chip does not have. Usually the protocol was made for another chip.</td><td>Load the right device, or redraw that step.</td></tr>
+      <tr><td class="lbl">No device</td><td>Steps use electrodes but no device is loaded, so none could be switched.</td><td>Load a device in the Device Viewer.</td></tr>
+      <tr><td class="lbl">No folder · Folder read-only</td><td>There is nowhere to write the run's data.</td><td>Start a <a href="#experiment">New Experiment</a>, or free the folder.</td></tr>
+      <tr><td colspan="3"><strong>Warnings</strong></td></tr>
+      <tr><td class="lbl">Empty step</td><td>No electrodes, no routes and no other setting changed: the step only waits. Name, voltage and frequency do not count as settings.</td><td>Give it electrodes, delete it, or ignore the line if you want the wait.</td></tr>
+      <tr><td class="lbl">Route not contiguous</td><td>A route jumps between two electrodes that do not touch; a droplet is likely to stay behind.</td><td>Redraw the route.</td></tr>
+      <tr><td class="lbl">Disabled electrode</td><td>The step uses an electrode whose channel is disabled, so it will not switch on.</td><td>Route around it, or enable the channel in the Device Viewer.</td></tr>
+      <tr><td class="lbl">DropBot disconnected · No power</td><td>The run would time out at its first step that needs the DropBot.</td><td>Connect it, or its power supply.</td></tr>
+      <tr><td class="lbl">No chip inserted</td><td>The run would go through its steps and move nothing.</td><td>Insert the chip.</td></tr>
+      <tr><td class="lbl">Voltage or Frequency out of range</td><td>The step asks for more or less than this device can give.</td><td>Type a value inside the range the cell shows.</td></tr>
+      <tr><td class="lbl">… column unused</td><td>No step uses that column, so what it does at the start and end of a run is skipped.</td><td>Nothing, unless you meant to use it.</td></tr>
+      <tr><td class="lbl">… ack wait off</td><td>That column's wait is 0: the run would not notice a command that never arrived.</td><td>Set a wait (<a href="#preflight-running">below</a>).</td></tr>
+      <tr><td class="lbl">Shows after step, meant before</td><td>This computer shows <a href="#message">Messages</a> at another moment than the protocol was written for.</td><td>Change it with the <a href="#protocol-run-settings">gear</a> beside the envelope.</td></tr>
+      <tr><td class="lbl">Low disk space</td><td>Under 5 GB free where the experiment is saved.</td><td>Free some space before a run with video.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <dl class="facts"><dt>How to read it</dt><dd><p>In <a href="#preview">Preview Mode</a> the hardware lines are not checked, and a missing device does not
+  block the run. A clean preview check therefore says nothing about the DropBot.</p></dd>
+</dl></article>
+
+<article class="term" id="preflight-mute">
+  <h3>Ignoring a warning <span class="where">bell on a warning line</span></h3>
+  <p>Quiet a warning you have read and accept.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Click <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-notifications_off"/></svg></span> <em>Ignore for this run</em>. The line moves to
+  the full list and no longer holds up Play. For <em>column unused</em> and <em>ack wait off</em> a menu lets you choose
+  <span class="ui">This run</span> or <span class="ui">Always</span>. To bring a line back, open the full list and click
+  <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-notifications_active"/></svg></span> <em>Unmute</em>.</p></dd>
+  <dt>How to read it</dt><dd><p>Ignoring for this run ends when a run starts: the next run warns again. It covers that one finding only,
+  so ignoring the empty step 4 does not hide a new empty step 7. Blockers cannot be ignored.</p></dd>
+</dl></article>
+
+<article class="term" id="preflight-running">
+  <h3>During a run, and the wait times <span class="where">card, during a run; gear on the card</span></h3>
+  <p>While a protocol runs the card shows <span class="ui">Step</span>, <span class="ui">Elapsed</span> and
+  <span class="ui">Waiting on</span>.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Many columns wait for an <strong>acknowledgement</strong>: a message from the device or camera that says
+  the action is done. When a wait lasts more than a second, the status bar item names the column and counts down the time
+  left. A column set to wait forever has no countdown.</p></dd>
+  <dt>When to use it</dt><dd><p>The gear <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-settings"/></svg></span> <em>Settings</em> turns the card over to
+  <strong>Ack wait times</strong>, the same table as <a href="#ack-times">Column Ack Wait Times</a>. The arrow goes back to the
+  checks, <em>Reset to defaults</em> restores the times, and <span class="ui">All protocol settings…</span> opens the
+  preferences.</p></dd>
+  <dt>How to read it</dt><dd><p>On a laptop joined to a portable the gear is not shown: the portable's own times count.</p></dd>
+</dl></article>
+
+<article class="term" id="preflight-demo-card">
+  <h3>Break and fix a protocol <span class="where">try it</span></h3>
+  <p>A three-step protocol that is ready to run. Break it with the tick boxes, press Play, and see what the check says.</p>
+  <figure class="demo" data-demo="preflight" data-title="Break and fix a protocol" aria-label="Interactive pre-flight check: break a protocol, read the card, ignore a warning or run it">
+    <div class="controls">
+      <label><input type="checkbox" id="pf-device" checked> Device loaded</label>
+      <label><input type="checkbox" id="pf-bot" checked> DropBot connected</label>
+      <label><input type="checkbox" id="pf-chip" checked> Chip inserted</label>
+      <label><input type="checkbox" id="pf-preview"> Preview Mode</label>
+    </div>
+    <div class="controls">
+      <label><input type="checkbox" id="pf-missing"> Step 1 uses an electrode this chip lacks</label>
+      <label><input type="checkbox" id="pf-empty"> Clear step 2</label>
+      <label><input type="checkbox" id="pf-gap"> Break the route in step 3</label>
+    </div>
+    <div class="controls">
+      <label>Magnet ack wait <select id="pf-wait"><option value="0">0 (don't wait)</option><option value="3">3 s</option><option value="5" selected>5 s</option><option value="-1">∞ (wait forever)</option></select></label>
+      <label>Magnet replies after <input type="range" id="pf-reply" min="0" max="8" step="1" value="2"> <output id="pf-reply-o"></output></label>
+    </div>
+    <div class="pf-card" id="pf-card" role="group" aria-label="Pre-flight card"></div>
+    <div class="controls pf-bar">
+      <button type="button" class="pf-pill" id="pf-pill" aria-controls="pf-card"></button>
+      <button type="button" id="pf-play">Play</button>
+      <button type="button" id="pf-fix">Fix everything</button>
+    </div>
+    <p class="status" id="pf-note" aria-live="polite"></p>
+    <figcaption><strong>Try this:</strong> untick <em>DropBot connected</em>, press Play, then <span class="ui">Run
+    anyway</span>: the run times out at step 1. Then set the magnet to reply after 8 s with a 5 s wait: the check finds
+    nothing wrong, yet the run stops at step 3. The check cannot know that a device will be slow. Steps and times are
+    invented; the rules and wording follow the app.</figcaption>
+  </figure>
+</article>
+</section>
+
+<!-- ============================================================ -->
 <section class="part" id="part-run">
 <h2>Running a protocol</h2>
 <p class="intro">The transport buttons at the top of the pane work like a media player, and so does the timeline under them.</p>
@@ -1343,7 +1583,7 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
     <tbody>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-first"/></svg></span></td><td class="lbl">First Step (A)</td><td>Selects the first step. While paused, the run continues from there.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-previous"/></svg></span></td><td class="lbl">Previous Step (W)</td><td>Selects the step before; with nothing selected, the first.</td></tr>
-      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></span></td><td class="lbl">Play Protocol</td><td>Runs from the selected step, or from the top when no step is selected. While running it becomes Pause.</td></tr>
+      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></span></td><td class="lbl">Play Protocol</td><td>Runs from the selected step, or from the top when no step is selected, once the <a href="#part-preflight">pre-flight check</a> is clear. While running it becomes Pause.</td></tr>
       <tr><td class="icons"><span class="tbtn on" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-video_search"/></svg></span></td><td class="lbl">Preview Protocol</td><td>Play while <a href="#preview">Preview Mode</a> is ticked: the button turns yellow.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-pause"/></svg></span></td><td class="lbl">Pause Protocol</td><td>Pauses at once; the timers freeze.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-previous_phase"/></svg></span><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-resume"/></svg></span><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-next_phase"/></svg></span></td><td class="lbl">Previous Phase (Ctrl+Left) · Resume Protocol (Ctrl+R) · Next Phase (Ctrl+Right)</td><td>While paused, Play splits into these three: step a phase back or on, or carry on.</td></tr>
@@ -1391,14 +1631,17 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <h3>Starting a run <span class="where">Play button</span></h3>
   <ol class="howto">
     <li>Check the DropBot is connected, then select the step to start from, or press <kbd>Esc</kbd> to start at the top.</li>
-    <li>Click <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></span>. If Realtime is off, MicroDrop turns it on for the run and off again
+    <li>Click <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-play"/></svg></span>. The <a href="#part-preflight">pre-flight check</a> looks the run
+    over. If a card opens, fix what it lists or choose <span class="ui">Run anyway</span>.</li>
+    <li>If a video is being recorded, <em>Video Recording In Progress</em> asks whether to end it (see
+    <a href="#video-record">Video and Record</a>).</li>
+    <li>If Realtime is off, MicroDrop turns it on for the run and off again
     afterwards. If it is already on, it asks <em>Keep Realtime Mode Enabled Post-Protocol?</em>: <span class="ui">Yes</span>
     leaves it on afterwards; tick <span class="ui">Don't ask again</span> to keep that answer (Protocol Settings can undo
     it).</li>
-    <li><em>Preparing protocol run…</em> covers the tree for the <a href="#settings">settling time</a>, then the first step
-    runs.</li>
-    <li>If no step uses some columns, <em>Protocol Columns Not Used</em> lists them: their start and end actions are
-    skipped for this run. Click OK.</li>
+    <li><em>Preparing protocol run…</em> covers the tree for the <a href="#settings">settling time</a>. If the protocol has a
+    <a href="#protocol-messages">start message</a>, it shows here and waits for your <span class="ui">OK</span>. Then the
+    first step runs.</li>
   </ol>
   <figure class="clip">
   <video class="tall" data-clip muted loop playsinline controls preload="metadata" width="546" height="770" poster="data:image/webp;base64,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" aria-label="Screen recording of Play pressed with Realtime on and the Keep Realtime Mode Enabled Post-Protocol question answered Yes">
@@ -1413,7 +1656,13 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <h3>While it runs <span class="where">tree, timers, Device Viewer</span></h3>
   <p>The running step is blue and the tree follows it; the Device Viewer shows its electrodes; the timers count. The tree's
   rows cannot be added, moved or deleted, and cells cannot be edited, unless <span class="ui">Edit ▸ Advanced Mode</span>
-  is on: then cells (not rows) can be edited mid-run, and an edit to the running step is applied to the hardware at once.</p>
+  is on: then cells (not rows) can be edited mid-run. For the running step only <span class="ui">Voltage</span> and
+  <span class="ui">Frequency</span> are sent to the hardware at once (not in Preview Mode). An edit to any other cell does
+  not redo what the step already did.</p>
+  <p>On a laptop <strong>joined to a portable</strong>, the portable runs the protocol: its message timing and waits count,
+  its questions appear on its own screen, and the report is saved there. The laptop follows along, and can start or stop the
+  run only while it holds the portable's input lock. A start is refused with <em>Run Not Started</em> when the two show
+  different protocols: try Run again. See <em>Control a Portable DropBot from your computer</em>.</p>
   <figure class="clip">
   <video style="max-width:min(700px, 100%)" data-clip muted loop playsinline controls preload="metadata" width="700" height="482" poster="data:image/webp;base64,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" aria-label="Screen recording of a four-step run: Preparing protocol run, three electrode steps, then a step whose two loop routes run phase by phase while the droplets follow">
   <source src="protocol_tree_media/run-routes.webm" type="video/webm">
@@ -1453,6 +1702,23 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   </figure>
 </article>
 
+<article class="term" id="status-navigator">
+  <h3>Step navigator in the status bar <span class="where">status bar</span></h3>
+  <p>See and change the current step from anywhere in MicroDrop, even with the protocol pane hidden.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Between a <em>Previous step</em> and a <em>Next step</em> arrow it names the current step.
+  <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-block"/></svg></span> <em>Deselect: back to free mode</em> lets go of the step, so your next clicks on
+  the chip are not written into it.</p>
+  <ul class="uses">
+    <li><em>Step 2.1 · 3/8</em>: step 2.1 is selected, the third of eight. <em>(+2 selected)</em> means more rows are selected
+    with it.</li>
+    <li><em>Group 2</em>: a group is selected. <em>Free Mode</em>: nothing is.</li>
+    <li><em>Running · Step 2.1</em>, <em>Paused · …</em>, <em>Preview · …</em>: during a run. The arrows are shown only while
+    nothing runs or the run is paused.</li>
+  </ul></dd>
+  <dt>How to read it</dt><dd><p>The thin line along the top edge of the status bar fills up as the run goes on. The protocol's file name is in
+  the status bar too: see the Protocol Files &amp; Experiments tutorial.</p></dd>
+</dl></article>
+
 <article class="term" id="show-full">
   <h3>Show full timeline <span class="where">Show full timeline</span></h3>
   <p>Unroll every repetition on the timeline.</p>
@@ -1486,14 +1752,17 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
 
 <article class="term" id="preview">
   <h3>Preview Mode <span class="where">arrow beside Play ▸ Preview Mode</span></h3>
-  <p>A dry run that sends nothing to the hardware.</p>
+  <p>A dry run that moves no droplets. The camera still works.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Click the small arrow beside Play and tick <span class="ui">Preview Mode</span> (<em>Run the protocol
   without sending any hardware messages (useful when no DropBot is connected)</em>). Play turns yellow with
   <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-video_search"/></svg></span>. The Device Viewer still shows every phase; voltage, frequency, droplet
-  checks and volume thresholds are skipped, and Realtime is left alone.</p></dd>
+  checks, volume thresholds and zone targets are skipped, and Realtime is left alone.</p>
+  <p>Despite the tooltip, two things are still sent. <strong>Video, Record and Capture work as in a real run</strong> and save
+  files into the experiment. And when the preview ends, a connected DropBot is asked to switch all electrodes off.</p></dd>
   <dt>When to use it</dt><dd><p>Checking a new protocol's order and timing with no chip in.</p></dd>
-  <dt>How to read it</dt><dd><p>At the end, <em>Preview Complete</em> (<em>Preview run completed successfully.</em>) shows for 3 s.
-  Preview runs write no report and do not offer a new experiment. It cannot be changed during a run.</p></dd>
+  <dt>How to read it</dt><dd><p>At the end the protocol's <a href="#protocol-messages">end message</a> shows, if it has one, then
+  <em>Preview Complete</em> (<em>Preview run completed successfully.</em>) shows for 3 s.
+  Preview runs write no data files, report or copy of the protocol, and do not offer a new experiment. It cannot be changed during a run.</p></dd>
   <dt>Typical value</dt><dd><p>Off.</p></dd>
 </dl></article>
 
@@ -1515,7 +1784,11 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   starts a new one; <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-sticky_note"/></svg></span> <em>New Note</em> adds a note to it.</p></dd>
   <dt>How to read it</dt><dd><p>After a run that finished, MicroDrop asks <em>Create New Experiment?</em>. Then a report is built
   (<em>Generating Run Report...</em>) and <em>Run Summary Generated</em> links to it; open older ones with
-  <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-summarize"/></svg></span>. Saving, opening and experiment files are covered in the Protocol Files &amp;
+  <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-summarize"/></svg></span>.</p>
+  <p>The <em>Notifications</em> panel keeps a card for each: <em>Protocol finished</em>, with a chime, and <em>Report
+  generated</em>, whose <span class="ui">Show</span> opens the report. The chime means the steps are done, not that the report
+  is saved.</p>
+  <p>Saving, opening and experiment files are covered in the Protocol Files &amp;
   Experiments tutorial.</p></dd>
   </dl><figure class="clip">
   <video data-clip muted loop playsinline controls preload="metadata" width="550" height="396" poster="data:image/webp;base64,UklGRigIAABXRUJQVlA4IBwIAADwKwCdASq3AIQAPrVSoUqnJSMhrDRLWOAWiWUA0O32fWk2G3p527Tmd3syTRl/+ZyA1dvfL8bVEhwFaMakcn1lU+e+pR/jvSQ0Ift2+zBb4vew2T3Wb6hXGswcAaMF4RCsegzzszjBra60znEl9h2r6XfxCJPKlFkIIQBjTvAaMRv6XDeB/Db8mWc3Nf7miZbaO1xGt3aALTp8o3O0G7IttARXcaUATAKDnMYQ51Isc4AD+qeUaX7Devwf2YlLwX5eMvQoTVyNpMgI2cMTgECYBV2SuMvtbs3WC60K1zIG8n8m1Bv0uxsP5KY2r/VMJT8qHJZh5lawYh5anm2/BjpFvyp3EZlQhQxPlgFe1Qmp31POxxFvPd1oKbsnrkJz9bj96hkMxIXex/Ag4FPwiTEQp75sxxN6P2fSG3tJG8JGzZ6hOXxxAJz0S0poBtFG+8RG2qrLVIluSxgr5PHsrlGO9tuPf/m/yAAA/vSdh5xFRGSLsuRfbnrbXT/5G7v31/TKdrgot7DLZW9JPObdbn0keGa9q7yHhJ9yJ53YuUgNp84B7RcoIuWPYjwD5wD23gyp5ZrxleZbAFr5sdlnYnHAoKrE+7TdlquU9coP7IQ4UZR9IB51Nkz8XAGyZun4J/WcARVZ9AEHmi6hOZsKtB1j9D9QlVCWjb1GzxQOEtCcbRXseRCSK3y4mpFSpG9ZI4JtttAuDQ392/VsO/k/8vEqsh7Nj6OyelS9GBcmg9t0Cn6CiFbrfu0nLfM/ZbH0Ok5hm+DROz/9yAKc9xovfV11CHZhTSUdy4dvl212BnVWY90gNGoIwHz9bQHhGd9LvkcyHG1Ja5/+yu2gOu7BRewI4SABmb4yPh8DbdumfWpPu642zHQoxKl7zeipGCcTuDV92k0obsSIE2SpAGiiDOp4XChY3pSvoebqrLDyNdRI+bhq3m+yd3nfg9ie6RUGSGKs1O/Ht9VMTiI9Xa075fytlCYuSUZX/CzHHEUBZH0rYwIga1AvalMYMIePc+2j1He0jRHqZnEjA4M/Nj8BleeTFdoRPsqqiVoUijwprenbdHhRqY5rKNiL9AAJ4ypGlhwfsD+dcZ6XHazoYbXMTsL5mgjC5t13mJc9ZcEkA5qxy+lJ/40xzzpQxh0XDcQYvo9D/bO4OjDYeheKA5BUN+Lxc9UAxsyU9xE6f24MV44PGs5H+MGoM57lFSp7OskwPVZnF8PyrxQi45lWiSXdTs7JhcMPeAODIceB6wkVKXtVy/2V+ioxH0gBjrg5hDHxLk7U01/vEPF/SozO8rTTzBQ1m8km1AAM31SNxmcXs3jma7BGWrbAhsMjPH+ZRJFmw10ppm17dU21SkLVzDc+im5UmYUirjYCqT7eZWZLyXul/KyLG9z9vBHF24Ps4ZObpTMtfN1nXd0cJZ9cFyAONoKpw9wpMl13gbMrT39J0NhcLaRHKgFDk2aNJtkNPVW4m6pyuQOlwHpilhFDg8YDaxZf+FmEnFKC90S/qunrHVyLW7I/HGV63HGt/eUI/sbMxPtA+po2tzhCpgXcHbjqmxGVidTe6KKeDx+Z+4OGFx7uqQ6CnzRAp4yeA8eFpIGv7lS6xU4CL/JT3CJErh4ujDSUg/HDLv2WGQ/q70n0SSRyTDyFYbAUUo9fy7BmINCjCBjq0320a0SWwBhwu1+NlpUYja4nyJS3Cf0z3r8xNAZQDxUDXddkJ9k0d94KJ8TbClJM0guwvzbC+Iy+CY/xaRXBsRffiZZl00rDNaikPs//TvcWRgXYTp+rhpjVQlbrSRiPt2/TKEph0PFneDpEluatxzi35nwmalKCAc0vSCfkoup8iY/G4EOfA6bm15Z0zPC5IDzF8a3INjwoCJCKlF7BUVp+/XYEc6TkADPkN40ohd0ZXSs7JNlhp/PZXpRDcdx9Ai2NMn6ggVvJVdIbtnK37uYTcc/mjZpcB96YOPDypVWFon8G5XSwVlesWfd39iCHjf/aWGmk82o6rOYgioYQC0+nouLLREnBElVehKEcjF/cxK1qyoFdIkgcGkyLqT6mSW2J8l2u8nosSgLmfBFhwh8vqv+8bchg+7HvNlgt2FTmIAFgcLSAQ5bvB21OBev71QMk1kkkyIxtLpEp9xQl7ixR5/3CdHVyK9YXDg2K+3TN+63h0tSObKhxAQVIuDDJowLOfhjIfBJ8sJcpdCzSUf92a9tURqYWR5wMiAJxWNysWDDaB9xT1nn3AMml/cXvrMRcVEX1xc3F5hHm46hpNJw2QNUz2wGKKjLX0kleRPlwqSY5sB2eyiaJA5f/YDy5lRN+6J4JCSCVpxwP5Ingfv+nebsDQplDH7iH5S7HVz6kmmXYXtpjfrzwPa5nNnsJ4rysQHq9rfreiaaGq6XzXa1KpbTHVrmRExrsApHbO+0bUk+09nHIIP0AOguJSHcf4ecze0L9B9G476oqnlN1u65yniA+u6eTwr3WRfEV3zCz8Q6gaIC2QkU11LLhwOjkAHUbnkAn4dBc09t23+jVuDhCgq8wMiJMxGnLW1vl+PqVqc/XBW3ucp4jJBzF4L7CCk8E89TDWO3bkSKGbH0VvUnNRVDOM2uzuOFHjpehI2Hdc3aFvEzJv2iPIKFi7ylzz/gw5ooa21LPbW9AKnA3pq6zQkd+2DtmWNVPwT7Jc816QZmu0Fult4BTYsK1GYvctgKJ0fYY0EwTC4c3hcBh4pH3Vtd4OXAXfY/462qlrVTWN2IdbS9cXa++hR8wNWYCQdI71gEIL1wgAAA=" aria-label="Screen recording of the end of a run: Create New Experiment answered Yes, Generating Run Report, then Run Summary Generated naming the report file">
@@ -1545,12 +1818,15 @@ protocol pane has focus.</p>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-undo"/></svg></span></td><td class="lbl">Undo &lt;edit&gt; (Ctrl+Z)</td><td>Takes back the last protocol edit the tooltip names: a cell value, added, deleted, moved or pasted rows, a bulk set, a fill pattern, electrodes or parameters committed from the device viewer. Greyed when there is nothing to undo.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-redo"/></svg></span></td><td class="lbl">Redo &lt;edit&gt; (Ctrl+Y / Ctrl+Shift+Z)</td><td>Puts back the last undone edit. A new edit clears what is left to redo.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-unarchive"/></svg></span></td><td class="lbl">Import protocol into selected group</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>. Adds the top-level rows of a saved protocol into the one selected group. Greyed unless exactly one group is selected.</td></tr>
-      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-file_open"/></svg></span></td><td class="lbl">Open Protocol</td><td><kbd>Ctrl</kbd>+<kbd>O</kbd>. Asks first if there are unsaved changes.</td></tr>
+      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-file_open"/></svg></span></td><td class="lbl">Open Protocol</td><td><kbd>Ctrl</kbd>+<kbd>O</kbd>. Asks first if there are unsaved changes. Dropping one <code>.json</code> protocol onto the pane does the same.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-save"/></svg></span></td><td class="lbl">Save Protocol</td><td><kbd>Ctrl</kbd>+<kbd>S</kbd>. Asks for a name the first time.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-new_window"/></svg></span></td><td class="lbl">New protocol</td><td><kbd>Ctrl</kbd>+<kbd>N</kbd>. Starts over with one default step.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-summarize"/></svg></span></td><td class="lbl">Browse session reports</td><td><kbd>R</kbd>. The run reports made since MicroDrop started.</td></tr>
+      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-checklist"/></svg></span></td><td class="lbl">Select (Touch mode)</td><td>Each tap adds a row to the selection or takes it out; it shows how many are selected.</td></tr>
+      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-more_vert"/></svg></span></td><td class="lbl">More (Touch mode)</td><td>Opens the tree's right-click menu.</td></tr>
     </tbody>
   </table>
+  <p>The last two show only in Touch mode, which is on by default on the portable's touchscreen.</p>
 </article>
 <article class="term" id="pane-icons">
   <h3>Experiment icons <span class="where">Experiment line</span></h3>
@@ -1567,8 +1843,9 @@ protocol pane has focus.</p>
 <!-- ============================================================ -->
 <section class="part" id="part-errors">
 <h2>Errors and recovery</h2>
-<p class="intro">What each dialog means and what to do. When a run ends for any reason, MicroDrop first switches all
-electrodes off, then shows its dialogs.</p>
+<p class="intro">What each dialog means and what to do. When a run ends for any reason, MicroDrop first asks the DropBot
+to switch all electrodes off, then shows its dialogs. That is a request: if the DropBot has lost its connection, check it
+before you touch the chip.</p>
 
 <article class="term" id="load-errors">
   <h3>Protocol has errors / Protocol warnings <span class="where">opening a protocol</span></h3>
@@ -1648,24 +1925,17 @@ electrodes off, then shows its dialogs.</p>
     <span class="ui">Insert as New Step</span> keeps them as a step, <span class="ui">Discard Changes</span> drops them.</li>
     <li><em>Switch to Repeat Duration Control</em> / <em>Switch to Route Reps Control</em>: see
     <a href="#route-reps-dur">Route Reps Dur</a>.</li>
-    <li><em>Run Summary Failed</em>: the report could not be built; the run's data files were still saved.</li>
-    <li><em>Protocol Columns Not Used</em>: at Play, the columns no step uses, whose start and end actions are skipped (see
-    <a href="#play">Starting a run</a>).</li>
+    <li><em>Run Summary Failed</em>: the report could not be built. The message says the data files were saved, but the same
+    message appears when writing them failed. Open its details and look in the experiment's <code>data</code> folder.</li>
+    <li><em>Run Not Started</em>: on a laptop joined to a portable (see <a href="#running">While it runs</a>).</li>
     <li><em>Video Recording In Progress</em>: at Play, while a recording is going (see <a href="#video-record">Video and
     Record</a>).</li>
   </ul>
-  <div class="two">
-  <figure class="still">
-  <div class="still-wrap"><img data-media data-simulated="Protocol Columns Not Used notice (sim_toolkit shots/pt_dialog_stills.py)" src="protocol_tree_media/columns-not-used.webp" width="474" height="428" alt="Simulated still of the Protocol Columns Not Used notice listing Video, Record and Capture, with a Do not show again box and OK"></div>
-  <figcaption><em>Protocol Columns Not
-  Used</em> for a protocol whose steps use none of Video, Record and Capture.</figcaption>
-  </figure>
   <figure class="still">
   <div class="still-wrap"><img data-media data-simulated="Video Recording In Progress question (sim_toolkit shots/pt_dialog_stills.py)" src="protocol_tree_media/video-recording.webp" width="416" height="399" alt="Simulated still of the Video Recording In Progress question: starting the protocol will end the current recording; Cancel and Continue"></div>
   <figcaption><em>Video Recording In
   Progress</em>.</figcaption>
   </figure>
-  </div>
 </article>
 </section>
 
@@ -1677,11 +1947,13 @@ electrodes off, then shows its dialogs.</p>
 <article class="term" id="settings">
   <h3>Realtime Mode Pre-Protocol (s) and Logs Accepted Post-Protocol (s) <span class="where">Protocol Settling Times</span></h3>
   <p>Two waits around every run.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p><span class="ui">Realtime Mode Pre-Protocol</span>: how long the hardware is given to settle after
-  Realtime is switched on, before the first step (the <em>Preparing protocol run…</em> screen).
-  <span class="ui">Logs Accepted Post-Protocol</span>: how long readings still arriving after the run are added to its log
-  before the report is built.</p></dd>
-  <dt>When to use it</dt><dd><p>Raise the first if the first step misbehaves; the second if the report misses the last readings.</p></dd>
+  <dl class="facts"><dt>What it is</dt><dd><p><span class="ui">Realtime Mode Pre-Protocol</span>: how long the hardware is given to settle before the
+  first step (the <em>Preparing protocol run…</em> screen). Every run waits this long, even when Realtime was already on;
+  Preview Mode does not. <span class="ui">Logs Accepted Post-Protocol</span>: how long MicroDrop waits after the run before it
+  writes the data files and the report.</p></dd>
+  <dt>When to use it</dt><dd><p>Raise the first if the first step misbehaves.</p></dd>
+  <dt>How to read it</dt><dd><p>Despite its name, the second does not collect late readings: logging stops when the run ends, so a longer
+  wait adds none to the data. If the last readings matter, add a short step at the end of the protocol.</p></dd>
   <dt>Typical value</dt><dd><p>1.0 s and 3.0 s (0.5 to 15 s).</p></dd>
 </dl></article>
 
@@ -1706,21 +1978,29 @@ electrodes off, then shows its dialogs.</p>
 </dl></article>
 
 <article class="term" id="dialog-settings">
-  <h3>Unused columns notice <span class="where">Dialog Settings</span></h3>
-  <p>The tick box in <span class="ui">Dialog Settings</span> hides the <em>Protocol Columns Not Used</em> notice; it is set by
-  the notice's <em>Do not show again</em>. Untick it to see the notice again.</p>
-  <dl class="facts"><dt>Typical value</dt><dd><p>Off (the notice shows).</p></dd>
+  <h3>Pre-flight check settings <span class="where">Dialog Settings</span></h3>
+  <p>Two tick boxes for the <a href="#part-preflight">pre-flight check</a>.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p><span class="ui">Pre-flight check before runs</span>: check every run before it starts. Unticked, runs
+  start unchecked and the status bar item is hidden.</p>
+  <p><span class="ui">Suppress unused column hooks information</span>: hide every <em>column unused</em> warning. To hide
+  just one column's, use <a href="#preflight-mute">Always</a> on the card.</p></dd>
+  <dt>Typical value</dt><dd><p>The check is on; the unused-column warnings are shown.</p></dd>
 </dl></article>
 
 <article class="term" id="ack-times">
   <h3>Column Ack Wait Times <span class="where">Column Ack Wait Times (0 = don't wait)</span></h3>
-  <p>How long a step waits for the hardware to confirm each column's action.</p>
+  <p>How long a step waits for the <strong>acknowledgement</strong> (<em>ack</em>): the message from a device or camera that
+  says the column's action is done.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>A table: <span class="ui">Column</span> and <span class="ui">Wait Time (s)</span>. 0 means do not wait
   (send and carry on); <em>∞ (wait forever)</em> never times out. When a wait runs out, the run stops with a
-  <a href="#run-error">Protocol error</a>.</p></dd>
+  <a href="#run-error">Protocol error</a>; Check Droplets is the exception, and <a href="#check-droplets">carries on
+  unchecked</a>.</p></dd>
+  <dt>How to read it</dt><dd><p>The same table opens from the gear on the <a href="#preflight-running">pre-flight card</a>. During a run
+  the status bar counts down any wait over a second, except ∞. A column a run uses with a wait of 0 gives the warning
+  <em>ack wait off</em>.</p></dd>
   <dt>When to use it</dt><dd><p>Raise one when a slow device keeps timing out; never set 0 for a step whose result the next step depends
   on.</p></dd>
-  <dt>Typical value</dt><dd><p>Electrodes / Routes 5.0, Voltage (V) 5.0, Frequency (Hz) 5.0, Check Droplets 12.0, Capture 15.0;
+  <dt>Typical value</dt><dd><p>Electrodes / Routes 5.0, Voltage (V) 5.0, Frequency (Hz) 5.0, Check Droplets 12.0, Zone Target 12.0, Capture 15.0;
   hardware plugins add their own rows.</p></dd>
 </dl></article>
 
@@ -1728,9 +2008,11 @@ electrodes off, then shows its dialogs.</p>
   <h3>Protocol Setters Config <span class="where">Protocol Setters Config (DropBot)</span></h3>
   <p>The allowed range and starting value of voltage and frequency.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Six boxes: <span class="ui">Min Voltage (V)</span>, <span class="ui">Max Voltage (V)</span>,
-  <span class="ui">Default Voltage (V)</span>, and the same for frequency in Hz. The voltage and frequency boxes elsewhere in
-  MicroDrop follow the range at once.</p></dd>
+  <span class="ui">Default Voltage (V)</span>, and the same for frequency in Hz. The voltage and frequency boxes in
+  Manual Controls and the DropBot Status pane follow the range at once.</p></dd>
   <dt>When to use it</dt><dd><p>Narrow the range for a chip that cannot take the full voltage.</p></dd>
+  <dt>How to read it</dt><dd><p><strong>It does not limit the protocol.</strong> The tree's Voltage and Frequency cells follow the connected
+  device's own range, so check each step's voltage yourself for a delicate chip.</p></dd>
 </dl></article>
 </section>
 
@@ -1748,14 +2030,17 @@ electrodes off, then shows its dialogs.</p>
     Route Reps.</li>
     <li><strong>Hidden columns still apply.</strong> A value in a hidden column (a trail length, Check Droplets) still runs;
     show it with a header right-click.</li>
-    <li><strong>Hardware columns come with their plugin.</strong> Voltage, Frequency, Force, Check Droplets, Volume Threshold,
+    <li><strong>Hardware columns come with their plugin.</strong> Voltage, Frequency, Force, Check Droplets, Volume Threshold, Zone Target,
     Video, Record, Capture, heater, magnet and fluorescence columns appear only when their plugin is loaded.</li>
     <li><strong>Undo covers protocol edits only.</strong> It remembers the last 100 edits until you open or start a new
     protocol, and does nothing while a protocol runs; edits made during a run are not recorded. While a cell is being edited,
     <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes typing in that cell instead.</li>
     <li><strong>Next Step on the last step adds a step.</strong> Use Last Step to just go to the end.</li>
-    <li><strong>Preview runs skip the hardware columns</strong>, so they say nothing about whether voltages or droplet checks
-    will work.</li>
+    <li><strong>Preview runs skip voltage, frequency, droplet checks, volume thresholds and zone targets</strong>, so they say
+    nothing about whether those will work. They do <em>not</em> skip Video, Record and Capture: untick those to avoid stray
+    files.</li>
+    <li><strong>A clean pre-flight check is not a promise.</strong> It cannot see droplets, and it cannot know that a device will
+    answer too slowly.</li>
   </ul>
 </div>
 </section>
@@ -1773,7 +2058,11 @@ electrodes off, then shows its dialogs.</p>
   <dt>Slug</dt><dd>A trail more than one electrode wide.</dd>
   <dt>Realtime</dt><dd>When on, the DropBot powers what MicroDrop shows, as it changes.</dd>
   <dt>Free mode</dt><dd>No step selected: clicks in the Device Viewer are not saved into the protocol.</dd>
+  <dt>Acknowledgement (ack)</dt><dd>The message from a device or camera that says an action is done.</dd>
   <dt>Ack wait</dt><dd>How long a step waits for the hardware to confirm an action.</dd>
+  <dt>Pre-flight check</dt><dd>The look MicroDrop takes at a protocol and the hardware before a run starts.</dd>
+  <dt>Blocker, warning</dt><dd>What the pre-flight check finds: a blocker must be fixed, a warning can be accepted.</dd>
+  <dt>Zone, region</dt><dd>A zone is a type of area drawn on the device, such as a reservoir; a region is one such area.</dd>
   <dt>Experiment</dt><dd>The folder a session's captures, logs and reports go into.</dd>
 </dl>
 </section>
@@ -2959,7 +3248,7 @@ Tutorial.demo("navbar", function (figure, T) {
     if (s.state !== "running") { return; }
     var step = STEPS[FRAMES[s.frame][0]];
     if (s.phase < step.phases) { s.phase++; } else if (s.frame < FRAMES.length - 1) { s.frame++; s.phase = 1; } else {
-      finish("Finished: all electrodes off, then Create New Experiment?");
+      finish($("nb-preview").checked ? "Preview finished: electrodes asked to switch off, then Preview Complete." : "Finished: electrodes asked to switch off, then Create New Experiment?");
       return;
     }
     draw();
@@ -3069,10 +3358,244 @@ Tutorial.demo("navbar", function (figure, T) {
     draw();
   });
   $("nb-preview").addEventListener("change", draw);
-  $("nb-yes").addEventListener("click", function () { finish("Stopped: all electrodes off, then Generate Run Summary?"); });
+  $("nb-yes").addEventListener("click", function () { finish($("nb-preview").checked ? "Preview stopped: electrodes asked to switch off." : "Stopped: electrodes asked to switch off, then Generate Run Summary?"); });
   $("nb-no").addEventListener("click", function () { $("nb-confirm").hidden = true; s.note = "Still paused."; draw(); });
   $("nb-reset").addEventListener("click", reset);
   reset();
+});
+
+Tutorial.demo("preflight", function (figure, T) {
+  var $ = function (id) { return figure.querySelector("#" + id); };
+  var TICK_MS = 250;
+  var muted = {}, open = false, full = false, run = null, timer = null;
+
+  function on(id) { return $(id).checked; }
+
+  function checks() {
+    var preview = on("pf-preview"), device = on("pf-device"), bot = on("pf-bot"), wait = +$("pf-wait").value;
+    var rows = [];
+
+    // status, name, problem, where, explanation; "always" marks a finding that can be ignored for good
+    function add(status, name, problem, where, why, always) {
+      rows.push({ status: status, name: name, problem: problem, where: where, why: why, always: always,
+        key: name + "|" + where });
+    }
+
+    if (preview) { add("skip", "DropBot", "", "Preview"); } else if (bot) { add("pass", "DropBot"); } else {
+      add("warn", "DropBot", "DropBot disconnected", "", "The run will time out at its first step.");
+    }
+    if (preview || !bot) { add("skip", "Chip", "", preview ? "Preview" : "No DropBot"); } else if (on("pf-chip")) { add("pass", "Chip"); } else {
+      add("warn", "Chip", "No chip inserted", "", "The run will actuate nothing.");
+    }
+    if (on("pf-empty")) { add("warn", "Steps", "Empty step", "Step 2", "Step 2 actuates and sets nothing."); } else { add("pass", "Steps"); }
+    if (!device) {
+      if (preview) { add("skip", "Electrodes", "", "Preview"); } else {
+        add("fail", "Electrodes", "No device", "", "No device is loaded, so the steps actuate no electrodes.");
+      }
+      add("skip", "Routes", "", "No device");
+    } else {
+      if (on("pf-missing")) { add("fail", "Electrodes", "Electrode not on device", "Step 1", "Step 1: electrode095 not on the loaded device."); } else { add("pass", "Electrodes"); }
+      if (on("pf-gap")) { add("warn", "Routes", "Route not contiguous", "Step 3", "Step 3: route jumps electrode012 → electrode014, not neighbours."); } else { add("pass", "Routes"); }
+    }
+    if (wait === 0) {
+      if (preview) { add("skip", "Magnet ack wait", "", "Preview"); } else {
+        add("warn", "Magnet ack wait", "Magnet ack wait off", "", "This run would not notice a magnet command that never lands.", true);
+      }
+    } else { add("pass", "Magnet ack wait"); }
+    add("pass", "Folder");
+    add("pass", "Disk space");
+    rows.forEach(function (row) { row.muted = row.status === "warn" ? muted[row.key] : ""; });
+
+    return rows;
+  }
+
+  function only(rows, status) { return rows.filter(function (row) { return row.status === status && !row.muted; }); }
+
+  function icon(id, colour) { return '<svg class="ic" aria-hidden="true" style="fill:var(--' + colour + ')"><use href="#ic-' + id + '"/></svg>'; }
+
+  var BADGE = { pass: icon("check_circle", "ok"), warn: icon("warning", "warn"), fail: icon("cancel", "down"), skip: "–" };
+
+  function muteButton(row, scope, text) {
+    return '<button type="button" data-mute="' + row.key + '" data-scope="' + scope + '" aria-label="' + (text + ": " + row.problem) + '">' + text + "</button>";
+  }
+
+  function drawCard(rows, fails, warns) {
+    var html = "";
+
+    if (run) {
+      html = "<strong>Running Protocol</strong><table class=\"mini\"><tr><td>Step</td><td>" + run.step + "/3</td></tr><tr><td>Elapsed</td><td>" +
+        clock(run.t) + "</td></tr>" + (waitLine() ? "<tr><td>Waiting on</td><td>" + waitLine() + "</td></tr>" : "") + "</table>";
+    } else {
+      var things = warns.length + (warns.length === 1 ? " thing" : " things") + " to look at";
+      html = "<strong>" + (fails.length ? "Can't run yet" : warns.length ? things : "Ready to run") + "</strong>";
+      fails.concat(warns).forEach(function (row) {
+        html += '<div class="pf-row">' + BADGE[row.status] + "<span><b>" + row.problem + "</b> " + row.where + "<br><small>" + row.why + "</small></span>";
+        if (row.status === "warn") {
+          html += row.always ? muteButton(row, "this run", "Ignore this run") + muteButton(row, "always", "Always") : muteButton(row, "this run", "Ignore for this run");
+        }
+        html += "</div>";
+      });
+
+      var quiet = rows.filter(function (row) { return row.muted; });
+      var counts = [only(rows, "pass").length + " passed"];
+      if (only(rows, "skip").length) { counts.push(only(rows, "skip").length + " not checked"); }
+      if (quiet.length) { counts.push(quiet.length + " muted"); }
+      html += '<button type="button" id="pf-full" aria-expanded="' + full + '">' + counts.join(" · ") + "</button>";
+      if (full) {
+        only(rows, "pass").concat(only(rows, "skip"), quiet).forEach(function (row) {
+          html += '<div class="pf-row">' + BADGE[row.status] + "<span>" + row.name + " " + (row.muted ? "Muted, " + row.muted : row.where || "") + "</span>";
+          if (row.muted) { html += '<button type="button" data-unmute="' + row.key + '">Unmute</button>'; }
+          html += "</div>";
+        });
+      }
+      html += '<div class="controls"><button type="button" id="pf-run"' + (fails.length ? ' disabled title="' + fails[0].problem + '"' : "") + ">" +
+        (warns.length && !fails.length ? "Run anyway" : "Run") + "</button></div>";
+    }
+    $("pf-card").innerHTML = html;
+    $("pf-card").hidden = !open;
+  }
+
+  function clock(ms) { var s = Math.floor(ms / 1000); return "00:" + (s < 10 ? "0" : "") + s; }
+
+  function waitLine() {
+    if (!run || !run.on || run.waited <= 1000) { return ""; }
+
+    return run.on + (run.limit < 0 ? "" : " · " + Math.ceil((run.limit * 1000 - run.waited) / 1000) + "s left");
+  }
+
+  function draw() {
+    var rows = checks(), fails = only(rows, "fail"), warns = only(rows, "warn"), pill = $("pf-pill");
+    var focused = document.activeElement && $("pf-card").contains(document.activeElement);
+    var focusId = focused ? document.activeElement.id : "";
+
+    if (run) { pill.textContent = run.step + "/3 · " + (waitLine() ? "Waiting on " + waitLine() : clock(run.t)); } else {
+      pill.innerHTML = fails.length ? BADGE.fail + fails.length : warns.length ? BADGE.warn + warns.length : BADGE.pass + "Ready";
+    }
+    pill.setAttribute("aria-label", "Pre-flight check: " + (run ? pill.textContent : fails.length ? fails.length + " blocking" : warns.length ? warns.length + " warnings" : "ready"));
+    pill.setAttribute("aria-expanded", String(open));
+    drawCard(rows, fails, warns);
+    // The card is rebuilt: keep the keyboard where it was.
+    if (focused) { ((open && focusId && $(focusId)) || pill).focus(); }
+    $("pf-play").disabled = !!run;
+    figure.querySelectorAll("input, select").forEach(function (input) { input.disabled = !!run; });
+  }
+
+  function note(text, good) { $("pf-note").innerHTML = '<span class="' + (good ? "good" : "bad") + '">' + text + "</span>"; }
+
+  function end(text, good) {
+    clearInterval(timer);
+    timer = null;
+    run = null;
+    note(text, good);
+    draw();
+  }
+
+  // What each step waits for: [column, wait limit in s, reply in s]; none in a preview.
+  function waits() {
+    var none = ["", 0, 0], wait = +$("pf-wait").value;
+
+    if (on("pf-preview")) { return [none, none, none]; }
+
+    return [["Voltage (V)", 5, on("pf-bot") ? 0 : 99], none, wait === 0 ? none : ["Magnet", wait, +$("pf-reply").value]];
+  }
+
+  function outcome() {
+    var late = waits().map(function (w) { return w[1] >= 0 && w[2] > w[1]; }).indexOf(true);
+
+    if (late >= 0) { return ["Protocol error at step " + (late + 1) + ": " + waits()[late][0] + " timed out after " + waits()[late][1] + ".0s.", false]; }
+    if (on("pf-preview")) { return ["Preview finished. The hardware was not checked.", true]; }
+    if (!on("pf-chip")) { return ["The run finished, but there was no chip: nothing moved.", false]; }
+    if (+$("pf-wait").value === 0) { return ["The run finished without checking that the magnet ever moved.", false]; }
+    if (on("pf-gap")) { return ["The run finished, but a droplet may have stayed behind at the gap in step 3's route.", false]; }
+
+    return ["The run finished.", true];
+  }
+
+  function start() {
+    Object.keys(muted).forEach(function (key) { if (muted[key] === "this run") { delete muted[key]; } });
+
+    if (T.reduceMotion) { end(outcome()[0], outcome()[1]); return; }
+
+    run = { step: 1, t: 0, stepT: 0, on: "", waited: 0, limit: 0 };
+    note("Running. Open the status bar item to see what the run waits for.", true);
+    timer = setInterval(function () {
+      var w = waits()[run.step - 1];
+      run.t += TICK_MS;
+      run.stepT += TICK_MS;
+      run.on = run.stepT < w[2] * 1000 ? w[0] : "";
+      run.waited = run.stepT;
+      run.limit = w[1];
+      if (w[1] >= 0 && w[2] > w[1] && run.stepT >= w[1] * 1000) { end(outcome()[0], false); return; }
+      if (run.stepT >= w[2] * 1000 + 1000) {
+        if (run.step === 3) { end(outcome()[0], outcome()[1]); return; }
+        run.step++;
+        run.stepT = 0;
+        run.on = "";
+      }
+      draw();
+    }, TICK_MS);
+    draw();
+  }
+
+  $("pf-play").addEventListener("click", function () {
+    var rows = checks();
+    if (only(rows, "fail").length || only(rows, "warn").length) {
+      open = true;
+      note("The run did not start: read the card.", false);
+      draw();
+    } else { open = false; start(); }
+  });
+  $("pf-pill").addEventListener("click", function () { open = !open; draw(); });
+  $("pf-card").addEventListener("click", function (event) {
+    var button = event.target.closest("button");
+    if (!button) { return; }
+    if (button.id === "pf-run") { open = false; start(); return; }
+    if (button.id === "pf-full") { full = !full; }
+    if (button.dataset.mute) { muted[button.dataset.mute] = button.dataset.scope; }
+    if (button.dataset.unmute) { delete muted[button.dataset.unmute]; }
+    draw();
+  });
+  figure.addEventListener("keydown", function (event) { if (event.key === "Escape" && open) { open = false; draw(); $("pf-pill").focus(); } });
+  $("pf-fix").addEventListener("click", function () {
+    if (timer) { clearInterval(timer); timer = null; run = null; }
+    ["pf-device", "pf-bot", "pf-chip"].forEach(function (id) { $(id).checked = true; });
+    ["pf-preview", "pf-missing", "pf-empty", "pf-gap"].forEach(function (id) { $(id).checked = false; });
+    $("pf-wait").value = "5";
+    $("pf-reply").value = 2;
+    $("pf-reply").dispatchEvent(new Event("input"));
+    muted = {};
+    note("Everything is back in order.", true);
+    draw();
+  });
+  figure.querySelectorAll("input[type=checkbox], select").forEach(function (input) {
+    input.addEventListener("change", function () { $("pf-note").textContent = ""; draw(); });
+  });
+  T.bind($("pf-reply"), function () { draw(); }, function (value) { return value + " s"; });
+  draw();
+});
+
+Tutorial.demo("zone-pick", function (figure, T) {
+  var $ = function (id) { return figure.querySelector("#" + id); };
+  var order = ["A", "B", "C"];
+
+  function draw() {
+    var wantLiquid = $("zp-rule").value === "liquid";
+    var match = order.filter(function (name) { return $("zp-" + name).checked === wantLiquid; })[0];
+
+    order.forEach(function (name, index) {
+      var hit = name === match;
+      $("zp-box-" + name).style.fill = hit ? "var(--electrode-on)" : "var(--chip-plate)";
+      $("zp-box-" + name).style.strokeWidth = hit ? 5 : 1.5;
+      $("zp-drop-" + name).style.display = $("zp-" + name).checked ? "" : "none";
+      $("zp-label-" + name).textContent = name + ": checked " + ["1st", "2nd", "3rd"][index] + (hit ? ", switched on" : "");
+    });
+    $("zp-note").innerHTML = match ? '<span class="good">Region ' + match + " is the first match: its electrodes are switched on with the step's own.</span>"
+      : '<span class="bad">No region matches: the run stops with Protocol error.</span>';
+  }
+
+  figure.querySelectorAll("input, select").forEach(function (input) { input.addEventListener("change", draw); });
+  $("zp-redraw").addEventListener("click", function () { order.push(order.shift()); draw(); });
+  draw();
 });
 </script>
 </body>
