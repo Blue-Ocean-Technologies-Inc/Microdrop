@@ -1251,6 +1251,29 @@ def test_import_into_selected_group_keeps_loop_control(qapp, tmp_path, monkeypat
     assert [row.repeat_duration_controls for row in imported] == [True, False]
 
 
+def test_import_into_selected_group_ignores_malformed_row_flags(
+    qapp, tmp_path, monkeypatch
+):
+    import json
+
+    from pluggable_protocol_tree.builtins.name_column import make_name_column
+    from pluggable_protocol_tree.models.row_manager import RowManager
+
+    source = RowManager(columns=[make_name_column()])
+    source.add_step()
+    second = source.get_row(source.add_step())
+    data = source.to_json()
+    data["row_flags"] = {second.uuid: True}
+    path = tmp_path / "p.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    pane = _pane_importing(path, monkeypatch)
+
+    pane.import_into_selected_group()
+
+    imported = pane.manager.get_row((0,)).children
+    assert [row.repeat_duration_controls for row in imported] == [False, False]
+
+
 @pytest.mark.parametrize(
     "content",
     [
