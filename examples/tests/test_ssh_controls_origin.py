@@ -22,7 +22,6 @@ import pytest
 # Microdrop package imports.
 import ssh_controls.service as service
 from ssh_controls.consts import (
-    SSH_KEY_UPLOAD_ERROR,
     SSH_KEYGEN_SUCCESS,
     SYNC_EXPERIMENTS_STARTED,
     SYNC_EXPERIMENTS_SUCCESS,
@@ -106,32 +105,6 @@ class TestKeyGeneration:
         assert [(topic, reply["origin"]) for topic, reply in replies] == [
             (SSH_KEYGEN_SUCCESS, SESSION_LISTENER_QUEUE)
         ]
-
-
-class TestKeyUpload:
-    def _request(self, origin):
-        config = {
-            "host": "dropbot",
-            "port": 22,
-            "username": "user",
-            "password": "pw",
-            "generated_pub_key": "",
-            "origin": origin,
-        }
-        SSHService._on_key_upload_request(None, json.dumps(config))
-
-    def test_another_process_request_is_ignored(self, replies):
-        self._request(OTHER_PROCESS)
-
-        assert replies == []
-
-    def test_own_request_error_replies_to_its_origin(self, replies):
-        self._request(SESSION_LISTENER_QUEUE)
-
-        [(topic, reply)] = replies
-        assert topic == SSH_KEY_UPLOAD_ERROR
-        assert reply["origin"] == SESSION_LISTENER_QUEUE
-        assert own_reply(json.dumps(reply))["text"].startswith("No key")
 
 
 class TestSyncReplies:

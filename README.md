@@ -135,7 +135,7 @@ Requires **Python 3.12** and a running Redis server.
 ```bash
 conda env create -f environment.yml
 # start Redis (either works):
-redis-server                              # plain terminal
+redis-server --bind 127.0.0.1             # plain terminal, this computer only
 python examples/start_redis_server.py     # bundled helper
 ```
 

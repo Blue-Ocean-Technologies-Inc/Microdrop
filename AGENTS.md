@@ -49,7 +49,7 @@ The environment is managed by **pixi** from `microdrop-py/` in the outer
 repo (`pyproject.toml` is the pixi manifest, `pixi.lock` the lockfile).
 Run everything through it — the interpreter in `.pixi/envs/default` has
 the right Qt/numpy DLL setup that a bare `python` does not. Redis must be
-running before the app starts (`redis-server`, or
+running before the app starts (`redis-server --bind 127.0.0.1`, or
 `python examples/start_redis_server.py`).
 
 ```bash
