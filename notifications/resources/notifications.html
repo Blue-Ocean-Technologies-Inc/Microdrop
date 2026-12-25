@@ -696,8 +696,8 @@ dl.when dd { margin: 0; }
       <rect x="30" y="96" width="96" height="24" rx="4" fill="var(--accent)"/><text x="78" y="112" class="n">Open self tests</text>
       <text x="142" y="112" style="fill:var(--accent)">What does it check?</text></svg></figure>
     <div class="step-text"><h4><span class="step-n">4</span>Act on a card</h4>
-    <p>The filled button does the job. The link beside it opens the right page of a tutorial. When the job is done the
-    card moves down to Activity with a tick. That is called <a href="#resolved">resolved</a>.</p></div>
+    <p>The filled button does the job, or opens the window for it. The link beside it opens the right page of a tutorial.
+    The card then moves down to Activity with a tick. See <a href="#resolved">what the tick means</a>.</p></div>
   </li>
   <li class="step">
     <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="Schematic: the By kind tab of the settings window, one row per kind with Drawer, Pop-up and Sound">
@@ -922,12 +922,14 @@ dl.when dd { margin: 0; }
 
 <article class="term" id="resolved">
   <h3>Resolved and done cards <span class="where">Activity</span></h3>
-  <p>A tick shows that a card has been dealt with.</p>
+  <p>A tick shows that you pressed the card's button, or that the reason for the card is gone.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>When you press a card's button, the button is replaced by a tick and its name. When the reason for the
   card goes away, the card moves to Activity by itself with what fixed it, such as <em>✓ Calibrated</em>.</p>
   <p>A <em>… failed to load</em> card is ticked <em>✓ Loaded</em> or <em>✓ Cleared</em> when you try again and the plugin
   loads. If the plugin fails again, the card comes back as new.</p></dd>
-  <dt>When to use it</dt><dd><p>You do not need to dismiss these. They are the record that the job was done.</p></dd>
+  <dt>When to use it</dt><dd><p>You do not need to dismiss these. But read the words after the tick. A button's name, such as
+  <em>✓ Open self tests</em>, only means that you pressed it: if you closed the window without running the tests, the job
+  is still not done.</p></dd>
 </dl></article>
 
 <article class="term" id="help-links">
@@ -988,7 +990,7 @@ dl.when dd { margin: 0; }
   <thead><tr><th>Card</th><th>Why</th><th>What to do</th></tr></thead>
   <tbody>
     <tr id="card-calibration"><td>No calibration saved<br>Calibration date unknown<br>Calibration is N days old</td><td>Volume and position readings from capacitance need a calibration. Readings drift, so MicroDrop reminds you after 7 days.</td><td>Click <span class="ui">How to calibrate</span>. The card resolves itself as <em>Calibrated</em>.</td></tr>
-    <tr id="card-self-test"><td>Self test has not been run<br>Self test last run N days ago</td><td>No full self test is on record, or the last is more than 10 days old. Self tests check the high-voltage output, the channels and the chip connections.</td><td>Connect the DropBot, then click <span class="ui">Open self tests</span>. The button shows only while it is connected. Only a complete run counts.</td></tr>
+    <tr id="card-self-test"><td>Self test has not been run<br>Self test last run N days ago</td><td>No full self test is on record, or the last is more than 10 days old. Self tests check the high-voltage output, the channels and the chip connections.</td><td>Connect the DropBot, then click <span class="ui">Open self tests</span>. The button shows only while it is connected, and it only opens the window: you still have to start the tests. Only a complete run counts. The card is ticked even if tests failed, so read it: <em>Self test passed</em> or <em>Self test finished · N failed</em>.</td></tr>
     <tr id="card-second-instance"><td>Another MicroDrop instance is running</td><td>Two copies of MicroDrop are open and both compete for the DropBot.</td><td>Close one of them.</td></tr>
     <tr id="card-plugin-job-failed"><td>… installation failed<br>… upgrade failed<br>… uninstall failed<br>Plugin update failed</td><td>A plugin could not be changed.</td><td>Read the reason on the card. Check the internet connection, then try again in <span class="ui">Tools ▸ Manage Plugins…</span>.</td></tr>
     <tr id="card-plugin-access"><td>N plugins locked · Sign in to use.<br>N plugins locked · Signed out of ….</td><td>These plugins come from a private channel that needs a sign-in.</td><td>Open Manage Plugins and sign in to that channel.</td></tr>
@@ -1456,7 +1458,7 @@ equipment and the app are doing.</p>
     <tr id="ts-missing"><td>An event is not in the panel</td><td>Drawer is off for its kind, it was cleared, it is older than the last 300, or it happened before you restarted.</td><td>Check By kind. Look in the log file for older events.</td></tr>
     <tr id="ts-open-path"><td>Could not open …</td><td>The file or folder behind a card was moved or deleted.</td><td>Look for it in the experiment folder.</td></tr>
     <tr id="ts-plugin"><td>… failed to load</td><td>A plugin stopped with an error at start-up.</td><td>Click <span class="ui">How do I…?</span> on the card.</td></tr>
-    <tr id="ts-offline"><td>Could not check for updates. If this computer is offline, check the internet connection and try again.</td><td>The list of releases could not be downloaded.</td><td>Connect to the internet and click <span class="ui">Check for updates</span> again. You can keep working.</td></tr>
+    <tr id="ts-offline"><td>Could not check for updates. If this computer is offline, check the internet connection and try again.<br>Could not fetch the MicroDrop releases: … (a card after start-up)</td><td>The list of releases could not be downloaded.</td><td>Connect to the internet and click <span class="ui">Check for updates</span> again. You can keep working.</td></tr>
     <tr id="ts-dev"><td>This is a development checkout (…): versions can be browsed, not switched.</td><td>This copy has changes, or is not on a release.</td><td>See <a href="#development-checkout">Development checkout</a>.</td></tr>
     <tr id="ts-nogit"><td>Versions cannot be listed (…).<br>unknown (not a git checkout)</td><td>MicroDrop was installed without git, or git cannot be used.</td><td>Reinstall or update with the Setup &amp; Launcher.</td></tr>
     <tr id="ts-skip"><td>Automatic updates are off because MICRODROP_SKIP_GIT_UPDATE is set.</td><td>Someone switched them off for this account.</td><td>Click <span class="ui">Remove</span> if you want them back.</td></tr>
@@ -2892,7 +2894,7 @@ Tutorial.demo("policy", function (figure, T) {
     }
     if (release === "local" && latest) {
       show("MicroDrop switches to " + NEW + ", restarts itself once and opens on it.",
-        net ? "It checks again and finds nothing newer." : "It cannot check without internet. Nothing is shown.",
+        net ? "It checks again and finds nothing newer." : "It cannot check without internet. A warning card says it could not fetch the releases. You can keep working.",
         "It starts on " + NEW + ".");
       return;
     }
@@ -2900,7 +2902,7 @@ Tutorial.demo("policy", function (figure, T) {
     var known = release === "local" || (release === "online" && net);
 
     if (!known) {
-      show(stays, net ? "It checks and finds nothing newer." : "It cannot check without internet. Nothing is shown.",
+      show(stays, net ? "It checks and finds nothing newer." : "It cannot check without internet. A warning card says it could not fetch the releases. You can keep working.",
         "Still " + OLD + (release === "online" ? ". It checks again after every start." : "."));
       return;
     }
