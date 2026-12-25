@@ -112,7 +112,9 @@ def _controller(realtime_mode=True):
 
 
 def _request(controller, channels):
-    controller.on_electrodes_state_change_request(json.dumps({"channels": channels}))
+    controller.on_electrodes_state_change_request(
+        TimestampedMessage(json.dumps({"channels": channels}), None)
+    )
 
 
 def test_an_answered_write_acks_the_channels_switched_on(acks):
@@ -135,11 +137,23 @@ def test_back_to_back_changes_are_each_written_before_their_ack(acks):
     assert acks == ["1", "1"]
 
 
+def test_a_clear_is_written_and_acked_while_a_newer_request_waits(acks):
+    controller, port = _controller()
+    clear = TimestampedMessage(json.dumps({"channels": []}), 1.0)
+    newer = TimestampedMessage(json.dumps({"channels": [1]}), 2.0)
+    controller.timestamps[ELECTRODES_STATE_CHANGE] = newer.timestamp_dt
+
+    controller.on_electrodes_state_change_request(clear)
+    controller.on_electrodes_state_change_request(newer)
+
+    assert [frame[0] for frame in port.electrode_frames] == [0, 0b10]
+    assert acks == ["0", "1"]
+
+
 def test_a_request_overtaken_by_a_newer_one_is_not_written(acks):
     controller, port = _controller()
     older = TimestampedMessage(json.dumps({"channels": [0]}), 1.0)
     newer = TimestampedMessage(json.dumps({"channels": [1]}), 2.0)
-    controller.timestamps[ELECTRODES_STATE_CHANGE] = newer.timestamp_dt
 
     controller.on_electrodes_state_change_request(newer)
     controller.on_electrodes_state_change_request(older)
