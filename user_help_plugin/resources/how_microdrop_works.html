@@ -758,10 +758,10 @@ protocol step, if there is one), but nothing is sent to the instrument.</p></div
   <dt>How to read it</dt><dd><p>The status pane button reads <span class="ui">Realtime On</span> or <span class="ui">Realtime Off</span>. In the status bar the
   <span class="tbtn on tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-live_tv"/></svg></span> icon does the same. Both are unavailable without a connection, and locked while a protocol runs.</p></dd>
   <dt>Typical value</dt><dd><p>Off.</p></dd>
-  </dl><div class="callout warn" id="realtime-traps"><p><strong>Old electrodes can come on first.</strong> When Realtime goes off, the instrument remembers which channels were selected. When you switch it on
-  again, those channels can be live for a moment, even if you have cleared them in the picture. The window sends its own selection right after.</p>
+  </dl><div class="callout warn" id="realtime-traps"><p><strong>Lit electrodes come on at once.</strong> When you switch Realtime on, a DropBot first switches all its channels off. Then the window sends
+  the electrodes that are lit in the picture, and only those become live. Look at the picture before you switch on.</p>
   <p><strong>The T key is not locked during a run.</strong> In the Device Viewer it still switches Realtime. If you switch it off this way, the high voltage goes off and the
-  run normally stops with a time-out at the next electrodes.</p></div>
+  run normally stops with a time-out at the next electrodes. If you switch it on again before that, the electrodes stay off until the next phase.</p></div>
 </article>
 
 <article class="term" id="free-mode">
@@ -1158,10 +1158,10 @@ the contract between two parts.</p>
 <ul class="uses">
   <li><strong>The picture is a wish.</strong> The Device Viewer shows what was asked for. The droplet itself shows what happened, and the capacitance is a good clue.</li>
   <li><strong>Lit electrodes wait for Realtime.</strong> Electrodes that you lit with Realtime off become live when you switch it on. Look at the picture
-  first. Electrodes from before can also be live for a moment: see <a href="#realtime-traps">Realtime mode</a>.</li>
+  first: see <a href="#realtime-traps">Realtime mode</a>.</li>
   <li><strong>Paused, stopped or disconnected does not mean voltage-free.</strong> See <a href="#run-end-safety">the warning about the end of a run</a>.</li>
-  <li><strong>Preview Mode does not drive the protocol's electrodes.</strong> It plays the steps on the screen and sends no voltage, frequency or electrodes. Camera actions such as
-  Video, Record and Capture still run. When a preview ends with the instrument connected, all electrodes are switched off. Preview does not switch Realtime off.</li>
+  <li><strong>Preview Mode does not drive the protocol's electrodes.</strong> It plays the steps on the screen and sends no voltage, frequency or electrodes. It also skips
+  Video, Record and Capture, so it takes no pictures. When a preview ends with the instrument connected, all electrodes are switched off. Preview does not switch Realtime off.</li>
   <li><strong>A wait time of 0 hides faults.</strong> The step carries on even if the instrument did nothing.</li>
   <li><strong>Voltage and frequency changed with Realtime off are kept</strong> and sent when you switch it on.</li>
 </ul>
@@ -2490,7 +2490,7 @@ Tutorial.demo("topics", function (figure, T) {
   var TOPICS = [
     ["hardware/requests/electrodes_state_change", "Switch these channels on and all others off. Applies no voltage by itself. The backend leaves out channels that you disabled. With Realtime off it ignores the request, except an empty list, which clears all channels.", "JSON with a list named channels", [VIEWER, TREE, RUN + " and its clean-up", BACKEND + " (after a halt)"], [BACKEND, LOG, RUN + " (Volume Threshold)"]],
     ["hardware/electrodes_state_applied", "The backend has carried out the request above. A run accepts any number, even one lower than requested.", "How many channels were switched on, as text", [BACKEND], [RUN]],
-    ["hardware/requests/set_realtime_mode", "Turn the high-voltage output on or off.", "True or False, as text", [PANE + " and status-bar icon", VIEWER + " (key T)", RUN, BACKEND + " (after a halt)"], [BACKEND]],
+    ["hardware/requests/set_realtime_mode", "Turn the high-voltage output on or off. Before turning it on, a DropBot's backend switches all channels off.", "True or False, as text", [PANE + " and status-bar icon", VIEWER + " (key T)", RUN, BACKEND + " (after a halt)"], [BACKEND]],
     ["hardware/signals/realtime_mode_updated", "The mode the backend has set. Also sent after a self-test.", "True or False, as text", [BACKEND], [VIEWER, PANE, TREE]],
     ["dropbot/requests/set_voltage", "The voltage set by hand.", "Volts, a whole number", [PANE], [BACKEND]],
     ["dropbot/requests/protocol_set_voltage", "The voltage of a step. This one is answered.", "Volts, a whole number", [RUN], [BACKEND]],
