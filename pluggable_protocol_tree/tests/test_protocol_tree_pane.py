@@ -1273,7 +1273,16 @@ def test_import_into_selected_group_keeps_loop_control(qapp, tmp_path, monkeypat
 
 
 @pytest.mark.parametrize(
-    "content", [None, "not json", "[]", "{}", '{"fields": []}', '{"fields": 3}']
+    "content",
+    [
+        None,
+        "not json",
+        "[]",
+        "{}",
+        '{"fields": []}',
+        '{"fields": 3}',
+        '{"fields": [{}]}',
+    ],
 )
 def test_import_into_selected_group_reports_unreadable_file(
     qapp, tmp_path, monkeypatch, content
