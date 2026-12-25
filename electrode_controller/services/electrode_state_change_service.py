@@ -141,8 +141,8 @@ class ElectrodeStateChangeMixinService(HasTraits):
         any request that would switch channels on.
 
         Realtime off only drops the HV output; the selected channels stay
-        latched in the firmware and come back energized the moment realtime
-        mode turns on again. The protocol's end-of-run clear can arrive just
+        latched in the firmware until realtime mode turns on again, which
+        clears them first. The protocol's end-of-run clear can arrive just
         after realtime mode went off, so it must still be applied.
         """
         if json.loads(message).get("channels"):
