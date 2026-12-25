@@ -74,7 +74,7 @@ table.shape-compare td:not(:first-child), table.shape-compare th:not(:first-chil
       <li><strong>Plot and fit</strong><br>draw curves</li>
     </ol>
     <figcaption>Changes before the measurement can make MicroDrop recalculate. Cleanup and plot settings
-    use the stored measurements, so you can switch them on and off freely.</figcaption>
+    never touch the stored measurements, so you can switch them on and off freely.</figcaption>
   </figure>
 </section>
 </section>
@@ -153,7 +153,7 @@ see <a href="#part-toolbar">Toolbar icons</a> for the buttons.</p>
 </svg></figure>
   <div class="step-text">
     <h4><span class="step-n">3</span>Set the background ring</h4>
-    <p>Open <span class="ui">Advanced</span> under the image. In its <span class="ui">Measurement</span> section, <span class="ui">Ring Gap</span> and <span class="ui">Ring Width</span> place the ring that reads the "nothing" level next to each droplet.</p>
+    <p>Open <span class="ui">Advanced</span> under the image. In its <span class="ui">Measurement</span> section, <span class="ui">Ring Gap</span> (factory default 2 px) and <span class="ui">Ring Width</span> (4 px) place the ring that reads the "nothing" level next to each droplet.</p>
     <p>Turn on <span class="ui">Show the background rings</span> (crop icon) to see them. The ring should sit on empty chip, clear of the droplet's glow and of its neighbours.</p>
   </div>
 </li>
@@ -193,14 +193,14 @@ see <a href="#part-toolbar">Toolbar icons</a> for the buttons.</p>
 </svg></figure>
   <div class="step-text">
     <h4><span class="step-n">5</span>Calculate and read the plot</h4>
-    <p>Select the intended raw stream, such as <code>16bit_raw</code>, and check the file count before calculating.
-    Check <span class="ui">Folder depth</span> and <span class="ui">File type</span> under <span class="ui">Experiments ▸
-    Experiment Filters</span>. <span class="ui">Image name</span> and <span class="ui">Metadata</span> under
-    <span class="ui">Image Groups</span> combine with those settings, the selected subdirectory and session, and any
-    plugin filter under <span class="ui">Images</span>.</p>
-    <p>Click <span class="ui">Calculate and plot</span> above the image. The plot and intensity CSV use the resulting
-    list, minus <a href="#exclude">analysis exclusions</a>. During a protocol, heavy analysis can stall the app and
-    delay captures. If asked to continue, you can decline and start the job when the protocol ends.</p>
+    <p>First list only the raw frames: under <span class="ui">Image Groups</span>, set <span class="ui">Subdirectory</span>
+    (often to <code>16bit_raw</code>) and <span class="ui">Capture Session</span>. Then check that no image is missing.
+    <span class="ui">Image name</span> and <span class="ui">Metadata</span> in the same section,
+    <span class="ui">Folder depth</span> and <span class="ui">File type</span> under <span class="ui">Experiments ▸
+    Filter by</span>, and any plugin filter under <span class="ui">Images</span> all shorten the list.</p>
+    <p>Click <span class="ui">Calculate and plot</span> (the chart icon above the image). The plot and the CSV use the
+    listed images, minus <a href="#exclude">analysis exclusions</a>. While a protocol runs, MicroDrop asks first, because
+    the work can stall the app and delay captures. Answer no to start nothing, and calculate when the run ends.</p>
     <p>With <span class="ui">View</span> on Over time and <span class="ui">Plot</span> on Mean intensity you get one curve per droplet over time. Switch <span class="ui">Plot</span> to Background-corrected mean to use the ring from step 3.</p>
   </div>
 </li>
@@ -312,12 +312,12 @@ see <a href="#part-toolbar">Toolbar icons</a> for the buttons.</p>
     <li><span class="ui">Pick</span> outlines the droplet you click. <em>AI ROI added</em> means the ROI is ready.
     If you see <em>No droplet found there</em>, click another spot or draw it by hand. Press <kbd>Esc</kbd> to put the tool away.</li>
     <li><span class="ui">Detect all</span> searches the image and shows dashed candidates. Click unwanted outlines to
-    discard them, then press <span class="ui">Accept</span> to add the rest as ROIs.</li>
+    discard them, then press <a href="#tb-ai">Accept</a> to add the rest as ROIs.</li>
     <li><span class="ui">Track</span> follows existing ROIs on later frames. Step through the frames to check the outlines
     and adjust them as needed. Press Track again to stop and keep the work already done.</li>
   </ul>
-  <p>Detect all and Track ask before starting during a protocol because they can stall the app and delay captures.
-  Decline to run them later. AI jobs use the settings in place when they start.</p>
+  <p>While a protocol runs, Detect all and Track ask before they start, because they can stall the app and delay captures.
+  Answer no and run them later. A job keeps the settings it started with.</p>
   <div data-fact="Significance"><p>Detect all asks the AI at many points in a grid. Significance is how many of those points must independently
     find the same droplet. Clear droplets usually score 2 to 4; a one-off speck scores 1.
     Raise it to hide noise, lower it to see faint droplets. Nothing is deleted: sliding it back brings candidates back.
@@ -335,16 +335,22 @@ see <a href="#part-toolbar">Toolbar icons</a> for the buttons.</p>
 
 <section data-term id="analysis-preferences" data-where="Edit ▸ Preferences... ▸ Image Viewer">
   <h3>Preferences for analysis</h3>
-  <p><strong>Analysis Defaults</strong> sets the starting significance, size limits, drift interval, rim width and
-  search, ring gap and width, and rolling-ball radius. A saved experiment can supply its own ring and rolling-ball settings.</p>
-  <p><strong>AI ROI Detection</strong> lets you choose a model and use DirectML GPU encoding. Encoding runs on the
-  CPU if DirectML is unavailable.</p>
-  <p><strong>Detection Quality</strong> adjusts AI input contrast with percentiles. Grid points set where Detect all
-  samples. Mask area and fraction limits reject unsuitable candidates. Rim gap settings widen the search after a pause,
-  and smoothing steadies short jumps. The saturation fraction and window can skip a clipped droplet.</p>
-  <p><strong>Performance (Advanced)</strong> controls encoder working width, how many frames of encoded AI input the
-  embedding cache keeps, parallel image decoding and the batch worker limit during a protocol.
-  See <span class="ui">Help ▸ Tutorials ▸ Preferences Tutorial</span> for the Image Viewer settings.</p>
+  <p><strong>Analysis Defaults</strong>: the values this guide calls factory defaults (significance, size limits, drift
+  interval, rim, ring and ball). A change applies when you next open an experiment. One that already has saved ring and ball
+  values keeps them.</p>
+  <p><strong>AI ROI Detection</strong>: which AI model to use, and whether its slowest step runs on the graphics card
+  (Windows DirectML). Without DirectML it runs on the processor.</p>
+  <p><strong>Detection Quality</strong>: change these only if detection misses droplets or finds wrong ones.</p>
+  <ul>
+    <li>Contrast percentiles: how the image is brightened before the AI sees it.</li>
+    <li>Grid points: how many spots Detect all tries. More can find more droplets but takes longer.</li>
+    <li>Mask area and fraction: outlines smaller or larger than these are thrown away.</li>
+    <li>Rim gap and smoothing: how long a pause widens the rim search, how far, and over how many images the outline is steadied.</li>
+    <li>Saturation: when Track skips a droplet whose surroundings are at the camera's maximum.</li>
+  </ul>
+  <p><strong>Performance (Advanced)</strong>: image width given to the AI, how many prepared images it keeps in memory,
+  and how many tasks run at once, including during a protocol.
+  <span class="ui">Help ▸ Tutorials ▸ Preferences Tutorial</span> lists every setting.</p>
 </section>
 
 <section data-term id="rim-trace" data-where="ROI toolbar, beside Track">
@@ -378,14 +384,12 @@ see <a href="#part-toolbar">Toolbar icons</a> for the buttons.</p>
   <div data-what><p>A mark that tells the analysis to skip an image: it is left out of the calculation, the plot, the CSV and drift tracking.
     You can still view and draw on it. Click a plot point to toggle its mark.</p>
     <p>In <span class="ui">Exclude all images</span>, <span class="ui">Before</span> and <span class="ui">After</span>
-    add marks. The same buttons under <span class="ui">Include all images</span> clear them. Each acts on its side
-    of the displayed image in the current filtered list and leaves that frame out of the range. If that frame is outside the
-    list, the buttons do nothing. <span class="ui">All</span> under <span class="ui">Include all images</span> clears
-    all analysis exclusions.</p>
+    add marks. The same buttons under <span class="ui">Include all images</span> clear them. They act on the listed images on that side of the
+    displayed one, never on the displayed one itself. If the displayed image is not in the list, they do nothing.
+    <span class="ui">All</span> under <span class="ui">Include all images</span> clears every mark, listed or not.</p>
     <p><span class="ui">Exclude current image from area fit</span> is a lighter mark: the image stays in the analysis and only the <a href="#areafit">area fit</a> ignores it.
     <strong>Shift+click</strong> a point on the plot does the same, and <span class="ui">Restore all</span> beside the checkbox clears every area-fit mark.</p>
-    <p>Both kinds of mark use the filename. Images with the same filename in different sessions of the same analysis
-    can share a mark.</p></div>
+    <p>Marks go by file name. If two sessions of an experiment hold files with the same name, marking one marks both.</p></div>
   <div data-when><p>A frame that is blurred, over-exposed, or was taken while something was being adjusted.</p></div>
   <div data-fact="What changing it does"><p>An excluded image drops out of the series without leaving a gap in the line. On the curves view its points stay as faint hollow markers: click one to bring the image back, or turn off <span class="ui">Excluded points</span> on the Cleanup tab to hide them. The mark is saved with the experiment.</p></div>
   <div data-typical><p>Nothing excluded.</p></div>
@@ -423,12 +427,11 @@ scrolls sideways, and the toolbar on its right edge and the sidebar scroll down,
 
 <section data-term id="tb-viewer" data-where="row above the image">
   <h3>Image viewer</h3>
-  <p>Left to right along the top of the Image Viewer, in five groups: where the pictures come from, how they are framed, which one you see,
-  undoing ROI changes, and the main analysis actions. The image's position in the series (for example 7/30) sits at the right end of the row.</p>
+  <p>Left to right along the top of the Image Viewer, in six groups: where the pictures come from, how they are framed, which one you see, undoing ROI changes, the main analysis actions, and copying the image. The image's position in the series (for example 7/30) sits at the right end of the row.</p>
   <table class="small icons-table">
     <thead><tr><th>Icon</th><th>Button</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td class="icons"><i data-glyph="folder_open"></i></td><td class="lbl">Choose the image folder</td><td>Pick a folder of images to browse.</td></tr>
+      <tr><td class="icons"><i data-glyph="folder_open"></i></td><td class="lbl">Choose the image folder</td><td>Pick any folder of images to browse. The picker starts in the folder that holds your experiments.</td></tr>
       <tr><td class="icons"><i data-glyph="home"></i></td><td class="lbl">Back to the experiment's captures</td><td>Jump back to the experiment you are running and show its newest image.</td></tr>
       <tr><td class="icons"><i data-glyph="open_in_new"></i></td><td class="lbl">Open the folder in the file browser</td><td>Opens the folder these images live in, so you can copy or inspect the files yourself.</td></tr>
       <tr class="group-start"><td class="icons"><i data-glyph="refresh"></i></td><td class="lbl">Fit image to the pane</td><td>Resets the zoom so the whole image fits the viewer again.</td></tr>
@@ -440,11 +443,11 @@ scrolls sideways, and the toolbar on its right edge and the sidebar scroll down,
       <tr class="group-start"><td class="icons"><i data-glyph="undo"></i></td><td class="lbl">Undo the last ROI change</td><td>Steps back one change to the drawn ROIs and masks: drawing, pasting, accepting AI candidates (one step for the whole accepted set), moving, resizing, rotating or reshaping, deleting, and Remove all ROIs. <kbd>Ctrl+Z</kbd> on the image does the same. Colour, eye and other style changes and the settings are not part of it, and the history starts afresh when you open another experiment or folder.</td></tr>
       <tr><td class="icons"><i data-glyph="redo"></i></td><td class="lbl">Redo the undone ROI change</td><td>Puts back the change you last undid (<kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd> on the image).</td></tr>
       <tr><td class="icons"><i data-glyph="delete_sweep"></i></td><td class="lbl">Remove all ROIs</td><td>Deletes every ROI and mask, with their drift corrections, so you can start the layout over. It asks first, and Undo brings them back.</td></tr>
-      <tr class="group-start"><td class="icons"><i data-glyph="show_chart"></i></td><td class="lbl">Calculate and plot</td><td>Measures every ROI in every image that passes the <span class="ui">Images</span> filter and is not excluded, and draws the result in the plot pane. Use it after drawing or changing ROIs.</td></tr>
+      <tr class="group-start"><td class="icons"><i data-glyph="show_chart"></i></td><td class="lbl">Calculate and plot</td><td>Measures every ROI in every listed image that is not excluded, and draws the result in the plot pane. Use it after drawing or changing ROIs.</td></tr>
       <tr><td class="icons"><i data-glyph="reset_wrench"></i></td><td class="lbl">Reset calculated intensities</td><td>Throws away the measured numbers so the next Calculate starts fresh; it can also clear the drift corrections you made by moving ROIs on later images.</td></tr>
       <tr><td class="icons"><i data-glyph="save"></i></td><td class="lbl">Export the intensities</td><td>Writes the measurements as a CSV file into the experiment's analysis folder, calculating first if needed.</td></tr>
-      <tr><td class="icons"><i data-glyph="content_copy"></i></td><td class="lbl">Copy image with annotations to the
-      clipboard</td><td>Copies the displayed image and overlays at image resolution.</td></tr>
+      <tr class="group-start"><td class="icons"><i data-glyph="content_copy"></i></td><td class="lbl">Copy image with annotations to the
+      clipboard</td><td>Copies the whole displayed image with its ROIs and other overlays, at full size, ready to paste.</td></tr>
     </tbody>
   </table>
 </section>
@@ -456,7 +459,7 @@ scrolls sideways, and the toolbar on its right edge and the sidebar scroll down,
     <thead><tr><th>Icon</th><th>Button</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td class="icons"><span class="tbtn tbtn-slim"><svg class="ic" aria-hidden="true"><use href="#ic-chevron_left"/></svg></span><span class="tbtn tbtn-slim"><svg class="ic" aria-hidden="true"><use href="#ic-chevron_right"/></svg></span></td><td class="lbl">Hide or show the selector sidebar</td><td>The tall, narrow bar down the pane's left edge. Its left-pointing arrow tucks the sidebar (Experiments, Image Groups, Images,
-      Analysis Exclusion, Contrast, Metadata) away; while the sidebar is hidden the arrow points right and brings it back.</td></tr>
+      Analysis Exclusion, Contrast, Metadata, Experiment Notes) away; while the sidebar is hidden the arrow points right and brings it back.</td></tr>
       <tr><td class="icons"><i data-glyph="expand_more"></i><i data-glyph="chevron_right"></i></td><td class="lbl">Open or fold a section</td><td>Next to a section title such as Experiments, Advanced, Measurement or AI Detection: pointing down means the section is open, pointing right means it is folded shut.</td></tr>
       <tr><td class="icons"><i data-glyph="delete"></i></td><td class="lbl">Send experiment folder to trash</td><td>In the Experiments section: moves the shown experiment's folder to the Recycle Bin (Trash on macOS and Linux), where it can be restored.
       The experiment MicroDrop is recording into cannot be sent there. <span class="ui">File &gt; Experiments &gt; Prune Experiments…</span> does the same
@@ -517,14 +520,14 @@ scrolls sideways, and the toolbar on its right edge and the sidebar scroll down,
     <tbody>
       <tr><td class="icons"><i data-glyph="visibility"></i><i data-glyph="visibility_off"></i></td><td class="lbl">Show or hide an ROI (eye column)</td><td>The open eye means the ROI's curve is drawn; click it (closed eye) to hide that curve and the ROI's outline on the image; it is still measured and exported. On a Mask row it hides the <a href="#negative-mask">mask</a> on the image and takes it out of the calculation.</td></tr>
       <tr><td class="icons"><i data-glyph="save"></i></td><td class="lbl">Save the plot</td><td>The pane-header button opens a save dialog in the experiment's analysis folder. It uses the Export tab's DPI and format.</td></tr>
-      <tr><td class="icons"><i data-glyph="content_copy"></i></td><td class="lbl">Copy plot to the clipboard</td><td>Beside
-      Save in the plot toolbar. Copies the rendered figure, ready to paste.</td></tr>
+      <tr><td class="icons"><i data-glyph="content_copy"></i></td><td class="lbl">Copy plot to the clipboard</td><td>In the plot's own toolbar
+      (the one with Home and zoom), beside its Save. Copies the figure as drawn, ready to paste.</td></tr>
       <tr><td class="icons"></td><td class="lbl">Import experiment… / Current experiment / Copy data</td><td>Above
       the ROI table. Use these to <a href="#compare-experiments">compare experiments or copy plotted curves</a>.</td></tr>
       <tr><td class="icons"><i data-glyph="restore"></i><i data-glyph="save"></i><i data-glyph="content_copy"></i></td>
       <td class="lbl">Reset expected values / Export comparison CSV / Copy trend expression</td>
-      <td>On <a href="#actual-expected">Expected</a>. Reset uses actual values, Save exports the table and custom points,
-      and Copy takes the trend expression when available.</td></tr>
+      <td>On <a href="#actual-expected">Expected</a>. Reset puts every expected value back to its actual one, Save writes the
+      table and custom points to CSV, and Copy takes the trend's equation.</td></tr>
       <tr><td class="icons"><i data-glyph="folder_open"></i></td><td class="lbl">Choose the heater-log folder</td><td>On the Axes tab, when the X axis is temperature or View is Temperature over time: pick the folder of heater logs to read temperatures from.</td></tr>
       <tr><td class="icons"><i data-glyph="function"></i></td><td class="lbl">Show the fitted equations</td><td>On the Fit tab: opens a table listing the fitted equation for every ROI.</td></tr>
     </tbody>
@@ -1231,13 +1234,14 @@ midpoint of a melt curve or the speed of a decay.</p>
   <h3>View: Over time, 2nd derivative, Fastest change</h3>
   <p>Use <a href="#actual-expected">Actual vs expected</a> to compare fitted landmarks with known values.</p>
   <div data-what>
-      <p><strong>Over time</strong> (Over temperature, steps or frames when the X axis says so): the normal chart of your chosen stat. The list also has Per image, Distribution, 1st derivative and Temperature over time.</p>
+      <p><strong>Over time</strong> (Over temperature, steps or frames when the X axis says so): the normal chart of your chosen stat. </p>
+      <p><strong>Per image</strong>: one bar per ROI, its value on the displayed image. <strong>Distribution</strong>: one shape per ROI, wider where its values over the series are more common, with the median marked. <strong>1st derivative</strong>: how fast each fit is changing. <strong>Temperature over time</strong>: the heater log's temperature, with each image marked.</p>
       <p><strong>2nd derivative</strong>: draws each fit's d² curve (the lower panel in the demo above). Peaks and troughs are the d² max and min.</p>
       <p><strong>Fastest change</strong>: one bar per ROI showing <em>when</em> its fitted curve changed fastest. For a sigmoid that is its midpoint. The bars run in the order each ROI's eye was last switched on, the most recently shown ROI rightmost; ROIs never toggled come first, in table order.</p>
       <p><strong>Histogram</strong>: the intensities of the pixels each ROI measures on the displayed image, one outline per ROI with its median and mean marked. The <strong>Channels</strong> switch on the Axes tab picks what is binned: <em>Luma</em>, the brightness the stats table measures, or <em>RGB</em>, which splits a colour capture into a red, a green and a blue outline per ROI. A mono frame, such as a 16-bit fluorescence capture, has no channels to split and shows its luma, with a note on the chart.</p>
     </div>
   <div data-when><p>Fastest change is a quick way to compare timing across many droplets: "which reacted first, and by how much?"</p></div>
-  <div data-fact="What changing it does"><p>2nd derivative and Fastest change need a fit method; without one they show a hint instead. A straight-line fit changes at a constant speed, so it has no "fastest" moment and no bar.</p></div>
+  <div data-fact="What changing it does"><p>1st and 2nd derivative, Fastest change and Actual vs expected need a fit method; without one they show a hint instead. A straight-line fit changes at a constant speed, so it has no "fastest" moment and no bar.</p></div>
   <div data-typical><p><strong>Over time.</strong></p></div>
   <p>Example figures drawn by MicroDrop's own plot code from a made-up series of three droplets, 30 images 10 s apart:</p>
   <div class="view-examples">
@@ -1258,14 +1262,22 @@ midpoint of a melt curve or the speed of a decay.</p>
 
 <section data-term id="actual-expected" data-where="Expected tab and View list">
   <h3>Actual vs expected</h3>
-  <p>Fit your ROI curves, then open <span class="ui">Expected</span>. Enter the expected X value beside each fitted
-  landmark. Tick <span class="ui">d² max</span> or <span class="ui">d² min</span> to compare those landmarks too.
-  Use <span class="ui">Custom points</span> to enter actual and expected pairs by hand, for example known standards.</p>
-  <p>Select <span class="ui">Actual vs expected</span> in <span class="ui">View</span>. Choose a
-  <span class="ui">Trend</span> to fit the comparison points. By default it predicts actual from expected.
-  <span class="ui">Flip axes</span> changes the direction to predict expected from actual. Use Copy for the trend
-  expression when available. Save exports the table and custom points to CSV in the analysis folder.
-  Reset sets the fitted landmarks’ expected values back to their actual values.</p>
+  <p>Checks where your curves turned against where they should have, for example a measured melting temperature against the
+  known one.</p>
+  <ol>
+  <li>Choose a fit on the <span class="ui">Fit</span> tab, then open the <span class="ui">Expected</span> tab. Each ROI has a
+  row for its moment of fastest change (<em>d² zero</em>). Tick <a href="#d2">d² max</a> or
+  <span class="ui">d² min</span> to add rows for those bends.</li>
+  <li><em>Actual</em> is the X value the fit found. Double-click <em>Expected</em> and type the known value. Until you do, it
+  equals Actual.</li>
+  <li>Under <span class="ui">Custom points</span>, add pairs that no ROI measured, such as known standards.</li>
+  <li>Set <span class="ui">View</span> to <span class="ui">Actual vs expected</span>. <span class="ui">Trend</span> picks the
+  line drawn through the points (Linear at first). It gives actual from expected; <span class="ui">Flip axes</span> gives
+  expected from actual.</li>
+  </ol>
+  <p>Copy takes the trend's equation for the heater's temperature compensation. It works only with a Temperature X axis, no axis
+  calibration and unflipped axes; its tooltip says what is missing. Save writes the table and custom points to CSV in the
+  analysis folder. Reset puts every ROI's expected values back to the actual ones.</p>
 </section>
 </section>
 
@@ -1314,7 +1326,7 @@ midpoint of a melt curve or the speed of a decay.</p>
 
 <section data-term id="style" data-where="Table under the plot">
   <h3>Per-ROI styling and visibility</h3>
-  <div data-what><p>The table has a section for each <a href="#compare-experiments">plotted experiment</a>. In the section marked <em>(live)</em>, each ROI has a row. You can rename it, and set its <strong>eye</strong> (shown or hidden), <strong>Alpha</strong> (opacity, 0 to 100%), <strong>Color</strong>, <strong>Line</strong> style, <strong>Marker</strong> shape and marker <strong>Size</strong>. <strong>Bkg Ref</strong> marks it as a <a href="#bkgref">background reference</a>.</p></div>
+  <div data-what><p>The table has a section for each <a href="#compare-experiments">plotted experiment</a>. The one marked <em>(live)</em> is the experiment in the viewer. Each ROI has a row with its <strong>eye</strong> (shown or hidden), <strong>Color</strong>, <strong>Line</strong> style and width, <strong>Marker</strong> shape and size, and an opacity (<strong>α</strong>, 0 to 100%) for line and marker. In the live section you can also rename an ROI, or tick <strong>Bkg Ref</strong> to make it a <a href="#bkgref">background reference</a>. The bin deletes the ROI from every image, after asking. Undo brings back only ROIs of the live experiment.</p></div>
   <div data-when><p>To make a figure readable, or to hide reference ROIs once they have done their job.</p></div>
   <div data-fact="What changing it does"><p>Display only. A hidden ROI is still measured, listed in the table and exported to the CSV. The exception is a Mask row's eye: a hidden <a href="#negative-mask">mask</a> is neither drawn on the image nor subtracted.</p></div>
   <div data-typical><p>Visible, fully opaque, solid line, no markers, colours assigned in turn.</p></div>
@@ -1325,25 +1337,27 @@ midpoint of a melt curve or the speed of a decay.</p>
   <ol>
     <li>Open and Calculate each experiment first. Then use <span class="ui">Import experiment…</span> above the ROI
     table to plot another experiment's ROIs beside the current ones. Choose experiment or <code>captures</code> folders.</li>
-    <li>Click an experiment's section to browse its images and edit its ROIs. Use the section eye to hide or show all
-    its curves. On a comparison section, <span class="ui">Align to run start</span> plots elapsed time from that run's
-    first capture. Untick it to compare on the current experiment’s clock. Use the bin to remove that section from the plot and table.</li>
-    <li><span class="ui">Current experiment</span> returns the plot to the experiment in the viewer alone.
-    Tick <span class="ui">Always current</span> to keep the plot on whichever experiment the viewer shows.
-    Untick it to restore the compared set.</li>
+    <li>Each experiment gets its own section in the table. Click a section's title row to show that experiment in the viewer
+    and edit its ROIs. The eye on that row hides or shows all its curves.</li>
+    <li>The other sections also have <span class="ui">Align to run start</span>. Ticked, that run's time counts from its own
+    first capture, so the runs overlap. Unticked, it uses the clock of the experiment in the viewer, so a run made a
+    day later sits a day to the right. The bin on the title row only takes the experiment off the plot and table.</li>
+    <li><span class="ui">Current experiment</span> plots only the experiment in the viewer.
+    <span class="ui">Always current</span> keeps it that way whenever you change experiment. Untick it to bring the
+    compared set back; an experiment you leave then stays plotted beside the next one.</li>
   </ol>
   <p><span class="ui">Copy data</span> copies every plotted curve as tab-separated X and value columns.
-  The intensity CSV exports measurements for the experiment in the viewer.</p>
+  The CSV from <a href="#export">Export</a> covers only the experiment in the viewer.</p>
 </section>
 
 <section data-term id="export">
   <h3>Export (DPI, Format), Calculate, Reset and CSV</h3>
   <div data-what>
-      <p><strong>Calculate</strong> (chart button in the Image Viewer) fills in missing measurements for the current filtered image list, leaving out analysis exclusions.
+      <p><strong>Calculate</strong> (chart button in the Image Viewer) measures every ROI in every listed image that has not been measured yet, leaving out analysis exclusions.
       <strong>Reset</strong> throws away the stored measurements (and optionally the drift overrides) so they are recalculated.
       <strong>Export</strong> writes the viewer's current experiment to CSV in its <code>analysis</code> folder, calculating first if needed.
-      During a protocol it can ask whether to go ahead. Decline to leave export unstarted and return when the run ends.</p>
-      <p>The pane-header Save button saves the figure at the Export tab's <strong>DPI</strong> (dots per inch: sharpness when printed) and <strong>Format</strong>. Use Copy beside Save for the rendered figure, or <a href="#compare-experiments">Copy data</a> for curve values.</p>
+      Calculate and Export ask first while a protocol runs. Answer no to start nothing, and return when the run ends.</p>
+      <p>The save button above the chart saves the figure at the Export tab's <strong>DPI</strong> (dots per inch: sharpness when printed) and <strong>Format</strong>. Use <a href="#tb-plot">Copy plot</a> to paste the figure, or <a href="#compare-experiments">Copy data</a> for curve values.</p>
     </div>
   <div data-when><p>PNG for slides and documents, SVG or PDF for figures you will edit or scale, TIFF where a journal asks for it.</p></div>
   <div data-fact="What changing it does"><p>Higher DPI gives a larger, sharper file.</p></div>

@@ -636,7 +636,7 @@ the first-launch layout, so you open it once from the <span class="ui">View</spa
   <text x="32" y="236">› Experiment Notes</text>
   <text x="32" y="260" style="font-size:11px">› folded, ⌄ open</text>
   <rect x="198" y="8" width="388" height="26" rx="4" fill="var(--surface-2)" stroke="var(--line)"/>
-  <text x="208" y="25" style="font-size:11px">folder · home · open · fit · zoom · ◀ ▶ play · ROI edits · copy</text>
+  <text x="208" y="25" style="font-size:11px">folder · zoom · ◀ ▶ play · ROI edits · calculate · copy</text>
   <text x="578" y="25" text-anchor="end" style="fill:var(--ink);font-size:11px;font-weight:700">7/30</text>
   <rect x="198" y="40" width="388" height="170" rx="4" fill="#101010" stroke="var(--line)"/>
   <circle cx="300" cy="120" r="26" fill="#6a6a6a"/><circle cx="410" cy="100" r="18" fill="#9a9a9a"/><circle cx="480" cy="150" r="14" fill="#505050"/>
@@ -674,7 +674,8 @@ sections marked › start folded: click a section title to open it. The tools do
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Schematic: the Image Groups section with Subdirectory set to 16bit_raw and Capture Session set to a session folder, and the Images section with an Image dropdown and a Seek slider"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="14" y="22" style="fill:var(--ink)">⌄ Image Groups</text><text x="22" y="44">Subdirectory</text><rect x="120" y="32" width="164" height="18" rx="3" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="128" y="45" style="fill:var(--ink)">16bit_raw</text><text x="22" y="66">Capture Session</text><rect x="120" y="54" width="164" height="18" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="128" y="67" style="fill:var(--ink)">flu_run2_…</text><text x="14" y="96" style="fill:var(--ink)">⌄ Images</text><text x="22" y="116">Image</text><rect x="120" y="104" width="164" height="18" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="128" y="117" style="fill:var(--ink)">Green_540_nm_1_…_raw.png</text><text x="22" y="140">Seek</text><line x1="120" y1="136" x2="284" y2="136" stroke="var(--line)" stroke-width="3"/><circle cx="150" cy="136" r="6" fill="var(--accent)"/></svg></figure>
     <div class="step-text"><h4><span class="step-n">2</span>Pick the images you want</h4>
-    <p>In the sidebar, <span class="ui">Image Groups</span> holds two choices. <a href="#image-group">Subdirectory</a> is the
+    <p>In the sidebar, <span class="ui">Image Groups</span> holds two filters and two choices.
+    Leave the filters empty for now. <a href="#image-group">Subdirectory</a> is the
     kind of image (the subfolder it was saved in, such as <code>16bit_raw</code>); <a href="#capture-session">Capture
     Session</a> is one capture run. Then pick an image under <span class="ui">Images</span>, or drag its
     <span class="ui">Seek</span> slider.</p>
@@ -708,8 +709,8 @@ sections marked › start folded: click a section title to open it. The tools do
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Schematic: an ellipse region of interest drawn around a droplet and the Calculate button"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="14" y="14" width="212" height="122" rx="4" fill="#101010"/><circle cx="110" cy="76" r="36" fill="#7a7a7a"/><ellipse cx="110" cy="76" rx="30" ry="30" fill="none" stroke="#ffd54f" stroke-width="2"/><text x="110" y="128" text-anchor="middle" style="fill:#ffd54f;font-size:11px">ROI 1</text><rect x="240" y="14" width="46" height="122" rx="4" fill="var(--surface-2)" stroke="var(--line)"/><circle cx="263" cy="36" r="9" fill="none" stroke="var(--accent)" stroke-width="2"/><text x="263" y="70" text-anchor="middle" style="font-size:11px">O B</text><text x="263" y="86" text-anchor="middle" style="font-size:11px">C P</text><text x="263" y="118" text-anchor="middle" style="fill:var(--ink);font-size:11px">Ctrl+↵</text></svg></figure>
     <div class="step-text"><h4><span class="step-n">6</span>Hand over to the analysis</h4>
-    <p>When the right images are listed, draw a region of interest (ROI) around a droplet with a tool on the right edge and
-    check the file count for the raw stream. Then click <span class="tbtn tbtn-inline" role="img" aria-label="Calculate"><svg class="ic" aria-hidden="true"><use href="#ic-show_chart"/></svg></span> <em>Calculate</em>. Only <a href="#measured-images">listed images without an analysis
+    <p>Keep only the raw frames in the list and <a href="#measured-images">check how many there are</a>. Draw a region of
+    interest (ROI) around a droplet with a tool on the right edge. Then click <span class="tbtn tbtn-inline" role="img" aria-label="Calculate"><svg class="ic" aria-hidden="true"><use href="#ic-show_chart"/></svg></span> <em>Calculate</em>. Only <a href="#measured-images">listed images without an analysis
     exclusion</a> are measured.</p>
     <p>Carry on in <span class="ui">Help ▸ Tutorials ▸ Image Analysis Tutorial</span>.</p></div>
   </li>
@@ -829,10 +830,12 @@ it, a capture run may make a folder of its own (a capture session), and a sessio
   experiment sits in), oldest first by when the folder last changed. Folders with no captures are listed too; choosing one
   just shows nothing. Choosing an experiment shows its first image, with <span class="ui">Capture Session</span> set to
   <em>All</em>.</p>
-  <p>In <span class="ui">Search</span>, every word must match. Capitals do not matter. Use <code>*</code> for any
-  number of characters or <code>?</code> for one. These patterns match the whole name. Use <code>/regex/</code> for
-  a regular expression. Under <span class="ui">Experiment Filters</span>, <span class="ui">Favourites only</span>
-  lists starred experiments and <span class="ui">Tags</span> requires every ticked tag. Both combine with Search.
+  <p><span class="ui">Search</span> narrows the list. Type words, and only names containing every word stay (capitals do
+  not matter). <code>*</code> stands for any characters and <code>?</code> for one. A word with either must describe the
+  whole name: <code>2026_11*</code> finds names that start with 2026_11, <code>*assay*</code> names that contain assay.
+  Text between slashes, such as <code>/run[12]/</code>, is a regular expression (a pattern language for text).</p>
+  <p>Open <span class="ui">Filter by</span> at the top of the section for more: <span class="ui">Favourites only</span>
+  lists starred experiments, and <span class="ui">Tags</span> lists those carrying every tag you tick. Both combine with Search.
   The selected experiment stays in the dropdown. <span class="ui">Experiment Seek</span> and the arrows still move
   through the full list, oldest to newest.</p>
   <p>Click the star to mark the displayed experiment. <span class="ui">Add tag</span> picks an existing tag or
@@ -841,17 +844,18 @@ it, a capture run may make a folder of its own (a capture session), and a sessio
   <dt>When to use it</dt><dd><p>To look back at an earlier run. New experiments join the list on their own. To compare curves, calculate
   each run first. Use <span class="ui">Import experiment…</span> above the ROI table to plot the runs together.
   The Image Analysis Tutorial walks through the comparison controls.</p></dd>
-  <dt>How to read it</dt><dd><p>The pane title shows the experiment folder's name. <span class="tbtn tbtn-inline" role="img" aria-label="Home"><svg class="ic" aria-hidden="true"><use href="#ic-home"/></svg></span> returns to the newest capture of the current experiment. While this computer is joined to a
-  Portable DropBot, Home follows the portable's captures fetched here under <code>Remote-Experiments</code>.</p></dd>
+  <dt>How to read it</dt><dd><p>The pane title shows the experiment folder's name. <span class="tbtn tbtn-inline" role="img" aria-label="Home"><svg class="ic" aria-hidden="true"><use href="#ic-home"/></svg></span> returns to the newest capture of the current experiment. If this computer is
+  <a href="#following">joined to a Portable DropBot</a>, that is the portable's experiment.</p></dd>
   <dt>Typical value</dt><dd><p>The current experiment.</p></dd>
 </dl></article>
 
 <article class="term" id="experiment-notes">
   <h3>Experiment Notes <span class="where">Experiment Notes section in the sidebar</span></h3>
-  <p>Notes about the displayed experiment are saved in its folder. Use <span class="ui">Save</span> to write them now.</p>
-  <p><span class="ui">Autosave</span> also controls <a href="#metadata">Image Notes</a>. When it is on, edits save after
-  a pause in typing. Turn it off to pause those automatic saves. Save, switching to other notes and closing the viewer
-  still write pending edits.</p>
+  <p>Your own notes about the displayed experiment, kept in its folder. The save icon above the box writes them now.
+  The section starts folded.</p>
+  <p><span class="ui">Autosave</span> also controls <a href="#metadata">Image Notes</a>. While it is on, your edits are saved when you
+  pause typing. While it is off, they are saved when you click the save icon, show another experiment or image, or
+  close the viewer.</p>
 </article>
 
 <article class="term" id="image-group">
@@ -870,8 +874,8 @@ it, a capture run may make a folder of its own (a capture session), and a sessio
 
 <article class="term" id="capture-session">
   <h3>Capture Session <span class="where">Image Groups section</span></h3>
-  <p>One capture run can have its own folder inside <code>captures</code>. The session controls appear when
-  the viewer recognises a MicroDrop <code>captures</code> layout.</p>
+  <p>One capture run's own folder inside <code>captures</code>. Only an experiment's folder or its
+  <code>captures</code> folder has sessions, so these controls are hidden while you browse any other folder.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>A folder directly inside <code>captures</code> counts as a session when it holds subfolders (a
   fluorescence capture's session always holds its <code>16bit_raw</code> folder). The list is <em>All</em>, then the sessions,
   oldest first by their first image. <em>ungrouped</em> holds the images outside any session folder, such as the Device
@@ -894,29 +898,36 @@ it, a capture run may make a folder of its own (a capture session), and a sessio
 </dl></article>
 
 <article class="term" id="filter">
-  <h3>Filtering images <span class="where">Experiment Filters, Image Groups and Images</span></h3>
-  <p>The filters combine. Check them when a file is missing or the count is smaller than expected.</p>
-  <dl class="facts"><dt>Experiments ▸ Experiment Filters</dt><dd><p><a href="#choose-folder">Folder depth</a> sets how far down to
-  search. <span class="ui">File type</span> keeps only ticked types. It can separate <span class="ui">PNG 16-bit</span>
-  from <span class="ui">PNG 8-bit</span>, even in the same subdirectory.</p></dd>
-  <dt>Image Groups</dt><dd><p><span class="ui">Image name</span> matches every term. Use words, whole-name
-  patterns such as <code>*raw*</code>, or <code>/regex/</code>. <span class="ui">Metadata</span> matches every
-  term against details embedded in the file. Use text, <code>key:value</code> or a numeric comparison.
-  For example, <code>filter:FAM exposure&gt;=50000</code> keeps images with a FAM filter value and a stored exposure
-  of at least 50000. JPEG 2000 files do not supply embedded metadata to this filter.</p></dd>
+  <h3>Filtering images <span class="where">Experiments ▸ Filter by, Image Groups and Images</span></h3>
+  <p>An image is listed only if it passes every filter. Check them all when a file is missing or the count is smaller than
+  expected. Section titles warn you: <em>Filter by (1 active)</em>, <em>Image Groups (2 filters active)</em>.</p>
+  <dl class="facts"><dt>Experiments ▸ Filter by</dt><dd><p><a href="#choose-folder">Folder depth</a> sets how many folder levels are
+  searched. <span class="ui">File type</span> keeps only ticked types. It can separate <span class="ui">PNG 16-bit</span>
+  from <span class="ui">PNG 8-bit</span>, even in the same subdirectory.
+  MicroDrop remembers both settings the next time it starts.</p></dd>
+  <dt>Image Groups</dt><dd><p><span class="ui">Image name</span> works like the experiment <a href="#experiment">Search</a>:
+  <code>*raw*</code> keeps files with raw in the name.</p>
+  <p><span class="ui">Metadata</span> looks at the details saved inside each file (see <a href="#metadata">Metadata</a>).
+  Type plain text, a name and value such as <code>filter:FAM</code>, or a comparison such as
+  <code>exposure&gt;=50000</code>. Every term must match, so <code>filter:FAM exposure&gt;=50000</code> keeps images taken
+  through the FAM filter with an exposure of 50000 or more. Numbers are compared as stored in the file, whatever the unit.</p>
+  <p>An image with no saved details never matches, so this filter hides the Device Viewer's camera captures and every
+  JPEG 2000 file.</p></dd>
   <dt>Optional filter in Images</dt><dd><p>A plugin can teach the viewer to read a value out of file names, for example the LED wavelength of a
   fluorescence capture. The row is then named after that value instead of <em>Filter</em>, and lists <em>All</em> plus every
   value found in the files. MicroDrop on its own adds none, so the row is hidden.</p></dd>
   <dt>When to use it</dt><dd><p>Use the plugin filter to pick one light source when a session holds several. It starts on <em>All</em>.</p></dd>
-  <dt>How to read it</dt><dd><p>The shown image can stay in place if it still matches. If a filter empties the selected subdirectory
-  or session, the selection can move. The counter and the arrows follow the resulting list.</p></dd>
+  <dt>How to read it</dt><dd><p>The shown image stays if it still passes; otherwise another one is shown. If a filter leaves the chosen
+  subdirectory empty, the choice goes back to <em>All</em>. If it leaves the session empty, the newest one is chosen. The counter and the arrows follow the resulting list.</p></dd>
 </dl></article>
 
 <article class="term" id="following">
   <h3>Following new captures <span class="where">automatic</span></h3>
-  <p>The viewer keeps its lists up to date while you work. While joined to a Portable DropBot, Home follows the
-  portable's locally fetched experiment captures under <code>Remote-Experiments</code>.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>It looks for new files every 2 seconds. A picture the Device Viewer's camera has just saved appears at
+  <p>The viewer keeps its lists up to date while you work. </p>
+  <dl class="facts"><dt>Joined to a Portable DropBot</dt><dd><p>While this computer is joined to a portable over the network, the
+  <em>current experiment</em> is the one on the portable. MicroDrop copies its captures to this computer, into a folder
+  named <code>Remote-Experiments</code>, and the viewer and Home follow that copy.</p></dd>
+  <dt>What it is</dt><dd><p>It looks for new files every 2 seconds. A picture the Device Viewer's camera has just saved appears at
   once. Other new files wait until they have not changed for 2 seconds, so a half-written file is never shown.</p></dd>
   <dt>How to read it</dt><dd><p>If you are on the newest image of the newest session (or on the last image with <em>All</em> sessions),
   the viewer moves to each new capture as it lands. Anywhere else, it stays where you are. While a protocol runs and a drawing tool, the scale ruler
@@ -929,10 +940,13 @@ it, a capture run may make a folder of its own (a capture session), and a sessio
   experiment or not.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>The viewer searches for <code>.png</code>, <code>.tif</code>, <code>.tiff</code>, <code>.jpg</code>,
   <code>.jpeg</code>, <code>.jp2</code>, <code>.j2k</code> and <code>.bmp</code> down to the
-  <span class="ui">Folder depth</span> you chose. <em>Any</em> searches all levels. <em>This folder only</em>
-  searches level 0. Choose 1 to 10 levels to cap the search below it. Ordinary folders have
-  <span class="ui">Subdirectory</span> choices. <span class="ui">Capture Session</span> is for a recognised MicroDrop
-  <code>captures</code> layout.</p></dd>
+  <span class="ui">Folder depth</span> you chose. <em>Any</em> searches every folder below the one you picked.
+  <em>This folder only</em> skips all of them. <em>1 level</em> to <em>10 levels</em> stop that far down, which keeps a
+  large folder quick.</p>
+  <p>The limit applies to experiments too. A session's images usually sit 2 or 3 levels below <code>captures</code>, so a
+  small depth hides them.</p>
+  <p>In a folder that is not an experiment, <span class="ui">Subdirectory</span> lists its subfolders and there are no
+  <a href="#capture-session">capture sessions</a>.</p></dd>
   <dt>How to read it</dt><dd><p>Your ROIs, scale and other analysis settings are saved in an <code>analysis</code> folder: in the
   experiment folder when you browse an experiment's captures, otherwise in the folder you picked. A new folder therefore
   starts without them. <span class="tbtn tbtn-inline" role="img" aria-label="Home"><svg class="ic" aria-hidden="true"><use href="#ic-home"/></svg></span> goes back to following the current
@@ -1044,9 +1058,9 @@ drawn black and which white; everything else is about looking closely.</p>
   MicroDrop's own camera captures carry none and show <em>No embedded metadata</em>.
   <span class="tbtn tbtn-inline" role="img" aria-label="Open the metadata in its own window"><svg class="ic" aria-hidden="true"><use href="#ic-open_in_new"/></svg></span> opens the same text in an
   <em>Image metadata</em> window that follows you as you step.</p></dd>
-  <dt>Image Notes</dt><dd><p>Open <span class="ui">Image Notes</span> to write a note about the displayed image.
-  This works in ordinary folders too. Click <span class="ui">Save</span> to write it now. The
-  <a href="#experiment-notes">Autosave</a> checkbox in Experiment Notes also applies here.</p></dd>
+  <dt>Image Notes</dt><dd><p>Open <span class="ui">Image Notes</span> inside this section to write a note about the displayed
+  image. It works in folders outside an experiment too. The save icon writes the note now, and the
+  <a href="#experiment-notes">Autosave</a> checkbox in Experiment Notes applies here as well.</p></dd>
 </dl></article>
 </section>
 
@@ -1076,12 +1090,11 @@ where you can restore them; neither ever deletes for good.</p>
 
 <article class="term" id="prune">
   <h3>Prune Experiments <span class="where">File ▸ Experiments ▸ Prune Experiments…</span></h3>
-  <p>Moves eligible inactive experiment folders to the trash.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>A folder is eligible if it holds at most <code>logs</code> and folders that are empty all the way down.
-  The current experiment is skipped. Results, saved notes or tags, or a favourite mark can keep a folder with no
-  images out of the list. MicroDrop asks <em>Delete N experiment folder(s) that hold only logs?</em> and lists the
-  folder names in the details. If the card says <em>No experiments to prune</em>, no eligible inactive experiment
-  folders were found.</p></dd>
+  <p>Moves the experiment folders that hold nothing but logs to the trash.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>A folder qualifies if it holds only its <code>logs</code> folder and folders with no files in them.
+  The current experiment is always skipped. Any other file keeps a folder, even one without images: results, your notes,
+  a tag or a favourite star. MicroDrop asks <em>Delete N experiment folder(s) that hold only logs?</em> and lists the
+  folder names in the details. If nothing qualifies, a notification card says <em>No experiments to prune</em> instead.</p></dd>
   <dt>How to read it</dt><dd><p>The folders are moved in the background, so you can keep working; the menu item stays greyed out
   until it is done. A notification card then says how many folders it moved, or why it stopped and how many had moved
   by then. They drop off the Experiment list within a couple of seconds.</p></dd>
@@ -1107,18 +1120,25 @@ where you can restore them; neither ever deletes for good.</p>
 number.</p>
 
 <article class="term" id="measured-images">
-  <h3>Which images get measured <span class="where">Experiment Filters, Image Groups, Images and Analysis Exclusion</span></h3>
+  <h3>Which images get measured <span class="where">Experiments ▸ Filter by, Image Groups, Images and Analysis Exclusion</span></h3>
   <p><span class="tbtn tbtn-inline" role="img" aria-label="Calculate"><svg class="ic" aria-hidden="true"><use href="#ic-show_chart"/></svg></span> <em>Calculate</em>
   (<kbd>Ctrl</kbd>+<kbd>Return</kbd>) and the intensity CSV use the image list in the sidebar, minus analysis exclusions.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>Check <span class="ui">Folder depth</span> and <span class="ui">File type</span> in
-  <span class="ui">Experiment Filters</span>. In <span class="ui">Image Groups</span>, check <span class="ui">Image
-  name</span>, <span class="ui">Metadata</span>, <span class="ui">Subdirectory</span> and
-  <span class="ui">Capture Session</span> when shown. Check any plugin filter in <span class="ui">Images</span> too.
-  Choose the intended raw stream (often <code>16bit_raw</code>), check the file count and pick a session or
-  <em>All</em> sessions as needed.</p></dd>
+  <dl class="facts"><dt>What it is</dt><dd><p>Before you calculate:</p>
+  <ol class="howto">
+    <li>In <span class="ui">Experiments ▸ Filter by</span>, check <span class="ui">Folder depth</span> and
+    <span class="ui">File type</span>.</li>
+    <li>In <span class="ui">Image Groups</span>, check <span class="ui">Image name</span> and
+    <span class="ui">Metadata</span>. Set <span class="ui">Subdirectory</span> to the raw frames (often
+    <code>16bit_raw</code>) and <span class="ui">Capture Session</span> to one run, or to <em>All</em> for the whole
+    experiment.</li>
+    <li>In <span class="ui">Images</span>, check the plugin's filter if there is one.</li>
+    <li>Check the number of images. With <em>All</em> sessions, it is the second number of the counter
+    (<em>7/30</em>). With one session chosen the counter still counts every session, but only that session is
+    measured: drag <span class="ui">Seek</span> to its end to see how far it goes.</li>
+  </ol></dd>
   <dt>How to read it</dt><dd><p>If both raw frames and display copies pass, Calculate mixes two brightness scales in one curve.
   During a protocol, Calculate asks whether to continue because it can stall the app and delay captures.
-  Decline to leave the job unstarted, then return after the run.</p></dd>
+  Answer no to start nothing, then calculate after the run.</p></dd>
   </dl><figure class="demo" data-demo="frame-filter" data-title="Which frames become a curve?" aria-label="How image filters affect measurements">
     <p>Try keeping only PNG 16-bit, then tick the metadata example and exclude one frame. Watch the list, curve and CSV.</p>
     <div class="controls">
@@ -1132,12 +1152,13 @@ number.</p>
     </div>
     <p class="status" data-summary aria-live="polite"></p>
     <div class="table-wrap"><table class="small">
-      <thead><tr><th scope="col">Image list</th><th scope="col">CSV mean</th></tr></thead>
+      <thead><tr><th scope="col">Image list</th><th scope="col">Saved details</th><th scope="col">CSV mean</th></tr></thead>
       <tbody data-rows></tbody>
     </table></div>
     <svg viewBox="0 0 480 170" role="img" aria-label="Mean intensity plotted against capture order, one point per measured image"></svg>
     <figcaption>Sessions, exposures and mean intensities are made up. The table previews one ROI after Calculate.
-    An excluded frame stays in the image list and leaves no CSV row or measured point.</figcaption>
+    An excluded frame stays in the image list but gets no CSV row, and the curve skips it. In MicroDrop the plot can still
+    show it as a faint hollow marker.</figcaption>
   </figure>
 </article>
 
@@ -1205,8 +1226,9 @@ Intensities plot and its Histogram view, and exporting the numbers.</div>
     <li>No false-colour maps (colormaps): gray images are shown in gray.</li>
     <li>No histogram of the whole image in the viewer. The ROI Intensities pane has a Histogram view of the pixels inside your
     ROIs (Image Analysis Tutorial).</li>
-    <li>Use <a href="#tb-row">Copy image with annotations to the clipboard</a> for a paste-ready image.
-    To work with the original file, use <span class="tbtn tbtn-inline" role="img" aria-label="Open the shown images&#x27; folder"><svg class="ic" aria-hidden="true"><use href="#ic-open_in_new"/></svg></span>. Use Image Analysis to export measurements or save the plot. Image Viewer has no Save As button for the displayed image.</li>
+    <li>No Save As for the shown image. <a href="#tb-row">Copy it with its annotations</a> and paste it elsewhere, or open
+    the original file's folder with <span class="tbtn tbtn-inline" role="img" aria-label="Open the shown images&#x27; folder"><svg class="ic" aria-hidden="true"><use href="#ic-open_in_new"/></svg></span>. The numbers and the plot are saved from the analysis tools (Image
+    Analysis Tutorial).</li>
     <li>No contrast for colour images, and no editing of pixels.</li>
     <li>No videos: the viewer lists image files only.</li>
   </ul></dd>
@@ -1220,8 +1242,9 @@ Intensities plot and its Histogram view, and exporting the numbers.</div>
   <dt>Experiments folder</dt><dd>The folder that holds one folder per experiment. MicroDrop creates a new experiment folder
   for each experiment and records into it.</dd>
   <dt>captures</dt><dd>The folder inside an experiment where MicroDrop saves captured images.</dd>
-  <dt>Capture session</dt><dd>A folder directly under the recognised <code>captures</code> folder that holds subfolders. Loose captures appear as <em>ungrouped</em>.</dd>
+  <dt>Capture session</dt><dd>One capture run's own folder inside <code>captures</code>. Images outside any session folder are listed as <em>ungrouped</em>.</dd>
   <dt>Image group</dt><dd>A subfolder of images, such as <code>16bit_raw</code> within a capture session.</dd>
+  <dt>Metadata</dt><dd>Details saved inside an image file, such as the exposure and the filter used.</dd>
   <dt>16-bit / 8-bit</dt><dd>How many brightness levels a pixel can store: 65536 or 256.</dd>
   <dt>Raw frame</dt><dd>The camera's image as measured, before any scaling for display.</dd>
   <dt>Black point, white point</dt><dd>The stored values drawn as black and as white; together the display window.</dd>
@@ -2243,6 +2266,7 @@ Tutorial.demo("frame-filter", function (figure, T) {
           const mean = kind === "raw" ? capture.raw : capture.copy;
           const row = rows.insertRow();
           row.insertCell().textContent = capture.session + "/" + kind + "-" + capture.frame + ".png";
+          row.insertCell().textContent = capture.filter + ", exposure " + capture.exposure;
           row.insertCell().textContent = skip ? "Excluded" : mean;
           if (!skip) { points.push([position, mean]); }
         });
