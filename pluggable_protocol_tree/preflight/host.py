@@ -22,6 +22,7 @@ from traits.api import (
     Callable,
     HasTraits,
     Instance,
+    Int,
     List,
     Property,
     Tuple,
@@ -88,6 +89,10 @@ class PreflightHost(HasTraits):
     preview_mode = Bool(False)
     run_paths = Union(None, List(Tuple))
     start_path = Union(None, Tuple)
+
+    #: Repeat Protocol of the run last asked for: its later passes also run
+    #: the steps before ``start_path``.
+    protocol_repeats = Int(1)
 
     #: ``(preview_mode, run_paths)``: the card's Run starts this scope.
     last_scope = Property(observe="preview_mode, run_paths")
@@ -160,6 +165,7 @@ class PreflightHost(HasTraits):
             self.run_paths,
             self.preview_mode,
             self.start_path,
+            self.protocol_repeats,
         )
 
     def invalidate(self):
@@ -172,12 +178,19 @@ class PreflightHost(HasTraits):
         ):
             self.controller.invalidate()
 
-    def gate(self, preview_mode, run_paths=None, start_path=None, anyway=False):
-        """Whether a run over ``run_paths`` from ``start_path`` may start:
-        evaluated now over a fresh snapshot, never the idle report. All
-        clear flashes the pill; warnings pass only ``anyway``; otherwise the
-        card opens on the verdict and the run does not start. Fails open: a
-        failing check never stops an experiment."""
+    def gate(
+        self,
+        preview_mode,
+        run_paths=None,
+        start_path=None,
+        anyway=False,
+        protocol_repeats=1,
+    ):
+        """Whether ``protocol_repeats`` passes over ``run_paths``, the first
+        from ``start_path``, may start: evaluated now over a fresh snapshot,
+        never the idle report. All clear flashes the pill; warnings pass only
+        ``anyway``; otherwise the card opens on the verdict and the run does
+        not start. Fails open: a failing check never stops an experiment."""
         try:
             if not self.preferences.preflight_enabled or self.pill is None:
                 return True
@@ -186,6 +199,7 @@ class PreflightHost(HasTraits):
                 preview_mode=preview_mode,
                 run_paths=run_paths,
                 start_path=None if start_path is None else tuple(start_path),
+                protocol_repeats=protocol_repeats,
             )
             report = self.controller.evaluate(self.current_context())
 
@@ -286,7 +300,7 @@ class PreflightHost(HasTraits):
 
     def reset_scope(self):
         """Judge what Play would run: the whole protocol from its start."""
-        self.trait_set(run_paths=None, start_path=None)
+        self.trait_set(run_paths=None, start_path=None, protocol_repeats=1)
 
     # ------------------------------------------------------------------
     # The pill

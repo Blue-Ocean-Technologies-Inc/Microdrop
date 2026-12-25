@@ -24,6 +24,9 @@ Supported hardware:
   short detection, multi-channel actuation.
 - **[OpenDrop](https://www.gaudi.ch/OpenDrop/)** — open-source DMF platform
   by GaudiLabs. Simpler hardware, community-driven.
+- **Portable DropBot** — Sci-Bots' portable instrument: DropBot actuation
+  plus built-in magnet, heaters, and fluorescence/PMT, typically run on its
+  Raspberry Pi touchscreen.
 
 Key repos: [MicroDrop](https://github.com/Blue-Ocean-Technologies-Inc/Microdrop)
 (issues at `/issues/`), [dropbot.py](https://github.com/Blue-Ocean-Technologies-Inc/dropbot.py).
@@ -104,17 +107,30 @@ updates.
 ### Plugin System (Envisage)
 
 Every major component is an Envisage plugin. Plugins are instantiated in
-run scripts via `plugin_consts.py`, and **load order matters** — earlier
-plugins' service contributions take priority.
+run scripts via `examples/plugin_consts.py`, and **load order matters** —
+earlier plugins' service contributions take priority.
 
-Three plugin categories:
+Plugin groups in that file:
 
 - **Required:** `CorePlugin`, `MessageRouterPlugin`, `LoggerPlugin`
-- **Frontend (UI):** `MicrodropPlugin`, `DeviceViewerPlugin`,
-  `ManualControlsPlugin`, `DropbotStatusPlugin`,
-  `ProtocolGridControllerUIPlugin`, `AppUpdatesPlugin`, etc.
-- **Backend (hardware):** `DropbotControllerPlugin`,
-  `ElectrodeControllerPlugin`, `PeripheralControllerPlugin`
+- **Frontend (UI), any device:** `MicrodropPlugin`, `TasksPlugin`,
+  `StatusBarPlugin`, `NotificationsPlugin`, `PluginManagementPlugin`,
+  `AppUpdatesPlugin`, `DeviceViewerPlugin`, `PluggableProtocolTreePlugin`,
+  the protocol-column plugins (`DropbotProtocolControlsPlugin`,
+  `VideoProtocolControlsPlugin`, …), etc.
+- **Deferred frontend** (loaded after the window paints):
+  `ImageViewerPlugin`, `UserHelpPlugin`, `NewsPlugin`, `SSHUIPlugin`
+- **Service** (deferred, no UI): `SSHControlsPlugin`
+- **Device frontend:** `DropbotStatusAndControlsPlugin`,
+  `OpendropStatusAndControlsPlugin`,
+  `PortableDropbotStatusAndControlsPlugin`, `MockDropbotStatusPlugin`, plus
+  each device's preferences, tools and protocol-column plugins
+- **Backend (hardware):** `ElectrodeControllerPlugin` +
+  `DropbotControllerPlugin`; or `OpenDropControllerPlugin`,
+  `PortableDropbotControllerPlugin`, `MockDropbotControllerPlugin`
+
+The heater, magnet and fluorescence plugins are not listed there: they are
+installed through Tools > Manage Plugins….
 
 Standard plugin layout:
 
@@ -129,7 +145,8 @@ Standard plugin layout:
 `DropbotControllerPlugin` composes mixin services implementing
 `IDropbotControlMixinService`: `DropbotMonitorMixinService`,
 `DropbotStatesSettingMixinService`, `DropbotSelfTestsMixinService`,
-`DropletDetectionMixinService`, `DropbotChangeSettingsService`.
+`DropbotSelfTestRunMixinService`, `DropletDetectionMixinService`,
+`DropbotChangeSettingsService`.
 
 ### Message Passing (Dramatiq + Redis)
 
@@ -140,7 +157,7 @@ plugins never call each other directly.
   `microdrop_utils/dramatiq_pub_sub_helpers.py` sends messages;
   `MessageRouterActor` in the same file receives and fans them out
 - Topics follow MQTT-style naming: `dropbot/requests/set_voltage`,
-  `dropbot/signals/connected`; wildcards `+` (single level) and `#`
+  `hardware/signals/connected`; wildcards `+` (single level) and `#`
   (multi-level) are supported
 - `ValidatedTopicPublisher` (same module) provides Pydantic-validated
   publishing
@@ -634,9 +651,13 @@ rather than trusting the ids above. Quote label names containing spaces
   pipeline architecture, how plugins contribute report content
 - `docs/ENVISAGE_TRAITS_GUIDE.md` — Envisage/Traits/TraitsUI framework guide
   + how this repo uses them
+- `docs/PLUGIN_DEVELOPMENT.md` — writing, packaging and publishing a plugin
+- `docs/pluggable_protocol.md` — how to build a protocol column
 - `docs/DESIGN_HISTORY.md` — archived pre-development research &
-  tech-selection rationale (why Envisage/Redis/Dramatiq)
-- `docs/microdrop-architecture.html` + `docs/PRESENTATION-GUIDE.md` —
+  tech-selection rationale (why Envisage/Redis/Dramatiq), and the original
+  protocol-tree design brief
+- `user_help_plugin/resources/microdrop-architecture.html` +
+  `docs/PRESENTATION-GUIDE.md` —
   self-contained architecture presentation and its slide/brand/CSS guide.
   Corrections not to revert: `electrodes_state_change` toggles state only
   (not voltage); the architecture is three-way decoupled

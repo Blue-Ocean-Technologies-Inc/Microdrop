@@ -2,14 +2,15 @@
 
 This guide explains the **Enthought application stack** that MicroDrop is built on,
 and how this codebase actually uses it. It is balanced: each section gives the
-framework concept, then **"In MicroDrop"** — real files cited as `path:line`
-(paths relative to `microdrop-py/src/` unless noted).
+framework concept, then **"In MicroDrop"** — real files and the names to look for
+in them (paths relative to `microdrop-py/src/` unless noted).
 
 It is a *framework* guide. It deliberately does **not** restate:
-- the enforced coding rules → see the `microdrop-conventions` skill
-  (`microdrop-py/.claude/skills/microdrop-conventions/SKILL.md`),
-- the pub/sub topic map → see [`MESSAGES.md`](MESSAGES.md),
-- the Dramatiq API notes → see [`DRAMATIQ_DOCS.md`](DRAMATIQ_DOCS.md),
+- the enforced coding rules → see [`AGENTS.md`](../AGENTS.md) and the
+  `microdrop-conventions` skill
+  (`.claude/skills/microdrop-conventions/SKILL.md` in the pixi-microdrop repo),
+- the pub/sub topic map → see [`MESSAGES.md`](../MESSAGES.md),
+- the Dramatiq notes → see [`DRAMATIQ_DOCS.md`](../DRAMATIQ_DOCS.md),
 - the high-level three-layer architecture → see `AGENTS.md` (repo root).
 
 ---
@@ -43,17 +44,18 @@ contributes to **extension points** and the **service registry**.
 ### Pinned versions
 
 Source of truth: `microdrop-py/pyproject.toml` `[tool.pixi.dependencies]`
-(conda-forge), confirmed in `pixi.lock` and the installed `.dist-info`.
+(conda-forge), and the locked versions in `pixi.lock`.
 
-| Package    | Constraint        | Installed |
-|------------|-------------------|-----------|
-| `traits`   | `>=7.0.2,<8`      | 7.1.0     |
-| `traitsui` | `>=8.0.0,<9`      | 8.0.0     |
-| `pyface`   | `>=8.0.0,<9`      | 8.0.0     |
-| `apptools` | `>=5.3.1,<6`      | 5.3.1     |
-| `envisage` | `>=7.0.4,<8`      | 7.0.4     |
+| Package    | Constraint        | Locked |
+|------------|-------------------|--------|
+| `traits`   | `>=7.1.0,<8`      | 7.1.0  |
+| `traitsui` | `>=8.0.0,<9`      | 8.0.0  |
+| `pyface`   | `>=8.0.0,<9`      | 8.0.0  |
+| `apptools` | `>=5.3.1,<6`      | 5.3.1  |
+| `envisage` | `>=8.0.1,<9`      | 8.0.1  |
 
-Python 3.13, Qt binding `pyside6`. `encore` is **not** a dependency.
+Python 3.11 or later (`pixi.lock` has 3.12 or 3.13, depending on the
+environment), Qt binding `pyside6`. `encore` is **not** a dependency.
 
 > **traitsui 8 note:** the Qt backend module is `traitsui.qt` (the old
 > `traitsui.qt4` alias is gone). Custom editors here import from
@@ -94,7 +96,7 @@ Key idioms:
 ### Notification model — `@observe`
 
 `@observe` is the **modern, mandated** notification mechanism (legacy
-`on_trait_change` survives only for one special case, see §5). Path syntax:
+`on_trait_change` survives only for runtime extension-point changes, see §5). Path syntax:
 
 | Pattern                         | Meaning                                            |
 |---------------------------------|----------------------------------------------------|
@@ -108,20 +110,20 @@ Other handler forms: `Button` triggers `_<name>_fired`; traitsui `Controller`s u
 
 ### In MicroDrop
 
-**Textbook pure model** — `pluggable_protocol_tree/models/protocol_status.py:19`.
+**Textbook pure model** — `ProtocolStatusModel` in `pluggable_protocol_tree/models/protocol_status.py`.
 A Qt-free, thread-free, unit-testable `HasTraits` state model; every timing method
 takes `now` so a fake clock can drive it in tests. Clocks default-constructed via
 `Instance(ScopeStopwatch, ())`. This is the canonical example of the MVC
 "model is plain traits" rule.
 
-**Rich composed model** — `device_viewer/models/main_model.py:29`
+**Rich composed model** — `DeviceViewMainModel` in `device_viewer/models/main_model.py`
 (`@provides(IDeviceViewMainModel)`):
 - composition with `Instance` (`routes`, `electrodes`, `calibration`),
-- `mode = Enum(...)` (`:71`) with `mode_name = Property(Str, observe="mode")` (`:75`),
-- derived capacitance via `Property(Float, depends_on="calibration.last_capacitance")` (`:79`),
-- `DelegatesTo("routes", prefix="commit_enabled")` (`:47`) to surface a nested
-  trait for `enabled_when`,
-- `Event`, `UUID`, `List`, `Int` traits (`:93-109`),
+- `mode = Enum(...)` with `mode_name = Property(Str, observe="mode")`,
+- derived capacitance via `Property(Float, depends_on="calibration.last_capacitance")`,
+- `routes_repeats_frozen = DelegatesTo("routes", prefix="repeats_frozen")` to
+  surface a nested trait for `enabled_when`,
+- `Event`, `UUID`, `List`, `Int` traits,
 - and rich `@observe` handlers further down (mode changes, nested route/electrode
   list-item paths, non-propagating `camera_perspective:transformation`).
 
@@ -133,11 +135,11 @@ paths, e.g. `device_viewer/models/calibration.py` does `@observe(LIQUID_CAPACITA
 `build_row_type()` which uses `type(...)` to mint a `HasTraits` subclass with one
 trait per active protocol column.
 
-**Range-bounds gotcha** — `traits` `Range` bounds are fixed at *class-definition*
-time. `manual_controls/MVC.py:130` works around it with a
-`_make_manual_control_model()` factory that reads preferences first and builds the
-class inside the function (`ManualControlModel = _make_manual_control_model()` at
-`:159`); runtime bound changes mutate `trait('voltage').trait_type._low/_high`.
+**Range-bounds gotcha** — `traits` `Range` bounds given as numbers are fixed at
+*class-definition* time. When the limits can change while the app runs, keep the
+trait a plain `Int` and read the limits when they are needed, as
+`dropbot_protocol_controls/protocol_columns/device_range_model.py`
+(`DeviceRangeIntColumnModel`) does for the voltage and frequency columns.
 
 ---
 
@@ -161,8 +163,7 @@ underscore** on a trait name (`capture_prompt_`) marks it *not persisted*.
 
 **Styled dialogs that keep the pyface contract** —
 `microdrop_application/dialogs/pyface_wrapper.py`. It re-exports pyface's dialog API
-(`confirm` at `:127`, `information` `:188`, `warning` `:273`, `error` `:332`, plus
-`YES/NO/OK/CANCEL`) but renders the app's own Qt `BaseMessageDialog`. **Callers
+(`confirm`, `information`, `warning`, `error`, plus `YES/NO/OK/CANCEL`) but renders the app's own Qt `BaseMessageDialog`. **Callers
 compare results against `YES`/`NO`/`CANCEL` directly** — do not mint parallel
 decision constants (conventions skill).
 
@@ -205,27 +206,28 @@ Describe *what* to show, not *how* to lay out widgets:
 TraitsUI is used **selectively** — sidebar status panels, preference panes, and
 table grids — while heavy interactive widgets are hand-built PySide6.
 
-**Sidebar panel** — `dropbot_status_and_controls/view.py:5`: `VGrid`/`HGroup` of
+**Sidebar panel** — `dropbot_status_and_controls/view.py`: `VGrid`/`HGroup` of
 `Item`/`UItem` with `enabled_when="free_mode and not protocol_running and not halted"`
-(`:36`) and `visible_when="show_dielectric_info"` (`:45`), using custom editors
+and `visible_when="show_dielectric_info"`, using custom editors
 (`StatusIconEditorFactory`, `HoverScrollEnumEditor`).
 
-**Table editor + handler** — `device_viewer/views/alpha_view/alpha_table.py:9`:
+**Table editor + handler** — `device_viewer/views/alpha_view/alpha_table.py`:
 a `TableEditor` with custom `VisibleColumn`/`ObjectColumn`/`RangeColumn` and a
-context `Menu`/`Action`; `AlphaTableHandler(SafeCancelTableHandler)` (`:37`)
-implements the `reset_defaults` action. The view is embedded with `edit_traits`
-(`:82`).
+context `Menu`/`Action`; `AlphaTableHandler(SafeCancelTableHandler)`
+implements the `reset_defaults` action. The view is embedded with `edit_traits`.
 
 **The custom-editor library** — `microdrop_utils/traitsui_qt_helpers.py` is the
 biggest TraitsUI investment and the sanctioned place where Traits meets Qt directly:
-`ObjectColumn` (`:40`), `RangeColumn` (`:97`), `SteppedSpinEditor` (`:193`),
-`DictFloatTableEditor` (`:396`), `SafeCancelTableHandler` (`:422`),
-`StatusIconEditor` (`:447`), `HoverScrollEnumEditor` (`:522`).
+`ObjectColumn`, `RangeColumn`, `SteppedSpinEditor`, `DictFloatTableEditor`,
+`SafeCancelTableHandler`, `StatusIconEditor`, `HoverScrollEnumEditor`, and more.
 
-**MVC trio in one file** — `manual_controls/MVC.py`: model factory (`:130`),
-`ManualControlView` (`:162`), and a `Controller` with `@observe("model:...")`
-handlers and debounced setattr. `configure_traits` appears only in its `__main__`
-demo.
+**MVC trio** — `dropbot_status_and_controls/`: `model.py`
+(`DropbotStatusAndControlsModel`, plain traits), `view.py` (a declarative `View`)
+and `controller.py` (`ControlsController`, a `Controller`). The controller's
+`@observe("model:voltage")` and `@observe("model:frequency")` handlers publish the
+new value, and its debounced `voltage_setattr` / `frequency_setattr` keep a slider
+drag from flooding the hardware. What the panes for other devices share is in
+`template_status_and_controls/`.
 
 ---
 
@@ -262,58 +264,71 @@ implemented via `@provides(IFace)`.
 
 ### In MicroDrop
 
-**Bootstrap** — `examples/run_device_viewer_pluggable.py:40` `main()`:
-instantiate plugins (`:59`), build the app `application(plugins=plugin_instances)`
-(`:68`), `app.run()` (`:75`). The app class is `MicrodropApplication`
-(`microdrop_application/application.py:66`, a `TasksApplication`) for the GUI, or
-`MicrodropBackendApplication` (`microdrop_application/backend_application.py:25`, a
-plain `Application`) headless.
+**Bootstrap** — `main()` in `examples/run_device_viewer_pluggable.py`:
+instantiate the plugins, build the app with them, run it. The app class is
+`MicrodropApplication` (`microdrop_application/application.py`, a
+`TasksApplication`) for the GUI, or `MicrodropBackendApplication`
+(`microdrop_application/backend_application.py`, a plain `Application`) headless.
 
-**Plugin lists = the manifest** — `examples/plugin_consts.py`. There is no
-setuptools entry-point manifest; plugins are listed in ordered Python lists:
-`REQUIRED_PLUGINS` (`:118` — `CorePlugin`, `MessageRouterPlugin`, `LoggerPlugin`),
-`FRONTEND_PLUGINS` (`:62`, includes `TasksPlugin`), `BACKEND_PLUGINS` (`:90`), plus
-device/mock variants. Run scripts compose these by CLI flag.
+**Where the plugins come from:**
 
-**Representative plugin** — `dropbot_controller/plugin.py:24`:
+- *Built-in plugins* are listed, in order, in `examples/plugin_consts.py`:
+  `REQUIRED_PLUGINS` (`CorePlugin`, `MessageRouterPlugin`, `LoggerPlugin`),
+  `FRONTEND_PLUGINS` (includes `TasksPlugin`), `BACKEND_PLUGINS`, and lists for the
+  DropBot, Portable DropBot, OpenDrop and mock. Run scripts compose these by CLI
+  flag.
+- *Deferred plugins* (`DEFERRED_FRONTEND_PLUGINS` and `SERVICE_PLUGINS`) load once
+  the main window has painted, so the app opens sooner. Placeholder panes stand in
+  for theirs until then.
+- *Installed plugins* are found through the `microdrop.plugins` entry points of
+  their packages. Manage Plugins turns them on and off.
+
+The last two are explained in [`PLUGIN_DEVELOPMENT.md`](PLUGIN_DEVELOPMENT.md).
+
+**Representative plugin** — `dropbot_controller/plugin.py`:
 - `id = PKG + '.plugin'` (`PKG` from `consts.py`),
-- `service_offers = List(contributes_to=SERVICE_OFFERS)` (`:29`) with
-  `_service_offers_default` (`:34`) returning `ServiceOffer(protocol=IFace,
+- `service_offers = List(contributes_to=SERVICE_OFFERS)` with
+  `_service_offers_default` returning `ServiceOffer(protocol=IFace,
   factory=...)`,
-- `actor_topic_routing = List([ACTOR_TOPIC_DICT], contributes_to=ACTOR_TOPIC_ROUTES)`
-  (`:32`),
-- **service-mixin composition** in `start()` (`:76`): pull *all* matching services
+- `actor_topic_routing = List([ACTOR_TOPIC_DICT], contributes_to=ACTOR_TOPIC_ROUTES)`,
+- **service-mixin composition** in `start()`: pull *all* matching services
   and build a class from them —
   ```python
   services = self.application.get_services(IDropbotControlMixinService) + [DropbotControllerBase]
   class DropbotController(*services): pass
   ```
-  (mirrored in `opendrop_controller` and `peripheral_controller`).
+  (mirrored in `opendrop_controller` and `portable_dropbot_controller`).
 
 **The extension-point hub** — `message_router/plugin.py`:
-- declares `ACTOR_TOPIC_ROUTES` via `ExtensionPoint(List(Dict(Str, List)), id=...)`
-  (`:26`); every other plugin contributes its `ACTOR_TOPIC_DICT`,
-- `start()` calls `self.connect_extension_point_traits()` (`:43`) to wire runtime
+- declares `ACTOR_TOPIC_ROUTES` via `ExtensionPoint(List(Dict(Str, List)), id=...)`;
+  every other plugin contributes its `ACTOR_TOPIC_DICT`,
+- `start()` calls `self.connect_extension_point_traits()` to wire runtime
   changes,
-- **dual-handler nuance** (`:77-102`): contribution add/remove arrives as a
+- **dual-handler nuance**: contribution add/remove arrives as a
   synthetic `actor_topic_routing_items` event. `observe()` *rejects* that unknown
   name, so the handler must bind it with legacy
-  `@on_trait_change("actor_topic_routing_items")` (`:77`) — this is the one place
-  `on_trait_change` is still required. A separate `@observe("actor_topic_routing")`
-  (`:93`) covers wholesale replacement. (Note: envisage wires *who subscribes to
-  what*; the actual messages then flow over Dramatiq/Redis, not envisage.)
+  `@on_trait_change("actor_topic_routing_items")`. A separate
+  `@observe("actor_topic_routing")` covers wholesale replacement. (Note: envisage
+  wires *who subscribes to what*; the actual messages then flow over
+  Dramatiq/Redis, not envisage.)
+
+Every plugin that follows its extension point while the app runs needs
+`on_trait_change` for the same reason: `device_viewer`, `microdrop_status_bar`,
+`notifications`, `pluggable_protocol_tree` and `user_help_plugin`. It is not used
+for anything else.
 
 **Custom extension points** — `pluggable_protocol_tree/plugin.py`:
-`PROTOCOL_COLUMNS` (`:63`, typed `List(Either(IColumn, ICompoundColumn))`) and
-`PROTOCOL_QUICK_ACTIONS` (`:75`). Contributors are the `*_protocol_controls`
-plugins (`dropbot_protocol_controls`, `peripheral_protocol_controls`,
-`video_protocol_controls`, `volume_threshold_protocol_controls`) and
-`protocol_quick_action_tools`.
+`PROTOCOL_COLUMNS` (typed `List(Either(IColumn, ICompoundColumn))`) and
+`PROTOCOL_QUICK_ACTIONS`. Contributors are the `*_protocol_controls`
+plugins (`dropbot_protocol_controls`, `portable_dropbot_protocol_controls`,
+`video_protocol_controls`, `volume_threshold_protocol_controls`,
+`zone_protocol_controls`) and `protocol_quick_action_tools`. To write a column, see
+[`pluggable_protocol.md`](pluggable_protocol.md).
 
 **Built-in extension points** — `TASKS` (one `TaskFactory` from
-`microdrop_application`), `TASK_EXTENSIONS` (device_viewer, manual_controls,
+`microdrop_application`), `TASK_EXTENSIONS` (device_viewer, dropbot_tools_menu,
 logger_ui, … each contributing dock panes + menu `SchemaAddition`s), and
-`PREFERENCES{,_PANES,_CATEGORIES}` (~8 UI plugins). `microdrop_application`'s
+`PREFERENCES{,_PANES,_CATEGORIES}` (about ten UI plugins). `microdrop_application`'s
 custom preferences-dialog service even overrides an envisage built-in by offering a
 service under a dotted-string protocol.
 
@@ -360,7 +375,7 @@ interfaces, plugin decoupling).
   `device_viewer/models/main_model.py`, `pluggable_protocol_tree/models/row.py`.
 - TraitsUI: `dropbot_status_and_controls/view.py`,
   `device_viewer/views/alpha_view/alpha_table.py`,
-  `microdrop_utils/traitsui_qt_helpers.py`, `manual_controls/MVC.py`.
+  `microdrop_utils/traitsui_qt_helpers.py`, `dropbot_status_and_controls/controller.py`.
 - Pyface/apptools: `microdrop_application/dialogs/pyface_wrapper.py`,
   `microdrop_utils/pyface_helpers.py`, `microdrop_application/preferences.py`,
   `device_viewer/preferences.py`.
@@ -380,6 +395,8 @@ interfaces, plugin decoupling).
 
 **Related in-repo docs**
 - `AGENTS.md` — project instructions, architecture & messaging overview.
-- `microdrop-py/.claude/skills/microdrop-conventions/SKILL.md` — enforced rules.
-- [`MESSAGES.md`](MESSAGES.md), [`DRAMATIQ_DOCS.md`](DRAMATIQ_DOCS.md),
-  [`README.md`](README.md).
+- `.claude/skills/microdrop-conventions/SKILL.md` in the pixi-microdrop repo —
+  enforced rules.
+- [`MESSAGES.md`](../MESSAGES.md), [`DRAMATIQ_DOCS.md`](../DRAMATIQ_DOCS.md),
+  [`README.md`](../README.md), [`PLUGIN_DEVELOPMENT.md`](PLUGIN_DEVELOPMENT.md),
+  [`pluggable_protocol.md`](pluggable_protocol.md).

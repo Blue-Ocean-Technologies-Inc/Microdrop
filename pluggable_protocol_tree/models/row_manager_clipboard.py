@@ -52,10 +52,14 @@ class RowManagerClipboardMixin:
 
         Format mirrors persistence (no schema_version on the clipboard):
         {"columns": [...], "fields": [...],
-         "rows": [[depth, uuid, type, name, *values], ...]}
+         "rows": [[depth, uuid, type, name, *values], ...],
+         "row_flags": {uuid: {...}}}
         Children of a selected group are included automatically.
         """
+        from pluggable_protocol_tree.services.persistence import collect_row_flags
+
         rows_out: list = []
+        row_flags: dict = {}
         field_names = ["depth", "uuid", "type", "name"] + [
             c.model.col_id for c in self.columns
         ]
@@ -86,6 +90,7 @@ class RowManagerClipboardMixin:
                 continue
 
             emit(row, depth=0)
+            collect_row_flags(row, row_flags, skip_root=False)
 
         return {
             "columns": [
@@ -97,12 +102,17 @@ class RowManagerClipboardMixin:
             ],
             "fields": field_names,
             "rows": rows_out,
+            "row_flags": row_flags,
         }
 
     def _paste_from_payload(self, payload: dict, target_path: Optional[Path]) -> None:
         """Reconstruct rows from `payload` and insert after `target_path`
         (or at the end of root if None). Each pasted row gets a fresh uuid."""
         import uuid as _uuid
+
+        from pluggable_protocol_tree.services.persistence import (
+            repeat_duration_controls_in,
+        )
 
         fields: list = payload["fields"]
         col_ids_in_payload: list = fields[4:]  # skip depth, uuid, type, name
@@ -145,6 +155,9 @@ class RowManagerClipboardMixin:
 
             row_cls = self.step_type if row_type == "step" else self.group_type
             row = row_cls(name=row_name, uuid=_uuid.uuid4().hex)
+            row.repeat_duration_controls = repeat_duration_controls_in(
+                payload, row_tuple[1]
+            )
 
             for col_id, raw in zip(col_ids_in_payload, values):
                 col = live_by_col_id.get(col_id)

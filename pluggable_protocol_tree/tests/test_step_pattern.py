@@ -23,8 +23,21 @@ from pluggable_protocol_tree.builtins.duration_column import make_duration_colum
 from pluggable_protocol_tree.builtins.electrodes_column import make_electrodes_column
 from pluggable_protocol_tree.builtins.id_column import make_id_column
 from pluggable_protocol_tree.builtins.name_column import make_name_column
+from pluggable_protocol_tree.builtins.repeat_duration_column import (
+    make_repeat_duration_column,
+)
 from pluggable_protocol_tree.builtins.repetitions_column import (
     make_repetitions_column,
+)
+from pluggable_protocol_tree.builtins.route_repetitions_column import (
+    make_route_repetitions_column,
+)
+from pluggable_protocol_tree.builtins.routes_column import make_routes_column
+from pluggable_protocol_tree.builtins.trail_length_column import (
+    make_trail_length_column,
+)
+from pluggable_protocol_tree.builtins.trail_overlay_column import (
+    make_trail_overlay_column,
 )
 from pluggable_protocol_tree.builtins.type_column import make_type_column
 from pluggable_protocol_tree.consts import STEP_PATTERN_ALTERNATE, STEP_PATTERN_RAMP
@@ -35,6 +48,7 @@ from pluggable_protocol_tree.models._compound_adapters import _expand_compound
 from pluggable_protocol_tree.models.row import GroupRow
 from pluggable_protocol_tree.models.row_manager import RowManager
 from pluggable_protocol_tree.models.step_pattern_model import StepPatternModel
+from pluggable_protocol_tree.services.phase_math import estimate_repeat_duration_s
 from pluggable_protocol_tree.services.step_pattern import (
     PatternField,
     alternate_values,
@@ -180,6 +194,96 @@ def test_create_inserts_copies_after_anchor(manager):
     assert manager.get_row((2,)).duration_s == 6.0
     assert manager.get_row((2,)).repetitions == 4
     assert manager.get_row((2,)).uuid != manager.get_row(anchor).uuid
+
+
+@pytest.mark.parametrize(
+    "col_id, copied, controls",
+    [
+        ("duration_s", True, True),
+        ("route_repetitions", True, False),
+        ("repeat_duration", False, True),
+    ],
+)
+def test_create_hands_control_to_the_filled_loop_knob(col_id, copied, controls):
+    manager = RowManager(
+        columns=[
+            make_duration_column(),
+            make_route_repetitions_column(),
+            make_repeat_duration_column(),
+        ]
+    )
+    anchor = manager.add_step(values={"repeat_duration_controls": copied})
+    field = _fields_by_id(manager)[col_id]
+
+    new_paths = insert_pattern_steps(manager, anchor, field, [5])
+
+    assert manager.get_row(new_paths[0]).repeat_duration_controls is controls
+
+
+@pytest.fixture
+def looped_manager():
+    """One step looping a route of four electrodes, one second a phase."""
+    manager = RowManager(
+        columns=[
+            make_duration_column(),
+            make_routes_column(),
+            make_trail_length_column(),
+            make_trail_overlay_column(),
+            make_route_repetitions_column(),
+            make_repeat_duration_column(),
+        ]
+    )
+    manager.add_step(
+        values={
+            "duration_s": 1.0,
+            "routes": [["a", "b", "c", "d", "a"]],
+            "trail_length": 1,
+            "trail_overlay": 0,
+        }
+    )
+
+    return manager
+
+
+def test_create_filling_route_reps_dur_updates_route_reps(looped_manager):
+    field = _fields_by_id(looped_manager)["repeat_duration"]
+
+    paths = insert_pattern_steps(looped_manager, (0,), field, [9.0, 13.0])
+
+    rows = [looped_manager.get_row(path) for path in paths]
+    assert [row.repeat_duration for row in rows] == [9.0, 13.0]
+    assert [row.route_repetitions for row in rows] == [2, 3]
+
+
+@pytest.mark.parametrize("col_id", ["route_repetitions", "duration_s"])
+def test_create_filling_a_loop_setting_updates_route_reps_dur(looped_manager, col_id):
+    field = _fields_by_id(looped_manager)[col_id]
+
+    paths = insert_pattern_steps(looped_manager, (0,), field, [2, 3])
+
+    rows = [looped_manager.get_row(path) for path in paths]
+    expected = [
+        round(
+            estimate_repeat_duration_s(
+                routes=row.routes,
+                n_repeats=row.route_repetitions,
+                step_duration_s=row.duration_s,
+            ),
+            2,
+        )
+        for row in rows
+    ]
+    assert [row.repeat_duration for row in rows] == expected
+    assert 0 < expected[0] < expected[1]
+
+
+def test_create_filling_trail_length_clamps_trail_overlay(looped_manager):
+    looped_manager.get_row((0,)).trait_set(trail_length=4, trail_overlay=3)
+    field = _fields_by_id(looped_manager)["trail_length"]
+
+    paths = insert_pattern_steps(looped_manager, (0,), field, [2])
+
+    assert looped_manager.get_row(paths[0]).trail_overlay == 1
 
 
 def test_create_without_anchor_appends_copies_of_last_step(manager):

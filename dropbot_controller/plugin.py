@@ -25,6 +25,7 @@ from .consts import (
     DEFAULT_PROTOCOL_VOLTAGE_RANGE,
     PKG,
     PROTOCOL_FREQUENCY_RANGE_KEY,
+    PROTOCOL_SETPOINTS_MANUAL_KEY,
     PROTOCOL_VOLTAGE_RANGE_KEY,
     PKG_name,
 )
@@ -157,6 +158,7 @@ class DropbotControllerPlugin(Plugin):
         app_globals[PROTOCOL_FREQUENCY_RANGE_KEY] = list(
             DEFAULT_PROTOCOL_FREQUENCY_RANGE
         )
+        app_globals[PROTOCOL_SETPOINTS_MANUAL_KEY] = False
 
     def stop(self):
         """Cleanup when the plugin is stopped."""

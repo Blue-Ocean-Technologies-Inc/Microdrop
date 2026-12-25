@@ -12,11 +12,16 @@
 with no reply publishes realtime off and never writes the key True. No Redis,
 no hardware."""
 
+# Third-party imports.
+import pytest
+
 # Enthought library imports.
 from traits.api import Any, List, observe
 
 # Microdrop package imports.
+from device_viewer.consts import user_disabled_channels_mirror
 from dropbot_controller.consts import REALTIME_MODE_KEY
+from opendrop_controller.opendrop_serial_proxy import OpenDropSerialProxy
 from opendrop_controller.services.opendrop_states_setting_mixin_service import (
     OpenDropStatesSettingMixinService,
 )
@@ -28,6 +33,9 @@ from microdrop_utils.realtime_mode_mixin import RealtimeModeMixin
 
 class _OpenDropStates(OpenDropStatesSettingMixinService, RealtimeModeMixin):
     proxy = Any()
+
+    def _proxy_default(self):
+        return OpenDropSerialProxy(port="fake", baud_rate=1, serial_timeout_s=0)
 
     #: The telemetry the fake board answers a state push with (None: no reply).
     push_reply = Any()
@@ -47,6 +55,11 @@ class _OpenDropStates(OpenDropStatesSettingMixinService, RealtimeModeMixin):
     @observe("realtime_mode")
     def _record_realtime_mode(self, event):
         self.assigned_realtime.append(event.new)
+
+
+@pytest.fixture(autouse=True)
+def no_disabled_channels(monkeypatch):
+    monkeypatch.setattr(user_disabled_channels_mirror, "read", lambda: set())
 
 
 def test_an_unanswered_enable_publishes_off_and_never_on(monkeypatch):

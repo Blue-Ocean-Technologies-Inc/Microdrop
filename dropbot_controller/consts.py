@@ -98,6 +98,10 @@ PROTOCOL_SET_VOLTAGE = "dropbot/requests/protocol_set_voltage"
 PROTOCOL_SET_FREQUENCY = "dropbot/requests/protocol_set_frequency"
 VOLTAGE_APPLIED = "dropbot/signals/voltage_applied"
 FREQUENCY_APPLIED = "dropbot/signals/frequency_applied"
+#: VOLTAGE_APPLIED / FREQUENCY_APPLIED payload, in place of the applied value,
+#: of a connected device whose setpoints are set by hand on the board: it
+#: heard the request and changed nothing.
+SETPOINT_NOT_CONTROLLED = "not_controlled"
 
 #: app_globals keys holding the active device's protocol setpoint range as
 #: ``[low, high]`` Ints (V / Hz), one key per pair so a reader never sees a
@@ -107,6 +111,12 @@ FREQUENCY_APPLIED = "dropbot/signals/frequency_applied"
 #: and Frequency columns bound their spin boxes with them.
 PROTOCOL_VOLTAGE_RANGE_KEY = "protocol_voltage_range"
 PROTOCOL_FREQUENCY_RANGE_KEY = "protocol_frequency_range"
+
+#: app_globals key: True when the active device's voltage and frequency are
+#: set by hand on the board, so a protocol's values are not applied. Written
+#: beside the range keys at every backend plugin's start. Only the pre-flight
+#: warning reads it; the columns wait for their acknowledgement regardless.
+PROTOCOL_SETPOINTS_MANUAL_KEY = "protocol_setpoints_manual"
 
 SET_REALTIME_MODE = "hardware/requests/set_realtime_mode"
 # app_globals key mirroring the realtime mode the hardware has. Only the
@@ -151,6 +161,7 @@ APP_GLOBALS_KEYS = [
     HARDWARE_MAX_FREQUENCY_KEY,
     PROTOCOL_VOLTAGE_RANGE_KEY,
     PROTOCOL_FREQUENCY_RANGE_KEY,
+    PROTOCOL_SETPOINTS_MANUAL_KEY,
 ]
 
 RUN_ALL_TESTS = "dropbot/requests/run_all_tests"

@@ -33,8 +33,8 @@ from pluggable_protocol_tree.models.column import (
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 
 # Local imports.
-from ..consts import PREFLIGHT_FREQUENCY_LIMITS_CHECK
-from ..services.preflight_checks import device_range_check
+from ..consts import PREFLIGHT_FREQUENCY_LIMITS_CHECK, PREFLIGHT_FREQUENCY_MANUAL_CHECK
+from ..services.preflight_checks import device_range_check, manual_setpoint_checks
 from .device_range_model import DeviceRangeIntColumnModel, remember_last_setpoint
 from .device_range_spinbox_view import DeviceRangeIntSpinBoxColumnView
 
@@ -92,7 +92,8 @@ class FrequencyHandler(BaseColumnHandler):
 
     def preflight_checks(self, context):
         """Every run step's frequency against the device range its cells are
-        bounded by."""
+        bounded by; a warning if the device takes its frequency on the
+        board."""
         return [
             device_range_check(
                 context,
@@ -101,6 +102,9 @@ class FrequencyHandler(BaseColumnHandler):
                 self.model.col_id,
                 self.model.device_range(),
                 "Hz",
+            ),
+            *manual_setpoint_checks(
+                context, PREFLIGHT_FREQUENCY_MANUAL_CHECK, "Frequency"
             ),
         ]
 

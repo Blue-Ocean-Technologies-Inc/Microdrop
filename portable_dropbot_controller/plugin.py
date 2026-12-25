@@ -24,6 +24,7 @@ from .consts import (
     FREQUENCY_BOUNDS,
     PKG,
     PROTOCOL_FREQUENCY_RANGE_KEY,
+    PROTOCOL_SETPOINTS_MANUAL_KEY,
     PROTOCOL_VOLTAGE_RANGE_KEY,
     VOLTAGE_BOUNDS,
     PKG_name,
@@ -237,6 +238,7 @@ class PortableDropbotControllerPlugin(Plugin):
         # previous device's range would otherwise bound the protocol columns.
         app_globals[PROTOCOL_VOLTAGE_RANGE_KEY] = list(VOLTAGE_BOUNDS)
         app_globals[PROTOCOL_FREQUENCY_RANGE_KEY] = list(FREQUENCY_BOUNDS)
+        app_globals[PROTOCOL_SETPOINTS_MANUAL_KEY] = False
 
         self.portable_dropbot_controller.on_start_device_monitoring_request()
 

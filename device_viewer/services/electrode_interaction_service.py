@@ -292,6 +292,8 @@ class ElectrodeInteractionControllerService(HasTraits):
 
             return
 
+        # Set first: the reply arrives on another thread.
+        self.model.find_liquid_pending = True
         publish_message(topic=DETECT_DROPLETS, message=json.dumps(channels))
 
     #######################################################################################################

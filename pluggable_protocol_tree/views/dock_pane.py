@@ -27,6 +27,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 
 # Enthought library imports.
 from pyface.api import GUI
+from pyface.qt import QtCore
 from pyface.tasks.api import TraitsDockPane
 from traits.api import Any, Bool, Event, Float, Instance, List, Str, observe
 
@@ -96,6 +97,7 @@ from pluggable_protocol_tree.services.repeat_duration_reconciler import (
     clamp_trail_overlay_for_row,
     reconcile_repeat_duration_for_row,
 )
+from pluggable_protocol_tree.services.step_pattern import step_copy_values
 from pluggable_protocol_tree.views.navigation_bar import STATUS_POLL_INTERVAL_MS
 from pluggable_protocol_tree.views.protocol_message_dialogs import (
     StartMessageDialog,
@@ -509,9 +511,12 @@ class PluggableProtocolDockPane(TraitsDockPane):
         self._status_bar_widgets = None
 
     def destroy(self):
-        """Tear down the background poll job before the pane goes away so its
-        thread doesn't outlive the view (QTimer cleaned up with the widget;
-        APScheduler needs an explicit shutdown)."""
+        """Write the run logs still waiting, then tear down the background
+        poll job before the pane goes away so its thread doesn't outlive the
+        view (QTimer cleaned up with the widget; APScheduler needs an explicit
+        shutdown)."""
+        self._write_waiting_run_logs()
+
         sched = self._protocol_poll_scheduler
         if sched is not None and sched.state != STATE_STOPPED:
             try:
@@ -521,6 +526,20 @@ class PluggableProtocolDockPane(TraitsDockPane):
 
         self._withdraw_status_bar_widgets()
         super().destroy()
+
+    def _write_waiting_run_logs(self):
+        """Save every run not written yet: no timer fires once the pane is
+        gone."""
+        if self.logging_controller is None:
+            return
+
+        try:
+            self.logging_controller.close()
+
+            # Show a failure now, its queued signal having no pane later.
+            QtCore.QCoreApplication.sendPostedEvents(self._pane, 0)
+        except Exception as e:
+            logger.error(f"could not write the waiting run logs: {e}")
 
     # --- runtime column hot load/unload ------------------------------
     def rebuild_columns(self, new_columns):
@@ -999,16 +1018,12 @@ class PluggableProtocolDockPane(TraitsDockPane):
         path = tuple(row.path)
         parent_path = path[:-1]
         insert_idx = path[-1] + 1
-        values = {}
-        for col in self.manager.columns:
-            cid = col.model.col_id
-            if hasattr(row, cid):
-                values[cid] = getattr(row, cid)
+
         with self.manager.named_edit("Duplicate Step"):
             new_path = self.manager.add_step(
                 parent_path=parent_path,
                 index=insert_idx,
-                values=values,
+                values=step_copy_values(self.manager, row),
             )
 
         new_row = self.manager.get_row(new_path)
@@ -1083,10 +1098,13 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # Rechecked for the pre-flight card's Run, which starts on its own.
         busy = self._start_pending or self._is_protocol_active()
 
-        if busy or not self.preflight.gate(preview_mode, run_paths, start_path, anyway):
+        repeats = self._pane.status_bar.edit_repeat_protocol.value()
+
+        if busy or not self.preflight.gate(
+            preview_mode, run_paths, start_path, anyway, repeats
+        ):
             return
 
-        repeats = self._pane.status_bar.edit_repeat_protocol.value()
         self.current_run_preview_mode = preview_mode
 
         # A joined laptop ran its own pre-flight; the portable runs the run.
@@ -1117,6 +1135,8 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # the play button until protocol_started fires (after the realtime
         # settle, which runs on the worker).
         self._start_pending = True
+        # Before the start hooks run: what they log is not the last run's.
+        self.logging_controller.detach_last_run()
         self.executor.start(
             start_step_path=start_path,
             preview_mode=preview_mode,
@@ -1207,6 +1227,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
         msg = event.new
         logger.error(f"Protocol error: {msg}", extra=LOG_RECORDED_EXTRA)
         self._publish_protocol_running("False")
+        run_log = self.logging_controller.current_run()
         # Immediate teardown only; the completion flow is deferred so the
         # error dialog is shown before the "Generate Run Summary?" prompt.
         self._on_protocol_terminated(RUN_OUTCOME_ERROR)
@@ -1224,9 +1245,13 @@ class PluggableProtocolDockPane(TraitsDockPane):
             informative=informative,
             detail=detail,
         )
-        # Now prompt for a run summary (error is treated like a force-stop).
-        if not self._follows_remote_run():
-            self._run_completion_flow(RUN_OUTCOME_ERROR)
+        # Now prompt for a run summary (error is treated like a force-stop),
+        # unless a run started meanwhile: its start saved this one's log.
+        if (
+            not self._follows_remote_run()
+            and self.logging_controller.current_run() is run_log
+        ):
+            self._run_completion_flow(RUN_OUTCOME_ERROR, run_log)
 
     @staticmethod
     def _format_error_html(exc, fallback_msg: str) -> str:
@@ -1399,7 +1424,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # dialog blocks. For "error", the caller (_on_error) runs the flow after
         # showing the error dialog, so we skip it here.
         if outcome != RUN_OUTCOME_ERROR:
-            self._run_completion_flow(outcome)
+            self._run_completion_flow(outcome, self.logging_controller.current_run())
 
     def _electrode_ack_time_s(self):
         """Seconds the hardware gets to confirm an electrode change, from
@@ -1438,30 +1463,33 @@ class PluggableProtocolDockPane(TraitsDockPane):
         except Exception as e:
             logger.warning(f"protocol end-message dialog failed: {e}")
 
-    def _run_completion_flow(self, outcome):
+    def _run_completion_flow(self, outcome, run_log):
         """End-of-run UX: auto-save the protocol, prompt per outcome, and stop
         logging (which schedules the deferred flush). ``outcome`` is one of
-        "finished", "aborted", "error". Every dialog is best-effort — failures
+        "finished", "aborted", "error"; ``run_log`` is the ended run's
+        current_run() token, so a run started from a joined laptop while the
+        dialogs are open keeps logging. Every dialog is best-effort — failures
         are logged, never raised, so terminal cleanup is unaffected."""
-        # Preview runs produce no artifacts; just confirm completion.
+        # Preview runs produce no artifacts; just confirm a completed one.
         if self.current_run_preview_mode:
             try:
-                self.logging_controller.stop_logging()
+                self.logging_controller.stop_logging(run_log=run_log)
             except Exception as e:
                 logger.warning(f"stop_logging (preview) failed: {e}")
 
             if outcome == RUN_OUTCOME_FINISHED:
                 self._show_end_message()
 
-            try:
-                information(
-                    parent=self._pane,
-                    message="Preview run completed successfully.",
-                    title="Preview Complete",
-                    timeout=PREVIEW_COMPLETE_TOAST_MS,
-                )
-            except Exception as e:
-                logger.warning(f"preview-complete dialog failed: {e}")
+                try:
+                    information(
+                        parent=self._pane,
+                        message="Preview run completed successfully.",
+                        title="Preview Complete",
+                        timeout=PREVIEW_COMPLETE_TOAST_MS,
+                    )
+                except Exception as e:
+                    logger.warning(f"preview-complete dialog failed: {e}")
+
             return
 
         have_exp = (
@@ -1523,14 +1551,39 @@ class PluggableProtocolDockPane(TraitsDockPane):
                     )
                     == YES
                 ):
-                    self._pane._on_new_experiment()
+                    self._start_new_experiment_after_run()
             except Exception as e:
                 logger.warning(f"new-experiment confirm failed: {e}")
 
         try:
-            self.logging_controller.stop_logging(generate_report=generate_report)
+            self.logging_controller.stop_logging(
+                run_log=run_log, generate_report=generate_report
+            )
         except Exception as e:
             logger.warning(f"stop_logging failed: {e}")
+
+    def _start_new_experiment_after_run(self):
+        """Start the new experiment the end-of-run prompt offered, unless a
+        joined laptop started a run while it was open: the folder must not
+        change under a run."""
+        if self._start_pending or self._is_protocol_active():
+            logger.info("New experiment not started: another run is in progress")
+            information(
+                parent=self._pane,
+                message=(
+                    "Another run started before you answered, so the experiment "
+                    "was not changed. Both runs are saved in the current "
+                    "experiment.<br><br>To start a new one, wait for the run to "
+                    "end, then choose <b>File &gt; Experiments &gt; New "
+                    "Experiment</b>."
+                ),
+                title="Experiment Not Changed",
+                cancel=False,
+            )
+
+            return
+
+        self._pane._on_new_experiment()
 
     # --- &Protocol menu action delegates ----------------------------
 

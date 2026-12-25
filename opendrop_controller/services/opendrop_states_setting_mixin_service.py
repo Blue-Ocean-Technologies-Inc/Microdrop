@@ -11,10 +11,25 @@
 # Standard library imports.
 import json
 
+# Third-party imports.
+import numpy as np
+
 # Enthought library imports.
 from traits.api import HasTraits, Str, provides
 
+# Microdrop package imports.
+from device_viewer.consts import user_disabled_channels_mirror
+from dropbot_controller.consts import (
+    FREQUENCY_APPLIED,
+    SETPOINT_NOT_CONTROLLED,
+    VOLTAGE_APPLIED,
+)
+
+# Microdrop utils imports.
+from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+
 # Local imports.
+from ..consts import NUM_ELECTRODES
 from ..interfaces.i_opendrop_control_mixin_service import IOpenDropControlMixinService
 
 # Logger import.
@@ -34,7 +49,7 @@ class OpenDropStatesSettingMixinService(HasTraits):
         # Realtime turns on only once the board has taken the state: a
         # failed write must not leave the key reading True.
         if desired:
-            if self._push_state_to_device(force=True) is None:
+            if not self._turn_realtime_mode_on():
                 logger.warning("OpenDrop realtime mode stays off: no state reply")
 
                 # Publish off so a pane that flipped its toggle on
@@ -44,18 +59,90 @@ class OpenDropStatesSettingMixinService(HasTraits):
 
                 return
 
-            self.realtime_mode = True
             self._publish_realtime_mode()
 
         else:
-            self.realtime_mode = False
-            self._publish_realtime_mode()
+            proxy = self.proxy
 
-            if self.proxy is not None:
-                self.proxy.state_of_channels[:] = False
-                self._push_state_to_device(force=True)
+            if proxy is None:
+                self.realtime_mode = False
+                self._publish_realtime_mode()
+
+            else:
+                # Held from the mode to the write, so an electrode or realtime
+                # request comes wholly before this one or wholly after it.
+                with proxy.transaction_lock:
+                    self.realtime_mode = False
+                    self._publish_realtime_mode()
+
+                    proxy.selected_channels[:] = False
+                    proxy.state_of_channels[:] = False
+                    self._push_state_to_device(force=True)
 
         logger.info(f"OpenDrop realtime mode set to {self.realtime_mode}")
+
+    def _turn_realtime_mode_on(self):
+        """Write the selected channels, minus the user-disabled ones, and turn
+        realtime mode on.
+
+        Returns False when the board does not take them; no channel is then
+        left for a later write to switch on.
+        """
+        proxy = self.proxy
+
+        if proxy is None:
+            return False
+
+        # Held until the mode is on, so an electrode request is either part of
+        # this write or finds realtime mode on.
+        with proxy.transaction_lock:
+            if self.proxy is not proxy:
+                return False
+
+            # A channel may have been disabled since it was selected.
+            channels_to_actuate = user_disabled_channels_mirror.drop_from(
+                np.flatnonzero(proxy.selected_channels).tolist(),
+                "OpenDrop realtime mode on",
+            )
+            channel_mask = np.zeros(NUM_ELECTRODES, dtype=bool)
+            channel_mask[channels_to_actuate] = True
+
+            proxy.state_of_channels = channel_mask
+            telemetry = None
+
+            try:
+                telemetry = self._push_state_to_device(force=True)
+
+            finally:
+                if telemetry is None:
+                    proxy.state_of_channels = np.zeros(NUM_ELECTRODES, dtype=bool)
+
+            if telemetry is None:
+                return False
+
+            self.realtime_mode = True
+
+        return True
+
+    def on_protocol_set_voltage_request(self, message):
+        """Answer a protocol step's voltage, which is set on the board."""
+        self._answer_manual_setpoint(VOLTAGE_APPLIED, f"{message} V")
+
+    def on_protocol_set_frequency_request(self, message):
+        """Answer a protocol step's frequency, which is set on the board."""
+        self._answer_manual_setpoint(FREQUENCY_APPLIED, f"{message} Hz")
+
+    def _answer_manual_setpoint(self, applied_topic, setpoint):
+        """Publish SETPOINT_NOT_CONTROLLED, so the step goes on; without a
+        connected board send nothing, so its wait still times out."""
+        proxy = self.proxy
+
+        if proxy is None or not proxy.is_connected:
+            logger.warning(f"OpenDrop not connected: {setpoint} not acknowledged")
+            return
+
+        logger.debug(f"OpenDrop: {setpoint} not applied, it is set on the board")
+        publish_message(topic=applied_topic, message=SETPOINT_NOT_CONTROLLED)
 
     def on_set_feedback_request(self, message):
         self.feedback_enabled = str(message) == "True"

@@ -4,7 +4,7 @@
 > that led to MicroDrop-Next-Gen's technology stack (Envisage + Dramatiq +
 > Redis). For the current architecture, see the
 > [README](../README.md#architecture) and the in-app architecture presentation
-> (`Help → MicroDrop Architecture`).
+> (`Help → About MicroDrop...`).
 
 ## Background
 
@@ -112,3 +112,61 @@ keeping the application responsive under complex workflows.
 - **APScheduler** — Dramatiq covers task processing, and step
   processing/control flow is handled via messaging and the model structure
   (e.g. protocol grid → each step → left-to-right order).
+
+## The pluggable protocol tree: original design brief
+
+> The brief the pluggable protocol tree was built from, kept for its reasoning
+> and lightly tidied. It is not documentation: the `@needs_dramatiq_reponse`
+> decorator it proposes was never built. A column handler declares
+> `wait_for_topics` and calls `ctx.wait_for(...)` instead. To build a column
+> today, read [pluggable_protocol.md](pluggable_protocol.md).
+
+**Goal.** A plugin provider injects whatever columns they want into the
+protocol grid controller. Each column's logic is encapsulated and independent,
+so it plugs into the main grid with ease and can be edited alone.
+
+1. **Model for a column.** Each column declares core information: type, name,
+   id, and any other useful traits. The model is a traits object, contributed as
+   a service or to a new extension point, whichever is simplest. The core
+   protocol grid plugin receives them all and puts the grid together.
+2. **Row manager.** The core plugin manages the rows: copy, paste, cut; select a
+   single row, a range or specific rows, and pull up their column data.
+   Flattened indexing: top-level rows are `[0]`, `[1]`; a row in a group is
+   `[0,1]`; doubly nested, `[0,1,1]`. The row id column gives the level and
+   group a step belongs to. Groups may have an id like this too.
+3. **Protocol executor.** Runs each column asynchronously, from hooks the model
+   declares: pre-protocol, pre-step, on-step, post-step, post-protocol. For the
+   voltage column, that means sending the DropBot backend a message to set a
+   voltage.
+4. **View.** Similar to TraitsUI, based on the type alone, with optional hints:
+   for a float, the spinner's increment and the decimals to show; for a bool, a
+   checkbox.
+5. **Dramatiq listener.** A hook may need to wait for a message. A decorator
+   would declare the topic its completion depends on, the value to expect, and
+   the attribute to set:
+
+   ```python
+   @needs_dramatiq_reponse(topic="greet", attr=f"{plugin_id}_greeting_recieved")
+   def on_step_routine(parent):
+       """A simple greeting function waiting for dramatiq message."""
+
+       # send request
+       publish_message(topic="greet", message="how are you")
+
+       # wait for response
+       while not parent.{plugin_id}_greeting_recieved:
+           time.wait(0.1)
+
+       response_msg = parent.{plugin_id}_greeting_recieved
+
+       if response_msg == "good":
+           return True
+
+       else:
+           return False
+   ```
+
+   The executor would compile all the hooks, and the attributes to set while
+   they run. This was one theory, open to better ideas. The requirement was that
+   the executor never moves on to the next hook until every task is complete,
+   including one that waits for a backend's reply.
