@@ -1238,7 +1238,8 @@ class ProtocolTreePane(QWidget):
             )
 
     # --- experiment-bar handlers ------------------------------------
-    @attempt_func_execution_with_error_dialog
+    # No error dialog wrapper: stop_logging must see a failure, to write the
+    # run at once.
     def _schedule_flush_with_progress(self, run):
         """Custom flush scheduler: pop the "Generating Run Report..." dialog
         immediately, then sit through the settling delay (so late messages
@@ -1289,7 +1290,12 @@ class ProtocolTreePane(QWidget):
             worker.start()
             loop.exec()
 
-        QTimer.singleShot(settling_ms, _start_worker)
+        try:
+            QTimer.singleShot(settling_ms, _start_worker)
+        except Exception:
+            # Nothing else would close it, and it blocks the window.
+            progress.close()
+            raise
 
     @attempt_func_execution_with_error_dialog
     def _on_logging_complete(self, report_path):

@@ -30,7 +30,10 @@ from pluggable_protocol_tree.builtins.type_column import make_type_column
 from pluggable_protocol_tree.consts import PERSISTENCE_SCHEMA_VERSION
 from pluggable_protocol_tree.models.column import BaseColumnModel, Column
 from pluggable_protocol_tree.models.row_manager import RowManager
-from pluggable_protocol_tree.services.persistence import write_protocol_file
+from pluggable_protocol_tree.services.persistence import (
+    repeat_duration_controls_in,
+    write_protocol_file,
+)
 from pluggable_protocol_tree.views.columns.readonly_label import ReadOnlyLabelColumnView
 
 # Microdrop utils imports.
@@ -237,6 +240,17 @@ def test_load_old_payload_without_row_flags_defaults_false(manager):
     assert new_mgr.root.children[0].repeat_duration_controls is False
 
 
+@pytest.mark.parametrize(
+    "row_flags", [None, True, ["a"], {"a": True}, {"a": ["x"]}, {"a": None}]
+)
+def test_malformed_row_flags_read_as_false(row_flags):
+    assert repeat_duration_controls_in({"row_flags": row_flags}, "a") is False
+
+
+def test_row_flags_lookup_accepts_a_malformed_uuid():
+    assert repeat_duration_controls_in({"row_flags": {}}, ["a"]) is False
+
+
 def test_column_locks_are_never_serialized(manager):
     """Locks are runtime-derived; persisting one would strand a
     protocol opened without the owning plugin (issue #541)."""
@@ -405,6 +419,21 @@ def test_write_protocol_file_replaces_the_old_protocol(tmp_path):
     write_protocol_file(path, {"rows": []})
 
     assert json.loads(path.read_text(encoding="utf-8")) == {"rows": []}
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no umask permissions")
+@pytest.mark.parametrize("umask, mode", [(0o077, 0o600), (0o002, 0o664)])
+def test_new_protocol_file_follows_the_umask(tmp_path, umask, mode):
+    path = tmp_path / "p.json"
+    old_umask = os.umask(umask)
+
+    try:
+        write_protocol_file(path, {"rows": []})
+    finally:
+        os.umask(old_umask)
+
+    assert stat.S_IMODE(path.stat().st_mode) == mode
     assert list(tmp_path.iterdir()) == [path]
 
 

@@ -1136,7 +1136,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # settle, which runs on the worker).
         self._start_pending = True
         # Before the start hooks run: what they log is not the last run's.
-        self.logging_controller.close_settling_window()
+        self.logging_controller.detach_last_run()
         self.executor.start(
             start_step_path=start_path,
             preview_mode=preview_mode,

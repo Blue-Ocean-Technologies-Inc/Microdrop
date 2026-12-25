@@ -49,6 +49,10 @@ from traits.api import List as ListTrait
 # Microdrop package imports.
 from pluggable_protocol_tree.consts import ELECTRODES_COL_ID, STEP_PATTERN_RAMP
 from pluggable_protocol_tree.models.row import GroupRow
+from pluggable_protocol_tree.services.repeat_duration_reconciler import (
+    clamp_trail_overlay_for_row,
+    reconcile_repeat_duration_for_row,
+)
 
 #: Trailing '(unit)' / '[col_id]' groups stripped from a default group name.
 _LABEL_SUFFIX = re.compile(r"(\s*(\([^)]*\)|\[[^\]]*\]))+\s*$")
@@ -555,6 +559,13 @@ def insert_pattern_steps(manager, anchor_path, field, values, group_name=""):
             values=step_values,
         )
         _run_row_loaded_hooks(manager, manager.get_row(new_path))
+
+        # add_step fires no cell_changed, which is what brings the values
+        # derived from the filled one up to date after a cell edit.
+        clamp_trail_overlay_for_row(manager, new_path, field.col_id)
+        reconcile_repeat_duration_for_row(
+            manager, new_path, field.col_id, is_protocol_active=False
+        )
         new_paths.append(new_path)
 
     return new_paths

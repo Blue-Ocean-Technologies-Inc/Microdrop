@@ -760,6 +760,24 @@ def test_run_started_before_the_last_one_was_stopped_saves_it(tmp_path, delayed)
     assert _written_column(second, "Capacitance (pF)") == [20.0]
 
 
+def test_detached_run_gets_nothing_from_the_next_runs_start_hooks(tmp_path, delayed):
+    c, _runs = delayed
+    _start_with_reading(c, tmp_path, 10)
+    ended_run = c.current_run()
+
+    c.detach_last_run()
+    assert L.get_active_logger() is None
+
+    c.on_capacitance(_capacitance(99))
+    c.on_metadata_contribution(json.dumps({"Next Run": "yes"}))
+    # The ended run's prompt is answered before the next run logs.
+    c.stop_logging(run_log=ended_run)
+    c.close()
+
+    assert _written_column(tmp_path, "Capacitance (pF)") == [10.0]
+    assert "Next Run" not in ended_run.metadata
+
+
 def test_stopping_an_ended_run_leaves_the_newer_one_logging(tmp_path, delayed):
     c, runs = delayed
     c.start_logging(_ctx(tmp_path), n_steps=1, preview_mode=False)
