@@ -542,6 +542,7 @@ table.finder tr.off { display: table-row; }
     <ol>
       <li><a href="#gen-scheme">Color Scheme</a></li>
       <li><a href="#gen-separator">Dock Separator Color</a></li>
+      <li><a href="#gen-touch">Touch mode</a></li>
       <li><a href="#gen-layout">Always Use Default Layout</a></li>
       <li><a href="#gen-canvas-custom">Use Custom Color</a></li>
       <li><a href="#gen-canvas-color">Background Color (hex)</a></li>
@@ -577,7 +578,9 @@ table.finder tr.off { display: table-row; }
       <li><a href="#pro-realtime-wait">Realtime Mode Pre-Protocol (s)</a></li>
       <li><a href="#pro-logs-wait">Logs Accepted Post-Protocol (s)</a></li>
       <li><a href="#pro-keep-realtime">Prompt to keep Realtime Mode? and Keep Realtime Mode active?</a></li>
+      <li><a href="#pro-message">Show a step's message, Show a group's message</a></li>
       <li><a href="#pro-unused">Suppress unused column hooks information</a></li>
+      <li><a href="#pro-preflight">Pre-flight check before runs</a></li>
       <li><a href="#pro-ack">Column Ack Wait Times</a></li>
       <li><a href="#pro-setters">Protocol Setters Config: voltage and frequency ranges</a></li>
     </ol>
@@ -595,17 +598,23 @@ table.finder tr.off { display: table-row; }
       <li><a href="#img-delete">Ask for confirmation before deleting an experiment folder</a></li>
       <li><a href="#img-ai-model">AI ROI detection model</a></li>
       <li><a href="#img-gpu">Run the SAM encoder on the GPU (DirectML)</a></li>
+      <li><a href="#img-defaults">Analysis Defaults</a></li>
+      <li><a href="#img-quality">Detection Quality</a></li>
+      <li><a href="#img-performance">Performance (Advanced)</a></li>
     </ol>
   </li>
   <li><a href="#part-ssh">SSH / Remote Backend</a>
     <ol>
       <li><a href="#ssh-fields">Remote Backend fields</a></li>
+      <li><a href="#ssh-portal">Show the remote portal at startup</a></li>
+      <li><a href="#ssh-lock">Hold to unlock (s)</a></li>
     </ol>
   </li>
   <li><a href="#part-portable">Portable DropBot Settings</a>
     <ol>
       <li><a href="#pd-fan">Fan toggle controls</a></li>
       <li><a href="#pd-chip">Chip detected when</a></li>
+      <li><a href="#pd-engage">Chip engage mode</a></li>
       <li><a href="#pd-threshold">Droplet detection threshold (pF)</a></li>
       <li><a href="#pd-magnet">Engage position (mm)</a></li>
       <li><a href="#pd-presets">Gain, temperature and move presets</a></li>
@@ -641,7 +650,7 @@ table.finder tr.off { display: table-row; }
   and SSH / Remote Backend.</li>
   <li><strong>DropBot</strong> (also the mock DropBot): two more tabs, Dropbot Settings and DropBot Status &amp;
   Controls, and a <span class="ui">Protocol Setters Config</span> box at the bottom of Protocol Settings.</li>
-  <li><strong>Portable DropBot:</strong> one more tab, Portable DropBot Settings.</li>
+  <li><strong>Portable DropBot:</strong> one more tab, Portable DropBot Settings, second in the row.</li>
   <li><strong>OpenDrop:</strong> no extra tab.</li>
   <li><strong>Advanced Mode</strong> (<span class="ui">Edit ▸ Advanced Mode</span>): adds the Advanced Mode tab at the
   end.</li>
@@ -650,7 +659,8 @@ table.finder tr.off { display: table-row; }
 </ul>
 <p>Each tab is made of boxes, one per group of settings. Most settings are saved in <code>preferences.ini</code> in
 MicroDrop's settings folder. The <em>Help, Logs &amp; Saved Files</em> tutorial (Help ▸ Tutorials) explains where that
-file is and when MicroDrop writes it.</p>
+file is and when MicroDrop writes it. The Remote Portal and Input Lock boxes are the exception: they have a file of
+their own, <code>remote_portal.ini</code>.</p>
 
 <article class="term" id="tab-map">
   <h3>Tab map <span class="where">Interactive</span></h3>
@@ -714,7 +724,7 @@ file is and when MicroDrop writes it.</p>
   </li>
 </ol>
 <div class="callout"><p><strong>Shortcut to the sidebar sizes.</strong> Right-click the Device Viewer's sidebar and
-choose <span class="ui">Modify Layout...</span>. A small window opens with the four
+choose <span class="ui">Modify Layout...</span>. A small window opens with the three
 <a href="#dv-sidebar">Sidebar View</a> sizes. Changes made there apply straight away; you do not need the Preferences
 window.</p></div>
 </section>
@@ -759,14 +769,16 @@ same tabs.</p>
     <thead><tr><th>Tab</th><th>Also reset by Revert, though not shown on the tab</th></tr></thead>
     <tbody>
       <tr><td>Microdrop General</td><td>The experiments folder (back to <code>Documents\Sci-Bots\Microdrop\Experiments</code>)</td></tr>
-      <tr><td>Device Viewer</td><td>The default device (back to the bundled <code>90_pin_array.svg</code>), your zone types, the layer opacity and visibility table, the camera-alignment marker style, the Recording Viewer's zoom and overlays, and <a href="#elsewhere">Auto-commit</a></td></tr>
+      <tr><td>Device Viewer</td><td>Your zone types, the layer opacity and visibility table, the camera-alignment marker style, the Recording Viewer's zoom and overlays, and <a href="#elsewhere">Auto-commit</a></td></tr>
       <tr><td>Video Settings</td><td>The remembered camera and resolution</td></tr>
-      <tr><td>Protocol Settings</td><td>AutoSave (back on), the protocol tree's column choices and order, the Import Legacy Protocol paths, and every column wait time (back to the plugin's value). With a DropBot, also Protocol Setters Config</td></tr>
-      <tr><td>Image Viewer</td><td>The last scale calibration, your saved fit equations, the display window, and the perspective window's device outline</td></tr>
+      <tr><td>Protocol Settings</td><td>AutoSave (back on), the pre-flight warnings you chose to ignore <em>Always</em> (all shown again), the protocol tree's column choices and order, the Import Legacy Protocol paths, and every column wait time (back to the plugin's value). With a DropBot, also Protocol Setters Config</td></tr>
+      <tr><td>Image Viewer</td><td>The last scale calibration, your saved fit equations, the display window, the perspective window's device outline, the experiments plotted in ROI Intensities, the file type and folder depth filters, and Autosave of notes (back on)</td></tr>
       <tr><td>Dropbot Settings</td><td>The last applied voltage and frequency</td></tr>
-      <tr><td>SSH / Remote Backend</td><td>Every field, back to the values in MicroDrop's <code>.env</code> file (or empty)</td></tr>
+      <tr><td>SSH / Remote Backend</td><td>Nothing hidden. The six Remote Backend fields go back to the values in MicroDrop's <code>.env</code> file (or empty)</td></tr>
     </tbody>
   </table>
+  <p>Three settings are left alone: the <a href="#dv-default-device">Default Device Layout</a>, and the
+  <a href="#ssh-portal">Remote Portal</a> and <a href="#ssh-lock">Input Lock</a> boxes.</p>
   </dd>
   <dt>When to use it</dt><dd><p>Rarely. To undo one setting, change it back by hand instead.</p></dd>
 </dl></article>
@@ -809,7 +821,8 @@ same tabs.</p>
 Type to search, or pick a tab.</p>
 <ul class="uses">
   <li><strong>Apply</strong>: works as soon as you press Apply or OK.</li>
-  <li><strong>Next run / Next recording / Next start</strong>: saved at once, used the next time that happens.</li>
+  <li><strong>Next run / Next recording / Next start</strong> and the like: saved at once, used the next time that
+  happens.</li>
   <li>Defaults are those of a fresh install. Rows marked <em>DropBot</em>, <em>Portable</em> or <em>Advanced Mode</em>
   appear only there.</li>
 </ul>
@@ -842,13 +855,14 @@ Type to search, or pick a tab.</p>
 <tr data-tab="general" data-node="microdrop.app" data-key="color_scheme" data-default='"follow_system"'><td><a href="#gen-scheme">Color Scheme</a></td><td class="where">Microdrop General ▸ Appearance</td><td class="def">Follow system</td><td class="eff">Apply</td></tr>
 <tr data-tab="general" data-node="microdrop.app" data-key="dock_separator_color_mode" data-default='"follow_system"'><td><a href="#gen-separator">Dock Separator Color</a></td><td class="where">Microdrop General ▸ Appearance</td><td class="def">Follow system</td><td class="eff">Apply</td></tr>
 <tr data-tab="general" data-node="microdrop.app" data-key="dock_separator_color" data-default='"#d1d1d1"'><td><a href="#gen-separator">Custom Separator Color (hex)</a></td><td class="where">Microdrop General ▸ Appearance</td><td class="def">#d1d1d1</td><td class="eff">Apply; only with Custom</td></tr>
+<tr data-tab="general" data-node="microdrop.app" data-key="touch_mode"><td><a href="#gen-touch">Touch mode</a></td><td class="where">Microdrop General ▸ Appearance</td><td class="def">Off; On on a Raspberry Pi</td><td class="eff">Apply</td></tr>
 <tr data-tab="general" data-node="microdrop.app" data-key="always_use_default_layout" data-default="false"><td><a href="#gen-layout">Always Use Default Layout</a></td><td class="where">Microdrop General ▸ Application Startup</td><td class="def">Off</td><td class="eff">Next start</td></tr>
 <tr data-tab="general" data-node="microdrop.app" data-key="canvas_background_use_custom" data-default="false"><td><a href="#gen-canvas-custom">Use Custom Color</a></td><td class="where">Microdrop General ▸ Canvas Background</td><td class="def">Off</td><td class="eff">Apply</td></tr>
 <tr data-tab="general" data-node="microdrop.app" data-key="canvas_background_color" data-default='"#ffffff"'><td><a href="#gen-canvas-color">Background Color (hex)</a></td><td class="where">Microdrop General ▸ Canvas Background</td><td class="def">#ffffff</td><td class="eff">Apply; only with Use Custom Color</td></tr>
 <tr data-tab="general" data-node="microdrop.app" data-key="canvas_background_opacity" data-default="100"><td><a href="#gen-canvas-opacity">Opacity (%)</a></td><td class="where">Microdrop General ▸ Canvas Background</td><td class="def">100</td><td class="eff">Apply</td></tr>
 <tr data-tab="general" data-node="microdrop.app" data-key="suppress_no_shorts_information" data-default="false"><td><a href="#gen-shorts">Suppress no shorts information</a></td><td class="where">Microdrop General ▸ Dialog Settings</td><td class="def">Off</td><td class="eff">Next short check</td></tr>
 <tr data-tab="general" data-node="microdrop.logger" data-key="level" data-default='"INFO"'><td><a href="#gen-log">Level</a></td><td class="where">Microdrop General ▸ Logger Settings</td><td class="def">Info</td><td class="eff">Apply</td></tr>
-<tr data-tab="device" data-node="microdrop.device_viewer" data-key="DEFAULT_SVG_FILE"><td><a href="#dv-default-device">Default Device Layout</a></td><td class="where">Device Viewer ▸ Main View</td><td class="def">Devices\90_pin_array.svg</td><td class="eff">Next start</td></tr>
+<tr data-tab="device" data-node="microdrop.device_viewer" data-key="DEFAULT_SVG_FILE"><td><a href="#dv-default-device">Default Device Layout</a></td><td class="where">Device Viewer ▸ Main View</td><td class="def">The 90-pin array that comes with MicroDrop</td><td class="eff">Next start</td></tr>
 <tr data-tab="device" data-node="microdrop.device_viewer" data-key="AUTO_FIT_MARGIN_SCALE" data-default="95"><td><a href="#dv-fit">Auto Fit Margin Scale</a></td><td class="where">Device Viewer ▸ Main View</td><td class="def">95 (1–100)</td><td class="eff">Apply</td></tr>
 <tr data-tab="device" data-node="microdrop.device_viewer" data-key="ZOOM_SENSITIVITY" data-default="5"><td><a href="#dv-zoom">Zoom Sensitivity</a></td><td class="where">Device Viewer ▸ Main View</td><td class="def">5 (1–100)</td><td class="eff">Apply</td></tr>
 <tr data-tab="device" data-node="microdrop.device_viewer" data-key="NUMBER_OF_CHANNELS" data-default="120"><td><a href="#dv-channels">Number of channels</a></td><td class="where">Device Viewer ▸ Main View</td><td class="def">120 (1–1024)</td><td class="eff">Apply</td></tr>
@@ -874,7 +888,10 @@ Type to search, or pick a tab.</p>
 <tr data-tab="protocol" data-node="microdrop.protocol" data-key="logs_settling_time_s" data-default="3.0"><td><a href="#pro-logs-wait">Logs Accepted Post-Protocol (s)</a></td><td class="where">Protocol Settings ▸ Protocol Settling Times</td><td class="def">3.0 (0.5–15)</td><td class="eff">Next run</td></tr>
 <tr data-tab="protocol" data-node="microdrop.protocol" data-key="prompt_to_restore_realtime_mode" data-default="true"><td><a href="#pro-keep-realtime">Prompt to keep Realtime Mode?</a></td><td class="where">Protocol Settings ▸ Realtime Mode Persistence</td><td class="def">On</td><td class="eff">Next run</td></tr>
 <tr data-tab="protocol" data-node="microdrop.protocol" data-key="keep_realtime_mode_after_protocol" data-default="true"><td><a href="#pro-keep-realtime">Keep Realtime Mode active?</a></td><td class="where">Protocol Settings ▸ Realtime Mode Persistence</td><td class="def">On</td><td class="eff">Next run</td></tr>
-<tr data-tab="protocol" data-node="microdrop.protocol" data-key="suppress_unused_column_hooks_information" data-default="false"><td><a href="#pro-unused">Suppress unused column hooks information</a></td><td class="where">Protocol Settings ▸ Dialog Settings</td><td class="def">Off</td><td class="eff">Next run</td></tr>
+<tr data-tab="protocol" data-node="microdrop.protocol" data-key="step_message_timing" data-default='"Before the step"'><td><a href="#pro-message">Show a step's message</a></td><td class="where">Protocol Settings ▸ Message Column</td><td class="def">Before the step</td><td class="eff">Next message</td></tr>
+<tr data-tab="protocol" data-node="microdrop.protocol" data-key="group_message_timing" data-default='"Before the group"'><td><a href="#pro-message">Show a group's message</a></td><td class="where">Protocol Settings ▸ Message Column</td><td class="def">Before the group</td><td class="eff">Next message</td></tr>
+<tr data-tab="protocol" data-node="microdrop.protocol" data-key="suppress_unused_column_hooks_information" data-default="false"><td><a href="#pro-unused">Suppress unused column hooks information</a></td><td class="where">Protocol Settings ▸ Dialog Settings</td><td class="def">Off</td><td class="eff">Apply</td></tr>
+<tr data-tab="protocol" data-node="microdrop.protocol" data-key="preflight_enabled" data-default='true'><td><a href="#pro-preflight">Pre-flight check before runs</a></td><td class="where">Protocol Settings ▸ Dialog Settings</td><td class="def">On</td><td class="eff">Apply</td></tr>
 <tr data-tab="protocol" data-node="microdrop.protocol" data-key="protocol_tree_ack_times"><td><a href="#pro-ack">Wait Time (s), one per column</a></td><td class="where">Protocol Settings ▸ Column Ack Wait Times</td><td class="def">Set by each column (5 s for Voltage)</td><td class="eff">Next run</td></tr>
 <tr data-tab="protocol" data-node="microdrop.ui.voltage_frequency_range" data-key="ui_min_voltage" data-default="30"><td><a href="#pro-setters">Min Voltage (V)</a></td><td class="where">Protocol Settings ▸ Protocol Setters Config · <em>DropBot</em></td><td class="def">30 (0–300)</td><td class="eff">Apply</td></tr>
 <tr data-tab="protocol" data-node="microdrop.ui.voltage_frequency_range" data-key="ui_max_voltage" data-default="140"><td><a href="#pro-setters">Max Voltage (V)</a></td><td class="where">Protocol Settings ▸ Protocol Setters Config · <em>DropBot</em></td><td class="def">140 (0–300)</td><td class="eff">Apply</td></tr>
@@ -885,12 +902,37 @@ Type to search, or pick a tab.</p>
 <tr data-tab="image" data-node="microdrop.image_viewer" data-key="confirm_experiment_delete" data-default="true"><td><a href="#img-delete">Ask for confirmation before deleting an experiment folder</a></td><td class="where">Image Viewer ▸ Experiments</td><td class="def">On</td><td class="eff">Next delete</td></tr>
 <tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_model" data-default='"efficientsam:latest"'><td><a href="#img-ai-model">AI ROI detection model</a></td><td class="where">Image Viewer ▸ AI ROI Detection</td><td class="def">EfficientSam (accuracy)</td><td class="eff">Apply (may download)</td></tr>
 <tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_use_gpu" data-default="true"><td><a href="#img-gpu">Run the SAM encoder on the GPU (DirectML)</a></td><td class="where">Image Viewer ▸ AI ROI Detection</td><td class="def">On</td><td class="eff">Next detection</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_significance" data-default='2'><td><a href="#img-defaults">AI significance</a></td><td class="where">Image Viewer ▸ Analysis Defaults</td><td class="def">2 (1–20)</td><td class="eff">Next start</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_min_size" data-default='0'><td><a href="#img-defaults">AI min size (px)</a></td><td class="where">Image Viewer ▸ Analysis Defaults</td><td class="def">0 (0 to the max size)</td><td class="eff">Next start</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_max_size" data-default='500'><td><a href="#img-defaults">AI max size (px)</a></td><td class="where">Image Viewer ▸ Analysis Defaults</td><td class="def">500 (the min size to 50000)</td><td class="eff">Next start</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_drift_interval" data-default='3'><td><a href="#img-defaults">AI drift interval (frames)</a></td><td class="where">Image Viewer ▸ Analysis Defaults</td><td class="def">3 (1–50)</td><td class="eff">Next start</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="rim_width_px" data-default='5'><td><a href="#img-defaults">Rim width (px)</a></td><td class="where">Image Viewer ▸ Analysis Defaults</td><td class="def">5 (2–30)</td><td class="eff">Next start</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="rim_search_px" data-default='3'><td><a href="#img-defaults">Rim search (px)</a></td><td class="where">Image Viewer ▸ Analysis Defaults</td><td class="def">3 (1–60)</td><td class="eff">Next start</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ring_gap_px" data-default='2'><td><a href="#img-defaults">Background ring gap (px)</a></td><td class="where">Image Viewer ▸ Analysis Defaults</td><td class="def">2 (0–500)</td><td class="eff">Next experiment without saved values</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ring_thickness_px" data-default='4'><td><a href="#img-defaults">Background ring width (px)</a></td><td class="where">Image Viewer ▸ Analysis Defaults</td><td class="def">4 (1–500)</td><td class="eff">Next experiment without saved values</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="rolling_ball_radius_px" data-default='50'><td><a href="#img-defaults">Rolling-ball radius (px)</a></td><td class="where">Image Viewer ▸ Analysis Defaults</td><td class="def">50 (5–500)</td><td class="eff">Next experiment without saved values</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_normalize_low_percentile" data-default='1.0'><td><a href="#img-quality">AI contrast low percentile</a></td><td class="where">Image Viewer ▸ Detection Quality</td><td class="def">1.0 (0–10)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_normalize_high_percentile" data-default='99.5'><td><a href="#img-quality">AI contrast high percentile</a></td><td class="where">Image Viewer ▸ Detection Quality</td><td class="def">99.5 (90–100)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_detect_grid_target_points" data-default='144'><td><a href="#img-quality">Detect-all grid points</a></td><td class="where">Image Viewer ▸ Detection Quality</td><td class="def">144 (16–400)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_detect_min_mask_area_px" data-default='500'><td><a href="#img-quality">Detect-all min mask area (px)</a></td><td class="where">Image Viewer ▸ Detection Quality</td><td class="def">500 (50–50000)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_detect_max_mask_area_fraction" data-default='0.35'><td><a href="#img-quality">Detect-all max mask fraction</a></td><td class="where">Image Viewer ▸ Detection Quality</td><td class="def">0.35 (0.05–0.90)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="rim_gap_seconds" data-default='30'><td><a href="#img-quality">Rim gap trigger (s)</a></td><td class="where">Image Viewer ▸ Detection Quality</td><td class="def">30 (1–600)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="rim_gap_search_px" data-default='30'><td><a href="#img-quality">Rim gap search (px)</a></td><td class="where">Image Viewer ▸ Detection Quality</td><td class="def">30 (5–150)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="rim_smooth_frames" data-default='7'><td><a href="#img-quality">Rim smoothing frames (odd)</a></td><td class="where">Image Viewer ▸ Detection Quality</td><td class="def">7 (1–21, odd numbers)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="clip_saturated_fraction" data-default='0.98'><td><a href="#img-quality">Saturated fraction to skip a droplet</a></td><td class="where">Image Viewer ▸ Detection Quality</td><td class="def">0.98 (0.80–1.00)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="clip_neighborhood_half_px" data-default='24'><td><a href="#img-quality">Saturation window half-width (px)</a></td><td class="where">Image Viewer ▸ Detection Quality</td><td class="def">24 (8–128)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_encode_work_width_px" data-default='1920'><td><a href="#img-performance">AI working width (px)</a></td><td class="where">Image Viewer ▸ Performance (Advanced)</td><td class="def">1920 (512–4096)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_cache_size" data-default='4'><td><a href="#img-performance">Embedding cache frames</a></td><td class="where">Image Viewer ▸ Performance (Advanced)</td><td class="def">4 (4–16)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="ai_decode_max_workers" data-default='2'><td><a href="#img-performance">AI decode threads</a></td><td class="where">Image Viewer ▸ Performance (Advanced)</td><td class="def">2 (1–8)</td><td class="eff">Next detection or tracking</td></tr>
+<tr data-tab="image" data-node="microdrop.image_viewer" data-key="roi_batch_protocol_workers" data-default='2'><td><a href="#img-performance">Protocol-run batch workers</a></td><td class="where">Image Viewer ▸ Performance (Advanced)</td><td class="def">2 (1–8)</td><td class="eff">Next analysis during a run</td></tr>
 <tr data-tab="ssh" data-node="microdrop.ssh_controls" data-key="host"><td><a href="#ssh-fields">Host</a></td><td class="where">SSH / Remote Backend ▸ Remote Backend</td><td class="def">From <code>.env</code>, else empty</td><td class="eff">Next dialog</td></tr>
 <tr data-tab="ssh" data-node="microdrop.ssh_controls" data-key="port"><td><a href="#ssh-fields">SSH Port</a></td><td class="where">SSH / Remote Backend ▸ Remote Backend</td><td class="def">From <code>.env</code>, else 22</td><td class="eff">Next dialog</td></tr>
 <tr data-tab="ssh" data-node="microdrop.ssh_controls" data-key="username"><td><a href="#ssh-fields">Username</a></td><td class="where">SSH / Remote Backend ▸ Remote Backend</td><td class="def">From <code>.env</code>, else empty</td><td class="eff">Next dialog</td></tr>
 <tr data-tab="ssh" data-node="microdrop.ssh_controls" data-key="key_name" data-default='"id_rsa_microdrop"'><td><a href="#ssh-fields">SSH Key Name</a></td><td class="where">SSH / Remote Backend ▸ Remote Backend</td><td class="def">id_rsa_microdrop</td><td class="eff">Next dialog</td></tr>
 <tr data-tab="ssh" data-node="microdrop.ssh_controls" data-key="remote_experiments_path" data-default='"~/Documents/Sci-Bots/Microdrop/Experiments/"'><td><a href="#ssh-fields">Remote Experiments Path</a></td><td class="where">SSH / Remote Backend ▸ Remote Backend</td><td class="def">~/Documents/Sci-Bots/Microdrop/Experiments/</td><td class="eff">Next dialog</td></tr>
 <tr data-tab="ssh" data-node="microdrop.ssh_controls" data-key="device_id"><td><a href="#ssh-fields">Device ID</a></td><td class="where">SSH / Remote Backend ▸ Remote Backend</td><td class="def">The host, with dots as _</td><td class="eff">Next dialog</td></tr>
+<tr data-tab="ssh"><td><a href="#ssh-portal">Show the remote portal at startup</a></td><td class="where">SSH / Remote Backend ▸ Remote Portal</td><td class="def">Off</td><td class="eff">Next start</td></tr>
+<tr data-tab="ssh"><td><a href="#ssh-lock">Hold to unlock (s)</a></td><td class="where">SSH / Remote Backend ▸ Input Lock</td><td class="def">2 (1–10)</td><td class="eff">Next press of Unlock</td></tr>
 <tr data-tab="dropbot" data-node="microdrop.dropbot_settings" data-key="capacitance_update_interval" data-default="100"><td><a href="#db-interval">Capacitance Update Interval (ms)</a></td><td class="where">Dropbot Settings · <em>DropBot</em></td><td class="def">100</td><td class="eff">Apply, DropBot connected</td></tr>
 <tr data-tab="dropbot" data-node="microdrop.dropbot_settings" data-key="droplet_detection_capacitance" data-default="10"><td><a href="#db-drop">Drop Detect Capacitance (pF)</a></td><td class="where">Dropbot Settings · <em>DropBot</em></td><td class="def">10</td><td class="eff">Apply, DropBot connected</td></tr>
 <tr data-tab="dropbot" data-node="microdrop.dropbot_settings" data-key="_hardware_max_voltage"><td><a href="#db-hardware">Max Voltage (V), Max Frequency (Hz)</a></td><td class="where">Dropbot Settings ▸ Hardware Config · <em>DropBot</em></td><td class="def">Read only: from the DropBot</td><td class="eff">—</td></tr>
@@ -899,6 +941,7 @@ Type to search, or pick a tab.</p>
 <tr data-tab="status" data-node="microdrop.dropbot_status_and_controls" data-key="show_dielectric_info" data-default="true"><td><a href="#st-dielectric">Show Dielectric Info</a></td><td class="where">DropBot Status &amp; Controls · <em>DropBot</em></td><td class="def">On</td><td class="eff">Apply</td></tr>
 <tr data-tab="portable" data-node="microdrop.portable_dropbot_settings" data-key="fan_board" data-default='"signal"'><td><a href="#pd-fan">Fan toggle controls</a></td><td class="where">Portable DropBot Settings · <em>Portable</em></td><td class="def">MCU board fan</td><td class="eff">Apply</td></tr>
 <tr data-tab="portable" data-node="microdrop.portable_dropbot_settings" data-key="chip_detect_rule" data-default='"presence"'><td><a href="#pd-chip">Chip detected when</a></td><td class="where">Portable DropBot Settings · <em>Portable</em></td><td class="def">The chip sensor detects it (vendor default)</td><td class="eff">Apply</td></tr>
+<tr data-tab="portable" data-node="microdrop.portable_dropbot_settings" data-key="chip_engage_mode" data-default='"classic"'><td><a href="#pd-engage">Chip engage mode</a></td><td class="where">Portable DropBot Settings · <em>Portable</em></td><td class="def">Classic</td><td class="eff">Next chip lock</td></tr>
 <tr data-tab="portable" data-node="microdrop.portable_dropbot_settings" data-key="droplet_detection_threshold_pf" data-default="5.0"><td><a href="#pd-threshold">Droplet detection threshold (pF)</a></td><td class="where">Portable DropBot Settings · <em>Portable</em></td><td class="def">5.0 (0.1–1000)</td><td class="eff">Apply</td></tr>
 <tr data-tab="portable" data-node="microdrop.portable_dropbot_settings" data-key="magnet_engage_mm" data-default="14.0"><td><a href="#pd-magnet">Engage position (mm)</a></td><td class="where">Portable DropBot Settings ▸ Magnet · <em>Portable</em></td><td class="def">14.000</td><td class="eff">Board only on Write / Preset to flash</td></tr>
 <tr data-tab="portable" data-node="microdrop.portable_dropbot_settings" data-key="gain_presets" data-default='"64, 128, 192, 255"'><td><a href="#pd-presets">Gain presets</a></td><td class="where">Portable DropBot Settings ▸ Presets · <em>Portable</em></td><td class="def">64, 128, 192, 255</td><td class="eff">Apply</td></tr>
@@ -936,6 +979,17 @@ Type to search, or pick a tab.</p>
   which can only be edited when Custom is chosen.</p></dd>
   <dt>When to use it</dt><dd><p>When the bars are hard to see and grab.</p></dd>
   <dt>Typical value</dt><dd><p>Follow system; custom colour #d1d1d1.</p></dd>
+</dl></article>
+
+<article class="term" id="gen-touch">
+  <h3>Touch mode <span class="where">Microdrop General ▸ Appearance ▸ Touch mode</span></h3>
+  <p>Larger controls, and a number pad when you tap a number.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Buttons and boxes grow to finger size, tapping a number opens a keypad, and the protocol tree gets
+  two buttons, for selecting several steps and for the right-click menu.</p></dd>
+  <dt>When to use it</dt><dd><p>On a touch panel. Leave it off with a mouse and keyboard.</p></dd>
+  <dt>How to read it</dt><dd><p>Changes as soon as you press Apply. The <em>Shortcuts, Gamepad &amp; Touch Assist</em> tutorial
+  describes everything it changes.</p></dd>
+  <dt>Typical value</dt><dd><p>On if MicroDrop runs on a Raspberry Pi (the Portable DropBot's own screen); off anywhere else.</p></dd>
 </dl></article>
 
 <article class="term" id="gen-layout">
@@ -1039,9 +1093,10 @@ and <em>Zones</em> tutorials cover the pane itself.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>A file box with a browse button. MicroDrop also updates it each time you open a device, so it
   normally holds the last device you used.</p></dd>
   <dt>When to use it</dt><dd><p>Point it at the chip you use most if you switch devices often.</p></dd>
-  <dt>How to read it</dt><dd><p>Used at the next start. If the file is missing, MicroDrop goes back to its bundled
-  <code>90_pin_array.svg</code>.</p></dd>
-  <dt>Typical value</dt><dd><p><code>Documents\Sci-Bots\Microdrop\Devices\90_pin_array.svg</code>.</p></dd>
+  <dt>How to read it</dt><dd><p>Used at the next start. If the file is missing, MicroDrop goes back to its bundled 90-pin array.
+  <a href="#btn-revert">Revert</a> does not touch this setting.</p></dd>
+  <dt>Typical value</dt><dd><p>The bundled <code>90_pin_array.svg</code>, in the MicroDrop program folder. MicroDrop does not let
+  you overwrite a bundled device: if you edit it, saving makes your own copy, which then becomes the default.</p></dd>
 </dl></article>
 
 <article class="term" id="dv-fit">
@@ -1077,7 +1132,7 @@ and <em>Zones</em> tutorials cover the pane itself.</p>
   <dt>When to use it</dt><dd><p>When a section is too cramped to use, or the sidebar takes too much room on a small screen.</p></dd>
   <dt>How to read it</dt><dd><p>Changes as soon as you apply. The <span class="ui">Modify Layout...</span> window edits the same three
   values.</p></dd>
-  <dt>Typical value</dt><dd><p>Width 320; heights 180, 250 and 250 (each 0 to 10000).</p></dd>
+  <dt>Typical value</dt><dd><p>Width 290; heights 250 and 250 (each 0 to 10000).</p></dd>
 </dl></article>
 
 <article class="term" id="dv-slug">
@@ -1161,8 +1216,8 @@ tutorial covers the camera pane.</p>
 <!-- ============================================================ -->
 <section class="part" id="part-protocol">
 <h2>Protocol Settings</h2>
-<p class="intro">Waits around a run, two questions MicroDrop can stop asking, how long a run waits for each column,
-and, with a DropBot, the voltage and frequency ranges. The <em>Protocol Tree</em> tutorial covers running
+<p class="intro">Waits around a run, what happens to realtime mode, when messages appear, the check before a run, how
+long a run waits for each column and, with a DropBot, the voltage and frequency ranges. The <em>Protocol Tree</em> tutorial covers running
 protocols.</p>
 
 <article class="term" id="pro-realtime-wait">
@@ -1190,13 +1245,41 @@ protocols.</p>
   <dt>Typical value</dt><dd><p>Both on.</p></dd>
 </dl></article>
 
+<article class="term" id="pro-message">
+  <h3>Show a step's message, Show a group's message <span class="where">Protocol Settings ▸ Message Column</span></h3>
+  <p>Whether a message from the Message column appears before or after its step or group.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Steps and groups can each carry a message that pauses the run until you answer it.
+  <span class="ui">Show a step's message</span>: <em>Before the step</em> or <em>After the step</em>.
+  <span class="ui">Show a group's message</span>: <em>Before the group</em> or <em>After the group</em>. A group's
+  message shows once, around all of the group's repetitions.</p></dd>
+  <dt>When to use it</dt><dd><p>Choose <em>After</em> when the message asks you to do something to the finished step, such as
+  removing a droplet.</p></dd>
+  <dt>Typical value</dt><dd><p>Before, for both.</p></dd>
+</dl></article>
+
 <article class="term" id="pro-unused">
   <h3>Suppress unused column hooks information <span class="where">Protocol Settings ▸ Dialog Settings</span></h3>
-  <p>Hide the <em>Protocol Columns Not Used</em> notice, which lists columns whose start and end actions a run
-  skipped because no step uses them.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>The notice's <span class="ui">Do not show again</span> box ticks this setting; untick it here to see
-  the notice again.</p></dd>
+  <p>Hide the <a href="#pro-preflight">pre-flight check</a>'s warnings about columns no step uses.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Some columns do work when a run starts and ends, even if no step uses them. A run skips that work for
+  unused columns, and the pre-flight check lists them as a warning. Ticked, that warning is never shown. Everything else
+  is still checked.</p></dd>
+  <dt>When to use it</dt><dd><p>When you leave the same columns empty on purpose in every protocol.</p></dd>
+  <dt>How to read it</dt><dd><p>If you ticked <span class="ui">Do not show again</span> on this notice in an older MicroDrop, this box
+  is already ticked.</p></dd>
   <dt>Typical value</dt><dd><p>Off.</p></dd>
+</dl></article>
+
+<article class="term" id="pro-preflight">
+  <h3>Pre-flight check before runs <span class="where">Protocol Settings ▸ Dialog Settings</span></h3>
+  <p>Look for problems before a run starts, and say so in the status bar.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>On, a small button in the status bar says <em>Ready</em> or counts what it found, for example no
+  chip, a step with nothing to do, or a voltage out of range. Click it for the list. Press Play with something on the
+  list and the list opens instead of the run; you can then fix it or, for warnings, choose
+  <span class="ui">Run anyway</span>. Off, the button is hidden and every run starts unchecked.</p></dd>
+  <dt>When to use it</dt><dd><p>Leave it on. It catches the mistakes that cost a chip.</p></dd>
+  <dt>How to read it</dt><dd><p>Changes as soon as you press Apply. Warnings you told the check to ignore <em>Always</em> come back
+  when you press Revert on this tab. The <em>Protocol Tree</em> tutorial covers the check itself.</p></dd>
+  <dt>Typical value</dt><dd><p>On.</p></dd>
 </dl></article>
 
 <article class="term" id="pro-ack">
@@ -1282,8 +1365,8 @@ tutorial covers the status pane.</p>
 <!-- ============================================================ -->
 <section class="part" id="part-image">
 <h2>Image Viewer</h2>
-<p class="intro">Deleting experiments, and AI-assisted region detection. The <em>Image Analysis</em> tutorial covers the
-viewer.</p>
+<p class="intro">Deleting experiments, AI-assisted region detection, and the numbers image analysis starts from. The
+<em>Image Analysis</em> tutorial explains what each number does to a measurement.</p>
 
 <article class="term" id="img-delete">
   <h3>Ask for confirmation before deleting an experiment folder <span class="where">Image Viewer ▸ Experiments</span></h3>
@@ -1307,12 +1390,83 @@ viewer.</p>
   Without it MicroDrop says so and keeps using the processor.</p></dd>
   <dt>Typical value</dt><dd><p>On.</p></dd>
 </dl></article>
+
+<article class="term" id="img-defaults">
+  <h3>Analysis Defaults <span class="where">Image Viewer ▸ Analysis Defaults</span></h3>
+  <p>The values the analysis tools start with. You can still change each one in the image viewer.</p>
+  <dl class="facts"><dt>What it is</dt><dd>
+  <div class="table-wrap"><table class="small">
+    <thead><tr><th>Field</th><th>What it does</th><th>Default (range)</th></tr></thead>
+    <tbody>
+      <tr><td>AI significance</td><td>How clearly a droplet must stand out to be kept. Higher keeps fewer</td><td>2 (1–20)</td></tr>
+      <tr><td>AI min size (px)</td><td>Smallest droplet to keep, as its average diameter</td><td>0 (0 to the max size)</td></tr>
+      <tr><td>AI max size (px)</td><td>Largest droplet to keep, as its average diameter</td><td>500 (the min size to 50000)</td></tr>
+      <tr><td>AI drift interval (frames)</td><td>How many images apart AI tracking checks for drift</td><td>3 (1–50)</td></tr>
+      <tr><td>Rim width (px)</td><td>Width of the droplet's bright rim the tracer looks for</td><td>5 (2–30)</td></tr>
+      <tr><td>Rim search (px)</td><td>How far the rim may move from one image to the next</td><td>3 (1–60)</td></tr>
+      <tr><td>Background ring gap (px)</td><td>Space between a region and its background ring</td><td>2 (0–500)</td></tr>
+      <tr><td>Background ring width (px)</td><td>Width of the background ring</td><td>4 (1–500)</td></tr>
+      <tr><td>Rolling-ball radius (px)</td><td>Radius of the ball used to flatten the background</td><td>50 (5–500)</td></tr>
+    </tbody>
+  </table></div>
+  </dd>
+  <dt>When to use it</dt><dd><p>When you set the same numbers by hand every time you open MicroDrop.</p></dd>
+  <dt>How to read it</dt><dd><p>The AI and rim values are read at the next start. The ring and rolling-ball values are used for an
+  experiment that has none saved yet; an experiment you already analysed keeps its own. The min size cannot pass the
+  max size: raise one past the other and the other follows.</p></dd>
+</dl></article>
+
+<article class="term" id="img-quality">
+  <h3>Detection Quality <span class="where">Image Viewer ▸ Detection Quality</span></h3>
+  <p>Finer controls for AI detection and rim tracing.</p>
+  <dl class="facts"><dt>What it is</dt><dd>
+  <div class="table-wrap"><table class="small">
+    <thead><tr><th>Field</th><th>What it does</th><th>Default (range)</th></tr></thead>
+    <tbody>
+      <tr><td>AI contrast low percentile</td><td>Pixels darker than this share of the image become black before the AI sees it</td><td>1.0 (0–10)</td></tr>
+      <tr><td>AI contrast high percentile</td><td>Pixels brighter than this share become white before the AI sees it</td><td>99.5 (90–100)</td></tr>
+      <tr><td>Detect-all grid points</td><td>About how many spots Detect-all tries across the image. More finds more and takes longer</td><td>144 (16–400)</td></tr>
+      <tr><td>Detect-all min mask area (px)</td><td>Detect-all drops anything smaller</td><td>500 (50–50000)</td></tr>
+      <tr><td>Detect-all max mask fraction</td><td>Detect-all drops anything covering more of the image than this (0.35 is 35 %)</td><td>0.35 (0.05–0.90)</td></tr>
+      <tr><td>Rim gap trigger (s)</td><td>A longer pause between two images than this widens the rim search</td><td>30 (1–600)</td></tr>
+      <tr><td>Rim gap search (px)</td><td>How far to look after such a pause, and after a shape you drew</td><td>30 (5–150)</td></tr>
+      <tr><td>Rim smoothing frames (odd)</td><td>How many images each traced rim is smoothed over. An even number becomes the next odd one</td><td>7 (1–21, odd numbers)</td></tr>
+      <tr><td>Saturated fraction to skip a droplet</td><td>A droplet is skipped when this much of the area around it is at the camera's maximum</td><td>0.98 (0.80–1.00)</td></tr>
+      <tr><td>Saturation window half-width (px)</td><td>How far from the droplet's middle that check looks</td><td>24 (8–128)</td></tr>
+    </tbody>
+  </table></div>
+  </dd>
+  <dt>When to use it</dt><dd><p>Change them only when detection misses droplets or finds things that are not droplets. Change one,
+  run detection again, and compare.</p></dd>
+  <dt>How to read it</dt><dd><p>Each detection or tracking run uses the values set when it starts.</p></dd>
+</dl></article>
+
+<article class="term" id="img-performance">
+  <h3>Performance (Advanced) <span class="where">Image Viewer ▸ Performance (Advanced)</span></h3>
+  <p>How much of the computer image analysis may use.</p>
+  <dl class="facts"><dt>What it is</dt><dd>
+  <div class="table-wrap"><table class="small">
+    <thead><tr><th>Field</th><th>What it does</th><th>Default (range)</th></tr></thead>
+    <tbody>
+      <tr><td>AI working width (px)</td><td>Images are shrunk to this width for the AI. Wider is slower and shows finer detail</td><td>1920 (512–4096)</td></tr>
+      <tr><td>Embedding cache frames</td><td>How many prepared images stay in memory</td><td>4 (4–16)</td></tr>
+      <tr><td>AI decode threads</td><td>How many outlines the AI works on at the same time</td><td>2 (1–8)</td></tr>
+      <tr><td>Protocol-run batch workers</td><td>How many images are measured at the same time while a protocol runs</td><td>2 (1–8)</td></tr>
+    </tbody>
+  </table></div>
+  </dd>
+  <dt>When to use it</dt><dd><p>Lower them if MicroDrop is short of memory or slow while it analyses; raise them on a fast computer
+  with time-consuming image sets.</p></dd>
+  <dt>How to read it</dt><dd><p>The box says it: <em>Changes apply to the next detection or tracking run.</em></p></dd>
+</dl></article>
 </section>
 
 <!-- ============================================================ -->
 <section class="part" id="part-ssh">
 <h2>SSH / Remote Backend</h2>
-<p class="intro">Connection details for an instrument on the network.</p>
+<p class="intro">Connection details for an instrument on the network, and two boxes for working with a Portable DropBot
+from your own computer. The <em>SSH &amp; Remote Backend</em> tutorial and <em>Control a Portable DropBot from your
+computer</em> cover the rest.</p>
 
 <article class="term" id="ssh-fields">
   <h3>Remote Backend fields <span class="where">SSH / Remote Backend ▸ Remote Backend</span></h3>
@@ -1324,13 +1478,34 @@ viewer.</p>
   <dt>Typical value</dt><dd><p>Host, port and user from MicroDrop's <code>.env</code> file if it has them (port 22 otherwise); key
   <code>id_rsa_microdrop</code>; path <code>~/Documents/Sci-Bots/Microdrop/Experiments/</code>.</p></dd>
 </dl></article>
+
+<article class="term" id="ssh-portal">
+  <h3>Show the remote portal at startup <span class="where">SSH / Remote Backend ▸ Remote Portal</span></h3>
+  <p>Ask at every start whether to use this computer or a saved Portable DropBot.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Ticked, a window opens before MicroDrop does, so you can pick the portable to control. Unticked,
+  MicroDrop starts straight away on this computer.</p></dd>
+  <dt>How to read it</dt><dd><p>Saved in <code>remote_portal.ini</code>, not <code>preferences.ini</code>, and left alone by
+  Revert.</p></dd>
+  <dt>Typical value</dt><dd><p>Off.</p></dd>
+</dl></article>
+
+<article class="term" id="ssh-lock">
+  <h3>Hold to unlock (s) <span class="where">SSH / Remote Backend ▸ Input Lock</span></h3>
+  <p>How long someone at the portable must hold Unlock to take back its screen.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>A computer that controls a portable can lock the portable's own screen. This is the time a finger
+  must stay on the <span class="ui">Unlock</span> button. Set it on the portable: that is where it is read.</p></dd>
+  <dt>How to read it</dt><dd><p>Read at each press, so a change counts at once. Saved in <code>remote_portal.ini</code> and left alone
+  by Revert.</p></dd>
+  <dt>Typical value</dt><dd><p>2 s (1 to 10).</p></dd>
+</dl></article>
 </section>
 
 <!-- ============================================================ -->
 <section class="part" id="part-portable">
 <h2>Portable DropBot Settings</h2>
 <p class="intro">Only with the Portable DropBot. Changes reach the instrument when you apply, except the magnet
-position, which needs its own buttons.</p>
+position, which needs its own buttons. The <em>Portable DropBot Status &amp; Controls</em> tutorial covers the panes these
+settings act on.</p>
 
 <article class="term" id="pd-fan">
   <h3>Fan toggle controls <span class="where">Portable DropBot Settings</span></h3>
@@ -1348,6 +1523,29 @@ position, which needs its own buttons.</p>
   <dt>When to use it</dt><dd><p>Keep the vendor default; the raw pogo rules are stricter and only for diagnosing a flaky contact.</p></dd>
   <dt>Typical value</dt><dd><p>The chip sensor (vendor default).</p></dd>
 </dl></article>
+
+<article class="term" id="pd-engage">
+  <h3>Chip engage mode <span class="where">Portable DropBot Settings</span></h3>
+  <p>How locking the chip presses the two pogo pads onto it.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p><span class="ui">Classic</span> presses both pads to their fixed position.
+  <span class="ui">Smart</span> lowers each pad until it touches the chip, then presses a little further.</p></dd>
+  <dt>When to use it</dt><dd><p>Try Smart when chips vary in thickness or do not sit quite level.</p></dd>
+  <dt>How to read it</dt><dd><p>Smart needs both pads homed first; without that, or if a pad never finds the chip, the lock fails and
+  MicroDrop says why. Unlocking always releases the pads, whichever mode locked them.</p></dd>
+  <dt>Typical value</dt><dd><p>Classic.</p></dd>
+  </dl><figure class="demo" data-demo="engage" data-title="Classic or Smart chip engage">
+    <svg viewBox="0 0 420 210" role="img" aria-label="Side view: two pogo pads above a chip that can be thick or tilted" data-view></svg>
+    <div class="controls">
+      <label>Chip engage mode <select data-mode><option value="classic">Classic</option><option value="smart">Smart</option></select></label>
+      <label>Chip height <input type="range" min="0" max="20" value="10" step="1" id="engage-height" data-height> <output for="engage-height"></output></label>
+      <label>Tilt <input type="range" min="-8" max="8" value="0" step="1" id="engage-tilt" data-tilt> <output for="engage-tilt"></output></label>
+      <button type="button" data-lock>Lock chip</button>
+    </div>
+    <p class="status" aria-live="polite" data-say></p>
+    <figcaption><strong>Try it.</strong> Tilt the chip and lock it in Classic, then in Smart: Classic presses one side
+    harder than the other, Smart presses both the same. Distances and units are invented to show the idea.</figcaption>
+  </figure>
+</article>
 
 <article class="term" id="pd-threshold">
   <h3>Droplet detection threshold (pF) <span class="where">Portable DropBot Settings</span></h3>
@@ -1408,9 +1606,10 @@ position, which needs its own buttons.</p>
 
 <article class="term" id="adv-disables">
   <h3>Allow hardware disables <span class="where">Advanced Mode ▸ Device Viewer</span></h3>
-  <p>Show channels the hardware has switched off as greyed out and not clickable.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>The hardware disables channels for safety, for example after a short. Ticked, the device viewer
-  shows this. Unticked, every channel looks active whatever the hardware reports.</p></dd>
+  <p>Show channels the hardware has switched off in red, and stop you clicking them.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>The hardware disables channels for safety, for example after a short. Ticked, the device viewer shows
+  those channels in red and does not let you switch them on. Unticked, they look and act like any other, whatever the
+  hardware reports. Channels you disable yourself are grey, and this setting does not change them.</p></dd>
   <dt>When to use it</dt><dd><p>Leave it on. Turning it off hides safety feedback.</p></dd>
   <dt>Typical value</dt><dd><p>On.</p></dd>
 </dl></article>
@@ -1419,8 +1618,8 @@ position, which needs its own buttons.</p>
 <!-- ============================================================ -->
 <section class="part" id="elsewhere">
 <h2>Remembered for you, changed elsewhere</h2>
-<p class="intro">MicroDrop also saves choices you make outside this window. They are in <code>preferences.ini</code>
-too, but you change them where they live.</p>
+<p class="intro">MicroDrop also saves choices you make outside this window. Unless a row
+says otherwise they are in <code>preferences.ini</code> too, but you change them where they live.</p>
 <div class="table-wrap">
 <table class="small">
   <thead><tr><th>What</th><th>Where you change it</th><th>Default</th></tr></thead>
@@ -1439,6 +1638,11 @@ too, but you change them where they live.</p>
     <tr><td>Dielectric material, dielectric readout</td><td>The DropBot status pane and its right-click menu</td><td>None; shown</td></tr>
     <tr><td>Image viewer display window, scale calibration, fit equations, perspective outline</td><td>The image viewer and its windows</td><td>Auto contrast on</td></tr>
     <tr><td>"Do not show again" answers</td><td>The notices themselves; undo them with the settings in this window</td><td>Every notice shown</td></tr>
+    <tr><td>Notification settings: whether the panel opens at start, how long pop-ups stay, the sound, and which kinds you
+    see. Kept in <code>notifications\settings.json</code></td><td>The gear in the notifications panel
+    (<em>Notifications, News &amp; Updates</em> tutorial)</td><td>Panel open at start; pop-ups 6 s; sound on, volume 80</td></tr>
+    <tr><td>Pre-flight warnings to ignore <em>Always</em></td><td>The pre-flight check's list (<em>Protocol Tree</em>
+    tutorial)</td><td>None ignored</td></tr>
     <tr><td>Display Scale (Portable DropBot)</td><td>Tools ▸ Display Scale...</td><td>100 %</td></tr>
     <tr><td>Which plugin groups are on</td><td>Tools ▸ Manage Plugins… (<em>Plugin Management</em> tutorial)</td><td>Each plugin's default</td></tr>
     <tr><td>Gamepad buttons</td><td>The gamepad plugin, which keeps them in its own section since it moved out of the Device Viewer</td><td>The plugin's</td></tr>
@@ -1459,7 +1663,7 @@ Files</em> tutorial says where they are.</p>
     <li><strong>Revert is a reset, not an undo.</strong> It resets everything the tab stores, including hidden values
     such as zone types or AutoSave, saves at once and does not ask. Cancel does not bring the old values back.</li>
     <li><strong>Some changes wait.</strong> Always Use Default Layout, Default Device Layout, the default voltage and
-    frequency and the default dielectric are read at the next start; run settings at the next run.</li>
+    frequency, the default dielectric and most image Analysis Defaults are read at the next start; run settings at the next run.</li>
     <li><strong>DropBot settings need the DropBot.</strong> Capacitance Update Interval and Drop Detect Capacitance are
     sent to the instrument; change them while it is connected.</li>
     <li><strong>Screen limits are not hardware limits.</strong> Protocol Setters Config bounds what you can type; the
@@ -1485,6 +1689,8 @@ Files</em> tutorial says where they are.</p>
   <dt>preferences.ini</dt><dd>The text file in MicroDrop's settings folder that holds your settings.</dd>
   <dt>Advanced Mode</dt><dd>A switch in the Edit menu for settings and controls meant for experienced users.</dd>
   <dt>Realtime mode</dt><dd>The state in which electrode changes go to the hardware straight away.</dd>
+  <dt>Pre-flight check</dt><dd>The look MicroDrop takes at the protocol and the instrument before a run.</dd>
+  <dt>Pogo pad</dt><dd>A block of spring contacts the Portable DropBot presses onto the chip.</dd>
   <dt>Ack</dt><dd>Short for acknowledgement: the hardware's reply that it has done what a step asked.</dd>
   <dt>Codec</dt><dd>The method used to compress video into a file.</dd>
   <dt>Slug</dt><dd>A droplet wider than one electrode, moved as one along a route.</dd>
@@ -2472,20 +2678,22 @@ Tutorial.demo("tabmap", function (figure, T) {
   var TABS = [
     { name: "Microdrop General", boxes: ["Appearance", "Application Startup", "Canvas Background", "Dialog Settings", "Logger Settings"],
       tut: "Help, Logs & Saved Files (log level, layout)", here: "#part-general" },
+    { name: "Portable DropBot Settings", only: "portable", boxes: ["Fan, chip and threshold (no title)", "Magnet", "Presets"],
+      tut: "Portable DropBot Status & Controls", here: "#part-portable" },
     { name: "Device Viewer", boxes: ["Main View", "Sidebar View", "Paths", "Volume Readout"],
       tut: "Device Viewer; Zones", here: "#part-device" },
     { name: "Video Settings", boxes: ["Video Format", "Video Recording (Qt Recording or FFmpeg Recording)"],
       tut: "Camera & Alignment", here: "#part-video" },
-    { name: "Protocol Settings", boxes: ["Protocol Settling Times", "Realtime Mode Persistence", "Dialog Settings", "Column Ack Wait Times"],
+    { name: "Protocol Settings", boxes: ["Protocol Settling Times", "Realtime Mode Persistence", "Message Column", "Dialog Settings", "Column Ack Wait Times"],
       dropbotBoxes: ["Protocol Setters Config"], tut: "Protocol Tree", here: "#part-protocol" },
-    { name: "Image Viewer", boxes: ["Experiments", "AI ROI Detection"], tut: "Image Analysis", here: "#part-image" },
-    { name: "SSH / Remote Backend", boxes: ["Remote Backend"], tut: "None yet", here: "#part-ssh" },
     { name: "Dropbot Settings", only: "dropbot", boxes: ["Capacitance and drop detection (no title)", "Hardware Config"],
       tut: "Dropbot Status & Controls", here: "#part-dropbot" },
     { name: "DropBot Status & Controls", only: "dropbot", boxes: ["Dielectric (no title)"],
       tut: "Dropbot Status & Controls", here: "#st-dielectric" },
-    { name: "Portable DropBot Settings", only: "portable", boxes: ["Fan, chip and threshold (no title)", "Magnet", "Presets"],
-      tut: "None yet", here: "#part-portable" },
+    { name: "Image Viewer", boxes: ["Experiments", "AI ROI Detection", "Analysis Defaults", "Detection Quality",
+      "Performance (Advanced)"], tut: "Image Analysis", here: "#part-image" },
+    { name: "SSH / Remote Backend", boxes: ["Remote Backend", "Remote Portal", "Input Lock"],
+      tut: "SSH & Remote Backend; Control a Portable DropBot from your computer", here: "#part-ssh" },
     { name: "Advanced Mode", only: "advanced", boxes: ["Device Viewer"], tut: "This page", here: "#part-advanced" }
   ];
   var profile = figure.querySelector("[data-profile]");
@@ -2504,7 +2712,7 @@ Tutorial.demo("tabmap", function (figure, T) {
   function show(tab) {
     var boxes = tab.boxes.slice();
     var dl = document.createElement("dl");
-    var rows = [["Boxes", null], ["Tutorial", tab.tut + (tab.tut === "None yet" || tab.tut === "This page" ? "" : " (Help ▸ Tutorials)")], ["On this page", null]];
+    var rows = [["Boxes", null], ["Tutorial", tab.tut + (tab.tut === "This page" ? "" : " (Help ▸ Tutorials)")], ["On this page", null]];
 
     if (tab.dropbotBoxes && profile.value === "dropbot") { boxes = boxes.concat(tab.dropbotBoxes); }
     T.clear(body);
@@ -2646,6 +2854,104 @@ Tutorial.demo("buttons", function (figure, T) {
   });
 
   draw();
+});
+
+Tutorial.demo("engage", function (figure, T) {
+  var svg = figure.querySelector("[data-view]");
+  var mode = figure.querySelector("[data-mode]");
+  var height = figure.querySelector("[data-height]");
+  var tilt = figure.querySelector("[data-tilt]");
+  var button = figure.querySelector("[data-lock]");
+  var say = figure.querySelector("[data-say]");
+  var UP = 50, BASE = 160, FIXED = 130, PRESS = 8;
+  var SIDES = [{ name: "left", x: 110 }, { name: "right", x: 310 }];
+  var tips = [UP, UP];
+  var locked = false;
+  var timer = 0;
+
+  function top(side) {
+    return BASE - 20 - Number(height.value) + (side ? 1 : -1) * Number(tilt.value);
+  }
+
+  function goal(side) { return mode.value === "smart" ? top(side) + PRESS : FIXED + PRESS; }
+
+  function draw() {
+    var left = top(0) - (top(1) - top(0)) * 0.25;
+    var right = top(1) + (top(1) - top(0)) * 0.25;
+
+    T.clear(svg);
+    svg.appendChild(T.el("rect", { x: 30, y: BASE, width: 360, height: 12, fill: "var(--surface-2)", stroke: "var(--line)" }));
+    svg.appendChild(T.el("polygon", { points: "60," + left + " 360," + right + " 360," + BASE + " 60," + BASE,
+      fill: "var(--accent-soft)", stroke: "var(--accent)" }));
+    T.text(svg, 210, BASE - 7, "chip", { "text-anchor": "middle", fill: "var(--ink)", "font-size": 13 });
+    SIDES.forEach(function (s, i) {
+      var press = Math.max(0, tips[i] - top(i));
+      var shown = Math.min(tips[i], top(i));
+
+      svg.appendChild(T.el("rect", { x: s.x - 26, y: shown - 34 + Math.min(press, 14) * 0.6, width: 52, height: 20, rx: 3,
+        fill: "var(--surface-2)", stroke: "var(--ink)" }));
+      svg.appendChild(T.el("line", { x1: s.x, x2: s.x, y1: shown - 14 + Math.min(press, 14) * 0.6, y2: shown,
+        stroke: "var(--orange)", "stroke-width": 5 }));
+      T.text(svg, s.x, 194, s.name + " pad: " + (locked ? (press ? "press " + press.toFixed(0) : "not touching") : "up"),
+        { "text-anchor": "middle", fill: "var(--ink)", "font-size": 13 });
+    });
+  }
+
+  function report() {
+    var press = SIDES.map(function (s, i) { return Math.max(0, tips[i] - top(i)); });
+    var missed = SIDES.filter(function (s, i) { return press[i] === 0; });
+
+    if (missed.length) {
+      say.textContent = "Classic went to its fixed position, but the " + missed.map(function (s) { return s.name; }).join(" and ") +
+        " pad does not touch the chip.";
+    } else if (mode.value === "smart") {
+      say.textContent = "Smart: each pad stopped when it touched, then pressed " + PRESS + " further. Both sides press the same.";
+    } else if (press[0] === press[1]) {
+      say.textContent = "Classic: both pads press " + press[0] + ". The chip is level, so both sides are the same.";
+    } else {
+      say.textContent = "Classic: left presses " + press[0] + ", right presses " + press[1] + ". The tilt makes one side press harder.";
+    }
+  }
+
+  function release() {
+    window.clearInterval(timer);
+    locked = false;
+    tips = [UP, UP];
+    button.textContent = "Lock chip";
+    say.textContent = "Pads up. Press Lock chip.";
+    draw();
+  }
+
+  function step() {
+    var done = true;
+
+    tips = tips.map(function (y, i) {
+      var next = Math.min(goal(i), y + 3);
+      if (next < goal(i)) { done = false; }
+      return next;
+    });
+    draw();
+    if (done) { window.clearInterval(timer); report(); }
+  }
+
+  function lock() {
+    locked = true;
+    button.textContent = "Unlock chip";
+    if (T.reduceMotion) {
+      tips = [goal(0), goal(1)];
+      draw();
+      report();
+      return;
+    }
+    say.textContent = "The pads are coming down.";
+    timer = window.setInterval(step, 30);
+  }
+
+  button.addEventListener("click", function () { if (locked) { release(); } else { lock(); } });
+  mode.addEventListener("change", release);
+  T.bind(height, release, function (v) { return v; });
+  T.bind(tilt, release, function (v) { return v; });
+  release();
 });
 
 Tutorial.demo("canvas", function (figure, T) {

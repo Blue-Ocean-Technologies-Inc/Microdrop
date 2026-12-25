@@ -47,6 +47,12 @@ p.pad-say { min-height: 3em; margin: 6px 0 0; font-size: .92rem; max-width: 60ch
   background: var(--surface); color: var(--ink); font: inherit; }
 .vpad.num { grid-template-columns: repeat(4, 44px); }
 .vpad.num .vpad-title { grid-column: 1 / span 4; }
+.mock-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface-2); }
+.mock-row.helping { border-color: var(--accent); }
+.mock-row button { min-height: 44px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface);
+  color: var(--ink); font: inherit; cursor: pointer; }
+.mock-row button.asked { outline: 3px solid var(--accent); }
 </style>
 <style media="print">
 .finder-controls, .finder-status { display: none; }
@@ -57,7 +63,8 @@ table.finder tr.off { display: table-row; }
   <h1>Keyboard shortcuts, gamepad and Touch Assist</h1>
   <p>Every key MicroDrop answers to, in one place, and the on-screen tools for a bench with only a touch panel: the
   <strong>Virtual Numpad</strong>, <strong>Virtual Keyboard</strong>, <strong>Virtual D-pad</strong> and
-  <strong>Virtual Mouse</strong> under <span class="ui">Tools ▸ Touch Assist</span>. It also says how to add a game
+  <strong>Virtual Mouse</strong> under <span class="ui">Tools ▸ Touch Assist</span>, <strong>Help Mode</strong>, which tells you
+  what a control does, and <strong>Touch mode</strong>, which makes everything finger-sized. It also says how to add a game
   controller.</p>
   <p>Start with the walkthrough. The shortcut finder below it lists every key and can be filtered by pane or by pressing the
   key itself. The two clips are real recordings and loop while they are on screen.</p>
@@ -86,7 +93,8 @@ table.finder tr.off { display: table-row; }
 <div class="callout">
   <p><strong>While a protocol runs</strong> the Device Viewer shows <em>Mode: Display</em> and only the keys that change the
   view still work: zoom, fit, rotate, pan, <kbd>Esc</kbd>, <kbd>F1</kbd> and <kbd>T</kbd> (realtime). Keys that would change
-  electrodes or routes are ignored.</p>
+  electrodes or routes are ignored. <strong>Do not press <kbd>T</kbd> during a run:</strong> it switches the high voltage
+  off, so nothing holds or moves the droplets while the steps go on.</p>
 </div>
 </section>
 
@@ -450,8 +458,8 @@ editing modes (<em>Mode: Edit</em>, <em>Draw</em>, <em>Merge</em>) and not while
   <span class="ui">Find Liquid</span>). <kbd>T</kbd> turns realtime mode on or off.</p></div>
   <div data-when><p><kbd>F</kbd> after loading droplets, to see where they are. <kbd>T</kbd> to stop the DropBot from
   following your clicks while you set up.</p></div>
-  <div data-read><p><kbd>T</kbd> needs a connected DropBot; without one the key does nothing. It is the one action key that
-  also works during a run. <kbd>F</kbd> is ignored during a run.</p></div>
+  <div data-read><p><kbd>T</kbd> needs a connected DropBot; without one the key does nothing. It also
+  works during a run: do not press it then, because it switches the high voltage off and the droplets stop following. <kbd>F</kbd> is ignored during a run.</p></div>
 </section>
 
 <section data-term id="dv-undo" data-where="Device Viewer · Actions">
@@ -488,7 +496,8 @@ nothing when its button is greyed out or hidden.</p>
   <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>Ctrl</kbd>+<kbd>→</kbd> are Previous Phase / Next Phase, shown when a run is paused in
   phase-by-phase mode. <kbd>Ctrl</kbd>+<kbd>.</kbd> is Stop Protocol.</p></div>
   <div data-when><p>To check each step's electrodes in the Device Viewer while you write a protocol, or to step a paused run.</p></div>
-  <div data-read><p>Next Step on the last step adds a new step, as the button does.</p></div>
+  <div data-read><p>Next Step on the last step adds a copy of that step, as the button does (not while a run is
+  paused).</p></div>
 </section>
 
 <section data-term id="ctrl-r" data-where="Protocol pane · navigation bar and step list">
@@ -575,7 +584,8 @@ nothing when its button is greyed out or hidden.</p>
   <div data-what><p><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> opens <span class="ui">Tools ▸ Remote Controls ▸ Sync
   Remote Experiments...</span>. A layout preset can have a key of your choice: give it one when you save it
   (<span class="ui">View ▸ Layout Presets ▸ Save Current Layout...</span>) or later in
-  <span class="ui">Manage Layout Presets...</span>.</p></div>
+  <span class="ui">Manage Layout Presets...</span>. The <em>Help, Logs &amp; Saved Files Tutorial</em> goes through making a preset
+  under <em>Window layout and layout presets</em>.</p></div>
   <div data-read><p>When you pick a preset key that is already taken (by a menu, or by a Device Viewer key) the dialog warns
   you. A menu key wins over a Device Viewer key, so avoid single letters and the arrows.</p></div>
 </section>
@@ -609,15 +619,33 @@ MicroDrop itself.</p>
 
 <!-- ============================================================ -->
 <section data-part id="part-touch">
-<h2>Touch Assist</h2>
-<p class="intro">Floating helpers for a bench with a touch panel and no mouse or keyboard. Each is a tick box in
-<span class="ui">Tools ▸ Touch Assist</span>; tick it to show the tool, untick it (or tap the tool's ✕) to hide it.</p>
+<h2>Touch Assist and Touch mode</h2>
+<p class="intro">Help for a bench with a touch panel and no mouse or keyboard: four floating tools, a way to ask what a control does,
+and a setting that enlarges everything. The tools and Help Mode are tick boxes in <span class="ui">Tools ▸ Touch Assist</span>; tick a
+tool to show it, untick it (or tap the tool's ✕) to hide it.</p>
 <figure class="still">
-<img data-media src="shortcuts_media/touch-assist-menu.webp" width="384" height="240" alt="The Tools menu open on Touch Assist, showing its four entries: Virtual Numpad, Virtual Keyboard, Virtual D-pad and Virtual Mouse">
-<figcaption>The Touch Assist menu in a real session.</figcaption>
+<svg viewBox="0 0 360 170" style="max-width:420px" role="img" aria-label="Drawing of the Tools menu open on Touch Assist, showing its five entries: Virtual Numpad, Virtual Keyboard, Virtual D-pad, Virtual Mouse and, below a line, Help Mode">
+  <rect x="0.5" y="0.5" width="359" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+  <rect x="1" y="1" width="358" height="24" rx="5" fill="var(--surface-2)"/>
+  <rect x="78" y="4" width="42" height="18" rx="3" fill="var(--accent-soft)"/>
+  <rect x="78" y="26" width="112" height="66" rx="3" fill="var(--surface)" stroke="var(--line)"/>
+  <rect x="80" y="40" width="108" height="20" fill="var(--accent-soft)"/>
+  <rect x="192" y="38" width="158" height="118" rx="3" fill="var(--surface)" stroke="var(--line)"/>
+  <line x1="198" y1="126" x2="344" y2="126" stroke="var(--line)"/>
+  <g font-size="12" fill="var(--ink)">
+    <text x="12" y="18">File</text><text x="46" y="18">Edit</text><text x="84" y="18">Tools</text><text x="130" y="18">View</text><text x="170" y="18">Help</text>
+    <text x="88" y="54">Touch Assist ▸</text><text x="88" y="80" fill="var(--muted)">…</text>
+    <text x="206" y="56">Virtual Numpad</text>
+    <text x="206" y="76">Virtual Keyboard</text>
+    <text x="206" y="96">Virtual D-pad</text>
+    <text x="206" y="116">Virtual Mouse</text>
+    <text x="206" y="145">Help Mode</text>
+  </g>
+</svg>
+<figcaption>The Touch Assist menu (a drawing). Your Tools menu has more entries than shown.</figcaption>
 </figure>
 
-<section data-term id="touch-basics" data-where="all four tools">
+<section data-term id="touch-basics" data-where="the four floating tools">
   <h3>How the tools behave</h3>
   <p>They float above MicroDrop and never take the keyboard away from what you tapped.</p>
   <div data-what><p>A pad sends its keys to the box or pane you tapped last, exactly as a real key would. Tapping a pad key
@@ -685,6 +713,55 @@ MicroDrop itself.</p>
   <div data-read><p>The ✕ in its corner hides it. A tap that moves more than a few pixels counts as a drag, not a click.</p></div>
   <div data-typical><p>One scroll notch per 12 px dragged on the strip.</p></div>
 </section>
+
+<section data-term id="help-mode" data-where="Help ▸ Help Mode; Tools ▸ Touch Assist ▸ Help Mode">
+  <h3>Help Mode</h3>
+  <p>Touch any control to read what it does, without using it.</p>
+  <div data-what><p>While Help Mode is on, a touch or click does not press anything. It outlines the control and shows its
+  description in a bubble. Slide your finger over the window to explore. A banner says <em>Help mode — touch anything to see what
+  it does</em>.</p></div>
+  <div data-when><p>On a touch panel, where you cannot hover to see a tooltip, or when you are new to a pane and do not want to set
+  anything off.</p></div>
+  <div data-read><p>Switch it on from either menu, or with the <span class="ui">?</span> in the status bar, which is there only while
+  <a href="#touch-mode">Touch mode</a> is on. Leave with <kbd>Esc</kbd>, the banner's <span class="ui">Done</span>, or the same switch.
+  Other keys and scrolling do nothing until you leave. <em>No description yet.</em> means nobody has written one for that
+  control.</p></div>
+  <div data-typical><p>Off.</p></div>
+  <figure data-demo="helpmode" data-title="Help Mode: touch without pressing">
+    <div class="controls"><label><input type="checkbox" data-help> Help Mode</label></div>
+    <div class="mock-row" role="group" aria-label="Three controls of a made-up pane">
+      <button type="button" data-c="rt" aria-pressed="false">Realtime Off</button>
+      <button type="button" data-c="up">Voltage + 1</button>
+      <button type="button" data-c="clear">Clear</button>
+    </div>
+    <p class="status" data-state></p>
+    <p class="pad-say" aria-live="polite" data-say></p>
+    <figcaption><strong>Try it.</strong> Press the buttons, then tick Help Mode and press them again: now they only explain themselves and
+    the values stay put. The pane and its texts are invented for the demo.</figcaption>
+  </figure>
+</section>
+
+<section data-term id="touch-mode" data-where="Edit ▸ Preferences... ▸ Microdrop General ▸ Appearance ▸ Touch mode">
+  <h3>Touch mode</h3>
+  <p>Makes all of MicroDrop easier to use with a finger.</p>
+  <div data-what><ul class="uses">
+    <li>Buttons, boxes and scroll areas grow to finger size, and lists scroll with a flick.</li>
+    <li>Tapping a number opens a number pad beside it that shows the allowed range. Type the value and tap <span class="ui">OK</span>. <kbd>Esc</kbd> or a tap
+    outside leaves the old value.</li>
+    <li>Tapping a text field opens the <a href="#vkeyboard">Virtual Keyboard</a>.</li>
+    <li>Press and hold a control to read what it does; the bubble stays for about 6 seconds. Where there is a right-click menu, press and
+    hold opens that instead.</li>
+    <li>The protocol tree gets two buttons. <i data-glyph="ICON_CHECKLIST" data-inline></i> Select: while it is on, each tap adds a step to
+    the selection or takes it out. <i data-glyph="ICON_MORE_VERT" data-inline></i> More: the right-click menu for the selected
+    steps.</li>
+    <li>The status bar gets the <span class="ui">?</span> for <a href="#help-mode">Help Mode</a>.</li>
+  </ul></div>
+  <div data-when><p>On a touch panel. With a mouse and keyboard it only takes up room.</p></div>
+  <div data-read><p>It works as soon as you press Apply. It is not the same as the Virtual Numpad: the number pad of Touch mode opens by
+  itself for the number you tapped and closes when you are done, while the Virtual Numpad stays on screen and types into whatever you
+  tapped last.</p></div>
+  <div data-typical><p>On if MicroDrop runs on a Raspberry Pi, such as the Portable DropBot's own screen; off anywhere else.</p></div>
+</section>
 </section>
 
 <!-- ============================================================ -->
@@ -702,9 +779,11 @@ MicroDrop itself.</p>
     <li><strong><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> is not "save as".</strong> In the main window it opens Sync
     Remote Experiments; in a note window it is Strikethrough.</li>
     <li><strong>During a run</strong> the Device Viewer only accepts view keys and <kbd>T</kbd>, and the protocol quick-action
-    keys are off.</li>
+    keys are off. Do not press <kbd>T</kbd>: it switches the high voltage off and can ruin the run.</li>
     <li><strong>The Touch Assist pads type into what you tapped last.</strong> Tap the box or the Device Viewer first; with
     nothing tapped, a pad key does nothing.</li>
+    <li><strong>Buttons do nothing?</strong> Look for the Help Mode banner. While it is on, a press only explains the control. Press
+    <kbd>Esc</kbd> to leave.</li>
     <li><strong>The gamepad needs its plugin.</strong> MicroDrop alone has no gamepad support.</li>
   </ul>
 </div>
@@ -720,6 +799,8 @@ MicroDrop itself.</p>
   <dt>Display mode</dt><dd>The Device Viewer's mode while a protocol runs: it shows the step and ignores editing keys.</dd>
   <dt>Free mode</dt><dd>No step selected: the Device Viewer shows what you switch on by hand.</dd>
   <dt>Latch</dt><dd>A modifier key on a Touch Assist pad that stays down after you tap it.</dd>
+  <dt>Help Mode</dt><dd>A switch that makes a touch explain a control instead of using it.</dd>
+  <dt>Touch mode</dt><dd>A preference that makes controls finger-sized and opens a number pad for numbers.</dd>
   <dt>Modifier</dt><dd><kbd>Shift</kbd>, <kbd>Ctrl</kbd> or <kbd>Alt</kbd>: held with another key to change what it does.</dd>
   <dt>Quick action</dt><dd>One of the buttons under the step list: Add step, Save, Open and the rest.</dd>
 </dl>
@@ -985,6 +1066,54 @@ Tutorial.demo("dpad", function (figure, T) {
   });
 
   reset();
+});
+
+Tutorial.demo("helpmode", function (figure) {
+  var HELP = {
+    rt: "Realtime: when on, electrodes you click get voltage at once.",
+    up: "Raise the voltage by 1 V.",
+    clear: "Switch every electrode off."
+  };
+  var help = figure.querySelector("[data-help]"), row = figure.querySelector(".mock-row");
+  var say = figure.querySelector("[data-say]"), state = figure.querySelector("[data-state]");
+  var buttons = Array.prototype.slice.call(figure.querySelectorAll("[data-c]"));
+  var realtime = false, volts = 100, on = 3;
+
+  function draw() {
+    row.classList.toggle("helping", help.checked);
+    buttons[0].textContent = realtime ? "Realtime On" : "Realtime Off";
+    buttons[0].setAttribute("aria-pressed", realtime ? "true" : "false");
+    state.textContent = "Realtime " + (realtime ? "on" : "off") + " · " + volts + " V · " + on + " electrodes on";
+  }
+
+  function setHelp() {
+    buttons.forEach(function (b) { b.classList.remove("asked"); });
+    say.textContent = help.checked ? "Help mode — touch anything to see what it does" : "Help Mode is off: a press does its job.";
+    draw();
+  }
+
+  buttons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      var key = button.getAttribute("data-c");
+
+      if (help.checked) {
+        buttons.forEach(function (b) { b.classList.toggle("asked", b === button); });
+        say.textContent = HELP[key] + " (Nothing was changed.)";
+        return;
+      }
+
+      if (key === "rt") { realtime = !realtime; }
+      if (key === "up") { volts += 1; }
+      if (key === "clear") { on = 0; }
+      say.textContent = "Done: the values below the buttons changed.";
+      draw();
+    });
+  });
+  figure.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && help.checked) { help.checked = false; setHelp(); }
+  });
+  help.addEventListener("change", setHelp);
+  setHelp();
 });
 
 Tutorial.demo("numpad", function (figure) {

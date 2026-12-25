@@ -535,6 +535,7 @@ figure.demo .rp-page svg text { font: 9px sans-serif; fill: #222; }
   padding: 10px 12px; font-size: .9rem; }
 .rp-explain .rp-count { margin: 0; color: var(--muted); font-size: .8rem; }
 .rp-explain h4 { margin: 2px 0 4px; }
+table.small code { overflow-wrap: anywhere; } @media (max-width: 640px) { table.small { display: block; overflow-x: auto; } }
 </style>
 </head>
 <body>
@@ -622,15 +623,15 @@ safe to reset, and what is gone when MicroDrop closes.</p>
 <div class="three">
   <div class="place data">
     <h4>Your MicroDrop documents</h4>
-    <p>Experiments (logs, run reports, data, pictures, videos), device files and protocols. <strong>Your data: back it
+    <p>Experiments (logs, run reports, data, pictures, videos), device files, protocols and self-test results. <strong>Your data: back it
     up.</strong></p>
     <p>In your home folder: <code>Documents\Sci-Bots\Microdrop</code> (with <code>/</code> instead of
     <code>\</code> on macOS, Linux and the Pi).</p>
   </div>
   <div class="place settings">
     <h4>The settings folder</h4>
-    <p>Preferences, window layout, layout presets, camera alignment. <strong>Safe to reset</strong>, with MicroDrop
-    closed.</p>
+    <p>Preferences, window layout, layout presets, camera alignment, notification settings, known portables. <strong>Safe
+    to reset</strong>, with MicroDrop closed.</p>
     <p>Windows: <code>%APPDATA%\Sci-Bots\Microdrop</code>. macOS, Linux and the Pi: in your home folder,
     <code>.sci-bots/Microdrop</code> (hidden: the name starts with a dot).</p>
   </div>
@@ -655,30 +656,34 @@ too. Do not keep your own files in it.</p>
 <p class="intro">Five steps: find help, read the log, find the log file, report a problem, and open the folders.</p>
 <ol class="steps">
   <li class="step">
-    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 250" role="img" aria-label="The Help menu open below the menu bar, listing Send Feedback, Report an Issue, Sci-Bots Website, Contact Support, Tutorials, About MicroDrop, Check for Updates, the image viewer entries and Download MicroDrop Launcher">
-      <rect x="0.5" y="0.5" width="299" height="249" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 296" role="img" aria-label="The Help menu open below the menu bar, listing Send Feedback, Report an Issue, Sci-Bots Website, Contact Support, Tutorials, Tutorial Simulations, About MicroDrop, Check for Updates, the image viewer entries, Download MicroDrop Launcher, Open MicroDrop Setup and Launcher, and Help Mode">
+      <rect x="0.5" y="0.5" width="299" height="295" rx="6" fill="var(--surface)" stroke="var(--line)"/>
       <rect x="1" y="1" width="298" height="22" rx="5" fill="var(--surface-2)"/>
       <g font-size="11" fill="var(--ink)">
         <text x="10" y="16">File</text><text x="40" y="16">Edit</text><text x="72" y="16">Tools</text><text x="108" y="16">View</text>
         <rect x="136" y="4" width="34" height="17" rx="3" fill="var(--accent-soft)"/><text x="142" y="16" style="font-weight:700">Help</text>
       </g>
-      <rect x="136" y="24" width="158" height="220" rx="4" fill="var(--surface)" stroke="var(--line)"/>
+      <rect x="136" y="24" width="158" height="266" rx="4" fill="var(--surface)" stroke="var(--line)"/>
       <g font-size="10" fill="var(--ink)">
         <text x="146" y="40">Send Feedback...</text>
         <text x="146" y="55">Report an Issue...</text>
         <text x="146" y="70">Sci-Bots Website</text>
         <text x="146" y="85">Contact Support</text><text x="284" y="85" text-anchor="end">▸</text>
         <text x="146" y="100">Tutorials</text><text x="284" y="100" text-anchor="end">▸</text>
-        <text x="146" y="115" style="font-weight:700">About MicroDrop...</text>
-        <line x1="142" y1="124" x2="288" y2="124" stroke="var(--line)"/>
-        <text x="146" y="139" style="font-weight:700">Check for Updates…</text>
-        <line x1="142" y1="148" x2="288" y2="148" stroke="var(--line)"/>
-        <text x="146" y="163">Image Viewer Keyboard</text>
-        <text x="146" y="175">  Shortcuts…</text>
-        <text x="146" y="190">Install AI ROI Support...</text>
-        <line x1="142" y1="199" x2="288" y2="199" stroke="var(--line)"/>
-        <text x="146" y="214">Download MicroDrop</text>
-        <text x="146" y="226">  Launcher...</text>
+        <text x="146" y="115">Tutorial Simulations...</text>
+        <text x="146" y="130" style="font-weight:700">About MicroDrop...</text>
+        <line x1="142" y1="138" x2="288" y2="138" stroke="var(--line)"/>
+        <text x="146" y="153" style="font-weight:700">Check for Updates…</text>
+        <line x1="142" y1="161" x2="288" y2="161" stroke="var(--line)"/>
+        <text x="146" y="176">Image Viewer Keyboard</text>
+        <text x="146" y="188">  Shortcuts…</text>
+        <text x="146" y="203">Install AI ROI Support...</text>
+        <line x1="142" y1="211" x2="288" y2="211" stroke="var(--line)"/>
+        <text x="146" y="226">Download MicroDrop Launcher...</text>
+        <text x="146" y="241">Open MicroDrop Setup and</text>
+        <text x="146" y="253">  Launcher...</text>
+        <line x1="142" y1="261" x2="288" y2="261" stroke="var(--line)"/>
+        <text x="146" y="277">Help Mode</text>
       </g>
       <text x="10" y="60" style="font-size:10;fill:var(--muted)">Lines split the</text>
       <text x="10" y="73" style="font-size:10;fill:var(--muted)">menu into groups;</text>
@@ -727,7 +732,7 @@ too. Do not keep your own files in it.</p>
     Double-click a line to read it whole.</p></div>
   </li>
   <li class="step">
-    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="An experiment folder named by date and time holding a logs folder, which holds one log file">
+    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="An experiment folder named by date and time holding a logs folder, which holds the log file">
       <rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
       <g font-size="10" fill="var(--ink)" font-family="Consolas, monospace">
         <text x="14" y="26">Experiments</text>
@@ -810,11 +815,14 @@ groups that come from different parts of MicroDrop, so the order of the groups c
     <tr><td class="ui">Contact Support ▸ Technical Support</td><td>Starts a new email to <code>support@sci-bots.com</code> in your email program.</td><td>To send it</td></tr>
     <tr><td class="ui">Contact Support ▸ General Inquiries</td><td>Starts a new email to <code>info@sci-bots.com</code>.</td><td>To send it</td></tr>
     <tr><td class="ui">Tutorials ▸</td><td>One entry per tutorial page, in reading order; plugins add their own.</td><td>No</td></tr>
+    <tr><td class="ui">Tutorial Simulations...</td><td>Opens a pane with every simulation from the tutorials, to use beside your work.</td><td>No</td></tr>
     <tr><td class="ui">About MicroDrop...</td><td>An illustrated overview of how MicroDrop is built: its parts and how they talk.</td><td>No (its fonts look best online)</td></tr>
     <tr><td class="ui">Check for Updates…</td><td>Shows the version you run, every release with its changes, and whether MicroDrop updates itself.</td><td>Only to check for new releases</td></tr>
     <tr><td class="ui">Image Viewer Keyboard Shortcuts…</td><td>Lists the keys the image viewer answers to while it has focus.</td><td>No</td></tr>
     <tr><td class="ui">Install AI ROI Support...</td><td>Installs the optional AI shape finder for image analysis (the <em>osam</em> package).</td><td>Yes</td></tr>
-    <tr><td class="ui">Download MicroDrop Launcher...</td><td>Shows the MicroDrop Launcher's read-me, with download instructions. Always last.</td><td>Yes</td></tr>
+    <tr><td class="ui">Download MicroDrop Launcher...</td><td>Shows the MicroDrop Launcher's read-me, with download instructions.</td><td>Yes</td></tr>
+    <tr><td class="ui">Open MicroDrop Setup and Launcher...</td><td>Starts the MicroDrop Launcher on this computer. If MicroDrop does not know where it is, <em>MicroDrop Launcher Not Found</em> lets you browse to <code>microdrop_setup</code>, once.</td><td>No</td></tr>
+    <tr><td class="ui">Help Mode</td><td>A tick. While it is on, touching a control tells you what it does instead of using it. See the <em>Shortcuts, Gamepad &amp; Touch Assist Tutorial</em>.</td><td>No</td></tr>
   </tbody>
 </table>
 </div>
@@ -833,17 +841,19 @@ groups that come from different parts of MicroDrop, so the order of the groups c
 </dl></article>
 
 <article class="term" id="help-updates">
-  <h3>Updates and What's New <span class="where">Help ▸ Check for Updates… and the What's New? window at start</span></h3>
-  <p>Which release of MicroDrop you run, and what changed in each.</p>
+  <h3>Updates and What's New <span class="where">Help ▸ Check for Updates… and the News section of the notifications panel</span></h3>
+  <p>Which release of MicroDrop you run, what changed in each, and whether MicroDrop updates itself.</p>
   <dl class="facts"><dt>What it is</dt><dd><p><span class="ui">Check for Updates…</span> opens the window <em>MicroDrop Updates</em>: the version
-  you run, every release newest first, and the changes in the one you select. At start, when MicroDrop has been updated
-  since you last ran it, a <em>What's New?</em> window shows only the sections added since then.</p></dd>
-  <dt>When to use it</dt><dd><p>After an update, to see what is different. Before asking for support, to read which release you
-  have.</p></dd>
+  you run, every release newest first, and the changes in the one you select. You choose between
+  <span class="ui">Always use the latest version</span>, which moves to the newest release when MicroDrop starts, and
+  <span class="ui">Stay on a specific version</span>.</p>
+  <p>After an update, a pop-up and the News section of the notifications panel carry the release notes.</p></dd>
+  <dt>When to use it</dt><dd><p>Stay on one version for the length of a study, so every run uses the same software. Look here before
+  asking for support, to read which release you have.</p></dd>
   <dt>How to read it</dt><dd><p>The <span class="ui">Running</span> line is the version you run. <code>v1.45.0</code> is a release;
-  a longer name such as <code>v1.45.0-3-gabc1234</code> means 3 changes made after v1.45.0.</p></dd>
-  <dt>Typical value</dt><dd><p>The very first start shows no <em>What's New?</em>: MicroDrop only notes the list then. It keeps
-  that copy as <code>.previous_changelog</code> in the settings folder.</p></dd>
+  a longer name such as <code>v1.45.0-3-gabc1234</code> means 3 changes made after v1.45.0. The
+  <em>Notifications, News &amp; Updates Tutorial</em> covers updating and the panel in full.</p></dd>
+  <dt>Typical value</dt><dd><p>Always use the latest version.</p></dd>
 </dl></article>
 
 <article class="term" id="help-tutorials">
@@ -852,7 +862,10 @@ groups that come from different parts of MicroDrop, so the order of the groups c
   <dl class="facts"><dt>What it is</dt><dd><p>Each loaded plugin can add its pages; the submenu lists them in a suggested reading order,
   starting with <em>Getting Started with MicroDrop</em>, and follows plugins switched on or off while MicroDrop runs.
   The pages work offline. A tutorial opens in its own window, or in your web browser on
-  computers where MicroDrop cannot show web pages itself.</p></dd>
+  computers where MicroDrop cannot show web pages itself.</p>
+  <p><span class="ui">Help ▸ Tutorial Simulations...</span> opens a pane with only the simulations: one tab per tutorial,
+  and inside it one tab per simulation. Dock it beside the Device Viewer to try something here before you do it on the
+  chip. Nothing in it is sent to the instrument.</p></dd>
   <dt>How to read it</dt><dd><p>The image-analysis terms (ROI, trend fits and so on) are in <em>Image Analysis Tutorial</em>.</p></dd>
 </dl></article>
 
@@ -971,7 +984,8 @@ experiment folder.</p>
   <p>A plain-text copy of the log, kept with the experiment it belongs to.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Its name is <code>microdrop.frontend.&lt;computer number&gt;-&lt;process number&gt;.log</code>. The
   computer number identifies the machine; the process number changes every time MicroDrop starts. A backend started on
-  its own (a remote set-up) writes its own <code>microdrop.backend.…</code> file the same way.</p></dd>
+  its own (a remote set-up) writes its own <code>microdrop.backend.…</code> file the same way. The small <code>faulthandler.&lt;process number&gt;.log</code> beside
+  it is only for crashes: if MicroDrop closed by itself, send that file too.</p></dd>
   <dt>When to use it</dt><dd><p>Attach it to every bug report and support email.</p></dd>
   <dt>How to read it</dt><dd><p>One line per entry: date and time, <code>[LEVEL:source]</code>, the message, then the program file
   and line that wrote it. Search the file for <code>ERROR</code> and <code>WARNING</code>.</p></dd>
@@ -999,17 +1013,22 @@ say when each matters and whether it is safe to delete.</p>
         <li><code>recordings</code> <span class="by">camera videos</span></li>
         <li><code>analysis</code> <span class="by">image viewer regions and results</span></li>
         <li><code>Notes</code> <span class="by">sticky notes</span></li>
+        <li><code>self_tests</code> <span class="by">the DropBot's self-test results, one folder per run</span></li>
+        <li><code>experiment_notes.json</code> <span class="by">favourites, tags and notes from the image viewer</span></li>
       </ul>
     </details>
   </details>
   <details><summary><code>Devices</code> <span class="by">device files (.svg)</span></summary>
     <ul>
-      <li><code>90_pin_array.svg</code>, <code>pin_map.svg</code> <span class="by">copied from MicroDrop at first start</span></li>
+      <li><code>90_pin_array.svg</code>, <code>pin_map.svg</code> <span class="by">copies of two bundled devices, made if missing</span></li>
       <li><code>&lt;your devices&gt;.svg</code> <span class="by">copied here when you load them, or saved here</span></li>
     </ul>
   </details>
   <details><summary><code>Protocols</code> <span class="by">where the protocol Save and Load dialogs start</span></summary>
     <ul><li><code>&lt;device name&gt;</code> <span class="by">one folder per device file; <code>Null</code> when no device is loaded</span></li></ul>
+  </details>
+  <details><summary><code>Self-Tests</code> <span class="by">the self-test history</span></summary>
+    <ul><li><code>&lt;instrument type&gt;\&lt;YYYY_MM_DD-HH_MM_SS&gt;</code> <span class="by">one run: <code>run.json</code>, and its report if you made one</span></li></ul>
   </details>
   <details><summary><code>Remote-Experiments</code> <span class="by">only if you sync experiments from an instrument</span></summary>
     <ul><li><code>&lt;instrument&gt;</code> <span class="by">copied by Tools ▸ Remote Controls ▸ Sync Remote Experiments...</span></li></ul>
@@ -1017,13 +1036,22 @@ say when each matters and whether it is safe to delete.</p>
 </details>
 <details><summary><code>%APPDATA%\Sci-Bots\Microdrop</code> or <code>&lt;home&gt;/.sci-bots/Microdrop</code> <span class="by">the settings folder</span></summary>
   <ul>
-    <li><code>preferences.ini</code> <span class="by">every setting</span></li>
+    <li><code>preferences.ini</code> <span class="by">your settings, except those in the next three files</span></li>
+    <li><code>remote_portal.ini</code> <span class="by">the Remote Portal and Input Lock settings</span></li>
+    <li><code>app_updates.ini</code> <span class="by">stay on one version, or always the latest</span></li>
+    <li><code>notifications</code> <span class="by">notification settings, what you have read, your own sounds, the last self test</span></li>
     <li><code>tasks\qt\application_memento</code> <span class="by">the window layout at the last close</span></li>
     <li><code>tasks\qt\layout_presets</code> <span class="by">your layout presets</span></li>
     <li><code>.device_viewer_cache\camera_endpoints.json</code> <span class="by">camera alignment endpoints</span></li>
-    <li><code>.previous_changelog</code> <span class="by">the changelog as of the last start</span></li>
+    <li><code>camera_alignment\alignment_presets.json</code> <span class="by">camera alignment presets</span></li>
+    <li><code>image_viewer_tag_catalogue.json</code> <span class="by">the image viewer's list of tags</span></li>
+    <li><code>remote_connections</code> <span class="by">portables you saved, with the keys to reach them</span></li>
+    <li><code>.previous_changelog</code> <span class="by">an older note of which release you last saw</span></li>
     <li><code>.beta_disclaimer_accepted</code> <span class="by">the beta notice has been shown</span></li>
-    <li><code>plugin_index.json</code> <span class="by">the list of plugins last fetched by Manage Plugins</span></li>
+    <li><code>plugin_index.json</code>, <code>plugin_index_&lt;channel&gt;….json</code> <span class="by">the lists of plugins last fetched by Manage Plugins</span></li>
+    <li><code>plugin_channels.ini</code> <span class="by">plugin channels you added</span></li>
+    <li><code>plugin_access.json</code>, <code>plugin_access_installations.json</code> <span class="by">which restricted plugins this computer may use</span></li>
+    <li><code>newsletters_cache.json</code> <span class="by">the news last fetched</span></li>
     <li><code>.libcamera_tuning</code> <span class="by">Raspberry Pi only: a camera tuning copy with autofocus off</span></li>
   </ul>
 </details>
@@ -1031,10 +1059,10 @@ say when each matters and whether it is safe to delete.</p>
 
 <article class="term" id="store-user-data">
   <h3>Your MicroDrop documents folder <span class="where">&lt;home&gt;\Documents\Sci-Bots\Microdrop</span></h3>
-  <p>The folder for everything you make: experiments, device files and protocols.</p>
+  <p>The folder for everything you make: experiments, device files, protocols and self-test results.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>MicroDrop creates it, with <code>Experiments</code>, <code>Devices</code> and <code>Protocols</code>
   inside, the first time it starts. <code>Remote-Experiments</code> appears if you sync experiments from an instrument
-  over the network.</p></dd>
+  over the network, and <code>Self-Tests</code> after the first self test.</p></dd>
   <dt>When to use it</dt><dd><p>Back this folder up. Copy it when you move to a new computer.</p></dd>
   <dt>How to read it</dt><dd><p>MicroDrop builds the path from your home folder, so it is always
   <code>&lt;home&gt;\Documents</code>, even if your Documents library has been moved elsewhere, for example into
@@ -1065,6 +1093,8 @@ say when each matters and whether it is safe to delete.</p>
       <tr><td><code>recordings</code></td><td>Camera videos</td><td>On each recording</td></tr>
       <tr><td><code>analysis</code></td><td>Image viewer regions (<code>roi_config.json</code>), results (<code>roi_stats.json</code>) and fits (<code>fit_equations.json</code>)</td><td>When you analyse pictures</td></tr>
       <tr><td><code>Notes</code></td><td>Sticky notes, <code>1.html</code>, <code>2.html</code>…</td><td>When you save a note from <span class="tbtn tbtn-inline" role="img" aria-label="New Note"><svg class="ic" aria-hidden="true"><use href="#ic-sticky_note"/></svg></span> <span class="ui">New Note</span></td></tr>
+      <tr><td><code>self_tests</code></td><td>One folder per DropBot self test, with a file for each test (<code>01-&lt;test&gt;.json</code>…)</td><td>As each test finishes</td></tr>
+      <tr><td><code>experiment_notes.json</code></td><td>Favourites, tags and notes you gave pictures in the image viewer</td><td>When you change one</td></tr>
     </tbody>
   </table>
   <p>Run-file times (<code>&lt;run start&gt;</code>, <code>&lt;time&gt;</code>) are local time,
@@ -1079,17 +1109,20 @@ say when each matters and whether it is safe to delete.</p>
 <article class="term" id="store-devices">
   <h3>Device files and the default device <span class="where">Documents\Sci-Bots\Microdrop\Devices</span></h3>
   <p>The device (chip) drawings MicroDrop can load, as <code>.svg</code> files.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>At first start MicroDrop copies its two bundled files here, <code>90_pin_array.svg</code> and
-  <code>pin_map.svg</code>, if they are missing. Loading a device file from somewhere else copies it here; if a file of
+  <dl class="facts"><dt>What it is</dt><dd><p>MicroDrop comes with devices of its own, kept in the program folder. Copies of two of them,
+  <code>90_pin_array.svg</code> and <code>pin_map.svg</code>, are put here if they are missing; copies already here are never
+  replaced. Loading a device file from somewhere else copies it here; if a file of
   that name exists, MicroDrop asks whether to <em>Overwrite</em> it or <em>Save As...</em> a new name. Saving a device
   starts here too.</p></dd>
   <dt>When to use it</dt><dd><p>Copy a device file from here to share it, or to send it to support with a problem that involves the
   chip drawing.</p></dd>
   <dt>How to read it</dt><dd><p>The last device you load becomes the default for the next start, shown as
   <span class="ui">Default Device Layout</span> in Edit ▸ Preferences... ▸ Device Viewer ▸ Main View.</p></dd>
-  <dt>Typical value</dt><dd><p><code>Devices\90_pin_array.svg</code>. When the default is empty or its file is missing, MicroDrop
-  goes back to this file and, if it differs from the bundled one, <strong>overwrites it</strong> with the bundled copy.
-  Do not edit <code>90_pin_array.svg</code> in place: save your changes under a new name.</p></dd>
+  <dt>Editing a bundled device</dt><dd><p>Bundled devices cannot be overwritten, because every update
+  restores them. If you save while one is open, a <em>Bundled Device</em> message says so, then a Save As box suggests the name
+  with <em>- Copy</em> added. Your copy is saved here and becomes the default device.</p></dd>
+  <dt>Typical value</dt><dd><p>The bundled 90-pin array, in the program folder. MicroDrop also goes back to it when the default is
+  empty or its file is missing.</p></dd>
 </dl></article>
 
 <article class="term" id="store-protocols">
@@ -1127,13 +1160,22 @@ say when each matters and whether it is safe to delete.</p>
   <table class="small">
     <thead><tr><th>File</th><th>What</th><th>Safe to delete?</th></tr></thead>
     <tbody>
-      <tr><td><code>preferences.ini</code></td><td>Every setting (<a href="#store-prefs">more</a>)</td><td>Yes, with MicroDrop closed: <strong>all</strong> settings go back to their defaults</td></tr>
+      <tr><td><code>preferences.ini</code></td><td>Your settings (<a href="#store-prefs">more</a>)</td><td>Yes, with MicroDrop closed: <strong>all</strong> settings in it go back to their defaults</td></tr>
+      <tr><td><code>remote_portal.ini</code></td><td>The Remote Portal and Input Lock settings</td><td>Yes: back to their defaults</td></tr>
+      <tr><td><code>app_updates.ini</code></td><td>Whether MicroDrop follows the latest release or stays on one</td><td>Careful: MicroDrop follows the latest release again</td></tr>
+      <tr><td><code>notifications\</code></td><td>Notification settings (<code>settings.json</code>), which news you have read (<code>news_state.json</code>), the date of the last full self test (<code>self_test.json</code>) and sounds you added (<code>chimes</code>)</td><td>Yes: default settings, and the self-test reminder comes back</td></tr>
       <tr><td><code>tasks\qt\application_memento</code></td><td>The window layout at the last close</td><td>Yes: the default layout comes back</td></tr>
       <tr><td><code>tasks\qt\layout_presets\</code></td><td>Your layout presets</td><td>Only if you no longer want them</td></tr>
       <tr><td><code>.device_viewer_cache\camera_endpoints.json</code></td><td>Camera alignment endpoints, one per device file</td><td>Yes, but every saved endpoint is lost</td></tr>
-      <tr><td><code>.previous_changelog</code></td><td>The changelog as of the last start, for <em>What's New?</em></td><td>Yes: rewritten at the next start, without a <em>What's New?</em></td></tr>
+      <tr><td><code>camera_alignment\alignment_presets.json</code></td><td>Your camera alignment presets</td><td>Only if you no longer want them</td></tr>
+      <tr><td><code>image_viewer_tag_catalogue.json</code></td><td>The image viewer's list of tags. The tags on your pictures are in each experiment</td><td>Yes, but you lose the list</td></tr>
+      <tr><td><code>remote_connections\</code></td><td>The portables you saved in the Remote Portal, the keys to reach them and the identities MicroDrop trusts</td><td>Only if you want to add every portable again. Never share it: it holds private keys</td></tr>
+      <tr><td><code>.previous_changelog</code></td><td>A note of the release notes last shown, from older versions. MicroDrop without the News plugin still uses it for its <em>What's New?</em> window</td><td>Yes</td></tr>
       <tr><td><code>.beta_disclaimer_accepted</code></td><td>The beta notice has been shown</td><td>Yes: the notice shows again</td></tr>
-      <tr><td><code>plugin_index.json</code></td><td>The plugin list last fetched by Tools ▸ Manage Plugins…</td><td>Yes: fetched again</td></tr>
+      <tr><td><code>plugin_index.json</code>, <code>plugin_index_&lt;channel&gt;….json</code></td><td>The plugin lists last fetched by Tools ▸ Manage Plugins…, one per channel</td><td>Yes: fetched again</td></tr>
+      <tr><td><code>plugin_channels.ini</code></td><td>Plugin channels you added</td><td>Only if you want to add them again</td></tr>
+      <tr><td><code>plugin_access.json</code>, <code>plugin_access_installations.json</code></td><td>Which restricted plugins this computer may use</td><td>Leave them</td></tr>
+      <tr><td><code>newsletters_cache.json</code></td><td>The news last fetched</td><td>Yes: fetched again</td></tr>
       <tr><td><code>.libcamera_tuning\</code></td><td>Raspberry Pi only: a camera tuning copy with autofocus off</td><td>Yes: made again at start</td></tr>
     </tbody>
   </table>
@@ -1148,9 +1190,11 @@ say when each matters and whether it is safe to delete.</p>
 <article class="term" id="store-prefs">
   <h3>preferences.ini <span class="where">Settings folder ▸ preferences.ini</span></h3>
   <p>Your settings, in one text file.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>Everything in Edit ▸ Preferences..., plus choices MicroDrop remembers for you: the console log
+  <dl class="facts"><dt>What it is</dt><dd><p>Almost everything in Edit ▸ Preferences..., plus choices MicroDrop remembers for you: the console log
   filters and buffer, the protocol tree's columns, AutoSave on or off, the default device, camera settings, the
-  capacitance calibration, zone types, and which plugin groups are switched on.</p></dd>
+  capacitance calibration, zone types, and which plugin groups are switched on.</p>
+  <p><strong>Not in it:</strong> the Remote Portal and Input Lock boxes (<code>remote_portal.ini</code>), whether MicroDrop updates
+  itself (<code>app_updates.ini</code>) and the notification settings (<code>notifications\settings.json</code>).</p></dd>
   <dt>When to use it</dt><dd><p>Send it to support when a problem might come from a setting. Delete or rename it to start again from
   the defaults.</p></dd>
   <dt>How to read it</dt><dd><p>Plain text, <code>[section]</code> headings with <code>name = value</code> lines. You do not need to
@@ -1176,6 +1220,16 @@ say when each matters and whether it is safe to delete.</p>
   Microdrop General ▸ Application Startup). Presets made with <span class="ui">View ▸ Layout Presets ▸ Save Current
   Layout...</span> are files in <code>layout_presets</code>, one per preset, with <code>shortcuts.json</code> for their
   keys and <code>default_preset.txt</code> naming the one Reset Layout uses.</p></dd>
+  <dt>Make a preset</dt><dd>
+  <ol>
+    <li>Arrange the panes the way you want them.</li>
+    <li>Choose <span class="ui">View ▸ Layout Presets ▸ Save Current Layout...</span>. Type a <span class="ui">Preset name</span>. A
+    <span class="ui">Shortcut</span> is suggested, <kbd>Alt</kbd>+<kbd>1</kbd> for the first; change it if you like, and click OK.</li>
+    <li>To go back to that arrangement, press the key or pick the name under <span class="ui">View ▸ Layout Presets</span>.</li>
+    <li>To rename or delete presets, change keys or choose the one <span class="ui">View ▸ Reset Layout</span> restores (tick
+    <span class="ui">Default</span>), open <span class="ui">Manage Layout Presets...</span>. Nothing changes until you click OK.</li>
+  </ol>
+  <p>A preset remembers where the panes are, not the size of the window.</p></dd>
   <dt>When to use it</dt><dd><p>A pane you cannot find: <span class="ui">View ▸ Reset Layout</span>, or tick it in the
   <span class="ui">View</span> menu. A window that opens broken: close MicroDrop and delete
   <code>application_memento</code>.</p></dd>
@@ -1368,8 +1422,14 @@ say when each matters and whether it is safe to delete.</p>
     <li><strong>Deleting <code>.device_viewer_cache</code> drops all camera endpoints.</strong></li>
     <li><strong>Settings are written when MicroDrop closes normally.</strong> If it crashes, settings changed in that
     session can be lost.</li>
-    <li><strong>Do not edit <code>Devices\90_pin_array.svg</code> in place</strong>: MicroDrop may replace it with the
-    bundled copy. Save changes under a new name.</li>
+    <li><strong>Bundled devices cannot be overwritten.</strong> Saving changes to one makes your own copy in
+    <code>Devices</code>.</li>
+    <li><strong>Deleting <code>preferences.ini</code> does not reset everything.</strong> The Remote Portal, update and
+    notification settings are in files of their own.</li>
+    <li><strong>Self-test results are in two places</strong>: the history in <code>Self-Tests</code>, and a copy in the experiment
+    that was open. Deleting one does not delete the other.</li>
+    <li><strong>Never send anyone the <code>remote_connections</code> folder.</strong> It holds the keys that open your
+    portables.</li>
     <li><strong>No menu item opens the settings folder, <code>Devices</code> or <code>Protocols</code>.</strong> Use the
     paths on this page; the device and protocol file dialogs start in their folders.</li>
     <li><strong>Paths differ by computer.</strong> On macOS, Linux and the Pi the settings folder is the hidden
@@ -1386,8 +1446,8 @@ say when each matters and whether it is safe to delete.</p>
   <dt>Buffer</dt><dd>How many log lines the Console Logs pane keeps.</dd>
   <dt>Experiment</dt><dd>A folder that collects one session's logs, run reports, data, pictures and videos.</dd>
   <dt>UTC</dt><dd>Coordinated Universal Time: the world reference clock, without your time zone.</dd>
-  <dt>Documents folder</dt><dd><code>&lt;home&gt;/Documents/Sci-Bots/Microdrop</code>: your experiments, devices and
-  protocols.</dd>
+  <dt>Documents folder</dt><dd><code>&lt;home&gt;/Documents/Sci-Bots/Microdrop</code>: your experiments, devices,
+  protocols and self-test history.</dd>
   <dt>Settings folder</dt><dd>Where MicroDrop keeps its own files: <code>%APPDATA%\Sci-Bots\Microdrop</code> on Windows,
   <code>&lt;home&gt;/.sci-bots/Microdrop</code> elsewhere.</dd>
   <dt>Preferences</dt><dd>Your settings, edited in Edit ▸ Preferences... and kept in <code>preferences.ini</code>.</dd>
@@ -2530,9 +2590,13 @@ Tutorial.demo("where", function (figure, T) {
       open: "File ▸ Protocol ▸ Load… starts in this folder.",
       del: "Your work: keep it." },
     { name: "My device files", root: "d", parts: ["Devices", "<device>.svg"],
-      by: "The first start (two bundled files), loading a device from elsewhere, or saving a device.",
+      by: "Loading a device from elsewhere, or saving a device. MicroDrop adds copies of two bundled devices if they are missing.",
       open: "The device viewer's load and save dialogs start here.",
-      del: "Your work: keep it. 90_pin_array.svg and pin_map.svg are copied again if missing." },
+      del: "Your work: keep it. 90_pin_array.svg and pin_map.svg are copied again if missing. The default device itself is in the program folder." },
+    { name: "Self-test results", root: "d", parts: ["Self-Tests", "<instrument type>", "<YYYY_MM_DD-HH_MM_SS>", "run.json"],
+      by: "Each self test. The experiment that was open also gets a self_tests folder.",
+      open: "Tools ▸ DropBot® ▸ Self Tests... lists the earlier runs.",
+      del: "Your instrument's history: keep it." },
     { name: "Experiments synced from an instrument", root: "d", parts: ["Remote-Experiments", "<instrument>"],
       by: "Tools ▸ Remote Controls ▸ Sync Remote Experiments...",
       open: "No menu item: browse to it.",
@@ -2540,7 +2604,23 @@ Tutorial.demo("where", function (figure, T) {
     { name: "Preferences", root: "s", parts: ["preferences.ini"],
       by: "MicroDrop, mostly when it closes.",
       open: "No menu item: browse to the settings folder (walkthrough step 5).",
-      del: "Yes, with MicroDrop closed: every setting goes back to its default." },
+      del: "Yes, with MicroDrop closed: every setting in it goes back to its default." },
+    { name: "Notification settings", root: "s", parts: ["notifications", "settings.json"],
+      by: "Notification settings, behind the gear in the notifications panel.",
+      open: "Use the notifications panel.",
+      del: "Yes, with MicroDrop closed: the defaults come back." },
+    { name: "Update choice", root: "s", parts: ["app_updates.ini"],
+      by: "Help ▸ Check for Updates…",
+      open: "Use Help ▸ Check for Updates…",
+      del: "Careful: MicroDrop follows the latest release again." },
+    { name: "Remote Portal and Input Lock settings", root: "s", parts: ["remote_portal.ini"],
+      by: "Edit ▸ Preferences... ▸ SSH / Remote Backend.",
+      open: "Use Preferences.",
+      del: "Yes: both go back to their defaults." },
+    { name: "Portables I can connect to", root: "s", parts: ["remote_connections"],
+      by: "The Remote Portal, when you add a connection.",
+      open: "Not meant to be opened. It holds private keys: never share it.",
+      del: "Only if you want to add every portable again." },
     { name: "The window layout", root: "s", parts: ["tasks", "qt", "application_memento"],
       by: "MicroDrop, when it closes.",
       open: "Not meant to be opened.",
@@ -2553,10 +2633,14 @@ Tutorial.demo("where", function (figure, T) {
       by: "Saving an endpoint in the camera alignment tools.",
       open: "Not meant to be opened.",
       del: "Yes, but every saved endpoint is lost." },
-    { name: "What's New memory", root: "s", parts: [".previous_changelog"],
-      by: "Each start.",
+    { name: "Camera alignment presets", root: "s", parts: ["camera_alignment", "alignment_presets.json"],
+      by: "Saving a preset in the camera alignment window.",
       open: "Not meant to be opened.",
-      del: "Yes: rewritten at the next start." },
+      del: "Only if you no longer want your presets." },
+    { name: "Which news I have read", root: "s", parts: ["notifications", "news_state.json"],
+      by: "The News section of the notifications panel.",
+      open: "Not meant to be opened.",
+      del: "Yes: news you already read can show as new again." },
     { name: "Beta notice marker", root: "s", parts: [".beta_disclaimer_accepted"],
       by: "The first start, after the notice.",
       open: "Not meant to be opened.",
@@ -2617,7 +2701,7 @@ Tutorial.demo("support", function (figure, T) {
   function draw() {
     var items = [
       item("What you did, what you expected, what happened, and when (the time helps to find it in the log).", null),
-      item("The log file of that experiment.", "d", EXP.concat(["logs", "microdrop.frontend.<computer>-<process>.log"])),
+      item("The log file of that experiment. If MicroDrop closed by itself, also the faulthandler file beside it.", "d", EXP.concat(["logs", "microdrop.frontend.<computer>-<process>.log"])),
       item("A screenshot of MicroDrop showing the problem.", null),
       item("The version you run: the Running line in Help ▸ Check for Updates…", null)
     ];
