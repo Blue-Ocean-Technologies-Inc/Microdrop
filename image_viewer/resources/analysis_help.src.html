@@ -15,8 +15,16 @@
 :root { --mask: #ff2d55; }
 table.icons-table tr.group-start td { border-top: 2px solid var(--line); }
 .tbtn.tbtn-slim { width: 16px; height: 48px; }
+.pipeline-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: .5rem; padding: 0; list-style-position: inside; }
+.pipeline-steps li { padding: .45rem; border: 1px solid var(--line); border-radius: .4rem; }
+.step-panel .wt text { font-size: 10px; fill: var(--ink); }
+.wt .bar { fill: var(--surface-2); stroke: var(--line); }
+.wt .frame { fill: var(--plot-bg); stroke: var(--line); }
+.wt .arrow { stroke: var(--ink); marker-end: url(#wt-arrow); }
+.wt use { fill: var(--ink); }
 /* Example plots, drawn by the app's own plot code (matplotlib). */
-.view-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 12px 0 4px; }
+.view-examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; margin: 12px 0 4px; }
 .view-examples figure.demo { margin: 0; }
 svg.mpl { display: block; width: 100%; height: auto; border-radius: 6px; }
 /* Droplet shape demos. */
@@ -54,56 +62,19 @@ table.shape-compare td:not(:first-child), table.shape-compare th:not(:first-chil
 <section data-term id="pipeline">
   <h3 id="pipeline-h">How a number is made</h3>
   <p>Every point on the plot is one number, for one region, in one image. It is made in a fixed order.
-  The first three steps change the picture itself and the fourth decides which pixels count, so they all change what is measured.
-  Everything after the measurement only changes how the numbers are shown or compared.</p>
-  <figure class="demo" aria-label="Analysis pipeline diagram">
-    <svg viewBox="0 0 748 170" role="img">
-      <title>The analysis pipeline, step by step</title>
-      <g font-size="12">
-        <g transform="translate(10,30)">
-          <rect width="96" height="64" rx="8" fill="var(--surface)" stroke="var(--line)"/>
-          <text x="48" y="28" text-anchor="middle" style="fill:var(--ink);font-weight:600">Image</text>
-          <text x="48" y="46" text-anchor="middle">from camera</text>
-        </g>
-        <g transform="translate(118,30)">
-          <rect width="96" height="64" rx="8" fill="var(--surface)" stroke="var(--line)"/>
-          <text x="48" y="28" text-anchor="middle" style="fill:var(--ink);font-weight:600">Perspective</text>
-          <text x="48" y="46" text-anchor="middle">straighten (opt.)</text>
-        </g>
-        <g transform="translate(226,30)">
-          <rect width="96" height="64" rx="8" fill="var(--surface)" stroke="var(--purple)"/>
-          <text x="48" y="28" text-anchor="middle" style="fill:var(--ink);font-weight:600">Rolling ball</text>
-          <text x="48" y="46" text-anchor="middle">flatten (opt.)</text>
-        </g>
-        <g transform="translate(334,30)">
-          <rect width="96" height="64" rx="8" fill="var(--surface)" stroke="var(--mask)" stroke-dasharray="5 3"/>
-          <text x="48" y="28" text-anchor="middle" style="fill:var(--ink);font-weight:600">Cut masks</text>
-          <text x="48" y="46" text-anchor="middle">ROI − masks</text>
-        </g>
-        <g transform="translate(442,30)">
-          <rect width="96" height="64" rx="8" fill="var(--surface)" stroke="var(--teal)"/>
-          <text x="48" y="28" text-anchor="middle" style="fill:var(--ink);font-weight:600">Measure</text>
-          <text x="48" y="46" text-anchor="middle">ROI + ring</text>
-        </g>
-        <g transform="translate(550,30)">
-          <rect width="96" height="64" rx="8" fill="var(--surface)" stroke="var(--line)"/>
-          <text x="48" y="28" text-anchor="middle" style="fill:var(--ink);font-weight:600">Cleanup</text>
-          <text x="48" y="46" text-anchor="middle">outliers, shifts</text>
-        </g>
-        <g transform="translate(658,30)">
-          <rect width="80" height="64" rx="8" fill="var(--surface)" stroke="var(--accent)"/>
-          <text x="40" y="28" text-anchor="middle" style="fill:var(--ink);font-weight:600">Plot + fit</text>
-          <text x="40" y="46" text-anchor="middle">curves</text>
-        </g>
-        <line x1="10" y1="118" x2="538" y2="118" stroke="var(--purple)" stroke-width="2"/>
-        <text x="274" y="136" text-anchor="middle">changes the measured pixels (stored with the results)</text>
-        <line x1="550" y1="118" x2="738" y2="118" stroke="var(--accent)" stroke-width="2" stroke-dasharray="5 4"/>
-        <text x="644" y="136" text-anchor="middle">changes the display only</text>
-        <path d="M108 57l6 5-6 5M216 57l6 5-6 5M324 57l6 5-6 5M432 57l6 5-6 5M540 57l6 5-6 5M648 57l6 5-6 5" fill="none" stroke="var(--muted)" stroke-width="1.5"/>
-      </g>
-    </svg>
-    <figcaption>Left of the measurement, settings change the actual numbers, so MicroDrop recalculates when you change
-    them. Right of it, your stored measurements are never touched: you can switch cleanup options on and off freely.</figcaption>
+  Perspective and rolling-ball correction change the pixels that enter the measurement. Masks decide which of those pixels count.</p>
+  <figure class="demo" aria-label="Analysis pipeline">
+    <ol class="pipeline-steps">
+      <li><strong>Image</strong><br>from the camera</li>
+      <li><strong>Perspective</strong><br>straighten (optional)</li>
+      <li><strong>Rolling ball</strong><br>flatten (optional)</li>
+      <li><strong>Cut masks</strong><br>ROI minus masks</li>
+      <li><strong>Measure</strong><br>ROI and ring</li>
+      <li><strong>Cleanup</strong><br>outliers and shifts</li>
+      <li><strong>Plot and fit</strong><br>draw curves</li>
+    </ol>
+    <figcaption>Changes before the measurement can make MicroDrop recalculate. Cleanup and plot settings
+    never touch the stored measurements, so you can switch them on and off freely.</figcaption>
   </figure>
 </section>
 </section>
@@ -112,35 +83,95 @@ table.shape-compare td:not(:first-child), table.shape-compare th:not(:first-chil
 <section data-part id="walkthrough">
 <h2>Quick walkthrough</h2>
 <p class="intro">From a folder of images to a curve in six steps. The pictures are sketches of the real controls, not screenshots;
-the <a href="#part-toolbar">Toolbar icons</a> section shows every button exactly as it looks.</p>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><marker id="wt-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs></svg>
+see <a href="#part-toolbar">Toolbar icons</a> for the buttons.</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <marker id="wt-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M0 0L8 4L0 8z" fill="context-stroke"/>
+  </marker>
+  <g id="wt-panel">
+    <rect x=".5" y=".5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
+    <path d="M1 19H299" stroke="var(--line)"/>
+  </g>
+  <rect id="wt-button" width="20" height="19" rx="3" fill="var(--surface-2)" stroke="var(--line)"/>
+  <rect id="wt-active" width="20" height="19" rx="3" fill="var(--accent-soft)" stroke="var(--accent)"/>
+</defs></svg>
 <ol class="steps">
 <li class="step">
-  <figure class="step-panel"><svg viewBox="0 0 300 170" role="img" aria-label="Image Viewer with the folder button highlighted"><rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/><path d="M0.5 18H299.5" stroke="var(--line)"/><text x="8" y="13" style="fill:var(--muted);font-size:10px;font-weight:600">Image Viewer</text><rect x="6" y="24" width="78" height="140" rx="3" fill="var(--surface-2)"/><text x="12" y="38" style="font-size:8px">&#8250; Experiments</text><text x="12" y="54" style="font-size:8px">&#8250; Image Groups</text><text x="12" y="70" style="font-size:8px">&#8250; Images</text><text x="12" y="86" style="font-size:8px">&#8250; Analysis Exclusion</text><text x="12" y="102" style="font-size:8px">&#8250; Contrast</text><rect x="12" y="28" width="68" height="14" rx="2" fill="none" stroke="var(--accent)" stroke-width="1.5"/><rect x="92" y="23" width="20" height="20" rx="3" fill="var(--icon-on)" stroke="var(--icon-on)"/><use href="#ic-folder_open" x="95" y="26" width="14" height="14" style="fill:#fff"/><rect x="114" y="23" width="20" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><use href="#ic-home" x="117" y="26" width="14" height="14" style="fill:var(--ink)"/><rect x="136" y="23" width="20" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><use href="#ic-open_in_new" x="139" y="26" width="14" height="14" style="fill:var(--ink)"/><rect x="166" y="23" width="20" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><use href="#ic-previous" x="169" y="26" width="14" height="14" style="fill:var(--ink)"/><rect x="188" y="23" width="20" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><use href="#ic-play_arrow" x="191" y="26" width="14" height="14" style="fill:var(--ink)"/><rect x="210" y="23" width="20" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><use href="#ic-next" x="213" y="26" width="14" height="14" style="fill:var(--ink)"/><rect x="92" y="46" width="200" height="118" rx="3" fill="#1b2228"/><circle cx="140" cy="92" r="15" fill="var(--glow)" opacity="0.85"/><circle cx="196" cy="112" r="13" fill="var(--glow)" opacity="0.6"/><circle cx="248" cy="84" r="14" fill="var(--glow)" opacity="0.45"/><text x="236" y="34" style="fill:var(--ink);font-size:9px">7/30</text></svg></figure>
+  <figure class="step-panel"><svg class="wt" viewBox="0 0 300 170" role="img" aria-label="Image Viewer with the folder button highlighted">
+<use href="#wt-panel"/><text x="8" y="14">Image Viewer</text>
+<rect class="bar" x="7" y="26" width="106" height="137" rx="4"/>
+<text x="12" y="43">› Experiments<tspan x="12" dy="19">› Image Groups</tspan><tspan x="12" dy="19">› Images</tspan>
+  <tspan x="12" dy="19">› Analysis Exclusion</tspan><tspan x="12" dy="19">› Contrast</tspan></text>
+<use href="#wt-active" x="120" y="24"/><use href="#ic-folder_open" x="123" y="27" width="14" height="14"/>
+<use href="#ic-home" x="148" y="27" width="14" height="14"/><use href="#ic-open_in_new" x="169" y="27" width="14" height="14"/>
+<use href="#ic-previous" x="195" y="27" width="14" height="14"/><use href="#ic-play_arrow" x="215" y="27" width="14" height="14"/>
+<use href="#ic-next" x="235" y="27" width="14" height="14"/><text x="263" y="37">7/30</text>
+<rect class="frame" x="120" y="48" width="173" height="115" rx="4"/>
+<g fill="var(--glow)"><circle cx="155" cy="93" r="14"/><circle cx="204" cy="117" r="14"/><circle cx="255" cy="85" r="14"/></g>
+</svg></figure>
   <div class="step-text">
     <h4><span class="step-n">1</span>Load an image folder</h4>
-    <p>In the <span class="ui">Image Viewer</span>, the folder button <span class="ui">Choose the image folder</span> opens the experiment's raw captures by default; pick another experiment under <span class="ui">Experiments</span> in the sidebar.</p>
-    <p>You should see the first image and its position at the right end of the button row (for example 7/30). Step with the arrow buttons, or press play to flick through them and check the droplets stay in view.</p>
+    <p>In the <span class="ui">Image Viewer</span>, Home follows the current experiment's captures. Choose another
+    experiment under <span class="ui">Experiments</span>, or use <span class="ui">Choose the image folder</span> to browse to a folder.</p>
+    <p>You should see an image and its position at the right end of the button row (for example 7/30). Step with the arrow buttons, or press play to flick through them and check the droplets stay in view.</p>
   </div>
 </li>
 <li class="step">
-  <figure class="step-panel"><svg viewBox="0 0 300 170" role="img" aria-label="Drawing an elliptical ROI around a droplet and renaming it"><rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/><path d="M0.5 18H299.5" stroke="var(--line)"/><text x="8" y="13" style="fill:var(--muted);font-size:10px;font-weight:600">Image Viewer</text><rect x="8" y="24" width="250" height="100" rx="3" fill="#1b2228"/><circle cx="110" cy="74" r="22" fill="var(--glow)" opacity="0.85"/><ellipse cx="110" cy="74" rx="26" ry="26" fill="none" stroke="var(--teal)" stroke-width="2" stroke-dasharray="5 3"/><path d="M110 74L132 88" stroke="#fff" stroke-width="1.2" marker-end="url(#wt-arrow)"/><text x="138" y="98" style="fill:#fff;font-size:9px">click-drag from the centre</text><rect x="268" y="26" width="20" height="20" rx="3" fill="var(--icon-on)" stroke="var(--icon-on)"/><use href="#ic-circle" x="271" y="29" width="14" height="14" style="fill:#fff"/><rect x="268" y="48" width="20" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><use href="#ic-rectangle" x="271" y="51" width="14" height="14" style="fill:var(--ink)"/><rect x="268" y="70" width="20" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><use href="#ic-pill" x="271" y="73" width="14" height="14" style="fill:var(--ink)"/><rect x="268" y="92" width="20" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><use href="#ic-pentagon" x="271" y="95" width="14" height="14" style="fill:var(--ink)"/><rect x="8" y="130" width="250" height="34" rx="3" fill="var(--surface-2)"/><text x="14" y="142" style="fill:var(--muted);font-size:8px;font-weight:600">Name</text><rect x="12" y="146" width="80" height="14" rx="2" fill="var(--surface)" stroke="var(--accent)"/><text x="16" y="156" style="fill:var(--ink);font-size:9px">Droplet A|</text><text x="100" y="156" style="font-size:8px">double-click to rename</text></svg></figure>
+  <figure class="step-panel"><svg class="wt" viewBox="0 0 300 170" role="img" aria-label="Drawing an elliptical ROI around a droplet and renaming it">
+<use href="#wt-panel"/><text x="8" y="14">Image Viewer</text>
+<rect class="frame" x="8" y="25" width="250" height="100" rx="3"/>
+<circle cx="90" cy="75" r="23" fill="var(--glow)"/>
+<circle cx="90" cy="75" r="27" fill="none" stroke="var(--teal)" stroke-width="2" stroke-dasharray="5 3"/>
+<path class="arrow" d="M90 75L113 87"/><text x="123" y="95">Drag from the centre</text>
+<use href="#wt-active" x="271" y="25"/><use href="#ic-circle" x="274" y="28" width="14" height="14"/>
+<use href="#ic-rectangle" x="274" y="51" width="14" height="14"/><use href="#ic-pill" x="274" y="74" width="14" height="14"/>
+<use href="#ic-pentagon" x="274" y="97" width="14" height="14"/>
+<rect class="bar" x="8" y="131" width="250" height="32" rx="3"/>
+<text x="14" y="151">Name</text><rect x="46" y="138" width="75" height="18" rx="2" fill="var(--surface)" stroke="var(--accent)"/>
+<text x="51" y="151">Droplet A</text><text x="128" y="151">Double-click to rename</text>
+</svg></figure>
   <div class="step-text">
     <h4><span class="step-n">2</span>Draw an ROI and name it</h4>
     <p>Choose a shape on the toolbar at the image's right edge (the circle is the usual one) and click-drag from the droplet's centre outwards. The tool stays armed, so draw one ROI per droplet, then press <kbd>Esc</kbd>.</p>
-    <p>Each ROI gets a row in the table under the plot. Double-click its name ("ROI 1") to call it something meaningful; that name is used in the legend and the CSV.</p>
+    <p>Each ROI gets a row in its experiment's section under the plot. Double-click its name ("ROI 1") to call it something meaningful; that name is used in the legend and the CSV.</p>
   </div>
 </li>
 <li class="step">
-  <figure class="step-panel"><svg viewBox="0 0 300 170" role="img" aria-label="An ROI with its background ring, and the Ring Gap and Ring Width settings"><rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/><path d="M0.5 18H299.5" stroke="var(--line)"/><text x="8" y="13" style="fill:var(--muted);font-size:10px;font-weight:600">Image Viewer</text><rect x="8" y="24" width="170" height="140" rx="3" fill="#1b2228"/><circle cx="93" cy="94" r="26" fill="var(--glow)" opacity="0.85"/><circle cx="93" cy="94" r="44" fill="none" stroke="var(--gold)" stroke-width="12" opacity="0.55"/><circle cx="93" cy="94" r="30" fill="none" stroke="var(--teal)" stroke-width="2"/><path d="M123 94H138" stroke="#fff" stroke-width="1"/><text x="140" y="80" style="fill:#fff;font-size:8px">gap</text><text x="120" y="154" style="fill:var(--gold);font-size:8px">ring</text><rect x="154" y="28" width="20" height="20" rx="3" fill="var(--icon-on)" stroke="var(--icon-on)"/><use href="#ic-crop" x="157" y="31" width="14" height="14" style="fill:#fff"/><rect x="186" y="24" width="106" height="140" rx="3" fill="var(--surface-2)"/><text x="192" y="38" style="fill:var(--muted);font-size:8px;font-weight:600">&#8964; Advanced</text><text x="192" y="54" style="fill:var(--ink);font-size:8px;font-weight:600">Measurement</text><text x="192" y="72" style="font-size:8px">Ring Gap</text><rect x="244" y="62" width="40" height="14" rx="2" fill="var(--surface)" stroke="var(--accent)"/><text x="250" y="72" style="fill:var(--ink);font-size:9px">2</text><text x="192" y="92" style="font-size:8px">Ring Width</text><rect x="244" y="82" width="40" height="14" rx="2" fill="var(--surface)" stroke="var(--accent)"/><text x="250" y="92" style="fill:var(--ink);font-size:9px">4</text><text x="192" y="112" style="font-size:8px">Ball Radius</text><rect x="244" y="102" width="40" height="14" rx="2" fill="var(--surface)" stroke="var(--line)"/><text x="250" y="112" style="fill:var(--muted);font-size:9px">50</text></svg></figure>
+  <figure class="step-panel"><svg class="wt" viewBox="0 0 300 170" role="img" aria-label="An ROI with its background ring, and the Ring Gap and Ring Width settings">
+<use href="#wt-panel"/><text x="8" y="14">Image Viewer</text>
+<rect class="frame" x="8" y="25" width="163" height="137" rx="3"/>
+<circle cx="82" cy="91" r="27" fill="var(--glow)"/>
+<circle cx="82" cy="91" r="47" fill="none" stroke="var(--gold)" stroke-width="12" opacity=".65"/>
+<circle cx="82" cy="91" r="32" fill="none" stroke="var(--teal)" stroke-width="2"/>
+<path d="M114 91H123" stroke="var(--ink)"/><text x="130" y="94">gap</text><text x="115" y="148">ring</text>
+<use href="#wt-active" x="144" y="29"/><use href="#ic-crop" x="147" y="32" width="14" height="14"/>
+<rect class="bar" x="179" y="25" width="112" height="137" rx="3"/>
+<text x="187" y="42">⌄ Advanced<tspan x="187" dy="17">Measurement</tspan>
+  <tspan x="187" dy="23">Ring Gap</tspan><tspan x="187" dy="19">Ring Width</tspan><tspan x="187" dy="19">Ball Radius</tspan></text>
+<text x="272" y="82">2<tspan x="272" dy="19">4</tspan><tspan x="266" dy="19">50</tspan></text>
+<text x="187" y="151">Factory defaults</text>
+</svg></figure>
   <div class="step-text">
     <h4><span class="step-n">3</span>Set the background ring</h4>
-    <p>Open <span class="ui">Advanced</span> under the image. In its <span class="ui">Measurement</span> section, <span class="ui">Ring Gap</span> (start: 2 px) and <span class="ui">Ring Width</span> (start: 4 px) place the ring that reads the "nothing" level next to each droplet.</p>
+    <p>Open <span class="ui">Advanced</span> under the image. In its <span class="ui">Measurement</span> section, <span class="ui">Ring Gap</span> (factory default 2 px) and <span class="ui">Ring Width</span> (4 px) place the ring that reads the "nothing" level next to each droplet.</p>
     <p>Turn on <span class="ui">Show the background rings</span> (crop icon) to see them. The ring should sit on empty chip, clear of the droplet's glow and of its neighbours.</p>
   </div>
 </li>
 <li class="step">
-  <figure class="step-panel"><svg viewBox="0 0 300 170" role="img" aria-label="Rolling-ball correction flattening uneven illumination"><rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/><path d="M0.5 18H299.5" stroke="var(--line)"/><text x="8" y="13" style="fill:var(--muted);font-size:10px;font-weight:600">Image Viewer</text><defs><linearGradient id="wt-uneven" x1="0" x2="1"><stop offset="0" stop-color="#4a5560"/><stop offset="1" stop-color="#151b20"/></linearGradient></defs><rect x="8" y="24" width="124" height="104" rx="3" fill="url(#wt-uneven)"/><circle cx="46" cy="76" r="14" fill="var(--glow)" opacity="0.85"/><circle cx="98" cy="70" r="14" fill="var(--glow)" opacity="0.85"/><text x="70" y="142" text-anchor="middle" style="font-size:8px">uneven light</text><path d="M138 76H158" stroke="var(--purple)" stroke-width="2" marker-end="url(#wt-arrow)"/><rect x="164" y="24" width="102" height="104" rx="3" fill="#1b2228"/><circle cx="194" cy="76" r="14" fill="var(--glow)" opacity="0.85"/><circle cx="240" cy="70" r="14" fill="var(--glow)" opacity="0.85"/><circle cx="230" cy="102" r="20" fill="none" stroke="var(--purple)" stroke-width="1.5" stroke-dasharray="4 3"/><text x="215" y="142" text-anchor="middle" style="font-size:8px">flattened</text><rect x="274" y="26" width="20" height="20" rx="3" fill="var(--icon-on)" stroke="var(--icon-on)"/><use href="#ic-tonality" x="277" y="29" width="14" height="14" style="fill:#fff"/><rect x="274" y="48" width="20" height="20" rx="3" fill="var(--icon-on)" stroke="var(--icon-on)"/><use href="#ic-adjust" x="277" y="51" width="14" height="14" style="fill:#fff"/></svg></figure>
+  <figure class="step-panel"><svg class="wt" viewBox="0 0 300 170" role="img" aria-label="Rolling-ball correction flattening uneven illumination">
+<use href="#wt-panel"/><text x="8" y="14">Image Viewer</text>
+<defs><linearGradient id="wt-uneven">
+  <stop stop-color="var(--muted)"/><stop offset="1" stop-color="var(--plot-bg)"/>
+</linearGradient></defs>
+<rect x="8" y="25" width="126" height="106" rx="3" fill="url(#wt-uneven)" stroke="var(--line)"/>
+<rect class="frame" x="161" y="25" width="104" height="106" rx="3"/>
+<g fill="var(--glow)"><circle cx="45" cy="73" r="14"/><circle cx="99" cy="70" r="14"/>
+  <circle cx="190" cy="73" r="14"/><circle cx="238" cy="70" r="14"/></g>
+<circle cx="228" cy="102" r="21" fill="none" stroke="var(--purple)" stroke-dasharray="4 3"/>
+<path class="arrow" d="M139 76H154"/><text x="35" y="150">Uneven light</text><text x="193" y="150">Flattened</text>
+<use href="#wt-active" x="272" y="26"/><use href="#wt-active" x="272" y="50"/>
+<use href="#ic-tonality" x="275" y="29" width="14" height="14"/><use href="#ic-adjust" x="275" y="53" width="14" height="14"/>
+</svg></figure>
   <div class="step-text">
     <h4><span class="step-n">4</span>Optional: rolling-ball correction</h4>
     <p>If the light is brighter on one side of the chip, switch on the rolling ball (half-filled circle icon) and set <span class="ui">Ball Radius</span>.</p>
@@ -148,15 +179,45 @@ the <a href="#part-toolbar">Toolbar icons</a> section shows every button exactly
   </div>
 </li>
 <li class="step">
-  <figure class="step-panel"><svg viewBox="0 0 300 170" role="img" aria-label="The ROI Intensities pane after Calculate, one curve per ROI"><rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/><path d="M0.5 18H299.5" stroke="var(--line)"/><text x="8" y="13" style="fill:var(--muted);font-size:10px;font-weight:600">ROI Intensities</text><text x="90" y="34" style="font-size:8px">View</text><rect x="112" y="25" width="56" height="13" rx="2" fill="var(--surface-2)" stroke="var(--line)"/><text x="116" y="34" style="fill:var(--ink);font-size:8px">Over time &#9662;</text><text x="176" y="34" style="font-size:8px">Plot</text><rect x="194" y="25" width="98" height="13" rx="2" fill="var(--surface-2)" stroke="var(--line)"/><text x="198" y="34" style="fill:var(--ink);font-size:8px">Mean intensity &#9662;</text><rect x="30" y="46" width="262" height="104" fill="#fff" stroke="var(--line)"/><polyline points="34.0,138.6 42.8,138.2 51.5,138.6 60.3,138.8 69.0,137.8 77.8,137.2 86.6,134.5 95.3,130.4 104.1,127.6 112.8,121.3 121.6,111.6 130.3,101.9 139.1,92.2 147.9,84.6 156.6,77.3 165.4,72.1 174.1,71.2 182.9,68.6 191.7,68.9 200.4,67.7 209.2,67.9 217.9,66.1 226.7,67.0 235.4,65.4 244.2,65.5 253.0,65.8 261.7,68.0 270.5,66.1 279.2,65.7 288.0,65.5" fill="none" stroke="#1f77b4" stroke-width="1.6"/><polyline points="34.0,142.6 42.8,141.6 51.5,142.0 60.3,141.7 69.0,139.8 77.8,141.3 86.6,140.2 95.3,138.8 104.1,72.8 112.8,137.6 121.6,135.4 130.3,132.6 139.1,129.9 147.9,123.6 156.6,116.1 165.4,112.1 174.1,102.9 182.9,97.5 191.7,93.1 200.4,86.6 209.2,85.0 217.9,84.9 226.7,82.4 235.4,81.0 244.2,81.2 253.0,80.0 261.7,80.5 270.5,79.6 279.2,78.8 288.0,80.8" fill="none" stroke="#ff7f0e" stroke-width="1.6"/><polyline points="34.0,136.2 42.8,136.8 51.5,136.3 60.3,137.5 69.0,136.9 77.8,136.6 86.6,135.5 95.3,135.3 104.1,137.6 112.8,137.0 121.6,135.5 130.3,137.8 139.1,135.8 147.9,134.6 156.6,131.8 165.4,129.6 174.1,126.0 182.9,118.8 191.7,108.6 200.4,94.7 209.2,84.4 217.9,74.2 226.7,66.4 235.4,62.2 244.2,59.6 253.0,58.9 261.7,57.0 270.5,57.0 279.2,55.2 288.0,55.5" fill="none" stroke="#2ca02c" stroke-width="1.6"/><text x="160" y="162" text-anchor="middle" style="font-size:8px">Elapsed time (s)</text><text x="12" y="100" transform="rotate(-90 12 100)" text-anchor="middle" style="font-size:8px">Mean intensity</text></svg></figure>
+  <figure class="step-panel"><svg class="wt" viewBox="0 0 300 170" role="img" aria-label="The ROI Intensities pane after Calculate, one curve per ROI">
+<use href="#wt-panel"/><text x="8" y="14">ROI Intensities</text>
+<text x="28" y="37">View: Over time ▾</text><text x="155" y="37">Plot: Mean intensity ▾</text>
+<rect class="frame" x="28" y="45" width="262" height="104"/>
+<g fill="none" stroke-width="1.6">
+  <path stroke="var(--blue)" d="M33 139L80 137 102 130 120 112 144 83 169 70 210 66 286 65"/>
+  <path stroke="var(--orange)" d="M33 142L95 139 104 73 113 138 145 130 169 117 193 96 226 81 286 80"/>
+  <path stroke="var(--teal)" d="M33 136L133 137 166 126 190 110 218 75 249 59 286 56"/>
+</g>
+<text x="160" y="162" text-anchor="middle">Elapsed time (s)</text>
+<text x="13" y="101" transform="rotate(-90 13 101)" text-anchor="middle">Mean intensity</text>
+</svg></figure>
   <div class="step-text">
     <h4><span class="step-n">5</span>Calculate and read the plot</h4>
-    <p>Click <span class="ui">Calculate and plot</span> (the chart icon above the image). MicroDrop measures every ROI in every included image that passes the <span class="ui">Images</span> filter and draws the result in the <span class="ui">ROI Intensities</span> pane.</p>
+    <p>First list only the raw frames: under <span class="ui">Image Groups</span>, set <span class="ui">Subdirectory</span>
+    (often to <code>16bit_raw</code>) and <span class="ui">Capture Session</span>. Then check that no image is missing.
+    <span class="ui">Image name</span> and <span class="ui">Metadata</span> in the same section,
+    <span class="ui">Folder depth</span> and <span class="ui">File type</span> under <span class="ui">Experiments ▸
+    Filter by</span>, and any plugin filter under <span class="ui">Images</span> all shorten the list.</p>
+    <p>Click <span class="ui">Calculate and plot</span> (the chart icon above the image). The plot and the CSV use the
+    listed images, minus <a href="#exclude">analysis exclusions</a>. While a protocol runs, MicroDrop asks first, because
+    the work can stall the app and delay captures. Answer no to start nothing, and calculate when the run ends.</p>
     <p>With <span class="ui">View</span> on Over time and <span class="ui">Plot</span> on Mean intensity you get one curve per droplet over time. Switch <span class="ui">Plot</span> to Background-corrected mean to use the ring from step 3.</p>
   </div>
 </li>
 <li class="step">
-  <figure class="step-panel"><svg viewBox="0 0 300 170" role="img" aria-label="Fit tab with a sigmoid fit, and the export button writing a CSV"><rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/><path d="M0.5 18H299.5" stroke="var(--line)"/><text x="8" y="13" style="fill:var(--muted);font-size:10px;font-weight:600">ROI Intensities</text><rect x="30" y="24" width="38" height="14" rx="2" fill="var(--surface-2)" stroke="var(--line)"/><text x="49" y="34" text-anchor="middle" style="fill:var(--ink);font-size:8px">Axes</text><rect x="70" y="24" width="38" height="14" rx="2" fill="var(--accent-soft)" stroke="var(--line)"/><text x="89" y="34" text-anchor="middle" style="fill:var(--ink);font-size:8px">Fit</text><rect x="110" y="24" width="38" height="14" rx="2" fill="var(--surface-2)" stroke="var(--line)"/><text x="129" y="34" text-anchor="middle" style="fill:var(--ink);font-size:8px">Cleanup</text><rect x="150" y="24" width="38" height="14" rx="2" fill="var(--surface-2)" stroke="var(--line)"/><text x="169" y="34" text-anchor="middle" style="fill:var(--ink);font-size:8px">Expected</text><rect x="190" y="24" width="38" height="14" rx="2" fill="var(--surface-2)" stroke="var(--line)"/><text x="209" y="34" text-anchor="middle" style="fill:var(--ink);font-size:8px">Export</text><rect x="30" y="42" width="70" height="13" rx="2" fill="var(--surface-2)" stroke="var(--line)"/><text x="34" y="51" style="fill:var(--ink);font-size:8px">Sigmoid &#9662;</text><rect x="30" y="58" width="160" height="92" fill="#fff" stroke="var(--line)"/><circle cx="30.0" cy="142.9" r="1.6" fill="#1f77b4"/><circle cx="35.5" cy="142.6" r="1.6" fill="#1f77b4"/><circle cx="41.0" cy="142.9" r="1.6" fill="#1f77b4"/><circle cx="46.6" cy="143.1" r="1.6" fill="#1f77b4"/><circle cx="52.1" cy="142.1" r="1.6" fill="#1f77b4"/><circle cx="57.6" cy="141.6" r="1.6" fill="#1f77b4"/><circle cx="63.1" cy="138.9" r="1.6" fill="#1f77b4"/><circle cx="68.6" cy="135.0" r="1.6" fill="#1f77b4"/><circle cx="74.1" cy="132.4" r="1.6" fill="#1f77b4"/><circle cx="79.7" cy="126.3" r="1.6" fill="#1f77b4"/><circle cx="85.2" cy="117.1" r="1.6" fill="#1f77b4"/><circle cx="90.7" cy="107.7" r="1.6" fill="#1f77b4"/><circle cx="96.2" cy="98.4" r="1.6" fill="#1f77b4"/><circle cx="101.7" cy="91.2" r="1.6" fill="#1f77b4"/><circle cx="107.2" cy="84.1" r="1.6" fill="#1f77b4"/><circle cx="112.8" cy="79.2" r="1.6" fill="#1f77b4"/><circle cx="118.3" cy="78.3" r="1.6" fill="#1f77b4"/><circle cx="123.8" cy="75.8" r="1.6" fill="#1f77b4"/><circle cx="129.3" cy="76.1" r="1.6" fill="#1f77b4"/><circle cx="134.8" cy="75.0" r="1.6" fill="#1f77b4"/><circle cx="140.3" cy="75.1" r="1.6" fill="#1f77b4"/><circle cx="145.9" cy="73.4" r="1.6" fill="#1f77b4"/><circle cx="151.4" cy="74.3" r="1.6" fill="#1f77b4"/><circle cx="156.9" cy="72.8" r="1.6" fill="#1f77b4"/><circle cx="162.4" cy="72.9" r="1.6" fill="#1f77b4"/><circle cx="167.9" cy="73.2" r="1.6" fill="#1f77b4"/><circle cx="173.4" cy="75.3" r="1.6" fill="#1f77b4"/><circle cx="179.0" cy="73.5" r="1.6" fill="#1f77b4"/><circle cx="184.5" cy="73.0" r="1.6" fill="#1f77b4"/><circle cx="190.0" cy="72.8" r="1.6" fill="#1f77b4"/><polyline points="30.0,142.9 35.5,142.8 41.0,142.6 46.6,142.3 52.1,141.7 57.6,140.7 63.1,139.0 68.6,136.2 74.1,132.0 79.7,125.7 85.2,117.5 90.7,108.0 96.2,98.5 101.7,90.3 107.2,84.1 112.8,79.8 118.3,77.1 123.8,75.4 129.3,74.4 134.8,73.8 140.3,73.4 145.9,73.2 151.4,73.1 156.9,73.0 162.4,73.0 167.9,73.0 173.4,73.0 179.0,73.0 184.5,73.0 190.0,73.0" fill="none" stroke="#1f77b4" stroke-width="1.4" stroke-dasharray="4 2"/><rect x="214" y="70" width="20" height="20" rx="3" fill="var(--icon-on)" stroke="var(--icon-on)"/><use href="#ic-save" x="217" y="73" width="14" height="14" style="fill:#fff"/><path d="M238 79H254" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#wt-arrow)"/><rect x="258" y="66" width="34" height="26" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="275" y="83" text-anchor="middle" style="fill:var(--ink);font-size:9px;font-weight:600">CSV</text><text x="252" y="108" text-anchor="middle" style="font-size:8px">analysis folder</text></svg></figure>
+  <figure class="step-panel"><svg class="wt" viewBox="0 0 300 170" role="img" aria-label="Fit tab with a sigmoid fit, and the export button writing a CSV">
+<use href="#wt-panel"/><text x="8" y="14">ROI Intensities</text>
+<rect class="bar" x="8" y="25" width="282" height="18" rx="3"/>
+<rect x="53" y="25" width="34" height="18" rx="3" fill="var(--accent-soft)" stroke="var(--accent)"/>
+<text x="15" y="38">Axes<tspan x="62">Fit</tspan><tspan x="99">Cleanup</tspan><tspan x="161">Expected</tspan><tspan x="233">Export</tspan></text>
+<text x="12" y="59">Sigmoid ▾</text><rect class="frame" x="8" y="66" width="183" height="91"/>
+<path d="M16 148C70 148 77 143 92 113S120 80 185 80" fill="none" stroke="var(--blue)" stroke-dasharray="4 2"/>
+<path d="M16 148h.1M34 147h.1M52 149h.1M67 142h.1M78 135h.1M89 117h.1
+  M100 98h.1M111 89h.1M125 81h.1M144 80h.1M164 79h.1M185 80h.1"
+  fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/>
+<use href="#wt-active" x="204" y="84"/><use href="#ic-save" x="207" y="87" width="14" height="14"/>
+<path class="arrow" d="M229 94H247"/><text x="254" y="98">CSV</text><text x="205" y="121">analysis folder</text>
+</svg></figure>
   <div class="step-text">
     <h4><span class="step-n">6</span>Clean up, fit and export</h4>
     <p>On the <span class="ui">Cleanup</span> tab, <span class="ui">Outliers</span> drops one-off glitches; on the <span class="ui">Fit</span> tab, pick a fit such as Sigmoid to get the dashed model curve and its timing.</p>
@@ -247,22 +308,49 @@ the <a href="#part-toolbar">Toolbar icons</a> section shows every button exactly
 
 <section data-term id="ai" data-where="AI Detection section; Significance and Drift Interval need AI support">
   <h3>AI detection options</h3>
-  <p>The AI tools find droplets for you. <span class="ui">Pick</span> outlines the droplet you click,
-  <span class="ui">Detect all</span> searches the whole image, and <span class="ui">Track</span> follows your ROIs through later images.
-  What it finds appears as dashed <em>candidates</em>: click one to discard it, then press Accept.</p>
+  <ul>
+    <li><span class="ui">Pick</span> outlines the droplet you click. <em>AI ROI added</em> means the ROI is ready.
+    If you see <em>No droplet found there</em>, click another spot or draw it by hand. Press <kbd>Esc</kbd> to put the tool away.</li>
+    <li><span class="ui">Detect all</span> searches the image and shows dashed candidates. Click unwanted outlines to
+    discard them, then press <a href="#tb-ai">Accept</a> to add the rest as ROIs.</li>
+    <li><span class="ui">Track</span> follows existing ROIs on later frames. Step through the frames to check the outlines
+    and adjust them as needed. Press Track again to stop and keep the work already done.</li>
+  </ul>
+  <p>While a protocol runs, Detect all and Track ask before they start, because they can stall the app and delay captures.
+  Answer no and run them later. A job keeps the settings it started with.</p>
   <div data-fact="Significance"><p>Detect all asks the AI at many points in a grid. Significance is how many of those points must independently
     find the same droplet. Clear droplets usually score 2 to 4; a one-off speck scores 1.
     Raise it to hide noise, lower it to see faint droplets. Nothing is deleted: sliding it back brings candidates back.
-    <strong>Starts at 2.</strong> Candidates you clicked yourself are never hidden by it.</p></div>
+    <strong>Factory default: 2.</strong></p></div>
   <div data-fact="Min Size / Max Size"><p>Hide candidates smaller or larger than this average diameter, in pixels; while tracking or tracing rims, an
     outline outside them is not recorded.
-    Use them to throw away dust (too small) or whole electrodes (too big). <strong>Start at 0 and 500 px.</strong></p></div>
+    Use them to throw away dust (too small) or whole electrodes (too big). <strong>Factory defaults: 0 and 500 px.</strong></p></div>
   <div data-fact="Output Shape"><p>What a new ROI from Pick or an accepted candidate becomes: the traced <em>polygon</em> outline (follows the droplet
     exactly) or a fitted <em>ellipse</em> (smoother, easier to edit). Tracking leaves it alone: every ROI keeps the kind it
     was drawn as, so an ellipse stays an ellipse and a box a box. <strong>Starts as polygon.</strong></p></div>
   <div data-fact="Drift Interval"><p>While tracking, re-find the droplets every Nth image (the last image is always checked); images in between
     keep the last position. A larger number tracks faster but follows quick movement less closely.
-    <strong>Starts at 3.</strong></p></div>
+    <strong>Factory default: 3 frames.</strong></p></div>
+</section>
+
+<section data-term id="analysis-preferences" data-where="Edit ▸ Preferences... ▸ Image Viewer">
+  <h3>Preferences for analysis</h3>
+  <p><strong>Analysis Defaults</strong>: the values this guide calls factory defaults (significance, size limits, drift
+  interval, rim, ring and ball). A change applies when you next open an experiment. One that already has saved ring and ball
+  values keeps them.</p>
+  <p><strong>AI ROI Detection</strong>: which AI model to use, and whether its slowest step runs on the graphics card
+  (Windows DirectML). Without DirectML it runs on the processor.</p>
+  <p><strong>Detection Quality</strong>: change these only if detection misses droplets or finds wrong ones.</p>
+  <ul>
+    <li>Contrast percentiles: how the image is brightened before the AI sees it.</li>
+    <li>Grid points: how many spots Detect all tries. More can find more droplets but takes longer.</li>
+    <li>Mask area and fraction: outlines smaller or larger than these are thrown away.</li>
+    <li>Rim gap and smoothing: how long a pause widens the rim search, how far, and over how many images the outline is steadied.</li>
+    <li>Saturation: when Track skips a droplet whose surroundings are at the camera's maximum.</li>
+  </ul>
+  <p><strong>Performance (Advanced)</strong>: image width given to the AI, how many prepared images it keeps in memory,
+  and how many tasks run at once, including during a protocol.
+  <span class="ui">Help ▸ Tutorials ▸ Preferences Tutorial</span> lists every setting.</p>
 </section>
 
 <section data-term id="rim-trace" data-where="ROI toolbar, beside Track">
@@ -270,21 +358,22 @@ the <a href="#part-toolbar">Toolbar icons</a> section shows every button exactly
   <p>Fluorescent droplets often show a thin bright rim at their edge. <span class="ui">Trace rims</span> follows that rim
   instead of asking the AI, so it needs no AI support installed. Starting from each ROI as it is on the image you are
   looking at, it finds the rim on every later image and records the outline as the ROI's shape there, the same way
-  <span class="ui">Track</span> does. Press it again to stop; the images already traced are kept.</p>
+  <span class="ui">Track</span> does. Press it again to stop and keep the images already traced.
+  During a protocol it asks before starting because tracing can delay captures. Decline to trace later.</p>
   <div data-fact="What it needs"><p>A visible bright rim around each droplet, and an ROI drawn roughly on it (within about 30 px).
     Negative masks stay where you drew them. A shape you fix by hand on a later image restarts the trace from there,
     and images you deleted the ROI from are left alone.</p></div>
   <div data-fact="What it does"><p>On each image it looks along 360 rays from the droplet's centre for the bright line, keeps the outline
     smooth, and only lets it move a few pixels from the previous image, which keeps it off specks, dust and the
     reflection under the droplet. After a long pause between captures it searches wider, because the droplet may have
-    changed shape. Every outline is then steadied against the three images on either side of it. Every later image is
+    changed shape. By default each outline is steadied against up to three images on either side. Every later image is
     traced, so <span class="ui">Drift Interval</span> does not apply; <span class="ui">Min Size</span> and
     <span class="ui">Max Size</span> do. Each ROI keeps the kind it was drawn as: a polygon follows the rim exactly, and
     an ellipse, box or capsule takes the rim's fitted ellipse (same centre, tilt, proportions and area).</p></div>
   <div data-fact="Rim width (px)"><p>How wide the bright rim looks on the image. Match it to the rim; a wrong width finds the line less reliably.
-    <strong>Starts at 5 px.</strong></p></div>
+    <strong>Factory default: 5 px.</strong></p></div>
   <div data-fact="Rim search (px)"><p>How far the rim may move from one image to the next. Keep it small so the trace cannot jump to a nearby
-    bright feature; raise it if droplets move or spread quickly between captures. <strong>Starts at 3 px.</strong></p></div>
+    bright feature; raise it if droplets move or spread quickly between captures. <strong>Factory default: 3 px.</strong></p></div>
   <div data-fact="Pair it with"><p>The traced outline sits on the bright rim itself, and the rim is glare, not fluorescence. Lower
     <span class="ui">Measure inside (%)</span> in the Measurement section (to about 90-95) so the measured mean leaves the
     rim out.</p></div>
@@ -293,10 +382,14 @@ the <a href="#part-toolbar">Toolbar icons</a> section shows every button exactly
 <section data-term id="exclude" data-where="Analysis Exclusion box">
   <h3>Excluding images</h3>
   <div data-what><p>A mark that tells the analysis to skip an image: it is left out of the calculation, the plot, the CSV and drift tracking.
-    You can still view it and draw on it. <span class="ui">Before</span>/<span class="ui">After</span> buttons mark or unmark every image on one side of the one shown.
-    Clicking a point on the plot toggles its image's mark too.</p>
+    You can still view and draw on it. Click a plot point to toggle its mark.</p>
+    <p>In <span class="ui">Exclude all images</span>, <span class="ui">Before</span> and <span class="ui">After</span>
+    add marks. The same buttons under <span class="ui">Include all images</span> clear them. They act on the listed images on that side of the
+    displayed one, never on the displayed one itself. If the displayed image is not in the list, they do nothing.
+    <span class="ui">All</span> under <span class="ui">Include all images</span> clears every mark, listed or not.</p>
     <p><span class="ui">Exclude current image from area fit</span> is a lighter mark: the image stays in the analysis and only the <a href="#areafit">area fit</a> ignores it.
-    <strong>Shift+click</strong> a point on the plot does the same, and <span class="ui">Restore all</span> beside the checkbox puts every image back into the fit.</p></div>
+    <strong>Shift+click</strong> a point on the plot does the same, and <span class="ui">Restore all</span> beside the checkbox clears every area-fit mark.</p>
+    <p>Marks go by file name. If two sessions of an experiment hold files with the same name, marking one marks both.</p></div>
   <div data-when><p>A frame that is blurred, over-exposed, or was taken while something was being adjusted.</p></div>
   <div data-fact="What changing it does"><p>An excluded image drops out of the series without leaving a gap in the line. On the curves view its points stay as faint hollow markers: click one to bring the image back, or turn off <span class="ui">Excluded points</span> on the Cleanup tab to hide them. The mark is saved with the experiment.</p></div>
   <div data-typical><p>Nothing excluded.</p></div>
@@ -334,12 +427,11 @@ scrolls sideways, and the toolbar on its right edge and the sidebar scroll down,
 
 <section data-term id="tb-viewer" data-where="row above the image">
   <h3>Image viewer</h3>
-  <p>Left to right along the top of the Image Viewer, in five groups: where the pictures come from, how they are framed, which one you see,
-  undoing ROI changes, and the main analysis actions. The image's position in the series (for example 7/30) sits at the right end of the row.</p>
+  <p>Left to right along the top of the Image Viewer, in six groups: where the pictures come from, how they are framed, which one you see, undoing ROI changes, the main analysis actions, and copying the image. The image's position in the series (for example 7/30) sits at the right end of the row.</p>
   <table class="small icons-table">
     <thead><tr><th>Icon</th><th>Button</th><th>What it does</th></tr></thead>
     <tbody>
-      <tr><td class="icons"><i data-glyph="folder_open"></i></td><td class="lbl">Choose the image folder</td><td>Pick a different folder of images to look at; it starts on the current experiment's raw captures.</td></tr>
+      <tr><td class="icons"><i data-glyph="folder_open"></i></td><td class="lbl">Choose the image folder</td><td>Pick any folder of images to browse. The picker starts in the folder that holds your experiments.</td></tr>
       <tr><td class="icons"><i data-glyph="home"></i></td><td class="lbl">Back to the experiment's captures</td><td>Jump back to the experiment you are running and show its newest image.</td></tr>
       <tr><td class="icons"><i data-glyph="open_in_new"></i></td><td class="lbl">Open the folder in the file browser</td><td>Opens the folder these images live in, so you can copy or inspect the files yourself.</td></tr>
       <tr class="group-start"><td class="icons"><i data-glyph="refresh"></i></td><td class="lbl">Fit image to the pane</td><td>Resets the zoom so the whole image fits the viewer again.</td></tr>
@@ -351,9 +443,11 @@ scrolls sideways, and the toolbar on its right edge and the sidebar scroll down,
       <tr class="group-start"><td class="icons"><i data-glyph="undo"></i></td><td class="lbl">Undo the last ROI change</td><td>Steps back one change to the drawn ROIs and masks: drawing, pasting, accepting AI candidates (one step for the whole accepted set), moving, resizing, rotating or reshaping, deleting, and Remove all ROIs. <kbd>Ctrl+Z</kbd> on the image does the same. Colour, eye and other style changes and the settings are not part of it, and the history starts afresh when you open another experiment or folder.</td></tr>
       <tr><td class="icons"><i data-glyph="redo"></i></td><td class="lbl">Redo the undone ROI change</td><td>Puts back the change you last undid (<kbd>Ctrl+Y</kbd> or <kbd>Ctrl+Shift+Z</kbd> on the image).</td></tr>
       <tr><td class="icons"><i data-glyph="delete_sweep"></i></td><td class="lbl">Remove all ROIs</td><td>Deletes every ROI and mask, with their drift corrections, so you can start the layout over. It asks first, and Undo brings them back.</td></tr>
-      <tr class="group-start"><td class="icons"><i data-glyph="show_chart"></i></td><td class="lbl">Calculate and plot</td><td>Measures every ROI in every image that passes the <span class="ui">Images</span> filter and is not excluded, and draws the result in the plot pane. Use it after drawing or changing ROIs.</td></tr>
+      <tr class="group-start"><td class="icons"><i data-glyph="show_chart"></i></td><td class="lbl">Calculate and plot</td><td>Measures every ROI in every listed image that is not excluded, and draws the result in the plot pane. Use it after drawing or changing ROIs.</td></tr>
       <tr><td class="icons"><i data-glyph="reset_wrench"></i></td><td class="lbl">Reset calculated intensities</td><td>Throws away the measured numbers so the next Calculate starts fresh; it can also clear the drift corrections you made by moving ROIs on later images.</td></tr>
       <tr><td class="icons"><i data-glyph="save"></i></td><td class="lbl">Export the intensities</td><td>Writes the measurements as a CSV file into the experiment's analysis folder, calculating first if needed.</td></tr>
+      <tr class="group-start"><td class="icons"><i data-glyph="content_copy"></i></td><td class="lbl">Copy image with annotations to the
+      clipboard</td><td>Copies the whole displayed image with its ROIs and other overlays, at full size, ready to paste.</td></tr>
     </tbody>
   </table>
 </section>
@@ -365,7 +459,7 @@ scrolls sideways, and the toolbar on its right edge and the sidebar scroll down,
     <thead><tr><th>Icon</th><th>Button</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td class="icons"><span class="tbtn tbtn-slim"><svg class="ic" aria-hidden="true"><use href="#ic-chevron_left"/></svg></span><span class="tbtn tbtn-slim"><svg class="ic" aria-hidden="true"><use href="#ic-chevron_right"/></svg></span></td><td class="lbl">Hide or show the selector sidebar</td><td>The tall, narrow bar down the pane's left edge. Its left-pointing arrow tucks the sidebar (Experiments, Image Groups, Images,
-      Analysis Exclusion, Contrast, Metadata) away; while the sidebar is hidden the arrow points right and brings it back.</td></tr>
+      Analysis Exclusion, Contrast, Metadata, Experiment Notes) away; while the sidebar is hidden the arrow points right and brings it back.</td></tr>
       <tr><td class="icons"><i data-glyph="expand_more"></i><i data-glyph="chevron_right"></i></td><td class="lbl">Open or fold a section</td><td>Next to a section title such as Experiments, Advanced, Measurement or AI Detection: pointing down means the section is open, pointing right means it is folded shut.</td></tr>
       <tr><td class="icons"><i data-glyph="delete"></i></td><td class="lbl">Send experiment folder to trash</td><td>In the Experiments section: moves the shown experiment's folder to the Recycle Bin (Trash on macOS and Linux), where it can be restored.
       The experiment MicroDrop is recording into cannot be sent there. <span class="ui">File &gt; Experiments &gt; Prune Experiments…</span> does the same
@@ -399,7 +493,7 @@ scrolls sideways, and the toolbar on its right edge and the sidebar scroll down,
       <tr><td class="icons"><i data-glyph="delete"></i></td><td class="lbl">Delete the ROI from this image (Del)</td><td>Deletes the ROI you selected from the shown image only (same as the <kbd>Del</kbd> key); greyed out until you select one in edit mode. With no image shown the ROI is removed outright. Undo, or the Restore button in the sidebar, brings it back.</td></tr>
       <tr><td class="icons"><span class="tbtn"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><use href="#md-backspace_reverse_outline"/></svg></span></td><td class="lbl">Delete the ROI from later images (Right Del)</td><td>Deletes the ROI you selected from every image after the shown one, captures still to come included; this image keeps it. Needs an image shown and an ROI selected in edit mode. Undo, or the Restore button in the sidebar on an image it was deleted from, brings it back.</td></tr>
       <tr class="group-start"><td class="icons"><i data-glyph="wand_shine"></i><i data-glyph="wand_shine" data-on></i></td><td class="lbl">AI picker</td><td>Click a droplet and the AI outlines it for you as a new ROI. Stays armed until Esc. Needs Help &gt; Install AI ROI Support.</td></tr>
-      <tr><td class="icons"><i data-glyph="eye_tracking"></i></td><td class="lbl">Detect all droplets</td><td>Lets the AI find every droplet on the current image. They appear as dashed candidates: click any you do not want, then Accept.</td></tr>
+      <tr><td class="icons"><i data-glyph="eye_tracking"></i></td><td class="lbl">Detect all droplets</td><td>Searches the current image for droplets. They appear as dashed candidates: click any you do not want, then Accept.</td></tr>
       <tr><td class="icons"><i data-glyph="ink_highlighter_move"></i></td><td class="lbl">Track ROIs across images</td><td>Lets the AI follow each ROI through the later images and record how the droplets drift. Press again to stop; finished images are kept.</td></tr>
       <tr><td class="icons"><i data-glyph="trip_origin"></i></td><td class="lbl">Trace droplet rims</td><td>Follows each droplet's bright rim from its ROI through every later image, with no AI needed (see <a href="#rim-trace">Tracing droplet rims</a>). Press again to stop; finished images are kept.</td></tr>
     </tbody>
@@ -425,7 +519,15 @@ scrolls sideways, and the toolbar on its right edge and the sidebar scroll down,
     <thead><tr><th>Icon</th><th>Button</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td class="icons"><i data-glyph="visibility"></i><i data-glyph="visibility_off"></i></td><td class="lbl">Show or hide an ROI (eye column)</td><td>The open eye means the ROI's curve is drawn; click it (closed eye) to hide that curve and the ROI's outline on the image; it is still measured and exported. On a Mask row it hides the <a href="#negative-mask">mask</a> on the image and takes it out of the calculation.</td></tr>
-      <tr><td class="icons"><i data-glyph="save"></i></td><td class="lbl">Save the plot</td><td>Saves the figure into the experiment's analysis folder, at the DPI and file format set on the Export tab.</td></tr>
+      <tr><td class="icons"><i data-glyph="save"></i></td><td class="lbl">Save the plot</td><td>The pane-header button opens a save dialog in the experiment's analysis folder. It uses the Export tab's DPI and format.</td></tr>
+      <tr><td class="icons"><i data-glyph="content_copy"></i></td><td class="lbl">Copy plot to the clipboard</td><td>In the plot's own toolbar
+      (the one with Home and zoom), beside its Save. Copies the figure as drawn, ready to paste.</td></tr>
+      <tr><td class="icons"></td><td class="lbl">Import experiment… / Current experiment / Copy data</td><td>Above
+      the ROI table. Use these to <a href="#compare-experiments">compare experiments or copy plotted curves</a>.</td></tr>
+      <tr><td class="icons"><i data-glyph="restore"></i><i data-glyph="save"></i><i data-glyph="content_copy"></i></td>
+      <td class="lbl">Reset expected values / Export comparison CSV / Copy trend expression</td>
+      <td>On <a href="#actual-expected">Expected</a>. Reset puts every expected value back to its actual one, Save writes the
+      table and custom points to CSV, and Copy takes the trend's equation.</td></tr>
       <tr><td class="icons"><i data-glyph="folder_open"></i></td><td class="lbl">Choose the heater-log folder</td><td>On the Axes tab, when the X axis is temperature or View is Temperature over time: pick the folder of heater logs to read temperatures from.</td></tr>
       <tr><td class="icons"><i data-glyph="function"></i></td><td class="lbl">Show the fitted equations</td><td>On the Fit tab: opens a table listing the fitted equation for every ROI.</td></tr>
     </tbody>
@@ -510,7 +612,7 @@ and the divider goes back to where you left it when you fold and reopen <span cl
       <p>Pixels under a <a href="#negative-mask">negative mask</a> are left out of the ring as well.</p>
       <p>Changing either value recalculates every number.</p>
     </div>
-  <div data-typical><p><strong>Gap 2 px, Width 4 px</strong> (Gap can be 0 to 500, Width 1 to 500).</p></div>
+  <div data-typical><p>Factory defaults: <strong>Gap 2 px, Width 4 px</strong> (Gap 0–500, Width 1–500). See <a href="#analysis-preferences">Analysis Defaults</a>.</p></div>
 </section>
 
 <section data-term id="ball" data-where="Measurement section; tonality button turns it on">
@@ -551,7 +653,7 @@ and the divider goes back to where you left it when you fold and reopen <span cl
       <p><strong>Rule of thumb:</strong> comfortably larger than your biggest droplet's radius, but smaller than the size of the lighting pattern.
       Every number is recalculated when you change it, and the ring is measured on the corrected image too.</p>
     </div>
-  <div data-typical><p><strong>Off</strong> by default. When on, it starts at <strong>50 px</strong> (allowed range 5 to 500 px).</p></div>
+  <div data-typical><p><strong>Off</strong> by default. The factory radius is <strong>50 px</strong> (range 5–500 px). See <a href="#analysis-preferences">Analysis Defaults</a>.</p></div>
 </section>
 
 <section data-term id="perspective" data-where="3D-view button defines it; transform button applies it">
@@ -600,7 +702,7 @@ and the divider goes back to where you left it when you fold and reopen <span cl
     In words: how much brighter the droplet is than the chip right next to it.</p></div>
   <div data-when><p>The standard fluorescence measurement. Use it when the background varies across the chip or changes over time.</p></div>
   <div data-read><p>Zero means "no brighter than its surroundings". It can go slightly negative for an empty spot. It depends on the ring's Gap and Width.</p></div>
-  <div data-typical><p>Ring Gap 2 px, Width 4 px.</p></div>
+  <div data-typical><p>Uses your current <a href="#ring">ring settings</a>.</p></div>
 </section>
 
 <section data-term id="stat-median">
@@ -624,7 +726,7 @@ and the divider goes back to where you left it when you fold and reopen <span cl
   <div data-what><p>The average brightness of the <a href="#ring">background ring</a> alone: the "nothing" level next to the droplet.</p></div>
   <div data-when><p>To check the background itself. If it rises over time (for example, the chip starts to glow when it heats), you know the background correction is doing real work.</p></div>
   <div data-read><p>It should be flat and low. If it follows the droplet's curve, the ring is probably catching the droplet's glow: increase Ring Gap.</p></div>
-  <div data-typical><p>Measured with Gap 2 px, Width 4 px.</p></div>
+  <div data-typical><p>Measured with your current <a href="#ring">ring settings</a>.</p></div>
 </section>
 
 <section data-term id="stat-integrated">
@@ -1130,14 +1232,16 @@ midpoint of a melt curve or the speed of a decay.</p>
 
 <section data-term id="views" data-where="View list above the chart">
   <h3>View: Over time, 2nd derivative, Fastest change</h3>
+  <p>Use <a href="#actual-expected">Actual vs expected</a> to compare fitted landmarks with known values.</p>
   <div data-what>
-      <p><strong>Over time</strong> (Over temperature, steps or frames when the X axis says so): the normal chart of your chosen stat. The list also has Per image, Distribution, 1st derivative, Actual vs expected and Temperature over time, which this guide does not cover yet.</p>
+      <p><strong>Over time</strong> (Over temperature, steps or frames when the X axis says so): the normal chart of your chosen stat. </p>
+      <p><strong>Per image</strong>: one bar per ROI, its value on the displayed image. <strong>Distribution</strong>: one shape per ROI, wider where its values over the series are more common, with the median marked. <strong>1st derivative</strong>: how fast each fit is changing. <strong>Temperature over time</strong>: the heater log's temperature, with each image marked.</p>
       <p><strong>2nd derivative</strong>: draws each fit's d² curve (the lower panel in the demo above). Peaks and troughs are the d² max and min.</p>
       <p><strong>Fastest change</strong>: one bar per ROI showing <em>when</em> its fitted curve changed fastest. For a sigmoid that is its midpoint. The bars run in the order each ROI's eye was last switched on, the most recently shown ROI rightmost; ROIs never toggled come first, in table order.</p>
       <p><strong>Histogram</strong>: the intensities of the pixels each ROI measures on the displayed image, one outline per ROI with its median and mean marked. The <strong>Channels</strong> switch on the Axes tab picks what is binned: <em>Luma</em>, the brightness the stats table measures, or <em>RGB</em>, which splits a colour capture into a red, a green and a blue outline per ROI. A mono frame, such as a 16-bit fluorescence capture, has no channels to split and shows its luma, with a note on the chart.</p>
     </div>
   <div data-when><p>Fastest change is a quick way to compare timing across many droplets: "which reacted first, and by how much?"</p></div>
-  <div data-fact="What changing it does"><p>The two extra views need a fit method; without one they show a hint instead. A straight-line fit changes at a constant speed, so it has no "fastest" moment and no bar.</p></div>
+  <div data-fact="What changing it does"><p>1st and 2nd derivative, Fastest change and Actual vs expected need a fit method; without one they show a hint instead. A straight-line fit changes at a constant speed, so it has no "fastest" moment and no bar.</p></div>
   <div data-typical><p><strong>Over time.</strong></p></div>
   <p>Example figures drawn by MicroDrop's own plot code from a made-up series of three droplets, 30 images 10 s apart:</p>
   <div class="view-examples">
@@ -1154,6 +1258,26 @@ midpoint of a melt curve or the speed of a decay.</p>
     <figcaption><strong>Fastest change.</strong> One bar per droplet at the moment its fitted curve rose fastest: Droplet A first, about 40 s ahead of B and 80 s ahead of C.</figcaption>
   </figure>
   </div>
+</section>
+
+<section data-term id="actual-expected" data-where="Expected tab and View list">
+  <h3>Actual vs expected</h3>
+  <p>Checks where your curves turned against where they should have, for example a measured melting temperature against the
+  known one.</p>
+  <ol>
+  <li>Choose a fit on the <span class="ui">Fit</span> tab, then open the <span class="ui">Expected</span> tab. Each ROI has a
+  row for its moment of fastest change (<em>d² zero</em>). Tick <a href="#d2">d² max</a> or
+  <span class="ui">d² min</span> to add rows for those bends.</li>
+  <li><em>Actual</em> is the X value the fit found. Double-click <em>Expected</em> and type the known value. Until you do, it
+  equals Actual.</li>
+  <li>Under <span class="ui">Custom points</span>, add pairs that no ROI measured, such as known standards.</li>
+  <li>Set <span class="ui">View</span> to <span class="ui">Actual vs expected</span>. <span class="ui">Trend</span> picks the
+  line drawn through the points (Linear at first). It gives actual from expected; <span class="ui">Flip axes</span> gives
+  expected from actual.</li>
+  </ol>
+  <p>Copy takes the trend's equation for the heater's temperature compensation. It works only with a Temperature X axis, no axis
+  calibration and unflipped axes; its tooltip says what is missing. Save writes the table and custom points to CSV in the
+  analysis folder. Reset puts every ROI's expected values back to the actual ones.</p>
 </section>
 </section>
 
@@ -1202,19 +1326,38 @@ midpoint of a melt curve or the speed of a decay.</p>
 
 <section data-term id="style" data-where="Table under the plot">
   <h3>Per-ROI styling and visibility</h3>
-  <div data-what><p>Each row of the table is one ROI. You can rename it, and set its <strong>eye</strong> (shown or hidden), <strong>Alpha</strong> (opacity, 0 to 100%), <strong>Color</strong>, <strong>Line</strong> style, <strong>Marker</strong> shape and marker <strong>Size</strong>. <strong>Bkg Ref</strong> marks it as a <a href="#bkgref">background reference</a>.</p></div>
+  <div data-what><p>The table has a section for each <a href="#compare-experiments">plotted experiment</a>. The one marked <em>(live)</em> is the experiment in the viewer. Each ROI has a row with its <strong>eye</strong> (shown or hidden), <strong>Color</strong>, <strong>Line</strong> style and width, <strong>Marker</strong> shape and size, and an opacity (<strong>α</strong>, 0 to 100%) for line and marker. In the live section you can also rename an ROI, or tick <strong>Bkg Ref</strong> to make it a <a href="#bkgref">background reference</a>. The bin deletes the ROI from every image, after asking. Undo brings back only ROIs of the live experiment.</p></div>
   <div data-when><p>To make a figure readable, or to hide reference ROIs once they have done their job.</p></div>
   <div data-fact="What changing it does"><p>Display only. A hidden ROI is still measured, listed in the table and exported to the CSV. The exception is a Mask row's eye: a hidden <a href="#negative-mask">mask</a> is neither drawn on the image nor subtracted.</p></div>
   <div data-typical><p>Visible, fully opaque, solid line, no markers, colours assigned in turn.</p></div>
 </section>
 
+<section data-term id="compare-experiments" data-where="Above the ROI table">
+  <h3>Compare experiments</h3>
+  <ol>
+    <li>Open and Calculate each experiment first. Then use <span class="ui">Import experiment…</span> above the ROI
+    table to plot another experiment's ROIs beside the current ones. Choose experiment or <code>captures</code> folders.</li>
+    <li>Each experiment gets its own section in the table. Click a section's title row to show that experiment in the viewer
+    and edit its ROIs. The eye on that row hides or shows all its curves.</li>
+    <li>The other sections also have <span class="ui">Align to run start</span>. Ticked, that run's time counts from its own
+    first capture, so the runs overlap. Unticked, it uses the clock of the experiment in the viewer, so a run made a
+    day later sits a day to the right. The bin on the title row only takes the experiment off the plot and table.</li>
+    <li><span class="ui">Current experiment</span> plots only the experiment in the viewer.
+    <span class="ui">Always current</span> keeps it that way whenever you change experiment. Untick it to bring the
+    compared set back; an experiment you leave then stays plotted beside the next one.</li>
+  </ol>
+  <p><span class="ui">Copy data</span> copies every plotted curve as tab-separated X and value columns.
+  The CSV from <a href="#export">Export</a> covers only the experiment in the viewer.</p>
+</section>
+
 <section data-term id="export">
   <h3>Export (DPI, Format), Calculate, Reset and CSV</h3>
   <div data-what>
-      <p><strong>Calculate</strong> (chart button in the Image Viewer) measures every ROI in every shown image that has not been measured yet.
+      <p><strong>Calculate</strong> (chart button in the Image Viewer) measures every ROI in every listed image that has not been measured yet, leaving out analysis exclusions.
       <strong>Reset</strong> throws away the stored measurements (and optionally the drift overrides) so they are recalculated.
-      <strong>Export</strong> writes the CSV to the experiment's <code>analysis</code> folder, calculating first if needed.</p>
-      <p>The save button above the chart saves the figure as an image, at the Export tab's <strong>DPI</strong> (dots per inch: sharpness when printed) and <strong>Format</strong>.</p>
+      <strong>Export</strong> writes the viewer's current experiment to CSV in its <code>analysis</code> folder, calculating first if needed.
+      Calculate and Export ask first while a protocol runs. Answer no to start nothing, and return when the run ends.</p>
+      <p>The save button above the chart saves the figure at the Export tab's <strong>DPI</strong> (dots per inch: sharpness when printed) and <strong>Format</strong>. Use <a href="#tb-plot">Copy plot</a> to paste the figure, or <a href="#compare-experiments">Copy data</a> for curve values.</p>
     </div>
   <div data-when><p>PNG for slides and documents, SVG or PDF for figures you will edit or scale, TIFF where a journal asks for it.</p></div>
   <div data-fact="What changing it does"><p>Higher DPI gives a larger, sharper file.</p></div>
@@ -1246,6 +1389,7 @@ midpoint of a melt curve or the speed of a decay.</p>
   <dt>Interpolate</dt><dd>Estimate a value between two known ones by drawing a straight line between them.</dd>
   <dt>Low-pass filter</dt><dd>A smoother that keeps slow changes and removes fast jitter (Butterworth is one).</dd>
   <dt>Nyquist frequency</dt><dd>The fastest change a series of points can show (an up-down every two points). Butterworth's cutoff is a fraction of it.</dd>
+  <dt>Candidate</dt><dd>A dashed outline from Detect all that becomes an ROI when accepted.</dd>
   <dt>Threshold (Otsu)</dt><dd>A brightness cut-off: brighter pixels count as droplet, darker as background. Otsu's method picks it automatically from the pixels.</dd>
   <dt>Moments</dt><dd>Averages over a shape's pixels (its centre, its spread in each direction) that describe its size, stretch and lopsidedness. Hu moments are combinations that do not change when the shape moves, turns or is scaled.</dd>
   <dt>Convex hull</dt><dd>The outline a rubber band would take if stretched around the shape: the shape with every dent filled in.</dd>
