@@ -520,7 +520,7 @@ def test_dock_pane_terminated_stops_logging(build_dock_pane, monkeypatch):
     dock_pane.logging_controller.has_data.return_value = True  # a step ran
     dock_pane._on_protocol_terminated()
     dock_pane.logging_controller.stop_logging.assert_called_once_with(
-        generate_report=True
+        run_log=dock_pane.logging_controller.current_run(), generate_report=True
     )
 
 
@@ -545,6 +545,10 @@ def _dock_pane_for_flow(build_dock_pane, *, with_exp):
     return dock_pane
 
 
+def _run_flow(dock_pane, outcome):
+    dock_pane._run_completion_flow(outcome, dock_pane.logging_controller.current_run())
+
+
 def test_completion_flow_finished_prompts_new_experiment(build_dock_pane, monkeypatch):
     import pluggable_protocol_tree.views.dock_pane as dp
 
@@ -552,11 +556,11 @@ def test_completion_flow_finished_prompts_new_experiment(build_dock_pane, monkey
     dock_pane._pane._on_new_experiment = MagicMock()
     monkeypatch.setattr(dp, "confirm", lambda **k: dp.YES)
 
-    dock_pane._run_completion_flow("finished")
+    _run_flow(dock_pane, "finished")
 
     dock_pane._pane._on_new_experiment.assert_called_once()
     dock_pane.logging_controller.stop_logging.assert_called_once_with(
-        generate_report=True
+        run_log=dock_pane.logging_controller.current_run(), generate_report=True
     )
 
 
@@ -566,18 +570,19 @@ def test_completion_flow_aborted_no_skips_report(build_dock_pane, monkeypatch):
     dock_pane = _dock_pane_for_flow(build_dock_pane, with_exp=True)
     monkeypatch.setattr(dp, "confirm", lambda **k: dp.NO)
 
-    dock_pane._run_completion_flow("aborted")
+    _run_flow(dock_pane, "aborted")
 
     dock_pane.logging_controller.stop_logging.assert_called_once_with(
-        generate_report=False
+        run_log=dock_pane.logging_controller.current_run(), generate_report=False
     )
 
 
-def test_completion_flow_leaves_a_newer_run_logging(build_dock_pane, monkeypatch):
+def test_completion_flow_stops_only_the_run_that_ended(build_dock_pane, monkeypatch):
     """A run started from a joined laptop while the prompt was open."""
     import pluggable_protocol_tree.views.dock_pane as dp
 
     dock_pane = _dock_pane_for_flow(build_dock_pane, with_exp=True)
+    ended_run = dock_pane.logging_controller.current_run()
 
     def _confirm(**kwargs):
         dock_pane.logging_controller.current_run.return_value = object()
@@ -586,9 +591,38 @@ def test_completion_flow_leaves_a_newer_run_logging(build_dock_pane, monkeypatch
 
     monkeypatch.setattr(dp, "confirm", _confirm)
 
-    dock_pane._run_completion_flow("aborted")
+    _run_flow(dock_pane, "aborted")
 
-    dock_pane.logging_controller.stop_logging.assert_not_called()
+    dock_pane.logging_controller.stop_logging.assert_called_once_with(
+        run_log=ended_run, generate_report=True
+    )
+
+
+@pytest.mark.parametrize("waiting_to_start", [True, False])
+def test_new_experiment_is_refused_once_a_newer_run_started(
+    build_dock_pane, monkeypatch, waiting_to_start
+):
+    import pluggable_protocol_tree.views.dock_pane as dp
+
+    dock_pane = _dock_pane_for_flow(build_dock_pane, with_exp=True)
+    dock_pane._pane._on_new_experiment = MagicMock()
+    shown = []
+
+    def _confirm(**kwargs):
+        if waiting_to_start:
+            dock_pane._start_pending = True
+        else:
+            dock_pane.protocol_state_tracker.is_active = True
+
+        return dp.YES
+
+    monkeypatch.setattr(dp, "confirm", _confirm)
+    monkeypatch.setattr(dp, "information", lambda **k: shown.append(k["title"]))
+
+    _run_flow(dock_pane, "finished")
+
+    dock_pane._pane._on_new_experiment.assert_not_called()
+    assert shown == ["Experiment Not Changed"]
 
 
 def test_destroy_writes_the_waiting_run_logs(build_dock_pane):
@@ -606,10 +640,10 @@ def test_completion_flow_error_prompts_summary_like_abort(build_dock_pane, monke
     dock_pane = _dock_pane_for_flow(build_dock_pane, with_exp=True)
     monkeypatch.setattr(dp, "confirm", lambda **k: dp.YES)
 
-    dock_pane._run_completion_flow("error")
+    _run_flow(dock_pane, "error")
 
     dock_pane.logging_controller.stop_logging.assert_called_once_with(
-        generate_report=True
+        run_log=dock_pane.logging_controller.current_run(), generate_report=True
     )
 
 
@@ -625,7 +659,7 @@ def test_end_of_run_dialogs_open_over_the_pane(build_dock_pane, monkeypatch):
     )
     monkeypatch.setattr(dp, "confirm", lambda **k: parents.append(k["parent"]) or dp.NO)
 
-    dock_pane._run_completion_flow("finished")
+    _run_flow(dock_pane, "finished")
 
     assert parents == [dock_pane._pane, dock_pane._pane]
     assert dock_pane.executor.dialog_parent is dock_pane._pane
@@ -648,10 +682,12 @@ def test_completion_flow_preview_shows_info_no_confirm(build_dock_pane, monkeypa
         lambda **k: counts.__setitem__("confirm", counts["confirm"] + 1) or dp.YES,
     )
 
-    dock_pane._run_completion_flow("finished")
+    _run_flow(dock_pane, "finished")
 
     assert counts == {"info": 1, "confirm": 0}
-    dock_pane.logging_controller.stop_logging.assert_called_once_with()
+    dock_pane.logging_controller.stop_logging.assert_called_once_with(
+        run_log=dock_pane.logging_controller.current_run()
+    )
 
 
 def test_completion_flow_no_experiment_manager_skips_autosave_and_prompt(
@@ -663,11 +699,11 @@ def test_completion_flow_no_experiment_manager_skips_autosave_and_prompt(
     confirms = []
     monkeypatch.setattr(dp, "confirm", lambda **k: confirms.append(k) or dp.YES)
 
-    dock_pane._run_completion_flow("finished")
+    _run_flow(dock_pane, "finished")
 
     assert confirms == []  # no "Create New Experiment?" without a manager
     dock_pane.logging_controller.stop_logging.assert_called_once_with(
-        generate_report=True
+        run_log=dock_pane.logging_controller.current_run(), generate_report=True
     )
 
 
@@ -685,7 +721,7 @@ def test_completion_flow_finished_autosave_logs_protocol_path(
         dp, "confirm", lambda **k: dp.NO
     )  # don't start a new experiment
 
-    dock_pane._run_completion_flow("finished")
+    _run_flow(dock_pane, "finished")
 
     dock_pane.logging_controller.log_metadata.assert_called_once()
     (arg,), _ = dock_pane.logging_controller.log_metadata.call_args
@@ -702,11 +738,11 @@ def test_completion_flow_aborted_no_experiment_manager_skips_summary_prompt(
     confirms = []
     monkeypatch.setattr(dp, "confirm", lambda **k: confirms.append(k) or dp.NO)
 
-    dock_pane._run_completion_flow("aborted")
+    _run_flow(dock_pane, "aborted")
 
     assert confirms == []  # no summary prompt without an experiment manager
     dock_pane.logging_controller.stop_logging.assert_called_once_with(
-        generate_report=True
+        run_log=dock_pane.logging_controller.current_run(), generate_report=True
     )
 
 
@@ -716,7 +752,7 @@ def test_terminated_error_outcome_defers_completion_flow(build_dock_pane, monkey
     monkeypatch.setattr(dp, "publish_message", lambda **kwargs: None)
     dock_pane = build_dock_pane()
     ran = []
-    dock_pane._run_completion_flow = lambda outcome: ran.append(outcome)
+    dock_pane._run_completion_flow = lambda outcome, run_log: ran.append(outcome)
     dock_pane._on_protocol_terminated("error")
     assert ran == []  # error: flow deferred to _on_error
 
@@ -727,7 +763,7 @@ def test_terminated_finished_outcome_runs_completion_flow(build_dock_pane, monke
     monkeypatch.setattr(dp, "publish_message", lambda **kwargs: None)
     dock_pane = build_dock_pane()
     ran = []
-    dock_pane._run_completion_flow = lambda outcome: ran.append(outcome)
+    dock_pane._run_completion_flow = lambda outcome, run_log: ran.append(outcome)
     dock_pane._on_protocol_terminated("finished")
     assert ran == ["finished"]
 
@@ -741,7 +777,9 @@ def test_on_error_shows_dialog_before_completion_flow(build_dock_pane, monkeypat
     dock_pane._on_protocol_terminated = lambda outcome="finished": order.append(
         ("term", outcome)
     )
-    dock_pane._run_completion_flow = lambda outcome: order.append(("flow", outcome))
+    dock_pane._run_completion_flow = lambda outcome, run_log: order.append(
+        ("flow", outcome)
+    )
     monkeypatch.setattr(dp, "error_dialog", lambda **k: order.append("error_dialog"))
 
     dock_pane._on_error(SimpleNamespace(new="boom"))

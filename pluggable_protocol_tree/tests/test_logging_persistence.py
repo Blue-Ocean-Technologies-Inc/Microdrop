@@ -10,9 +10,11 @@
 
 # Standard library imports.
 import json
+from pathlib import Path
 
 # Microdrop package imports.
 from pluggable_protocol_tree.services.logging.persistence import LoggingPersistence
+from pluggable_protocol_tree.services.logging.reporting import LoggingReport
 
 
 def test_to_columnar_orders_and_fills():
@@ -83,3 +85,50 @@ def test_write_data_files_never_overwrites_another_run(tmp_path):
     assert first != second and second.stem == second_csv.stem
     assert json.loads(first.read_text())["data"] == [[1]]
     assert json.loads(second.read_text())["data"] == [[2]]
+
+
+def _write_another_run_meanwhile(monkeypatch, write_other):
+    """Run ``write_other`` between the next file's naming and its writing."""
+    write_text = Path.write_text
+
+    def _interrupted(path, *args, **kwargs):
+        monkeypatch.setattr(Path, "write_text", write_text)
+        write_other()
+
+        return write_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", _interrupted)
+
+
+def test_data_files_written_at_once_get_their_own_names(tmp_path, monkeypatch):
+    def _write(step_idx):
+        LoggingPersistence.write_data_files(
+            tmp_path, "20260525_120000", [{"step_idx": step_idx}], ["step_idx"]
+        )
+
+    _write_another_run_meanwhile(monkeypatch, lambda: _write(2))
+    _write(1)
+
+    written = {
+        path.name: json.loads(path.read_text())["data"]
+        for path in (tmp_path / "data").glob("*.json")
+    }
+    assert written == {
+        "data_20260525_120000.json": [[1]],
+        "data_20260525_120000_2.json": [[2]],
+    }
+    assert len(list((tmp_path / "data").glob("*.csv"))) == 2
+
+
+def test_reports_written_at_once_get_their_own_names(tmp_path, monkeypatch):
+    # A stamp without a time part: the same however long the test takes.
+    monkeypatch.setattr(
+        "pluggable_protocol_tree.services.logging.reporting.RUN_TIMESTAMP_FMT", "now"
+    )
+    _write_another_run_meanwhile(
+        monkeypatch, lambda: LoggingReport.write_report(tmp_path, "second")
+    )
+    LoggingReport.write_report(tmp_path, "first")
+
+    reports = {p.name: p.read_text() for p in (tmp_path / "reports").iterdir()}
+    assert reports == {"report_now.html": "first", "report_now_2.html": "second"}

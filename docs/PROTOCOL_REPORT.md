@@ -83,7 +83,9 @@ still lands in the old experiment folder.
 2. Run the protocol normally (not **Preview**).
 3. At the end of the run:
    - **Finished**: you are asked "Would you like to start a new
-     experiment?". Either answer still produces the report.
+     experiment?". Either answer still produces the report. If a joined
+     laptop started another run before you answered **Yes**, the experiment
+     is not changed and an "Experiment Not Changed" dialog says so.
    - **Stopped / error**: you are asked "Generate Run Summary?". **No**
      keeps the data files but skips the HTML.
 4. A "Generating Run Report..." dialog appears. It waits the **Logs
@@ -364,10 +366,11 @@ through dramatiq topics and reads device data from Redis app_globals
      `controller.log_metadata`,
    - decides `generate_report = controller.has_data()` (at least one step
      started), then lets the "Generate Run Summary?" answer turn it off,
-   - calls `stop_logging(generate_report=...)`, which writes Steps / Start /
-     Stop / Elapsed metadata, moves the run into a `StoppedRun` and hands
-     that to the flush scheduler. If a newer run is already logging, the
-     pane skips this call: the newer run's start saved this one.
+   - calls `stop_logging(run_log=..., generate_report=...)`, which writes
+     Steps / Start / Stop / Elapsed metadata, moves the run into a `StoppedRun`
+     and hands that to the flush scheduler. `run_log` names the run that
+     ended: if a newer run is already logging, the call does nothing, as the
+     newer run's start saved this one.
 6. **Settling + flush.** The stopped run still receives messages for
    `settling_provider()` seconds, unless a new run (preview included) starts
    first. The scheduler then calls the run's `flush()`:
