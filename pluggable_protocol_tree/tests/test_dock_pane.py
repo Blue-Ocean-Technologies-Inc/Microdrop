@@ -318,9 +318,11 @@ def test_dock_pane_navigate_to_next_at_end_duplicates_step(build_dock_pane):
     # parity — full-app-only behaviour a bare pane never had); "A" is added
     # after it, so the tree starts with 2 steps, not 1.
     dock_pane.manager.add_step(values={"name": "A", "duration_s": 0.1})
+    dock_pane.manager.get_row((1,)).repeat_duration_controls = True
     dock_pane.navigate_to_last_step()
     dock_pane.navigate_to_next_step()
     assert len(dock_pane.manager.root.children) == 3
+    assert dock_pane.manager.get_row((2,)).repeat_duration_controls is True
 
 
 def test_dock_pane_step_rep_combo_follows_repetitions_edit(build_dock_pane):
@@ -688,6 +690,23 @@ def test_completion_flow_preview_shows_info_no_confirm(build_dock_pane, monkeypa
     dock_pane.logging_controller.stop_logging.assert_called_once_with(
         run_log=dock_pane.logging_controller.current_run()
     )
+
+
+@pytest.mark.parametrize("outcome", ["aborted", "error"])
+def test_completion_flow_unfinished_preview_claims_no_success(
+    build_dock_pane, monkeypatch, outcome
+):
+    import pluggable_protocol_tree.views.dock_pane as dp
+
+    dock_pane = _dock_pane_for_flow(build_dock_pane, with_exp=True)
+    dock_pane.current_run_preview_mode = True
+    shown = []
+    monkeypatch.setattr(dp, "information", lambda **k: shown.append(k))
+
+    _run_flow(dock_pane, outcome)
+
+    assert shown == []
+    dock_pane.logging_controller.stop_logging.assert_called_once()
 
 
 def test_completion_flow_no_experiment_manager_skips_autosave_and_prompt(

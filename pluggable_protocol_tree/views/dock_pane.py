@@ -97,6 +97,7 @@ from pluggable_protocol_tree.services.repeat_duration_reconciler import (
     clamp_trail_overlay_for_row,
     reconcile_repeat_duration_for_row,
 )
+from pluggable_protocol_tree.services.step_pattern import step_copy_values
 from pluggable_protocol_tree.views.navigation_bar import STATUS_POLL_INTERVAL_MS
 from pluggable_protocol_tree.views.protocol_message_dialogs import (
     StartMessageDialog,
@@ -1017,16 +1018,12 @@ class PluggableProtocolDockPane(TraitsDockPane):
         path = tuple(row.path)
         parent_path = path[:-1]
         insert_idx = path[-1] + 1
-        values = {}
-        for col in self.manager.columns:
-            cid = col.model.col_id
-            if hasattr(row, cid):
-                values[cid] = getattr(row, cid)
+
         with self.manager.named_edit("Duplicate Step"):
             new_path = self.manager.add_step(
                 parent_path=parent_path,
                 index=insert_idx,
-                values=values,
+                values=step_copy_values(self.manager, row),
             )
 
         new_row = self.manager.get_row(new_path)
@@ -1101,10 +1098,13 @@ class PluggableProtocolDockPane(TraitsDockPane):
         # Rechecked for the pre-flight card's Run, which starts on its own.
         busy = self._start_pending or self._is_protocol_active()
 
-        if busy or not self.preflight.gate(preview_mode, run_paths, start_path, anyway):
+        repeats = self._pane.status_bar.edit_repeat_protocol.value()
+
+        if busy or not self.preflight.gate(
+            preview_mode, run_paths, start_path, anyway, repeats
+        ):
             return
 
-        repeats = self._pane.status_bar.edit_repeat_protocol.value()
         self.current_run_preview_mode = preview_mode
 
         # A joined laptop ran its own pre-flight; the portable runs the run.
@@ -1470,7 +1470,7 @@ class PluggableProtocolDockPane(TraitsDockPane):
         current_run() token, so a run started from a joined laptop while the
         dialogs are open keeps logging. Every dialog is best-effort — failures
         are logged, never raised, so terminal cleanup is unaffected."""
-        # Preview runs produce no artifacts; just confirm completion.
+        # Preview runs produce no artifacts; just confirm a completed one.
         if self.current_run_preview_mode:
             try:
                 self.logging_controller.stop_logging(run_log=run_log)
@@ -1480,15 +1480,16 @@ class PluggableProtocolDockPane(TraitsDockPane):
             if outcome == RUN_OUTCOME_FINISHED:
                 self._show_end_message()
 
-            try:
-                information(
-                    parent=self._pane,
-                    message="Preview run completed successfully.",
-                    title="Preview Complete",
-                    timeout=PREVIEW_COMPLETE_TOAST_MS,
-                )
-            except Exception as e:
-                logger.warning(f"preview-complete dialog failed: {e}")
+                try:
+                    information(
+                        parent=self._pane,
+                        message="Preview run completed successfully.",
+                        title="Preview Complete",
+                        timeout=PREVIEW_COMPLETE_TOAST_MS,
+                    )
+                except Exception as e:
+                    logger.warning(f"preview-complete dialog failed: {e}")
+
             return
 
         have_exp = (

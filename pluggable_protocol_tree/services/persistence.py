@@ -24,8 +24,10 @@ from sequence + depth — no separate shape structure is stored.
 """
 
 # Standard library imports.
+import errno
 import importlib.util
 import json
+import os
 import stat as stat_module
 from pathlib import Path
 from typing import Iterator
@@ -39,6 +41,9 @@ from pluggable_protocol_tree.consts import (
 from pluggable_protocol_tree.models._compound_adapters import _CompoundFieldAdapter
 from pluggable_protocol_tree.models.row import GroupRow
 
+# Microdrop utils imports.
+from microdrop_utils.file_handler import write_atomically
+
 # Logger import.
 from logger.logger_service import get_logger
 
@@ -51,6 +56,10 @@ logger = get_logger(__name__)
 _FIXED_ROW_METADATA_FIELDS = ("depth", "uuid", "type", "name")
 _RESERVED_ROW_METADATA_FIELDS = frozenset(_FIXED_ROW_METADATA_FIELDS)
 _VALID_ROW_TYPES = frozenset({"step", "group"})
+
+#: Permissions of a new protocol file: the atomic write's aside file is
+#: private to the user, and the experiment folder may be shared.
+_NEW_FILE_MODE = 0o644
 
 
 def _is_exact_int(value) -> bool:
@@ -188,6 +197,33 @@ def is_valid_protocol_file(
     )
 
 
+def write_protocol_file(path, data) -> None:
+    """Write the protocol dict ``data`` to ``path`` as JSON; raise on failure,
+    leaving the file already there as it was.
+
+    A symlink stays one, with its target rewritten. A read-only file is
+    refused: swapping a new file in would replace it on Linux.
+    """
+    content = json.dumps(data, indent=2).encode("utf-8")
+    target = Path(os.path.realpath(path))
+    mode = _NEW_FILE_MODE
+
+    if target.exists():
+        if not os.access(target, os.W_OK):
+            raise PermissionError(errno.EACCES, "The file is read-only", str(target))
+
+        mode = stat_module.S_IMODE(target.stat().st_mode)
+
+    write_atomically(target, content)
+
+    try:
+        target.chmod(mode)
+    except OSError as e:
+        # The protocol is saved; some file systems (a FAT USB stick) have no
+        # permissions to set.
+        logger.debug(f"Could not set the permissions of {target}: {e}")
+
+
 def _persisted_cls_qualname(model) -> str:
     """The 'cls' qualname stored in column entries. For compound-field
     adapters, returns the compound MODEL class's qualname (importable);
@@ -229,7 +265,7 @@ def serialize_tree(root: GroupRow, columns: list, protocol_metadata=None) -> dic
 
     rows_out = list(_walk_with_depth(root, columns, depth=0, skip_root=True))
     row_flags = {}
-    _collect_row_flags(root, row_flags, skip_root=True)
+    collect_row_flags(root, row_flags, skip_root=True)
 
     return {
         "schema_version": PERSISTENCE_SCHEMA_VERSION,
@@ -257,7 +293,15 @@ def _walk_with_depth(
             )
 
 
-def _collect_row_flags(node, out: dict, skip_root: bool) -> None:
+def repeat_duration_controls_in(payload, row_uuid) -> bool:
+    """Whether Route Reps Dur controls the saved or copied row ``row_uuid``;
+    False when ``payload`` has no ``row_flags`` (older files and copies)."""
+    row_flags = (payload.get("row_flags") or {}).get(row_uuid) or {}
+
+    return bool(row_flags.get("repeat_duration_controls", False))
+
+
+def collect_row_flags(node, out: dict, skip_root: bool) -> None:
     """Populate ``out`` with {uuid: {"repeat_duration_controls": True}} for
     every row whose flag is True. False rows are omitted to keep saves
     compact (load defaults missing entries to False)."""
@@ -265,7 +309,7 @@ def _collect_row_flags(node, out: dict, skip_root: bool) -> None:
         out[node.uuid] = {"repeat_duration_controls": True}
     if isinstance(node, GroupRow):
         for child in node.children:
-            _collect_row_flags(child, out, skip_root=False)
+            collect_row_flags(child, out, skip_root=False)
 
 
 def deserialize_tree(data: dict, columns: list, step_type, group_type):
@@ -282,7 +326,6 @@ def deserialize_tree(data: dict, columns: list, step_type, group_type):
     """
     live_by_col_id = {c.model.col_id: c for c in columns}
     col_specs: list = data["columns"]
-    row_flags: dict = data.get("row_flags") or {}
 
     # Per-saved-column resolution: (col_id, live_col_or_None)
     resolved: list = []
@@ -327,9 +370,7 @@ def deserialize_tree(data: dict, columns: list, step_type, group_type):
 
         row_cls = step_type if row_type == "step" else group_type
         row = row_cls(name=name, uuid=uuid_)
-        row.repeat_duration_controls = bool(
-            row_flags.get(uuid_, {}).get("repeat_duration_controls", False)
-        )
+        row.repeat_duration_controls = repeat_duration_controls_in(data, uuid_)
 
         for (col_id, live_col), raw in zip(resolved, values):
             if live_col is None:
