@@ -732,7 +732,7 @@ too. Do not keep your own files in it.</p>
     Double-click a line to read it whole.</p></div>
   </li>
   <li class="step">
-    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="An experiment folder named by date and time holding a logs folder, which holds one log file">
+    <figure class="step-panel"><svg class="sch" viewBox="0 0 300 170" role="img" aria-label="An experiment folder named by date and time holding a logs folder, which holds the log file">
       <rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/>
       <g font-size="10" fill="var(--ink)" font-family="Consolas, monospace">
         <text x="14" y="26">Experiments</text>
@@ -984,7 +984,8 @@ experiment folder.</p>
   <p>A plain-text copy of the log, kept with the experiment it belongs to.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Its name is <code>microdrop.frontend.&lt;computer number&gt;-&lt;process number&gt;.log</code>. The
   computer number identifies the machine; the process number changes every time MicroDrop starts. A backend started on
-  its own (a remote set-up) writes its own <code>microdrop.backend.…</code> file the same way.</p></dd>
+  its own (a remote set-up) writes its own <code>microdrop.backend.…</code> file the same way. The small <code>faulthandler.&lt;process number&gt;.log</code> beside
+  it is only for crashes: if MicroDrop closed by itself, send that file too.</p></dd>
   <dt>When to use it</dt><dd><p>Attach it to every bug report and support email.</p></dd>
   <dt>How to read it</dt><dd><p>One line per entry: date and time, <code>[LEVEL:source]</code>, the message, then the program file
   and line that wrote it. Search the file for <code>ERROR</code> and <code>WARNING</code>.</p></dd>
@@ -2700,7 +2701,7 @@ Tutorial.demo("support", function (figure, T) {
   function draw() {
     var items = [
       item("What you did, what you expected, what happened, and when (the time helps to find it in the log).", null),
-      item("The log file of that experiment.", "d", EXP.concat(["logs", "microdrop.frontend.<computer>-<process>.log"])),
+      item("The log file of that experiment. If MicroDrop closed by itself, also the faulthandler file beside it.", "d", EXP.concat(["logs", "microdrop.frontend.<computer>-<process>.log"])),
       item("A screenshot of MicroDrop showing the problem.", null),
       item("The version you run: the Running line in Help ▸ Check for Updates…", null)
     ];

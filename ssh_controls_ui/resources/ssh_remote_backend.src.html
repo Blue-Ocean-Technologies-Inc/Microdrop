@@ -363,9 +363,10 @@ backend's Experiments/ folder locally via rsync over SSH.</em></p>
   background)</em>. <span class="ui">Yes</span> waits another 60 seconds (status <em>Still syncing...</em>) and asks
   again if needed. <span class="ui">No</span> closes the window; the copy carries on in the background, but you will
   not see its result.</li>
-  <li><strong>After 120 seconds</strong> of copying, MicroDrop stops the copy, whatever the reason, and shows
-  <span class="ui">Connection timed out</span>. A big first sync can hit this limit even on a good network. The files
-  already copied stay; press Sync again and rsync carries on with the rest.</li>
+  <li><strong>If no data moves for 60 seconds</strong>, MicroDrop stops the copy and shows
+  <span class="ui">Sync stalled</span>. <strong>After 9 minutes</strong> of copying it stops too, and shows
+  <span class="ui">Sync stopped</span>; a big first sync can hit this limit even on a good network. The files
+  already copied stay; press Sync again and it carries on with the rest.</li>
   <li>Closing the window with its close button does not stop the copy either.</li>
 </ul>
 
@@ -633,9 +634,12 @@ preferences tab and both windows. Typing in either window changes the saved valu
     <tr><td>SSH authentication failed</td><td><em>The remote host rejected the SSH key. Re-upload your public key via the
     SSH Key Portal, or verify the Key Name preference matches a key the remote host trusts.</em></td><td>Upload the key
     again (step 2), with the same key name as here.</td></tr>
-    <tr><td>Connection timed out</td><td><em>Could not reach pi@dropbot.local:22 within 120s. Check that the host is
-    online and the SSH port is correct.</em></td><td>Shown after 120 seconds even when files were being copied. Press
-    Sync again to continue.</td></tr>
+    <tr><td>Sync stalled</td><td><em>No data moved for 60 s, so the sync from … was stopped. …</em></td><td>Check the
+    network connection, then press Sync again to continue.</td></tr>
+    <tr><td>Sync stopped</td><td><em>The sync from … was still copying after 9 minutes, so it was stopped. …</em></td><td>Nothing
+    is wrong. Press Sync again to continue.</td></tr>
+    <tr><td>Remote folder not found</td><td><em>The remote folder … doesn't exist on …. Check the remote experiments
+    path and Sync again.</em></td><td>Correct the remote experiments path, then press Sync again.</td></tr>
     <tr><td>rsync executable not found</td><td>rsync is missing on this computer.</td><td>On Linux or macOS, install
     rsync.</td></tr>
     <tr><td>The instrument's identity changed</td><td><em>The instrument answered with a different host key than the
@@ -749,8 +753,8 @@ started.</p>
     one. Windows uses MicroDrop's own copy.</li>
     <li><strong>Closing the window does not stop a sync.</strong> Neither does answering <span class="ui">No</span>
     to <span class="ui">Still syncing</span>. There is no Cancel.</li>
-    <li><strong>Two-minute limit.</strong> A sync that runs longer than 120 seconds is stopped with
-    <span class="ui">Connection timed out</span>. Press Sync again to continue.</li>
+    <li><strong>Nine-minute limit.</strong> A sync that runs longer than 9 minutes is stopped with
+    <span class="ui">Sync stopped</span>. Press Sync again to continue.</li>
     <li><strong>A lone private key gets replaced.</strong> If <code>.ssh\id_rsa_microdrop</code> exists without its
     <code>.pub</code> file, Generate / Read Key makes a new pair over it. Upload the new key afterwards.</li>
     <li><strong>Port box in the Key Portal.</strong> Deleting the number pops up <em>Port must be an integer.</em>;
@@ -918,8 +922,11 @@ Tutorial.demo("keyflow", function (figure, T) {
         box: ["err", "SSH authentication failed", "The remote host rejected the SSH key. Re-upload your public key via the SSH Key Portal, or verify the Key Name preference matches a key the remote host trusts.\n\n(rsync's own message)"] },
       { label: "Host off or wrong address", status: "Status: Idle",
         box: ["err", "Could not reach remote host", "Timed out after 3s waiting for dropbot.local:22 to accept a TCP connection."] },
-      { label: "Copy runs past 120 s", status: "Status: Idle",
-        box: ["err", "Connection timed out", "Could not reach pi@dropbot.local:22 within 120s. Check that the host is online and the SSH port is correct."],
+      { label: "Network drops during the copy", status: "Status: Idle",
+        box: ["err", "Sync stalled", "No data moved for 60 s, so the sync from dropbot.local was stopped. Check the network connection. The files copied so far are kept: Sync again to resume where it stopped."],
+        note: "Files already copied stay. Press Sync again to continue." },
+      { label: "Copy runs past 9 minutes", status: "Status: Idle",
+        box: ["err", "Sync stopped", "The sync from dropbot.local was still copying after 9 minutes, so it was stopped. The files copied so far are kept: Sync again to resume where it stopped."],
         note: "Files already copied stay. Press Sync again to continue." }
     ] }
   ];

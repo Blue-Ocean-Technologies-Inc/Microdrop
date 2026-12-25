@@ -93,7 +93,8 @@ table.finder tr.off { display: table-row; }
 <div class="callout">
   <p><strong>While a protocol runs</strong> the Device Viewer shows <em>Mode: Display</em> and only the keys that change the
   view still work: zoom, fit, rotate, pan, <kbd>Esc</kbd>, <kbd>F1</kbd> and <kbd>T</kbd> (realtime). Keys that would change
-  electrodes or routes are ignored.</p>
+  electrodes or routes are ignored. <strong>Do not press <kbd>T</kbd> during a run:</strong> it switches the high voltage
+  off, so nothing holds or moves the droplets while the steps go on.</p>
 </div>
 </section>
 
@@ -457,8 +458,8 @@ editing modes (<em>Mode: Edit</em>, <em>Draw</em>, <em>Merge</em>) and not while
   <span class="ui">Find Liquid</span>). <kbd>T</kbd> turns realtime mode on or off.</p></div>
   <div data-when><p><kbd>F</kbd> after loading droplets, to see where they are. <kbd>T</kbd> to stop the DropBot from
   following your clicks while you set up.</p></div>
-  <div data-read><p><kbd>T</kbd> needs a connected DropBot; without one the key does nothing. It is the one action key that
-  also works during a run. <kbd>F</kbd> is ignored during a run.</p></div>
+  <div data-read><p><kbd>T</kbd> needs a connected DropBot; without one the key does nothing. It also
+  works during a run: do not press it then, because it switches the high voltage off and the droplets stop following. <kbd>F</kbd> is ignored during a run.</p></div>
 </section>
 
 <section data-term id="dv-undo" data-where="Device Viewer · Actions">
@@ -495,7 +496,8 @@ nothing when its button is greyed out or hidden.</p>
   <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>Ctrl</kbd>+<kbd>→</kbd> are Previous Phase / Next Phase, shown when a run is paused in
   phase-by-phase mode. <kbd>Ctrl</kbd>+<kbd>.</kbd> is Stop Protocol.</p></div>
   <div data-when><p>To check each step's electrodes in the Device Viewer while you write a protocol, or to step a paused run.</p></div>
-  <div data-read><p>Next Step on the last step adds a new step, as the button does.</p></div>
+  <div data-read><p>Next Step on the last step adds a copy of that step, as the button does (not while a run is
+  paused).</p></div>
 </section>
 
 <section data-term id="ctrl-r" data-where="Protocol pane · navigation bar and step list">
@@ -777,7 +779,7 @@ tool to show it, untick it (or tap the tool's ✕) to hide it.</p>
     <li><strong><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> is not "save as".</strong> In the main window it opens Sync
     Remote Experiments; in a note window it is Strikethrough.</li>
     <li><strong>During a run</strong> the Device Viewer only accepts view keys and <kbd>T</kbd>, and the protocol quick-action
-    keys are off.</li>
+    keys are off. Do not press <kbd>T</kbd>: it switches the high voltage off and can ruin the run.</li>
     <li><strong>The Touch Assist pads type into what you tapped last.</strong> Tap the box or the Device Viewer first; with
     nothing tapped, a pad key does nothing.</li>
     <li><strong>Buttons do nothing?</strong> Look for the Help Mode banner. While it is on, a press only explains the control. Press
