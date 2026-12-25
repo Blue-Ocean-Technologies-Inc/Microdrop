@@ -598,6 +598,22 @@ def test_completion_flow_stops_only_the_run_that_ended(build_dock_pane, monkeypa
     )
 
 
+def test_last_run_is_detached_before_the_executor_starts(build_dock_pane):
+    from pluggable_protocol_tree.execution.executor import ProtocolExecutor
+
+    dock_pane = build_dock_pane(executor=_mock_of(ProtocolExecutor))
+    dock_pane.logging_controller = _mock_of(ProtocolLoggingController)
+    order = []
+    dock_pane.logging_controller.detach_last_run.side_effect = lambda: order.append(
+        "detach"
+    )
+    dock_pane.executor.start.side_effect = lambda **kwargs: order.append("start")
+
+    dock_pane._execute_run(False, None, None, 1)
+
+    assert order == ["detach", "start"]
+
+
 @pytest.mark.parametrize("waiting_to_start", [True, False])
 def test_new_experiment_is_refused_once_a_newer_run_started(
     build_dock_pane, monkeypatch, waiting_to_start

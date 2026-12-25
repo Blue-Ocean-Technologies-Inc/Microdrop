@@ -87,7 +87,8 @@ still lands in the old experiment folder.
      laptop started another run before you answered **Yes**, the experiment
      is not changed and an "Experiment Not Changed" dialog says so.
    - **Stopped / error**: you are asked "Generate Run Summary?". **No**
-     keeps the data files but skips the HTML.
+     keeps the data files but skips the HTML. If a joined laptop started
+     another run before you answered, the HTML is written either way.
 4. A "Generating Run Report..." dialog appears. It waits the **Logs
    Accepted Post-Protocol (s)** setting (Protocol Settings tab, default
    3 s, range 0.5 to 15 s) and then builds the page.
@@ -343,9 +344,11 @@ through dramatiq topics and reads device data from Redis app_globals
    asks for the step count of one repetition, and calls
    `start_logging(device_ctx, n_steps, preview_mode)`. This runs on the
    executor worker thread.
-   - `start_logging` first closes the settling window of the last run (see
-     step 6), and stops and saves a run whose end-of-run prompt is still
-     open, which a joined laptop's start can cause. It then returns in
+   - Before the executor starts, so before any start hook runs, the pane
+     calls `detach_last_run()`. It closes the settling window of the last run
+     (see step 6), and stops and saves a run whose end-of-run prompt is still
+     open, which a joined laptop's start can cause.
+   - `start_logging` does the same for callers without a pane, then returns in
      preview mode. Otherwise it creates a fresh `LoggingIngestion`, hands it the
      dielectric constant and the filler calibration, seeds metadata
      (Experiment Directory, Device SVG, Dielectric Material, Dielectric
@@ -369,8 +372,9 @@ through dramatiq topics and reads device data from Redis app_globals
    - calls `stop_logging(run_log=..., generate_report=...)`, which writes
      Steps / Start / Stop / Elapsed metadata, moves the run into a `StoppedRun`
      and hands that to the flush scheduler. `run_log` names the run that
-     ended: if a newer run is already logging, the call does nothing, as the
-     newer run's start saved this one.
+     ended: if a newer run has started, the call does nothing, as the newer
+     run's start saved this one. If the flush cannot be scheduled, the files
+     are written at once.
 6. **Settling + flush.** The stopped run still receives messages for
    `settling_provider()` seconds, unless a new run (preview included) starts
    first. The scheduler then calls the run's `flush()`:
@@ -431,8 +435,9 @@ sequenceDiagram
 - `start_logging` and `_on_step_started` run on the **executor worker
   thread** (`step_started` is observed with the default dispatch).
 - `on_*` handlers run on **dramatiq worker threads**.
-- `stop_logging` runs on the GUI thread. `_flush` runs on a `QThread`
-  (report) or the GUI thread (no report).
+- `detach_last_run` (before a run) and `stop_logging` run on the GUI thread.
+  `_flush` runs on a `QThread` (report), the GUI thread (no report) or a plain
+  thread (a run saved by the next run's start).
 - `LoggingIngestion.log_data`, `log_metadata` and `log_media` hold a
   `threading.Lock`, as do the step setters. The actuation setter does not.
 - The registry (`listener._active`) has its own lock. The controller's
@@ -665,9 +670,6 @@ as `<p class="footnote">` under that column's chart. `_flush` passes the
 There are no `# fixme:` comments in the logging package. The points below
 come from reading the code.
 
-- **Settling delay does not extend the message window.** The listener is
-  cleared in `stop_logging`, before the delay starts. Only the app_globals
-  media drain benefits from it. Details in Open questions.
 - **Force is usually empty.** `LoggingDeviceContext.capacitance_per_unit_area`
   is never set by `LoggingHandler`, and the context has no app_globals
   default for it. Force appears only if `CALIBRATION_DATA` is published

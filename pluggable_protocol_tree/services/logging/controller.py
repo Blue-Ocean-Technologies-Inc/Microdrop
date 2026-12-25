@@ -251,7 +251,10 @@ class ProtocolLoggingController(HasTraits):
         return self._ingestion
 
     # --- lifecycle ---
-    def start_logging(self, device_context, n_steps: int, preview_mode: bool) -> None:
+    def detach_last_run(self):
+        """Stop adding messages to the last run, settling or not stopped yet,
+        and save it. Called before a new run's start hooks, so nothing of the
+        new run lands in the old one."""
         with self._lock:
             superseded = None
 
@@ -264,6 +267,9 @@ class ProtocolLoggingController(HasTraits):
         if superseded is not None:
             logger.info("A new run started before the last one was stopped: saving it")
             threading.Thread(target=superseded.flush).start()
+
+    def start_logging(self, device_context, n_steps: int, preview_mode: bool) -> None:
+        self.detach_last_run()
 
         if preview_mode:
             return
@@ -392,8 +398,7 @@ class ProtocolLoggingController(HasTraits):
 
     def close_settling_window(self):
         """Stop adding late messages to the last stopped run, which is still
-        written when its delay is over. Called before a new run starts, so
-        nothing of the new run lands in the old one."""
+        written when its delay is over."""
         with self._lock:
             run = self._settling_run
 
