@@ -314,6 +314,10 @@ class DropbotSelfTestsMixinService(HasTraits):
                     session.update(name, i)  # Send Progress
                     pbar.set_description(name)
 
+                    # Channels stay latched while realtime mode is off, and some
+                    # tests switch the high voltage on before they clear them.
+                    proxy.turn_off_all_channels()
+
                     # Run the test function
                     result = func(proxy)
                     results[name] = result
