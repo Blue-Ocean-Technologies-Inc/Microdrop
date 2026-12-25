@@ -174,22 +174,31 @@ class DropletDetectionMixinService(HasTraits):
             also_disabled=np.flatnonzero(mask).tolist(),
         )
 
-    @staticmethod
     @contextmanager
     def _detection_context(
+        self,
         proxy,
     ) -> Generator["DramatiqDropbotSerialProxy", None, None]:
         """
         A context manager to safely set and restore hardware state for detection.
 
         Temporarily applies detection-specific voltage and frequency settings
-        and guarantees restoration of the original state, even if errors occur.
-        """
-        original_state = proxy.state
-        logger.debug(f"Storing original state:\n {original_state}")
+        and restores the original state afterwards, even if detection fails.
 
-        try:
-            with proxy.transaction_lock:
+        With realtime mode off, the channels last selected are still latched in
+        the firmware, so they are cleared before the high voltage comes on, and
+        stay cleared. If the clear raises, the high voltage is never enabled.
+        """
+        # One lock hold throughout: realtime mode must not change between the
+        # check, the clear and the restore.
+        with proxy.transaction_lock:
+            original_state = proxy.state
+            logger.debug(f"Storing original state:\n {original_state}")
+
+            if not self.realtime_mode:
+                proxy.turn_off_all_channels()
+
+            try:
                 proxy.update_state(
                     hv_output_enabled=True,
                     hv_output_selected=True,
@@ -205,11 +214,9 @@ class DropletDetectionMixinService(HasTraits):
                 time.sleep(0.05)  # Allow settings to settle
                 yield proxy
 
-        finally:
-            # executes after with block. Get lock again.
-            with proxy.transaction_lock:
+            finally:
                 proxy.state = original_state
-            logger.info(f"Restored original state:\n {proxy.state}")
+                logger.info(f"Restored original state:\n {proxy.state}")
 
     @staticmethod
     def _get_capacitances(
