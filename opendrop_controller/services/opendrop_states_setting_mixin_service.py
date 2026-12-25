@@ -18,6 +18,7 @@ import numpy as np
 from traits.api import HasTraits, Str, provides
 
 # Microdrop package imports.
+from device_viewer.consts import user_disabled_channels_mirror
 from dropbot_controller.consts import (
     FREQUENCY_APPLIED,
     SETPOINT_NOT_CONTROLLED,
@@ -81,7 +82,8 @@ class OpenDropStatesSettingMixinService(HasTraits):
         logger.info(f"OpenDrop realtime mode set to {self.realtime_mode}")
 
     def _turn_realtime_mode_on(self):
-        """Write the selected channels and turn realtime mode on.
+        """Write the selected channels, minus the user-disabled ones, and turn
+        realtime mode on.
 
         Returns False when the board does not take them; no channel is then
         left for a later write to switch on.
@@ -97,7 +99,15 @@ class OpenDropStatesSettingMixinService(HasTraits):
             if self.proxy is not proxy:
                 return False
 
-            proxy.state_of_channels = proxy.selected_channels
+            # A channel may have been disabled since it was selected.
+            channels_to_actuate = user_disabled_channels_mirror.drop_from(
+                np.flatnonzero(proxy.selected_channels).tolist(),
+                "OpenDrop realtime mode on",
+            )
+            channel_mask = np.zeros(NUM_ELECTRODES, dtype=bool)
+            channel_mask[channels_to_actuate] = True
+
+            proxy.state_of_channels = channel_mask
             telemetry = None
 
             try:
