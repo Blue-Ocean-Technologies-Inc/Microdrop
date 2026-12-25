@@ -931,8 +931,11 @@ Channels &amp; Connections; Camera &amp; Alignment; and Zones.</div>
   switched-on set.</p></dd>
   <dt>When to use it</dt><dd><p>After loading, or when you are not sure where the droplets are.</p></dd>
   <dt>How to read it</dt><dd><p>The menu item adds to what is already on; <kbd>F</kbd> switches everything off first, so only the liquid
-  stays lit.</p></dd>
-  <dt>Typical value</dt><dd><p>Needs a connected DropBot.</p></dd>
+  stays lit.</p>
+  <p>If the measurement fails, a <em>Find Liquid failed</em> notification gives the reason and no electrodes are added. If
+  nothing lights up and there is no notification, no liquid was found.</p></dd>
+  <dt>Typical value</dt><dd><p>Needs a connected DropBot. It uses high voltage for the measurement, even with
+  <a href="#t-realtime">Realtime</a> off.</p></dd>
 </dl></article>
 
 <article class="term" id="t-disable">
@@ -1617,7 +1620,8 @@ the step's own values.</figcaption>
 not move. After <span class="ui">Realtime On</span> the same loop, run again, carries the droplet round.</figcaption>
 </figure>
   <dl class="facts"><dt>What it is</dt><dd><p>With <span class="ui">Realtime On</span> and a DropBot connected, the electrodes you switch (and the phases
-  you step or run) are put on the chip at once. Off, you are only editing the picture and the protocol.</p></dd>
+  you step or run) are put on the chip at once. Off, you are only editing the picture and the protocol. When you switch it on, only the
+  electrodes that are lit now come on.</p></dd>
   <dt>When to use it</dt><dd><p>On to move liquid by hand; off to draw a protocol without touching the chip.</p></dd>
   <dt>How to read it</dt><dd><p>Toggle with <kbd>T</kbd>, the button in Dropbot Status, or the status-bar icon. It is locked while a
   protocol runs.</p></dd>
