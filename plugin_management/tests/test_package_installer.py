@@ -106,7 +106,8 @@ def test_search_channel_raises_access_error_with_status(monkeypatch):
     assert excinfo.value.status == 403
     assert (
         message == "prefix.dev refused the saved sign-in for the lab channel. "
-        "Open Manage Plugins > Install, choose the lab tab and sign in, "
+        "Open Tools > Manage Plugins > Browse Plugins…, "
+        "choose the lab tab and sign in, "
         "then try again."
     )
     assert "HTTP status client error" not in message
@@ -147,7 +148,7 @@ def test_run_maps_access_failure_for_install_and_uninstall(tmp_path, monkeypatch
 
         assert excinfo.value.status == 401
         assert "prefix.dev refused the saved sign-in for the lab channel." in message
-        assert "Manage Plugins > Install, choose the lab tab and sign in" in message
+        assert "Tools > Manage Plugins > Browse Plugins…, choose the lab tab" in message
         assert "HTTP status client error" not in message
 
 
@@ -177,7 +178,7 @@ def test_run_keeps_install_error_for_non_private_host_401_403(tmp_path, monkeypa
         assert not isinstance(excinfo.value, ChannelAccessError)
         assert str(excinfo.value).startswith("pixi install failed (HTTP 403): ")
         assert "403 Forbidden" in str(excinfo.value)
-        assert "Manage Plugins > Install" not in str(excinfo.value)
+        assert "Manage Plugins" not in str(excinfo.value)
 
 
 def test_run_install_failure_carries_redacted_solver_output(tmp_path, monkeypatch):
@@ -237,7 +238,8 @@ def test_run_access_error_names_the_refusing_private_channel(tmp_path, monkeypat
     assert (
         str(excinfo.value)
         == "prefix.dev refused the saved sign-in for the Research channel. "
-        "Open Manage Plugins > Install, choose the Research tab and sign in, "
+        "Open Tools > Manage Plugins > Browse Plugins…, "
+        "choose the Research tab and sign in, "
         "then try again."
     )
 

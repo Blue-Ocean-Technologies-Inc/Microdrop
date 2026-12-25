@@ -905,8 +905,7 @@ buttons_group = HGroup(
         "directory_button",
         editor=IconButtonEditor(
             glyph=ICON_FOLDER_OPEN,
-            tooltip="Choose the image folder (defaults to the experiment's "
-            "raw captures)",
+            tooltip="Choose the image folder (opens at the Experiments folder)",
         ),
     ),
     UItem(

@@ -102,20 +102,23 @@ def _access_error_message(status, channel_url):
     if host and name:
         return (
             f"{host} refused the saved sign-in for the {name} channel. "
-            f"Open Manage Plugins > Install, choose the {name} tab and sign in, "
+            "Open Tools > Manage Plugins > Browse Plugins…, "
+            f"choose the {name} tab and sign in, "
             f"then try again."
         )
 
     if host:
         return (
             f"{host} refused the saved sign-in (HTTP {status}). "
-            f"Open Manage Plugins > Install, choose the channel's tab and sign in, "
+            "Open Tools > Manage Plugins > Browse Plugins…, "
+            "choose the channel's tab and sign in, "
             f"then try again."
         )
 
     return (
         f"Access to the channel was refused (HTTP {status}). "
-        "Open Manage Plugins > Install, choose the channel's tab and sign in, "
+        "Open Tools > Manage Plugins > Browse Plugins…, "
+        "choose the channel's tab and sign in, "
         "then try again."
     )
 
