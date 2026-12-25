@@ -395,6 +395,10 @@ class DropbotSelfTestRunMixinService(HasTraits):
             directory = _results_directory()
 
             with proxy.signals.signal("shorts-detected").muted():
+                # Channels stay latched while realtime mode is off, and some
+                # tests switch the high voltage on before they clear them.
+                proxy.turn_off_all_channels()
+
                 for index, name in enumerate(request.tests):
                     if cancel.is_set() or not self._self_test_connected(proxy):
                         break

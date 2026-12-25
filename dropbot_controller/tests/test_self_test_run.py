@@ -340,8 +340,15 @@ def test_safety_event_ends_run(device, topic, word):
         assert device.backend.handler_calls == [("halt", "{}")]
 
 
+def test_latched_channels_are_cleared_before_the_first_test(device):
+    _start(device)
+
+    assert device.backend.proxy.channels_off
+
+
 def test_halt_cuts_the_running_test_short_with_the_outputs_off(device):
     _start(device)
+    device.backend.proxy.channels_off = False
     _send(device, HALT, {})
     _join(device)
 
