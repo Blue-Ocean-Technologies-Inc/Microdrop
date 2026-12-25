@@ -159,6 +159,10 @@ class PortableDropbotFluorescenceCaptureModel(CapturePaneModel):
     home_filter_button = Button("Home filter")
     #: The camera settings below are applied as soon as any of them changes.
     manual_auto_exposure = Bool(True, desc="Camera auto exposure")
+    #: True while manual_auto_exposure is being set to mirror the camera's
+    #: return to auto (a capture's teardown) rather than a user tick — the
+    #: controller must not publish a camera request for this change.
+    syncing_auto_exposure = Bool(False)
     manual_exposure_ms = Range(
         *FLUORESCENCE_EXPOSURE_MS_BOUNDS,
         FLUORESCENCE_DEFAULT_EXPOSURE_MS,
@@ -189,6 +193,26 @@ class PortableDropbotFluorescenceCaptureModel(CapturePaneModel):
             self.manual_filter_position = position
         finally:
             self.syncing_filter_position = False
+
+    def sync_auto_exposure(self):
+        """Tick manual_auto_exposure because the camera is back on auto,
+        without the controller publishing a redundant request for it."""
+        self.syncing_auto_exposure = True
+
+        try:
+            self.manual_auto_exposure = True
+        finally:
+            self.syncing_auto_exposure = False
+
+    def finish_manual_capture(self, request_id):
+        """Release Capture frame if `request_id` is the manual frame in
+        flight; return whether it was (False: answered or replaced)."""
+        if not request_id or request_id != self.manual_capture_request_id:
+            return False
+
+        self.manual_capture_request_id = ""
+
+        return True
 
     def manual_camera_request(self, hold_auto_exposure=False):
         """The manual exposure as a CameraControlsRequest payload; None
@@ -228,6 +252,11 @@ class PortableDropbotFluorescenceCaptureModel(CapturePaneModel):
             exposure = f"auto ({exposure})" if exposure else "auto"
 
         self.camera_readback = f"exposure {exposure or 'unknown'}"
+
+        # Only a capture's teardown, returning the camera to auto, sends no
+        # request_id; the manual exposure no longer holds after it.
+        if applied.exposure_auto and not applied.request_id:
+            self.sync_auto_exposure()
 
         # Leaving auto: the slider takes the exposure auto had chosen, so the
         # operator sees it and carries on from there.

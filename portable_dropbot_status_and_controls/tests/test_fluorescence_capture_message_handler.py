@@ -14,6 +14,9 @@ capture_pane_message_handler.py), and a finished capture clears the
 highlight, records the saved-to folder and adds a result frame only when
 the request was not refused."""
 
+# Standard library imports.
+import json
+
 # Third-party imports.
 import pytest
 
@@ -23,6 +26,7 @@ from portable_dropbot_controller.consts import (
     FluorescenceCaptureDone,
     FluorescenceCaptureProgress,
 )
+from portable_dropbot_status_and_controls.consts import MANUAL_FRAME_PROGRESS
 from portable_dropbot_status_and_controls.message_handlers import (
     fluorescence_capture_message_handler as mod,
 )
@@ -120,3 +124,55 @@ def test_done_without_a_final_filter_position_leaves_the_manual_pick_alone(handl
     )
 
     assert handler.model.manual_filter_position == 2
+
+
+def _saved(path, request_id):
+    return json.dumps({"path": path, "type": "image", "request_id": request_id})
+
+
+def test_saved_manual_frame_releases_the_button_and_is_listed(handler, tmp_path):
+    handler.model.manual_capture_request_id = "manual-1"
+    handler.model.progress = MANUAL_FRAME_PROGRESS
+
+    handler._on_media_captured_triggered(_saved(str(tmp_path / "a.png"), "manual-1"))
+
+    assert handler.model.manual_capture_request_id == ""
+    assert handler.model.results_directory == str(tmp_path)
+    assert [row.file for row in handler.model.results] == ["a.png"]
+    assert handler.model.progress == "manual frame saved: a.png"
+
+
+def test_joined_manual_frame_releases_the_button_only(handler, monkeypatch):
+    """The portable's file is not on this computer: nothing to list."""
+    monkeypatch.setattr(mod, "is_joined_remote", lambda: True)
+    handler.model.manual_capture_request_id = "manual-1"
+    handler.model.progress = MANUAL_FRAME_PROGRESS
+
+    handler._on_media_captured_triggered(_saved("/home/pi/E/a.png", "manual-1"))
+
+    assert handler.model.manual_capture_request_id == ""
+    assert handler.model.result_frames == []
+    assert handler.model.results_directory == ""
+    assert handler.model.progress == "manual frame saved on the portable: a.png"
+
+
+@pytest.mark.parametrize("joined", [True, False])
+def test_a_late_manual_frame_keeps_a_newer_captures_status(
+    handler, monkeypatch, joined
+):
+    monkeypatch.setattr(mod, "is_joined_remote", lambda: joined)
+    handler.model.manual_capture_request_id = "manual-1"
+    handler.model.progress = "FAILED: no filter"
+
+    handler._on_media_captured_triggered(_saved("/home/pi/E/a.png", "manual-1"))
+
+    assert handler.model.manual_capture_request_id == ""
+    assert handler.model.progress == "FAILED: no filter"
+
+
+def test_another_captures_file_leaves_the_manual_frame_waiting(handler):
+    handler.model.manual_capture_request_id = "manual-1"
+
+    handler._on_media_captured_triggered(_saved("/home/pi/E/a.png", "r1:0"))
+
+    assert handler.model.manual_capture_request_id == "manual-1"

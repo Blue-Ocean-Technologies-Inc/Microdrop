@@ -11,10 +11,15 @@
 """Buttons -> topics for the Fluorescence Capture pane. The validated
 publisher and publish_message are patched; no Redis."""
 
+# Standard library imports.
+import json
+
 # Microdrop package imports.
+from device_viewer.consts import DEVICE_VIEWER_SCREEN_CAPTURE, CameraControlsApplied
 from portable_dropbot_controller.consts import (
     FILTER_POSITIONS,
     FLUORESCENCE_CAPTURE_ABORT,
+    FLUORESCENCE_FRAME_TIMEOUT_S,
     MOTOR_HOME,
     SET_FILTER,
 )
@@ -208,3 +213,97 @@ def test_file_link_opens_the_rows_path_and_arrows_page_frames(monkeypatch):
 
     model.next_frame_button = True
     assert model.frame_index == 1
+
+
+def _wire_manual_frame(monkeypatch):
+    """The pane with its frame timeouts recorded as (ms, callback, args)."""
+    model, _controller, sent = _wire(monkeypatch)
+    timeouts = []
+    monkeypatch.setattr(
+        mod.GUI,
+        "invoke_after",
+        lambda ms, callback, *args: timeouts.append((ms, callback, args)),
+    )
+
+    return model, _controller, sent, timeouts
+
+
+def test_manual_frame_leaves_the_folder_to_the_receiver(monkeypatch):
+    """This computer's path would be a stray folder on a joined portable."""
+    model, _controller, sent, _timeouts = _wire_manual_frame(monkeypatch)
+
+    model.manual_capture_button = True
+
+    [(topic, message)] = sent["raw"]
+    payload = json.loads(message)
+    assert topic == DEVICE_VIEWER_SCREEN_CAPTURE
+    assert payload["directory"] == ""
+    assert payload["request_id"] == model.manual_capture_request_id
+
+
+def test_unanswered_manual_frame_releases_the_button(monkeypatch):
+    model, _controller, _sent, timeouts = _wire_manual_frame(monkeypatch)
+    model.manual_capture_button = True
+    [(ms, expire, args)] = timeouts
+    assert ms == FLUORESCENCE_FRAME_TIMEOUT_S * 1000
+
+    expire(*args)
+
+    assert model.manual_capture_request_id == ""
+    assert model.progress.startswith("FAILED")
+
+
+def test_timeout_keeps_the_status_of_a_capture_started_meanwhile(monkeypatch):
+    model, _controller, _sent, timeouts = _wire_manual_frame(monkeypatch)
+    model.manual_capture_button = True
+    [(_ms, expire, args)] = timeouts
+    model.start_button = True
+    assert model.progress == "starting..."
+
+    expire(*args)
+
+    assert model.manual_capture_request_id == ""
+    assert model.progress == "starting..."
+
+
+def test_timeout_ignores_an_answered_or_replaced_request(monkeypatch):
+    model, _controller, _sent, timeouts = _wire_manual_frame(monkeypatch)
+    model.manual_capture_button = True
+    _ms, expire, args = timeouts[0]
+    assert model.finish_manual_capture(model.manual_capture_request_id)
+    model.progress = "manual frame saved: a.png"
+
+    expire(*args)
+    assert model.progress == "manual frame saved: a.png"
+
+    model.manual_capture_button = True
+    replacement = model.manual_capture_request_id
+
+    expire(*args)
+    assert model.manual_capture_request_id == replacement
+    assert model.progress == "capturing a manual frame..."
+
+
+def test_teardown_readback_ticks_auto_without_a_camera_request(monkeypatch):
+    model, _controller, _sent = _wire(monkeypatch)
+    requests = []
+    monkeypatch.setattr(
+        mod.camera_controls_publisher, "publish", lambda p, **k: requests.append(p)
+    )
+    model.manual_auto_exposure = False
+    requests.clear()
+
+    # A capture's own auto exposure is not the camera's final state.
+    model.show_camera_readback(
+        CameraControlsApplied(request_id="r1:0", ok=True, exposure_auto=True)
+    )
+    assert model.manual_auto_exposure is False
+
+    model.show_camera_readback(CameraControlsApplied(ok=True, exposure_auto=True))
+
+    assert model.manual_auto_exposure is True
+    assert requests == []
+
+    # The user's own change still reaches the camera.
+    model.manual_auto_exposure = False
+    assert len(requests) == 1

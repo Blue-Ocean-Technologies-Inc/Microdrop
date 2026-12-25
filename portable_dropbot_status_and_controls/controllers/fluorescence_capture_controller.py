@@ -21,14 +21,15 @@ import json
 import uuid
 
 # Enthought library imports.
+from pyface.api import GUI
 from traits.api import observe
 
 # Microdrop package imports.
 from device_viewer.consts import DEVICE_VIEWER_SCREEN_CAPTURE, camera_controls_publisher
-from microdrop_application.helpers import get_current_experiment_directory
 from portable_dropbot_controller.consts import (
     FILTER_POSITIONS,
     FLUORESCENCE_CAPTURE_ABORT,
+    FLUORESCENCE_FRAME_TIMEOUT_S,
     MOTOR_HOME,
     SET_FILTER,
     fluorescence_capture_publisher,
@@ -40,7 +41,13 @@ from portable_dropbot_protocol_controls.consts import FLUORESCENCE_CAPTURE_COLUM
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 
 # Local imports.
+from ..consts import MANUAL_FRAME_PROGRESS
 from .capture_pane_controller import CapturePaneController
+
+# Logger import.
+from logger.logger_service import get_logger
+
+logger = get_logger(__name__)
 
 
 class FluorescenceCaptureController(CapturePaneController):
@@ -75,6 +82,9 @@ class FluorescenceCaptureController(CapturePaneController):
 
     @observe("model:manual_auto_exposure")
     def _toggle_auto_exposure(self, event):
+        if self.model.syncing_auto_exposure:
+            return
+
         # Turning auto off holds the exposure auto chose rather than jumping
         # to the slider (the readback then moves the slider there) — when
         # the camera reports it; otherwise the slider's exposure applies.
@@ -94,7 +104,9 @@ class FluorescenceCaptureController(CapturePaneController):
     def _capture_manual_frame(self, event):
         request_id = f"manual-{uuid.uuid4()}"
         frame_request = {
-            "directory": str(get_current_experiment_directory()),
+            # Empty: the device viewer that captures uses its own experiment
+            # folder. When joined that is the portable's, not this computer's.
+            "directory": "",
             "step_description": frame_description(
                 "manual", self.model.manual_filter_position
             ),
@@ -103,8 +115,30 @@ class FluorescenceCaptureController(CapturePaneController):
         }
 
         self.model.manual_capture_request_id = request_id
-        self.model.progress = "capturing a manual frame..."
+        self.model.progress = MANUAL_FRAME_PROGRESS
+
+        # The device viewer answers only a saved frame, so a failed one is
+        # known by its silence. invoke_after runs on the GUI thread.
+        GUI.invoke_after(
+            int(FLUORESCENCE_FRAME_TIMEOUT_S * 1000),
+            self._expire_manual_frame,
+            request_id,
+        )
 
         publish_message(
             topic=DEVICE_VIEWER_SCREEN_CAPTURE, message=json.dumps(frame_request)
         )
+
+    def _expire_manual_frame(self, request_id):
+        """Release Capture frame if `request_id` is still unanswered."""
+        if not self.model.finish_manual_capture(request_id):
+            return
+
+        logger.warning(f"Manual fluorescence frame {request_id}: no saved frame")
+
+        # A capture started meanwhile has its own status on the line.
+        if self.model.progress == MANUAL_FRAME_PROGRESS:
+            self.model.progress = (
+                "FAILED: no manual frame saved within "
+                f"{FLUORESCENCE_FRAME_TIMEOUT_S:g} s"
+            )
