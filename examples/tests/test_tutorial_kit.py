@@ -73,6 +73,7 @@ from ssh_controls_ui.plugin import SSHUIPlugin
 from user_help_plugin.consts import (
     GETTING_STARTED_TUTORIAL_HTML_PATH,
     HELP_LOGS_STORAGE_TUTORIAL_HTML_PATH,
+    HOW_MICRODROP_WORKS_TUTORIAL_HTML_PATH,
     TUTORIAL_ORDER_HARDWARE,
 )
 from user_help_plugin.plugin import UserHelpPlugin
@@ -93,6 +94,9 @@ GETTING_STARTED_SOURCE = GETTING_STARTED_TUTORIAL_HTML_PATH.with_name(
 IMAGE_ANALYSIS_SOURCE = ANALYSIS_HELP_HTML_PATH.with_name("analysis_help.src.html")
 HELP_LOGS_STORAGE_SOURCE = HELP_LOGS_STORAGE_TUTORIAL_HTML_PATH.with_name(
     "help_logs_storage.src.html"
+)
+HOW_MICRODROP_WORKS_SOURCE = HOW_MICRODROP_WORKS_TUTORIAL_HTML_PATH.with_name(
+    "how_microdrop_works.src.html"
 )
 IMAGE_VIEWER_SOURCE = IMAGE_VIEWER_TUTORIAL_HTML_PATH.with_name("image_viewer.src.html")
 PROTOCOL_FILES_SOURCE = PROTOCOL_FILES_TUTORIAL_HTML_PATH.with_name(
@@ -353,6 +357,7 @@ def test_bundled_tutorials_reach_the_help_menu(monkeypatch):
     # managing the app, reference.
     assert [entry.title for entry in entries] == [
         "Getting Started with MicroDrop",
+        "How MicroDrop Works",
         "Device Viewer Tutorial",
         "Device Files, Channels & Connections Tutorial",
         "Camera & Alignment Tutorial",
@@ -399,6 +404,10 @@ def test_image_analysis_tutorial_rebuilds_identically():
 
 def test_help_logs_storage_tutorial_rebuilds_identically():
     assert is_up_to_date(HELP_LOGS_STORAGE_SOURCE)
+
+
+def test_how_microdrop_works_tutorial_rebuilds_identically():
+    assert is_up_to_date(HOW_MICRODROP_WORKS_SOURCE)
 
 
 def test_image_viewer_tutorial_rebuilds_identically():

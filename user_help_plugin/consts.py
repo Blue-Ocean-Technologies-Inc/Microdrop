@@ -34,6 +34,12 @@ GETTING_STARTED_TUTORIAL_HTML_PATH = (
 )
 GETTING_STARTED_TUTORIAL_TITLE = "Getting Started with MicroDrop"
 
+#: Help > Tutorials page, built from resources/how_microdrop_works.src.html.
+HOW_MICRODROP_WORKS_TUTORIAL_HTML_PATH = (
+    Path(__file__).parent / "resources" / "how_microdrop_works.html"
+)
+HOW_MICRODROP_WORKS_TUTORIAL_TITLE = "How MicroDrop Works"
+
 #: Help > Tutorials page, built from resources/help_logs_storage.src.html.
 HELP_LOGS_STORAGE_TUTORIAL_HTML_PATH = (
     Path(__file__).parent / "resources" / "help_logs_storage.html"
