@@ -13,14 +13,18 @@
 Ported from the driver bench UI's ``dropbot_portable.ui.self_test_runner``
 (not imported: that module needs PySide6). Each selected test runs as its
 own ``self_test(tests=[name])`` call; between tests the pogo pads move to
-where the next test wants them (``TEST_PADS``: pressed, up, or either):
+where the next test wants them (``TEST_PADS``: pressed, up, or either;
+``TEST_PADS_MOVES`` for the motor test with its moves on):
 
 * the pad state before the run is read first; it is what the pads go back
   to at the end, on abort and on error;
 * the HV is switched off, and the off CONFIRMED (status 1), before every
-  pad move; a move is never sent when the off is not confirmed;
+  pad move and every motor test with moves, wherever the pads are; neither
+  is sent when the off is not confirmed;
 * every pad move is read back, and a move whose read-back does not match the
   target ends the run;
+* a motor test with moves drives the pads itself, so their state counts as
+  unknown after it: the next pad move or the restore is always sent;
 * the restore switches the HV off, then moves the pads back to their initial
   state; it is skipped entirely when the link to the board is lost.
 
@@ -112,9 +116,21 @@ Step = namedtuple("Step", "kind index target test text", defaults=(None, "", "")
 # --------------------------------------------------------------------- #
 
 
-def pad_target(test):
+def moves_axes(test, test_kwargs):
+    """Whether ``test`` runs with its moves on, the pads' own axes included."""
+    return (
+        bool(test_kwargs.get(test, {}).get("moves"))
+        and test in vendor_self_test.TEST_PADS_MOVES
+    )
+
+
+def pad_target(test, test_kwargs):
     """Where ``test`` wants the pads: True pressed, False up, None either."""
-    need = vendor_self_test.TEST_PADS.get(test, vendor_self_test.PADS_ANY)
+
+    if moves_axes(test, test_kwargs):
+        need = vendor_self_test.TEST_PADS_MOVES[test]
+    else:
+        need = vendor_self_test.TEST_PADS.get(test, vendor_self_test.PADS_ANY)
 
     return {vendor_self_test.PADS_DOWN: True, vendor_self_test.PADS_UP: False}.get(need)
 
@@ -130,27 +146,35 @@ def pad_text(target, test=""):
     )
 
 
-def needs_pad_move(tests, initial):
+def needs_pad_move(tests, initial, test_kwargs):
     """Whether running ``tests`` from pad state ``initial`` moves the pads."""
-    return any(step.kind == STEP_PADS for step in plan_run(tests, initial))
+    return any(step.kind == STEP_PADS for step in plan_run(tests, initial, test_kwargs))
 
 
-def plan_run(tests, initial):
+def plan_run(tests, initial, test_kwargs):
     """The run's steps: per test, an HV-off and a pad move when the test wants
-    the pads elsewhere than they are, then the test. ``initial`` None
-    (unknown) plans a move before the first test that cares."""
+    the pads elsewhere than they are, then the test. A test that moves the
+    axes gets the HV-off even with the pads in place: the vendor's does not
+    switch the HV off itself. ``initial`` None (unknown) plans a move before
+    the first test that cares."""
     steps = []
     current = initial
 
     for index, name in enumerate(tests):
-        target = pad_target(name)
+        target = pad_target(name, test_kwargs)
+        pads_must_move = target is not None and current is not target
 
-        if target is not None and current is not target:
-            steps.append(Step(STEP_HV_OFF, index, text="HV off before the pad move..."))
+        if pads_must_move or moves_axes(name, test_kwargs):
+            steps.append(Step(STEP_HV_OFF, index, text="HV off before the move..."))
+
+        if pads_must_move:
             steps.append(Step(STEP_PADS, index, target, text=pad_text(target, name)))
             current = target
 
         steps.append(Step(STEP_TEST, index, test=name))
+
+        if moves_axes(name, test_kwargs):
+            current = None
 
     return steps
 
@@ -331,7 +355,9 @@ def validate_run_request(tests, test_kwargs):
     return list(dict.fromkeys(tests)), ""
 
 
-def start_refusal_reason(tests, reads, chip_absent_acknowledged, tray_in=True):
+def start_refusal_reason(
+    tests, reads, chip_absent_acknowledged, test_kwargs, tray_in=True
+):
     """Why the run start read refuses the run; "" lets it start. ``tray_in``
     is where the run wants the tray (True in, False out), as the vendor
     pre-flight's Start requires the tray at the chosen position."""
@@ -340,7 +366,7 @@ def start_refusal_reason(tests, reads, chip_absent_acknowledged, tray_in=True):
 
     initial = pads_state(pads_byte)
 
-    if initial is None and needs_pad_move(tests, None):
+    if initial is None and needs_pad_move(tests, None, test_kwargs):
         return (
             f"pad state unknown ({pads_text(pads_byte)}); the run needs to move "
             f"the pads, so nothing was started"
@@ -394,7 +420,7 @@ def _hv_off(board, step):
     return f"HV off not confirmed (reply {status!r}); pads not moved"
 
 
-def execute_run(tests, initial, board, cancel):
+def execute_run(tests, initial, board, cancel, test_kwargs):
     """Run ``tests`` from pad state ``initial``, then always restore.
 
     Returns
@@ -409,7 +435,7 @@ def execute_run(tests, initial, board, cancel):
     current = initial
 
     try:
-        for step in plan_run(tests, initial):
+        for step in plan_run(tests, initial, test_kwargs):
             if cancel.is_set() or error:
                 break
 
@@ -420,6 +446,11 @@ def execute_run(tests, initial, board, cancel):
                 current, error = _move_pads(board, step, current)
 
             else:
+                # Set before the call: a cancel or an error may leave the
+                # pads anywhere on their way.
+                if moves_axes(step.test, test_kwargs):
+                    current = None
+
                 result = board.run_test(step)
 
                 # None: the cancel landed before the test started.

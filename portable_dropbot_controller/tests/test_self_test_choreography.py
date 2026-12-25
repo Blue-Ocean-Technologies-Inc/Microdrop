@@ -16,6 +16,9 @@ Hardware-free, no Redis."""
 import threading
 from types import SimpleNamespace
 
+# Third-party imports.
+import pytest
+
 # Microdrop package imports.
 from portable_dropbot_controller.self_test_choreography import (
     STEP_HV_OFF,
@@ -36,6 +39,9 @@ from portable_dropbot_self_tests.consts import (
 )
 
 CALIBRATION = "test_on_board_feedback_calibration"
+MOTORS = "test_motors"
+MOVES_ON = {MOTORS: {"moves": True}}
+MOVES_OFF = {MOTORS: {"moves": False}}
 #: A STATUS reply with a chip on the pads and the test board's chip_res.
 BOARD_STATUS = SimpleNamespace(chip_on_pad=7, chip_res=1665)
 NO_BOARD_STATUS = SimpleNamespace(chip_on_pad=0, chip_res=75)
@@ -88,7 +94,7 @@ def _kinds(steps):
 
 def test_plan_run_moves_pads_only_when_the_next_test_needs_them_elsewhere():
     steps = plan_run(
-        ["system_info", "test_voltage", CALIBRATION, "test_channels"], False
+        ["system_info", "test_voltage", CALIBRATION, "test_channels"], False, {}
     )
 
     assert _kinds(steps) == [
@@ -107,7 +113,7 @@ def test_plan_run_moves_pads_only_when_the_next_test_needs_them_elsewhere():
 
 
 def test_plan_run_with_unknown_pads_moves_before_the_first_test_that_cares():
-    steps = plan_run(["test_boards", "test_shorts", "test_voltage"], None)
+    steps = plan_run(["test_boards", "test_shorts", "test_voltage"], None, {})
 
     assert _kinds(steps) == [
         (STEP_TEST, None, "test_boards"),
@@ -115,6 +121,36 @@ def test_plan_run_with_unknown_pads_moves_before_the_first_test_that_cares():
         (STEP_PADS, True, ""),
         (STEP_TEST, None, "test_shorts"),
         (STEP_TEST, None, "test_voltage"),
+    ]
+
+
+def test_plan_run_lifts_the_pads_before_a_motor_test_with_moves():
+    steps = plan_run(["test_channels", MOTORS], True, MOVES_ON)
+
+    assert _kinds(steps) == [
+        (STEP_TEST, None, "test_channels"),
+        (STEP_HV_OFF, None, ""),
+        (STEP_PADS, False, ""),
+        (STEP_TEST, None, MOTORS),
+    ]
+
+
+def test_plan_run_leaves_the_pads_alone_for_a_motor_test_without_moves():
+    for test_kwargs in ({}, MOVES_OFF):
+        steps = plan_run(["test_channels", MOTORS], True, test_kwargs)
+
+        assert [step.kind for step in steps] == [STEP_TEST, STEP_TEST]
+
+
+def test_plan_run_moves_the_pads_again_after_the_motor_test_moved_them():
+    steps = plan_run([MOTORS, CALIBRATION], False, MOVES_ON)
+
+    assert _kinds(steps) == [
+        (STEP_HV_OFF, None, ""),
+        (STEP_TEST, None, MOTORS),
+        (STEP_HV_OFF, None, ""),
+        (STEP_PADS, False, ""),
+        (STEP_TEST, None, CALIBRATION),
     ]
 
 
@@ -147,7 +183,7 @@ def test_hv_status_byte():
 def test_run_moves_pads_around_the_calibration_and_restores_them():
     board = _FakeBoard()
 
-    summary = execute_run([CALIBRATION], True, board, threading.Event())
+    summary = execute_run([CALIBRATION], True, board, threading.Event(), {})
 
     assert board.log == [
         ("hv_off",),
@@ -161,10 +197,88 @@ def test_run_moves_pads_around_the_calibration_and_restores_them():
     assert summary["restore_note"] == "HV off; pads restored (pressed)"
 
 
+def test_motor_moves_run_with_the_pads_up_and_restore_them():
+    board = _FakeBoard()
+
+    summary = execute_run([MOTORS], True, board, threading.Event(), MOVES_ON)
+
+    assert board.log == [
+        ("hv_off",),
+        ("pads", False),
+        ("test", MOTORS, 0),
+        ("hv_off",),
+        ("pads", True),
+    ]
+    assert summary["restore_note"] == "HV off; pads restored (pressed)"
+
+
+def test_pads_that_started_up_are_sent_up_again_after_motor_moves():
+    board = _FakeBoard()
+
+    summary = execute_run([MOTORS], False, board, threading.Event(), MOVES_ON)
+
+    assert board.log == [
+        ("hv_off",),
+        ("test", MOTORS, 0),
+        ("hv_off",),
+        ("pads", False),
+    ]
+    assert summary["restore_note"] == "HV off; pads restored (up)"
+
+
+def test_unconfirmed_hv_off_never_starts_motor_moves_with_the_pads_up():
+    board = _FakeBoard(hv_status=0)
+
+    summary = execute_run([MOTORS], False, board, threading.Event(), MOVES_ON)
+
+    assert not any(entry[0] in ("pads", "test") for entry in board.log)
+    assert "HV off not confirmed" in summary["error"]
+
+
+def test_motor_test_without_moves_moves_no_pads():
+    board = _FakeBoard()
+
+    summary = execute_run([MOTORS], True, board, threading.Event(), MOVES_OFF)
+
+    assert board.log == [("test", MOTORS, 0), ("hv_off",)]
+    assert summary["restore_note"] == "HV off; pads already where they started"
+
+
+@pytest.mark.parametrize("step_name", ["hv_off", "move_pads", "run_test"])
+@pytest.mark.parametrize("halt", ["", "E-STOP: the pads are left where they are"])
+def test_a_stop_around_the_motor_test_ends_with_the_hv_off(step_name, halt):
+    """An abort (no halt) or an E-STOP (which refuses later pad moves) landing
+    during each step before and in the motor test."""
+    cancel = threading.Event()
+    board = _FakeBoard()
+    step_method = getattr(board, step_name)
+
+    def stop_during(step):
+        reply = step_method(step)
+        cancel.set()
+        board.refusal = halt
+
+        return reply
+
+    setattr(board, step_name, stop_during)
+
+    summary = execute_run([MOTORS], True, board, cancel, MOVES_ON)
+
+    stopped_at = ["hv_off", "move_pads", "run_test"].index(step_name)
+    restore_log = board.log[stopped_at + 1 :]
+    pads_moved = step_name != "hv_off"
+
+    assert restore_log == [("hv_off",)] + [("pads", True)] * pads_moved
+    assert summary["hv_off_confirmed"] is True
+    assert ("restore incomplete" in summary["restore_note"]) is bool(
+        halt and pads_moved
+    )
+
+
 def test_unconfirmed_hv_off_never_moves_the_pads():
     board = _FakeBoard(hv_status=0)
 
-    summary = execute_run(["test_voltage"], False, board, threading.Event())
+    summary = execute_run(["test_voltage"], False, board, threading.Event(), {})
 
     assert ("pads", True) not in board.log
     assert not any(entry[0] in ("pads", "test") for entry in board.log)
@@ -176,7 +290,7 @@ def test_pad_read_back_mismatch_ends_the_run_and_the_restore_moves_back():
     board = _FakeBoard(pads_follow=False)
 
     summary = execute_run(
-        ["test_voltage", "test_shorts"], False, board, threading.Event()
+        ["test_voltage", "test_shorts"], False, board, threading.Event(), {}
     )
 
     assert not any(entry[0] == "test" for entry in board.log)
@@ -190,7 +304,7 @@ def test_serial_link_error_stops_the_run():
     board = _FakeBoard(results={"system_info": {"error": "SerialException('gone')"}})
 
     summary = execute_run(
-        ["system_info", "test_boards"], None, board, threading.Event()
+        ["system_info", "test_boards"], None, board, threading.Event(), {}
     )
 
     assert ("test", "test_boards", 1) not in board.log
@@ -201,7 +315,7 @@ def test_ordinary_test_error_does_not_stop_the_run():
     board = _FakeBoard(results={"system_info": {"error": "ValueError('x')"}})
 
     summary = execute_run(
-        ["system_info", "test_boards"], None, board, threading.Event()
+        ["system_info", "test_boards"], None, board, threading.Event(), {}
     )
 
     assert ("test", "test_boards", 1) in board.log
@@ -213,7 +327,7 @@ def test_cancel_stops_before_the_next_step_and_still_restores():
     board = _FakeBoard()
     board.run_test = lambda step: (cancel.set(), {"duration": 0.1})[1]
 
-    summary = execute_run(["system_info", "test_voltage"], False, board, cancel)
+    summary = execute_run(["system_info", "test_voltage"], False, board, cancel, {})
 
     assert ("pads", True) not in board.log
     assert list(summary["results"]) == ["system_info"]
@@ -223,7 +337,7 @@ def test_cancel_stops_before_the_next_step_and_still_restores():
 def test_pad_move_refused_for_unconfirmed_hv_off_leaves_the_pads_alone():
     board = _FakeBoard(refusal="HV off not confirmed (reply 0)")
 
-    summary = execute_run(["test_voltage"], False, board, threading.Event())
+    summary = execute_run(["test_voltage"], False, board, threading.Event(), {})
 
     assert not any(entry[0] == "test" for entry in board.log)
     assert "pad press not sent: HV off not confirmed" in summary["error"]
@@ -240,7 +354,7 @@ def test_a_raising_step_still_restores():
 
     board.run_test = explode
 
-    summary = execute_run([CALIBRATION], True, board, threading.Event())
+    summary = execute_run([CALIBRATION], True, board, threading.Event(), {})
 
     assert summary["error"] == "driver blew up"
     assert board.log[-2:] == [("hv_off",), ("pads", True)]
@@ -250,7 +364,7 @@ def test_a_raising_step_still_restores():
 def test_lost_link_skips_the_whole_restore():
     board = _FakeBoard(lost=True)
 
-    summary = execute_run(["system_info"], True, board, threading.Event())
+    summary = execute_run(["system_info"], True, board, threading.Event(), {})
 
     assert board.log == [("test", "system_info", 0)]
     assert "restore skipped" in summary["restore_note"]
@@ -264,8 +378,17 @@ def test_lost_link_skips_the_whole_restore():
 def test_unknown_pad_state_refuses_a_run_that_must_move_them():
     reads = {"tray": 0, "pads": None, "status": BOARD_STATUS}
 
-    assert "pad state unknown" in start_refusal_reason(["test_voltage"], reads, False)
-    assert start_refusal_reason(["system_info"], reads, False) == ""
+    assert "pad state unknown" in start_refusal_reason(
+        ["test_voltage"], reads, False, {}
+    )
+    assert start_refusal_reason(["system_info"], reads, False, {}) == ""
+
+
+def test_unknown_pad_state_refuses_motor_moves_only():
+    reads = {"tray": 0, "pads": None, "status": BOARD_STATUS}
+
+    assert "pad state unknown" in start_refusal_reason([MOTORS], reads, False, MOVES_ON)
+    assert start_refusal_reason([MOTORS], reads, False, MOVES_OFF) == ""
 
 
 def test_the_tray_must_read_where_the_run_wants_it():
@@ -273,15 +396,17 @@ def test_the_tray_must_read_where_the_run_wants_it():
     tray_out = {"tray": 1, "pads": 0, "status": BOARD_STATUS}
     not_read = {"tray": None, "pads": 0, "status": BOARD_STATUS}
 
-    assert start_refusal_reason(["test_voltage"], tray_in, False) == ""
-    assert start_refusal_reason(["test_voltage"], tray_out, False, False) == ""
+    assert start_refusal_reason(["test_voltage"], tray_in, False, {}) == ""
+    assert start_refusal_reason(["test_voltage"], tray_out, False, {}, False) == ""
     assert "tray is not in (out)" in start_refusal_reason(
-        ["test_voltage"], tray_out, False
+        ["test_voltage"], tray_out, False, {}
     )
     assert "tray is not out (in)" in start_refusal_reason(
-        [CALIBRATION], tray_in, False, False
+        [CALIBRATION], tray_in, False, {}, False
     )
-    assert "no reply" in start_refusal_reason(["system_info"], not_read, False, False)
+    assert "no reply" in start_refusal_reason(
+        ["system_info"], not_read, False, {}, False
+    )
 
 
 def test_run_all_and_the_motor_test_need_the_tray_in():
@@ -293,8 +418,10 @@ def test_run_all_and_the_motor_test_need_the_tray_in():
 def test_absent_board_needs_the_acknowledgement():
     reads = {"tray": 0, "pads": 0, "status": NO_BOARD_STATUS}
 
-    assert "no board detected" in start_refusal_reason(["system_info"], reads, False)
-    assert start_refusal_reason(["system_info"], reads, True) == ""
+    assert "no board detected" in start_refusal_reason(
+        ["system_info"], reads, False, {}
+    )
+    assert start_refusal_reason(["system_info"], reads, True, {}) == ""
 
 
 def test_preflight_fields():

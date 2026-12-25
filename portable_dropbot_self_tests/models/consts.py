@@ -35,7 +35,8 @@ CHANNELS_THRESHOLD_PF_BOUNDS = (0.5, 100.0)
 CALIBRATION_MIN_COUNTS_BOUNDS = (1.0, 2000.0)
 CALIBRATION_MAX_RAIL_PCT_BOUNDS = (0.0, 50.0)
 
-#: The pads label of a test, keyed by the vendor's TEST_PADS values.
+#: The pads label of a test, keyed by the vendor's TEST_PADS and
+#: TEST_PADS_MOVES values.
 PADS_LABELS = {"any": "either", "up": "up", "down": "pressed"}
 
 #: How the panel names each RAM-only calibration part.

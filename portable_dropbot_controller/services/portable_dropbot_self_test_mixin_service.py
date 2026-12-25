@@ -387,6 +387,7 @@ class PortableDropbotSelfTestMixinService(HasTraits):
             tests,
             reads,
             request.chip_absent_acknowledged,
+            request.test_kwargs,
             tray_in=request.tray_in or tray_in_required(tests, request.run_all),
         )
 
@@ -408,7 +409,9 @@ class PortableDropbotSelfTestMixinService(HasTraits):
         summary = {}
 
         try:
-            summary = execute_run(tests, pads_state(reads["pads"]), board, cancel)
+            summary = execute_run(
+                tests, pads_state(reads["pads"]), board, cancel, request.test_kwargs
+            )
         finally:
             self._resync_after_self_test(board, summary.get("hv_off_confirmed", False))
 

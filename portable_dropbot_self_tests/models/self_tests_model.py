@@ -13,14 +13,19 @@ parameters, the backend-owned unsaved calibration and the board
 diagnostics."""
 
 # Enthought library imports.
-from traits.api import Bool, Button, Instance, List, Property, Str
+from traits.api import Bool, Button, Instance, List, Property, Str, observe
 
 # Microdrop package imports.
 from self_test_hub.models.hub_model import BaseSelfTestHubModel
 
 # Local imports.
 from ..consts import UNSAVED_CALIBRATION, UNSAVED_TARE
-from .consts import CALIBRATION_TEST, CHANNELS_TEST, UNSAVED_PART_LABELS
+from .consts import (
+    CALIBRATION_TEST,
+    CHANNELS_TEST,
+    MOTORS_TEST,
+    UNSAVED_PART_LABELS,
+)
 from .preflight_model import PreflightModel
 from .run_outputs import SelfTestRunOutputs
 from .self_test_parameters import SelfTestParameters
@@ -88,9 +93,21 @@ class SelfTestHubModel(BaseSelfTestHubModel):
 
         return f"{parts[:1].upper()}{parts[1:]} in RAM only (until reboot)"
 
+    @observe("parameters:motors_moves")
+    def _show_motor_test_pads(self, event):
+        """The motor test wants the pads up only when it moves the axes."""
+        row = self._row(MOTORS_TEST)
+        row.pads = self.provider.pads_label(MOTORS_TEST, moves=event.new)
+
     # ------------------------------------------------------------------ #
     # Requests                                                             #
     # ------------------------------------------------------------------ #
+
+    def request_preflight(self, tests, run_all=False):
+        """Tell the check whether the motor test of ``tests`` moves the axes."""
+        self.preflight.motors_move = self.parameters.motor_moves(tests)
+
+        super().request_preflight(tests, run_all)
 
     def request_diagnostics(self):
         """Show the Report with a diagnostics read in flight."""
