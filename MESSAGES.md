@@ -308,6 +308,7 @@ Receiving: (Via handlers)
 - DEVICE_VIEWER_CAMERA_SELECT_SOURCE "ui/device_viewer/camera/select_source" (see the camera source selection flow below)
 - DEVICE_VIEWER_CAMERA_APPLY_SETTINGS "ui/device_viewer/camera/apply_settings" (a step's capture setup; see the per-step capture camera settings flow below)
 - DISABLED_CHANNELS_CHANGED "hardware/signals/disabled_channels_changed" (replaces the hardware-disabled set only; see the disabled channels flow below)
+- DROPLETS_DETECTED "dropbot/signals/drops_detected" — switches on the electrodes where liquid was found; a failed detection (`success` false) changes nothing
 - SHOW_RECORDING "ui/device_viewer/recording_viewer/show_recording" — play the recording at `path` in the Recording Viewer, its pane brought forward (`ShowRecordingRequest`, via `show_recording_publisher`, in `recording_viewer_consts.py`; the video cards' Show button; heard by `RecordingViewerMessageHandler`, made at the plugin's start); see the camera captures flow below
 
 Sending: (Via publish_method)
@@ -325,6 +326,7 @@ Sending: (Via publish_method)
 - ** DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH "ui/device_viewer/camera_alignment_push" (`camera_alignment_push_publisher`; a joined laptop, only from Apply to Portable after its user confirms)
 - ** DEVICE_VIEWER_CAMERA_ALIGNMENT_PUSH_RESULT "ui/device_viewer/camera_alignment_push_result" (`camera_alignment_push_result_publisher`; a frontend that joined no other, once per push it receives, applied or refused)
 - DETECT_DROPLETS "dropbot/requests/detect_droplets" (Find Liquid: the device's channels minus every disabled one; nothing when all are disabled)
+- NOTIFICATION_POST "ui/notifications/post" — "Find Liquid failed" (error, with the reply's `error` as detail) when a Find Liquid started in this view fails; failures of protocol columns' detections are left to their own dialogs
 - SET_REALTIME_MODE "hardware/requests/set_realtime_mode" (T shortcut, via keyboard_shortcut_service)
 - DEVICE_VIEWER_STATE_CHANGED "ui/device_viewer/state_changed"
 - STEP_PARAMS_COMMIT "ui/device_viewer/step_params_commit"
