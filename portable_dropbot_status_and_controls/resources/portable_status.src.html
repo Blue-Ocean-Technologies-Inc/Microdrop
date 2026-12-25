@@ -1,0 +1,1764 @@
+<!--
+  (C) Copyright 2024-2026 Blue Ocean Technologies, Inc., Toronto, ON
+  All rights reserved.
+
+  This software is provided without warranty under the terms of the AGPL-3.0
+  license included in LICENSE and may be redistributed only under the
+  conditions described in the aforementioned license. The license is also
+  available online at https://www.gnu.org/licenses/agpl-3.0.txt
+
+  Thanks for using Microdrop open source!
+-->
+<title>Portable DropBot Status &amp; Controls Tutorial</title>
+<nav data-contents></nav>
+
+<style>
+.table-wrap { overflow-x: auto; }
+table.small td { overflow-wrap: anywhere; }
+kbd { white-space: nowrap; }
+.ps-two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 680px) { .ps-two { grid-template-columns: minmax(0, 1fr); } }
+.ps-two > svg, .ps-wide { width: 100%; height: auto; display: block; }
+.ps-log { font-family: Consolas, "Courier New", monospace; font-size: .82rem; background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; min-height: 5.2em; margin: 6px 0; overflow-wrap: anywhere; }
+.ps-log div { margin: 2px 0; }
+.ps-facts { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr); gap: 3px 10px; margin: 6px 0; font-size: .9rem; }
+.ps-facts dt { color: var(--muted); }
+.ps-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.controls button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.controls button:disabled { opacity: .5; }
+svg.ps-mdi { width: 26px; height: 26px; fill: currentColor; vertical-align: middle; }
+.ps-move { transition: transform .5s ease; }
+.ps-still .ps-move { transition: none; }
+.ps-battery { display: flex; align-items: center; gap: 8px; font-size: 1.1rem; font-weight: 600; margin: 8px 0; }
+.ps-battery svg { width: 40px; height: 40px; }
+.ps-num { fill: var(--accent); }
+.ps-numt { fill: var(--surface); font-size: 11px; font-weight: 700; text-anchor: middle; }
+.ps-lab { fill: var(--ink); font-size: 11px; }
+.ps-dim { fill: var(--muted); font-size: 11px; }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<!-- Magnet glyphs of the Material Design Icons font the app uses for this one button. -->
+<defs>
+<symbol id="pm-magnet" viewBox="0 0 48 48"><path d="M6 13.97L6 25.97C6 29.22 6.81 32.23 8.44 35.02C10.06 37.80 12.25 39.98 15 41.58C17.75 43.17 20.75 43.97 24 43.97C27.25 43.97 30.25 43.17 33 41.58C35.75 39.98 37.94 37.80 39.56 35.02C41.19 32.23 42 29.22 42 25.97L42 13.97L34.03 13.97L34.03 25.97C34.03 27.78 33.58 29.45 32.67 30.98C31.77 32.52 30.55 33.73 29.02 34.64C27.48 35.55 25.81 36 24 36C22.69 36 21.42 35.75 20.20 35.25C18.98 34.75 17.91 34.03 16.97 33.09C16.03 32.16 15.30 31.08 14.77 29.86C14.23 28.64 13.97 27.34 13.97 25.97L13.97 13.97L6 13.97M34.03 10.03L42 10.03L42 4.03L34.03 4.03L34.03 10.03M6 10.03L13.97 10.03L13.97 4.03L6 4.03L6 10.03"></path></symbol>
+<symbol id="pm-magnet-on" viewBox="0 0 48 48"><path d="M6 13.97L6 25.97C6 29.22 6.81 32.23 8.44 35.02C10.06 37.80 12.25 39.98 15 41.58C17.75 43.17 20.75 43.97 24 43.97C27.25 43.97 30.25 43.17 33 41.58C35.75 39.98 37.94 37.80 39.56 35.02C41.19 32.23 42 29.22 42 25.97L42 13.97L34.03 13.97L34.03 25.97C34.03 27.78 33.58 29.45 32.67 30.98C31.77 32.52 30.55 33.73 29.02 34.64C27.48 35.55 25.81 36 24 36C22.69 36 21.42 35.75 20.20 35.25C18.98 34.75 17.91 34.03 16.97 33.09C16.03 32.16 15.30 31.08 14.77 29.86C14.23 28.64 13.97 27.34 13.97 25.97L13.97 13.97L6 13.97M34.03 10.03L42 10.03L42 4.03L34.03 4.03L34.03 10.03M6 10.03L13.97 10.03L13.97 4.03L6 4.03L6 10.03M25.97 3L18 18L22.03 18L22.03 28.97L30 13.97L25.97 13.97L25.97 3"></path></symbol>
+</defs>
+</svg>
+
+<header data-hero>
+  <h1>Portable DropBot Status &amp; Controls</h1>
+  <p>The Portable DropBot is a DropBot with its own moving parts: a motorised chip tray, contact pads that press on the
+  chip, a magnet, two heaters, a light and fans. These panes show what the instrument is doing and let you work each of
+  those parts by hand. You need them to load a chip, to switch high voltage on, to try something before you put it in a
+  protocol, and to find out why something stopped.</p>
+  <p>This tutorial also covers the self-tests, the display scale and the battery indicator. Each card says
+  <strong>what it is</strong>, <strong>when you would use it</strong>, <strong>how to read it</strong> and the
+  <strong>value MicroDrop starts with</strong>. The interactive figures let you try things without an instrument.</p>
+</header>
+
+<!-- ============================================================ -->
+<section data-part id="overview">
+<h2>Overview: which pane does what</h2>
+<p class="intro">The Portable DropBot has its own block of panes. Show or hide each one from the
+<span class="ui">View</span> menu.</p>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>Where</th><th>What it is for</th></tr></thead>
+  <tbody>
+    <tr><td class="lbl">Portable Dropbot Status And Controls</td><td>The main pane: load the chip, switch high voltage,
+    set voltage, frequency and light, read alarms. See <a href="#part-screen">the main pane</a>.</td></tr>
+    <tr><td class="lbl">Portable Dropbot Motors</td><td>Home the motors and move one at a time. See
+    <a href="#part-motors">Motors</a>.</td></tr>
+    <tr><td class="lbl">Portable Dropbot Heater</td><td>Set and switch the two heaters. See
+    <a href="#part-heaters">Heaters</a>.</td></tr>
+    <tr><td class="lbl">Advanced Portable Dropbot Controls</td><td>Buzzer, motor parameters and heater tuning. Usable only
+    in Advanced Mode. See <a href="#part-advanced">Advanced controls</a>.</td></tr>
+    <tr><td class="lbl">Portable Dropbot PMT Capture and Fluorescence Capture</td><td>Light measurements. They have their
+    own tutorial and are not covered here.</td></tr>
+    <tr><td class="lbl">Tools ▸ Self Tests...</td><td>Checks of the instrument, with saved reports. See
+    <a href="#part-self-tests">Self Tests</a>.</td></tr>
+    <tr><td class="lbl">Tools ▸ Display Scale...</td><td>Makes everything on the instrument's screen larger or smaller. See
+    <a href="#display-scale">Display Scale</a>.</td></tr>
+    <tr><td class="lbl">Status bar, bottom of the window</td><td>Connection colour, the realtime switch and, on the
+    instrument itself, the <a href="#part-battery">battery</a>.</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout warn">
+  <p><strong>Three things that can hurt you or the chip.</strong></p>
+  <ul>
+    <li><strong>High voltage.</strong> <span class="ui">Realtime On</span> switches on an output of 40 to 200 V. Some
+    self-tests switch it on too.</li>
+    <li><strong>Moving parts.</strong> The tray, pads, magnet and filter wheel move under motor power. Keep hands and tubes
+    clear before you click a mechanism, <span class="ui">Home All</span> or a self-test.</li>
+    <li><strong>Heat.</strong> A heater accepts targets up to 114.9 °C. Let the chip cool before you touch it.</li>
+  </ul>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="walkthrough">
+<h2>Quick walkthrough</h2>
+<p class="intro">From an idle instrument to a warm chip with a droplet you can move, and back.</p>
+<ol class="steps">
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="The instrument picture with an amber background: connected, no chip"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="20" y="24" width="90" height="90" rx="6" fill="var(--orange)"/><rect x="36" y="52" width="58" height="34" rx="4" fill="var(--surface)"/><text x="124" y="52" style="font-size:11px;fill:var(--ink)">Grey: not connected</text><text x="124" y="72" style="font-size:11px;fill:var(--ink);font-weight:700">Amber: connected, no chip</text><text x="124" y="92" style="font-size:11px;fill:var(--ink)">Green: chip detected</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">1</span>Wait for the connection</h4>
+    <p>Switch the instrument on. MicroDrop looks for it every 2 seconds by itself. The picture's background turns from grey
+    to amber. High voltage is always off after connecting.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="The Home All button in the Motors pane"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="16" y="28" style="font-size:11px;fill:var(--ink)">Portable Dropbot Motors ▸ Macros</text><rect x="16" y="48" width="80" height="28" rx="4" fill="var(--surface-2)" stroke="var(--line)"/><text x="56" y="66" text-anchor="middle" style="font-size:11px;fill:var(--ink)">Home</text><rect x="108" y="48" width="90" height="28" rx="4" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="153" y="66" text-anchor="middle" style="font-size:11px;fill:var(--ink)">Home All</text><text x="16" y="108" style="font-size:11px;fill:var(--muted)">Takes minutes. Clear the deck first.</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">2</span>Home the motors if needed</h4>
+    <p><em>Homing</em> means a motor finds its zero position. After the motor board has been powered up, clear everything off
+    the instrument, then click <span class="ui">Home All</span> in the Motors pane and confirm. Skip this if the
+    mechanisms already move when asked.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="The tray slides out of the instrument with a chip on it"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="150" y="30" width="130" height="90" rx="6" fill="var(--surface-2)" stroke="var(--line)"/><rect x="30" y="84" width="140" height="12" rx="2" fill="var(--accent-soft)" stroke="var(--accent)"/><rect x="56" y="74" width="70" height="9" rx="1" fill="var(--blue)"/><path d="M124 56H60M70 49L60 56L70 63" fill="none" stroke="var(--accent)" stroke-width="2"/></svg></figure>
+    <div class="step-text"><h4><span class="step-n">3</span>Load the chip</h4>
+    <p>Click the instrument's picture. The contact pads lift, then the tray comes out. Lay the chip on the tray. Click the
+    picture again: the tray goes in and the pads press on the chip.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Green background and a closed padlock: the chip is detected"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="20" y="24" width="90" height="90" rx="6" fill="var(--ok)"/><rect x="36" y="52" width="58" height="34" rx="4" fill="var(--surface)"/><use href="#ic-lock" x="130" y="40" width="28" height="28" style="fill:var(--ink)"/><text x="166" y="58" style="font-size:11px;fill:var(--ink)">pads pressed</text><use href="#ic-input" x="130" y="76" width="28" height="28" style="fill:var(--ink)"/><text x="166" y="94" style="font-size:11px;fill:var(--ink)">tray in</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">4</span>Check for green</h4>
+    <p>The background turns green when the instrument detects the chip. Still amber? Open the tray and seat the chip again.
+    Without a detected chip, high voltage will not come on.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Voltage and frequency boxes and the Realtime button"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="20" y="36" style="font-size:11px;fill:var(--ink)">Voltage</text><rect x="110" y="22" width="80" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="118" y="36" style="font-size:11px;fill:var(--ink)">100</text><text x="20" y="66" style="font-size:11px;fill:var(--ink)">Frequency</text><rect x="110" y="52" width="80" height="20" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="118" y="66" style="font-size:11px;fill:var(--ink)">10000</text><rect x="20" y="94" width="110" height="28" rx="4" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="75" y="112" text-anchor="middle" style="font-size:11px;fill:var(--ink)">Realtime On</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">5</span>Switch high voltage on</h4>
+    <p>Set <a href="#voltage">Voltage</a> and <a href="#frequency">Frequency</a>. Then click
+    <span class="ui">Realtime Off</span> so it reads <span class="ui">Realtime On</span>. Now the electrodes you select in the
+    Device Viewer are driven at once, and the <a href="#capacitance">Capacitance</a> reading follows.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Heater card with a target of 37 degrees and the flame button on"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="20" y="20" width="200" height="104" rx="6" fill="var(--warn-soft)" stroke="var(--warn)"/><use href="#ic-mode_heat" x="30" y="50" width="34" height="34" style="fill:var(--warn)"/><text x="80" y="46" style="font-size:12px;fill:var(--ink);font-weight:700">Main</text><text x="80" y="72" style="font-size:16px;fill:var(--ink)">31.4 °C</text><text x="80" y="100" style="font-size:11px;fill:var(--ink)">target 37.0</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">6</span>Warm the chip (optional)</h4>
+    <p>In the Heater pane, on the <span class="ui">Main</span> card, tap <span class="ui">37</span>. That only sets the
+    target. Tap the flame to start heating and watch the reading climb.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Realtime off, heaters off, tray out"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><text x="24" y="42" style="font-size:12px;fill:var(--ink)">1. Realtime Off</text><text x="24" y="72" style="font-size:12px;fill:var(--ink)">2. Flames off, let it cool</text><text x="24" y="102" style="font-size:12px;fill:var(--ink)">3. Click the picture: tray out</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">7</span>Finish</h4>
+    <p>Switch <span class="ui">Realtime</span> off first, so high voltage is off before anything moves. Tap the flames off.
+    When the chip is cool, click the picture and take the chip out.</p></div>
+  </li>
+</ol>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-screen">
+<h2>What you see: the main pane</h2>
+<p class="intro">Left: the instrument and its switches. Right: the readings, as name, what the instrument reports, and the
+box you set. Three more groups fold open below them.</p>
+
+<figure class="demo" id="screen-schematic" aria-label="Labelled drawing of the main pane">
+<svg class="ps-wide" viewBox="0 0 560 372" role="img" aria-label="Main pane with nine numbered areas, listed below the drawing">
+  <rect x="1" y="1" width="558" height="370" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+  <rect x="36" y="20" width="160" height="110" rx="6" fill="var(--ok)"/><rect x="66" y="50" width="100" height="50" rx="5" fill="var(--surface)"/><text x="116" y="79" text-anchor="middle" class="ps-lab">instrument</text>
+  <rect x="36" y="140" width="190" height="34" rx="4" fill="var(--surface-2)" stroke="var(--line)"/>
+  <g style="fill:var(--ink)"><use href="#ic-lock" x="42" y="145" width="24" height="24"/><use href="#ic-input" x="80" y="145" width="24" height="24"/><use href="#pm-magnet" x="118" y="145" width="24" height="24"/><use href="#ic-mode_fan" x="156" y="145" width="24" height="24"/><use href="#ic-lightbulb" x="194" y="145" width="24" height="24"/></g>
+  <rect x="36" y="186" width="120" height="28" rx="4" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="96" y="204" text-anchor="middle" class="ps-lab">Realtime On</text>
+  <text x="36" y="240" class="ps-lab">HV halt latched</text><rect x="136" y="226" width="76" height="22" rx="4" fill="var(--surface-2)" stroke="var(--line)"/><text x="174" y="241" text-anchor="middle" class="ps-lab">Clear Halt</text>
+  <rect x="36" y="262" width="120" height="22" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="44" y="277" class="ps-lab">COM port</text><g style="fill:var(--ink)"><use href="#ic-refresh" x="162" y="262" width="22" height="22"/><use href="#ic-link" x="192" y="262" width="22" height="22"/></g>
+  <g class="ps-lab"><text x="286" y="36">Voltage</text><text x="376" y="36">99.8 V</text><text x="286" y="64">Frequency</text><text x="376" y="64">10000 Hz</text><text x="286" y="92">Light</text><text x="376" y="92">50 %</text><text x="286" y="120">Capacitance</text><text x="376" y="120">86 pF</text><text x="286" y="148">Volume</text><text x="376" y="148">3.1 µL</text></g>
+  <g fill="var(--surface-2)" stroke="var(--line)"><rect x="456" y="22" width="78" height="20" rx="3"/><rect x="456" y="50" width="78" height="20" rx="3"/><rect x="456" y="78" width="78" height="20" rx="3"/></g>
+  <g class="ps-lab"><text x="464" y="36">100</text><text x="464" y="64">10000</text><text x="464" y="92">50</text></g>
+  <g style="fill:var(--ink)"><use href="#ic-chevron_right" x="284" y="170" width="22" height="22"/><use href="#ic-chevron_right" x="284" y="200" width="22" height="22"/><use href="#ic-expand_more" x="284" y="230" width="22" height="22"/></g>
+  <g class="ps-lab"><text x="312" y="185">Environment</text><text x="312" y="215">Board Status</text><text x="312" y="245">Alarms</text><text x="292" y="272">Active: None</text></g>
+  <rect x="440" y="258" width="94" height="22" rx="4" fill="var(--surface-2)" stroke="var(--line)"/><text x="487" y="273" text-anchor="middle" class="ps-lab">Clear Alarms</text>
+  <rect x="290" y="288" width="244" height="62" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="298" y="306" class="ps-dim">14:02:11 newest line first</text>
+  <g><circle cx="22" cy="30" r="9" class="ps-num"/><text x="22" y="34" class="ps-numt">1</text><circle cx="22" cy="157" r="9" class="ps-num"/><text x="22" y="161" class="ps-numt">2</text><circle cx="22" cy="200" r="9" class="ps-num"/><text x="22" y="204" class="ps-numt">3</text><circle cx="22" cy="237" r="9" class="ps-num"/><text x="22" y="241" class="ps-numt">4</text><circle cx="22" cy="273" r="9" class="ps-num"/><text x="22" y="277" class="ps-numt">5</text><circle cx="270" cy="32" r="9" class="ps-num"/><text x="270" y="36" class="ps-numt">6</text><circle cx="270" cy="181" r="9" class="ps-num"/><text x="270" y="185" class="ps-numt">7</text><circle cx="270" cy="211" r="9" class="ps-num"/><text x="270" y="215" class="ps-numt">8</text><circle cx="270" cy="241" r="9" class="ps-num"/><text x="270" y="245" class="ps-numt">9</text></g>
+</svg>
+<figcaption>
+  <strong>1</strong> <a href="#instrument-picture">Picture</a>: colour is the state, a click loads or unloads.
+  <strong>2</strong> <a href="#part-mechanisms">Mechanism buttons</a>: chip lock, tray, magnet, fan, light.
+  <strong>3</strong> <a href="#realtime">Realtime</a>: high voltage on or off.
+  <strong>4</strong> <a href="#halt">Halt</a>: shown only after a halt.
+  <strong>5</strong> <a href="#port-row">Port row</a>: shown only in Advanced Mode.
+  <strong>6</strong> <a href="#voltage">Readings and settings</a>.
+  <strong>7</strong> <a href="#environment">Environment</a>.
+  <strong>8</strong> <a href="#board-status">Board Status</a>.
+  <strong>9</strong> <a href="#alarms">Alarms</a>. The last three are folded when MicroDrop starts. Numbers in the drawing
+  are examples.
+</figcaption>
+</figure>
+
+<section data-term id="status-colours" data-where="picture background, status-bar droplet">
+  <h3>Connection colours</h3>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Colour</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">Grey</td><td>Not connected. All controls that need the instrument are greyed out.</td></tr>
+      <tr><td class="lbl">Amber</td><td>Connected, no chip detected.</td></tr>
+      <tr><td class="lbl">Green</td><td>Connected, chip detected.</td></tr>
+      <tr><td class="lbl">Red</td><td><a href="#halt">Halted</a>: the instrument switched high voltage off to protect
+      itself.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The light on the instrument itself shows the same yellow, green or red.</p>
+</section>
+
+<section data-term id="instrument-picture" data-where="top left of the main pane">
+  <h3>Instrument picture</h3>
+  <p>The quickest way to load and unload a chip.</p>
+  <div data-what><p>A click moves the tray out if it is in, and in if it is out. The contact pads release before the move and
+  press after it.</p></div>
+  <div data-when><p>Every time you put a chip in or take one out.</p></div>
+  <div data-read><p>A click does nothing while the tray is moving, reports a fault, or its position is unknown.
+  Home the tray in that case (see <a href="#home">Home</a>).</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-icons">
+<h2>Buttons and icons</h2>
+<p class="intro">On the mechanism buttons the icon shows the <strong>state the instrument reports</strong>, not what a click
+will do. A closed padlock means the pads are pressed now.</p>
+
+<section data-term id="icons-main" data-where="main pane">
+  <h3>Main pane</h3>
+  <div class="table-wrap">
+  <table class="small icons-table">
+    <thead><tr><th>Icon</th><th>Name</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td class="icons"><i data-glyph="ICON_LOCK"></i><i data-glyph="ICON_LOCK_OPEN"></i></td><td class="lbl">Chip
+      lock</td><td>Closed: pads pressed. Open: pads up. Tooltip: <em>Lock/unlock the chip (the pogo pads press/release
+      it)</em>.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_EJECT"></i><i data-glyph="ICON_INPUT"></i></td><td class="lbl">Tray</td>
+      <td>First icon: tray is out. Second: tray is in. Tooltip: <em>Pull the chip tray out / push it back in — tray only, the
+      pogo pads stay where they are</em>.</td></tr>
+      <tr><td class="icons"><svg class="ps-mdi" role="img" aria-label="Magnet up"><use href="#pm-magnet-on"/></svg>
+      <svg class="ps-mdi" role="img" aria-label="Magnet down"><use href="#pm-magnet"/></svg></td><td class="lbl">Magnet</td>
+      <td>With the bolt: magnet up. Without: down. Tooltip: <em>Magnet up (engage) / down (disengage)</em>.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_MODE_FAN"></i><i data-glyph="ICON_MODE_FAN_OFF"></i></td>
+      <td class="lbl">Fan</td><td>Tooltip: <em>Fan on/off — which board's fan is set in Preferences (state is not read
+      back)</em>.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_LIGHTBULB"></i><i data-glyph="ICON_LIGHT_OFF"></i></td>
+      <td class="lbl">Light</td><td>Tooltip: <em>Illumination light on/off (keeps the % setpoint)</em>.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_REFRESH"></i></td><td class="lbl">Refresh ports</td><td>Advanced Mode only.
+      Looks again for serial ports.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_LINK"></i><i data-glyph="ICON_LINK_OFF"></i></td><td class="lbl">Connect</td>
+      <td>Advanced Mode only. Linked: connected. Tooltip: <em>Connect to the selected port / disconnect</em>.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_OPEN_IN_NEW"></i></td><td class="lbl">Droplet readouts</td><td>Tooltip:
+      <em>Show all droplet readouts</em>. Opens volume, fill and covered area in a small window.</td></tr>
+      <tr><td class="icons"><i data-glyph="chevron_right"></i><i data-glyph="expand_more"></i></td><td class="lbl">Group
+      arrow</td><td>Folded and open. Shows or hides Environment, Board Status or Alarms.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section data-term id="icons-other" data-where="status bar, Heater pane, Self Tests window">
+  <h3>Elsewhere</h3>
+  <div class="table-wrap">
+  <table class="small icons-table">
+    <thead><tr><th>Icon</th><th>Name</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td class="icons"><i data-glyph="ICON_DROP_EC"></i></td><td class="lbl">Device status (status bar)</td><td>Its colour
+      is the <a href="#status-colours">connection colour</a>.</td></tr>
+      <tr><td class="icons"><i data-glyph="live_tv"></i></td><td class="lbl">Realtime (status bar)</td><td>The same switch as
+      the <a href="#realtime">Realtime</a> button. Locked while a protocol runs.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_MODE_HEAT"></i></td><td class="lbl">Heat on/off (Heater pane)</td><td>The only
+      switch for a heater. Tooltip: <em>Start heating Main</em> or <em>Stop heating Main</em> (or <em>Aux</em>).</td></tr>
+      <tr><td class="icons"><i data-glyph="select_all"></i><i data-glyph="deselect"></i></td><td class="lbl">Select every test,
+      Deselect every test (Self Tests)</td><td>Ticks or unticks all tests.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_PLAY"></i><i data-glyph="ICON_CLOSE"></i></td><td class="lbl">Start, Do not run
+      (Self Tests pre-flight)</td><td><em>Start the tests</em> or <em>Do not run the tests</em>.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_DELETE"></i><i data-glyph="ICON_DESCRIPTION"></i><i
+      data-glyph="ICON_FOLDER_OPEN"></i></td><td class="lbl">History buttons (Self Tests)</td><td><em>Delete selected
+      runs</em>, <em>Create and open the selected run's HTML report</em>, <em>Open history folder</em>.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-mechanisms">
+<h2>Tray, chip lock, magnet, fan and light</h2>
+<p class="intro">Five buttons under the picture. Try them here first.</p>
+
+<section data-term id="mechanism-simulator" data-where="interactive side view">
+  <h3>What each button moves</h3>
+  <p>Try this: click <strong>Picture</strong> twice and watch the pads. Then lift the pads with <strong>Chip lock</strong> and
+  try <strong>Realtime</strong>. Notice that high voltage needs a chip under pressed pads.</p>
+  <figure data-demo="mechanisms" data-title="Portable: mechanisms" aria-label="Side view of the instrument with buttons for each mechanism">
+    <div class="controls" role="group" aria-label="Mechanism buttons">
+      <button type="button" id="mc-picture">Picture (load / unload)</button>
+      <button type="button" id="mc-lock" aria-pressed="true">Chip lock</button>
+      <button type="button" id="mc-tray" aria-pressed="true">Tray in</button>
+      <button type="button" id="mc-magnet" aria-pressed="false">Magnet</button>
+      <button type="button" id="mc-fan" aria-pressed="false">Fan</button>
+      <button type="button" id="mc-light" aria-pressed="true">Light</button>
+      <button type="button" id="mc-rt" aria-pressed="false">Realtime</button>
+    </div>
+    <div class="controls"><label><input type="checkbox" id="mc-chip" checked> A chip lies on the tray</label></div>
+    <div class="ps-two">
+      <svg id="mc-svg" viewBox="0 0 420 210" role="img" aria-label="Side view: tray, chip, contact pads above, magnet below">
+        <rect x="150" y="14" width="256" height="182" rx="8" fill="var(--surface-2)" stroke="var(--line)"/>
+        <g id="mc-lamp"><circle cx="278" cy="34" r="9" fill="var(--warn)"/><path d="M270 46L236 100H320L286 46Z" fill="var(--warn-soft)"/></g>
+        <g id="mc-fan-g"><circle cx="380" cy="52" r="16" fill="none" stroke="var(--muted)"/><path id="mc-blades" d="M380 38V66M366 52H394" stroke="var(--muted)" stroke-width="4"/></g>
+        <g id="mc-tray-g" class="ps-move"><rect x="196" y="130" width="164" height="10" rx="2" fill="var(--muted)"/><g id="mc-chip-g"><rect x="222" y="119" width="112" height="10" rx="1" fill="var(--blue)"/><text x="278" y="112" text-anchor="middle" class="ps-lab">chip</text></g></g>
+        <g id="mc-pads-g" class="ps-move"><rect x="208" y="62" width="14" height="34" rx="2" fill="var(--accent)"/><rect x="334" y="62" width="14" height="34" rx="2" fill="var(--accent)"/></g>
+        <g id="mc-mag-g" class="ps-move"><rect x="262" y="172" width="32" height="18" rx="2" fill="var(--down)"/></g>
+        <text x="160" y="80" class="ps-dim">pads</text><text x="160" y="186" class="ps-dim">magnet</text><text x="16" y="124" class="ps-dim">tray comes</text><text x="16" y="138" class="ps-dim">out here</text>
+      </svg>
+      <div>
+        <dl class="ps-facts" aria-live="polite">
+          <dt>Colour</dt><dd id="mc-colour"></dd><dt>Tray</dt><dd id="mc-tray-s"></dd><dt>Pads</dt><dd id="mc-pads-s"></dd>
+          <dt>Magnet</dt><dd id="mc-mag-s"></dd><dt>High voltage</dt><dd id="mc-hv-s"></dd>
+        </dl>
+        <div class="ps-log" id="mc-log" aria-live="polite" aria-label="What happened, newest first"></div>
+      </div>
+    </div>
+    <figcaption>A sketch, not to scale, and far faster than the real moves. The sketch will not move the tray or pads while
+    Realtime is on. That is the sketch's rule, and a good habit: MicroDrop does not grey those buttons out.</figcaption>
+  </figure>
+</section>
+
+<section data-term id="tray" data-where="second button under the picture">
+  <h3>Tray</h3>
+  <p>The drawer that carries the chip in and out.</p>
+  <div data-what><p>This button moves the tray <strong>only</strong>; the pads stay where they are. The picture does the full
+  sequence: pads up, tray, pads down.</p></div>
+  <div data-when><p>Use the picture for normal loading. Use this button when the pads must not move, for example with nothing on
+  the tray.</p></div>
+  <div data-read><p>Before the tray moves, the instrument brings the magnet to a position that is safe for the tray, or refuses
+  the move. A refusal appears in <a href="#alarms">Alarms</a>.</p></div>
+</section>
+
+<section data-term id="chip-lock" data-where="first button under the picture">
+  <h3>Chip lock</h3>
+  <p>Presses the pogo pads onto the chip, or lifts them. <em>Pogo pads</em> are two blocks of spring contacts, left and right,
+  that connect the chip's electrodes to the instrument.</p>
+  <div data-what><p>Locked: both pads are pressed. Unlocked: both are up.</p></div>
+  <div data-when><p>To reseat the contacts without moving the tray, or to press the pads after a tray-only move.</p></div>
+  <div data-read><p>How the pads press is set by <a href="#pref-engage-mode">Chip engage mode</a>. If locking fails, a
+  <span class="ui">Chip Lock Failed</span> message says why. If it says <span class="ui">Chip Pads May Still Be
+  Pressed</span>, look at the instrument before you unlock.</p></div>
+</section>
+
+<section data-term id="magnet" data-where="third button under the picture">
+  <h3>Magnet</h3>
+  <p>A magnet under the chip. Raised, it holds magnetic beads in place.</p>
+  <div data-what><p>Up is <em>engaged</em>, down is <em>disengaged</em>.</p></div>
+  <div data-when><p>Engage it to hold beads while liquid moves away. Disengage it to let them go.</p></div>
+  <div data-read><p>It moves only with a chip on the pads. The height it rises to is
+  <a href="#pref-magnet">Engage position (mm)</a>.</p></div>
+  <div data-typical><p>Engage height 14.000 mm.</p></div>
+</section>
+
+<section data-term id="fan" data-where="fourth button under the picture">
+  <h3>Fan</h3>
+  <p>Cooling fans on the instrument's boards.</p>
+  <div data-what><p>Switches the fan you chose in <a href="#pref-fan">Preferences</a>.</p></div>
+  <div data-read><p>The instrument does not report whether a fan turns. The icon shows only the last request. If it matters,
+  listen or look.</p></div>
+</section>
+
+<section data-term id="light" data-where="fifth button under the picture, and the Light row">
+  <h3>Light</h3>
+  <p>The light used for fluorescence, with its brightness in percent.</p>
+  <div data-what><p>The button switches it. The box in the <span class="ui">Light</span> row sets the brightness, 0 to 100
+  %, and is sent at once.</p></div>
+  <div data-read><p>The box is greyed out while the light is off. Switching off keeps the percentage for next time. This is not
+  the <span class="ui">Illumination</span> entry in <a href="#board-status">Board Status</a>, which is a different
+  light.</p></div>
+  <div data-typical><p>50 %. The last value you set is used at the next connection.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-readings">
+<h2>High voltage, readings and settings</h2>
+<p class="intro">The rows on the right, and the switch that makes them live.</p>
+
+<section data-term id="realtime" data-where="button under the mechanism buttons, and the status bar">
+  <h3>Realtime (high voltage on or off)</h3>
+  <p>On this instrument, Realtime <strong>is</strong> the high-voltage switch.</p>
+  <div data-what><p><span class="ui">Realtime On</span>: high voltage is on, and changes you make are sent as you make them.
+  <span class="ui">Realtime Off</span>: high voltage is off and every electrode is released.</p></div>
+  <div data-when><p>Switch it on to drive electrodes by hand. Switch it off before you open the tray.</p></div>
+  <div data-read><p>It stays on only if the instrument accepts. If not, the button goes back to off and
+  <a href="#alarms">Alarms</a> gets a line starting <em>HV enable:</em>, for example <em>REFUSED (no device on the
+  pads)</em>. The button is greyed out without a connection and while a protocol runs.</p></div>
+  <div data-typical><p>Off, after every connection and disconnection.</p></div>
+</section>
+
+<section data-term id="voltage" data-where="Voltage row">
+  <h3>Voltage</h3>
+  <p>How strongly the electrodes pull on a droplet, in volts.</p>
+  <div data-what><p>The box is what you ask for. The middle value is what the instrument measures. It is grey while Realtime is
+  off, because that voltage does not reach the chip.</p></div>
+  <div data-when><p>Raise it when droplets do not follow. Use the lowest value that moves them.</p></div>
+  <div data-read><p>40 to 200 V. The box is locked while a protocol runs or a protocol step is selected; clear the selection to
+  set it by hand. With Realtime off, your value waits and is sent when you switch on.</p></div>
+  <div data-typical><p>100 V. The last value is remembered.</p></div>
+</section>
+
+<section data-term id="frequency" data-where="Frequency row">
+  <h3>Frequency</h3>
+  <p>How fast the drive voltage alternates, in hertz (cycles per second).</p>
+  <div data-what><p>50 to 60000 Hz, in steps of 100. It is locked and sent by the same rules as Voltage.</p></div>
+  <div data-when><p>Keep the default unless your chip or method calls for another.</p></div>
+  <div data-typical><p>10000 Hz. The last value is remembered.</p></div>
+</section>
+
+<section data-term id="capacitance" data-where="Capacitance row">
+  <h3>Capacitance</h3>
+  <p>How much electric charge the driven electrodes hold per volt, in picofarads (pF). More liquid over them gives a higher
+  number.</p>
+  <div data-when><p>To see whether a droplet really arrived: the reading rises when liquid covers the electrode.</p></div>
+</section>
+
+<section data-term id="droplet-readout" data-where="row under Capacitance">
+  <h3>Droplet readout</h3>
+  <p>An estimate worked out by the Device Viewer from the capacitance.</p>
+  <div data-what><p>Pick <span class="ui">Volume</span>, <span class="ui">Fill</span> (how much of the driven area is covered)
+  or <span class="ui">Covered area</span> from the list. The button beside it shows all three.</p></div>
+  <div data-read><p>A dash means there is no estimate yet. Hover over it for the reason, for example <em>No volume estimate from
+  the device viewer yet.</em> The estimate needs the Device Viewer's calibration.</p></div>
+</section>
+
+<section data-term id="halt" data-where="under Realtime, only after a halt">
+  <h3>Halt and Clear Halt</h3>
+  <p>A <em>halt</em> is the instrument protecting itself: it switches high voltage off and refuses to switch it on again until
+  you clear the halt.</p>
+  <div data-what><p>The picture turns red and <span class="ui">HV halt latched</span> appears with a
+  <span class="ui">Clear Halt</span> button. Causes: a short circuit (alarm 07003), an overloaded chip (01008) or high voltage
+  away from the value asked for (01006).</p></div>
+  <div data-when><p>First remove the cause: reseat, dry or replace the chip. Then click <span class="ui">Clear Halt</span> and
+  confirm.</p></div>
+  <div data-read><p>If the cause is still there, the instrument refuses and Alarms gets a line starting <em>halt clear:</em>.
+  After a successful clear, high voltage is still off. Switch Realtime on yourself.</p></div>
+</section>
+
+<section data-term id="port-row" data-where="bottom of the left column, Advanced Mode only">
+  <h3>Port row</h3>
+  <p>Choose the serial port by hand. Normally you never need it, because MicroDrop connects by itself.</p>
+  <div data-what><p>Pick a port, then click the link icon. <a href="#advanced-mode">Advanced Mode</a> must be on.</p></div>
+  <div data-read><p>If you disconnect here, MicroDrop stops looking for the instrument until you connect again.</p></div>
+</section>
+
+<section data-term id="environment" data-where="folded group in the main pane">
+  <h3>Environment</h3>
+  <p>Temperatures, humidity, and whether heaters and fans are switched on.</p>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Row</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">Heater 1 Temp, Heater 2 Temp</td><td>Reading, with the target in brackets, in °C. Heater 1 is the
+      <span class="ui">Main</span> card in the Heater pane and Heater 2 is <span class="ui">Aux</span>. Heater 2 rows show
+      <em>n/a</em> with firmware older than 1.0.1.33.</td></tr>
+      <tr><td class="lbl">Heater 1 Power, Heater 2 Power</td><td>How hard the heater is driven, in percent.</td></tr>
+      <tr><td class="lbl">Heaters</td><td>Which are on, or <em>Off</em>.</td></tr>
+      <tr><td class="lbl">Device Temp, Device Humidity</td><td>Inside the instrument, in °C and percent relative humidity.
+      <em>n/a</em> if the humidity sensor does not answer.</td></tr>
+      <tr><td class="lbl">Fans</td><td>Which fans have been told to run. It does not prove they turn.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section data-term id="board-status" data-where="folded group in the main pane">
+  <h3>Board Status</h3>
+  <p>Raw reports from the instrument. Mostly useful when you ask for support.</p>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Row</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">Chip Status</td><td>Which pads touch the chip: <em>All pogos on chip</em>, <em>Left pogos on
+      chip</em>, <em>Right pogos on chip</em> or <em>No pogos on chip</em>. Only one side: reseat the chip.</td></tr>
+      <tr><td class="lbl">Mechanisms</td><td>One number per mechanism. Tray 1 is out; magnet 1 is engaged; pogo 1 is pressed;
+      255 is a fault.</td></tr>
+      <tr><td class="lbl">Illumination</td><td>The instrument's other light, not the one in the Light row.</td></tr>
+      <tr><td class="lbl">Chip Short</td><td><em>Yes</em> if a short circuit is seen on the chip.</td></tr>
+      <tr><td class="lbl">Chip Res., Cap Match</td><td>Raw values used by service and the self-tests.</td></tr>
+      <tr><td class="lbl">HV Setpoint</td><td>The voltage the instrument was last told to make, whoever asked.</td></tr>
+      <tr><td class="lbl">Faults</td><td><em>none</em>, or the names of current faults. They clear with their alarms.</td></tr>
+      <tr><td class="lbl">Firmware</td><td>Software versions of the signal board (MCU) and the motor board.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><em>n/a</em> in HV Setpoint or Faults means the instrument's firmware is older than 1.0.1.30.</p>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-alarms">
+<h2>Alarms and Clear Alarms</h2>
+<p class="intro">Look here first whenever something does not happen.</p>
+
+<section data-term id="alarms" data-where="folded group in the main pane">
+  <h3>Alarms</h3>
+  <p>An <em>alarm</em> is a problem the instrument itself noticed. It has a five-digit code and stays listed, or
+  <em>latched</em>, even after the problem has gone, so that you do not miss it.</p>
+  <div data-what><p><span class="ui">Active</span> lists alarms not yet cleared, or <em>None</em>. The box below is a log of the
+  last 20 alarms, errors and refusals, newest first, with the time.</p></div>
+  <div data-read><p>A line of the form <em>something: reason</em> is a request that failed. Example: <em>HV enable: REFUSED (no
+  device on the pads)</em>.</p></div>
+</section>
+
+<section data-term id="clear-alarms" data-where="button in the Alarms group">
+  <h3>Clear Alarms</h3>
+  <p>Acknowledges every latched alarm on both boards. It does not repair anything.</p>
+  <div data-what><p>An alarm whose cause has gone disappears and the log says <em>Cleared</em>. An alarm whose cause remains stays,
+  and the log says <em>Still active on ... (condition persists?)</em>.</p></div>
+  <div data-when><p>After you have read the alarm and dealt with the cause.</p></div>
+  <div data-read><p>It does not clear a <a href="#halt">halt</a>, and it does not switch a heater back on.</p></div>
+</section>
+
+<section data-term id="alarm-simulator" data-where="interactive copy of the Alarms group">
+  <h3>What Clear Alarms really does</h3>
+  <p>Try this: raise an alarm and clear it with the cause still present. Then remove the cause and clear again. Notice that only
+  the second attempt works.</p>
+  <figure data-demo="alarms" data-title="Portable: alarms" aria-label="Raise an alarm, remove its cause and clear it">
+    <div class="controls">
+      <label>Problem <select id="al-kind"><option value="09002" selected>09002 Heater not heating, may be disconnected</option><option value="05004">05004 Humidity sensor not answering</option><option value="01004">01004 High voltage inaccurate</option></select></label>
+      <button type="button" id="al-raise">Make it happen</button>
+      <label><input type="checkbox" id="al-cause"> Cause still present</label>
+      <button type="button" id="al-clear">Clear Alarms</button>
+    </div>
+    <p class="status" aria-live="polite">Active: <strong id="al-active">None</strong></p>
+    <div class="ps-log" id="al-log" aria-live="polite" aria-label="Alarm log, newest first"></div>
+    <figcaption>The wording is simplified. On the instrument each line starts with the time.</figcaption>
+  </figure>
+</section>
+
+<section data-term id="alarm-codes" data-where="numbers in the Alarms group">
+  <h3>Alarm codes</h3>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Code</th><th>Meaning</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>01001</td><td>Capacitance calibration failed</td><td>Clear it, then run the <em>Feedback calibration</em>
+      <a href="#self-test-list">self-test</a>.</td></tr>
+      <tr><td>01002, 01003</td><td>A channel failed its self-test (01002: an unused one)</td><td>Reseat the chip, then run the
+      <em>Channels</em> self-test.</td></tr>
+      <tr><td>01004, 01006, 01007</td><td>High voltage inaccurate, off its setpoint, or not reaching the electrodes</td><td>01006
+      also halts. Reseat the chip and run the <em>Voltage</em> self-test.</td></tr>
+      <tr><td>01005, 01008</td><td>Capacitance reading saturated; 01008 is the overload halt</td><td>Drive fewer electrodes at
+      once. Check for spilled liquid. Then <a href="#halt">Clear Halt</a> if shown.</td></tr>
+      <tr><td>01010</td><td>Supply voltage dipped during power-up</td><td>Check the power supply. If it returns, contact
+      support.</td></tr>
+      <tr><td>01012</td><td>Motors were stopped from the power button</td><td>Check that the way is clear, then
+      <a href="#home-all">Home All</a>.</td></tr>
+      <tr><td>05004</td><td>Humidity sensor not answering</td><td>Device Temp and Humidity show <em>n/a</em>. Contact support if
+      it stays.</td></tr>
+      <tr><td>07001, 07002</td><td>Measuring circuit or chip detection fault</td><td>Clear it. If it returns, run the self-tests
+      and send the report to support.</td></tr>
+      <tr><td>07003</td><td>Short circuit, high voltage halted</td><td>Take the chip out, dry or replace it, then
+      <a href="#halt">Clear Halt</a>.</td></tr>
+      <tr><td>09001</td><td>Heater too hot, switched off</td><td>Let it cool. Lower the target.</td></tr>
+      <tr><td>09002</td><td>Heater not heating, may be disconnected</td><td>Contact support if it repeats.</td></tr>
+      <tr><td>09003</td><td>Temperature calibration not believable</td><td>Do not trust the temperature. Contact support.</td></tr>
+      <tr><td>09004</td><td>Heater off because MicroDrop was silent too long</td><td>Check the connection, then switch the heater
+      on again.</td></tr>
+      <tr><td>09005</td><td>Heater off because its sensor gave no reading</td><td>Contact support if it repeats.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>The meanings come from the instrument. The advice is general guidance.</p>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-motors">
+<h2>Motors pane</h2>
+<p class="intro">For setting up and for fixing a stuck mechanism. Everyday loading does not need it.</p>
+
+<section data-term id="target-motor" data-where="Select Motor group">
+  <h3>Target Motor</h3>
+  <p>Chooses which motor the rest of the pane acts on.</p>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Name</th><th>Moves</th><th>Quick buttons (<em>Macros</em>)</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">tray</td><td>The chip drawer</td><td>In, Out</td></tr>
+      <tr><td class="lbl">pmt</td><td>The light detector (photomultiplier)</td><td>None</td></tr>
+      <tr><td class="lbl">magnet</td><td>The magnet under the chip</td><td>Engage, Disengage. Greyed out without a chip</td></tr>
+      <tr><td class="lbl">filter</td><td>The optical filter wheel</td><td>Prev Pos, Next Pos</td></tr>
+      <tr><td class="lbl">pogo_left, pogo_right</td><td>One contact pad each</td><td>Press (both), Release (both): always both
+      pads</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section data-term id="estop" data-where="Select Motor group">
+  <h3>E-STOP Motors</h3>
+  <p>Stops every motor at once, without asking.</p>
+  <div data-what><p>It ends any move, homing or <span class="ui">Home All</span> in progress. It also ends a heater auto-tune or a
+  self-test.</p></div>
+  <div data-when><p>Whenever something moves that should not.</p></div>
+  <div data-read><p><strong>Motors only.</strong> It does not switch off high voltage or heaters: use
+  <a href="#realtime">Realtime</a> and the <a href="#heater-switch">flame buttons</a> for those. If it interrupts homing, that
+  motor must be homed again.</p></div>
+</section>
+
+<section data-term id="home" data-where="Macros group">
+  <h3>Home</h3>
+  <p>Sends the chosen motor to find its zero position. Until then the instrument does not know where the mechanism is.</p>
+  <div data-when><p>When one mechanism reports <em>not homed</em> or a fault.</p></div>
+  <div data-read><p>After a motor-board power-up, one motor is not enough: the macros need
+  <a href="#home-all">Home All</a>.</p></div>
+</section>
+
+<section data-term id="home-all" data-where="Macros group">
+  <h3>Home All</h3>
+  <p>Homes every mechanism, one after the other. It takes minutes.</p>
+  <div data-what><p>It asks first. Then it switches Realtime and high voltage off and homes, in the normal order, the PMT, magnet,
+  pads, tray and filter.</p></div>
+  <div data-when><p>After the motor board has been powered up, or after an E-STOP during homing.</p></div>
+  <div data-read><p>A step that fails does not stop the later ones, so read <a href="#alarms">Alarms</a> at the end. Clear the
+  deck first: every axis moves.</p></div>
+</section>
+
+<section data-term id="tray-only" data-where="Macros group, tray only">
+  <h3>Tray only (pogo pads stay put)</h3>
+  <p>Ticked: <span class="ui">In</span> and <span class="ui">Out</span> move the tray without lifting and pressing the pads. The
+  magnet still drops out of the way.</p>
+  <div data-typical><p>The tick is not remembered between sessions.</p></div>
+</section>
+
+<section data-term id="move-by" data-where="Manual Move group">
+  <h3>Move By (mm)</h3>
+  <p>Moves the motor by a distance from <strong>where it is now</strong>. A negative number goes the other way.</p>
+  <div data-what><p>Type a distance and click <span class="ui">Go</span>, or tap a preset: −10, −1, −0.1, 0.1, 1, 10. A preset
+  moves <strong>at once</strong>.</p></div>
+  <div data-when><p>To creep up on a position in small steps.</p></div>
+  <div data-typical><p>1 mm. Accepts −1000 to 1000 mm, but the motor's own limits are much tighter.</p></div>
+</section>
+
+<section data-term id="move-to" data-where="Manual Move group">
+  <h3>Move To (mm)</h3>
+  <p>Moves the motor to a position measured from <strong>its zero</strong>. Where it is now does not matter.</p>
+  <div data-read><p>The target must lie within the motor's <em>soft limits</em>: the lowest and highest position stored in the
+  motor board. A failed move adds a line starting <em>motor</em> to <a href="#alarms">Alarms</a>.</p></div>
+  <div data-typical><p>0 mm.</p></div>
+</section>
+
+<section data-term id="motor-speed" data-where="Manual Move group">
+  <h3>Speed (μm/s)</h3>
+  <p>How fast the chosen motor moves, in micrometres per second. 1000 μm/s is 1 mm per second.</p>
+  <div data-what><p>Nothing changes until you click <span class="ui">Set Speed</span>. It lasts until the motor board
+  restarts.</p></div>
+  <div data-read><p>1 to 143000. The motor board may use a lower or higher value to stay in its own range. The speed also affects
+  part of homing, so set it back when you are done.</p></div>
+  <div data-typical><p>The box starts at 1000. That is not a reading of the motor's current speed.</p></div>
+</section>
+
+<section data-term id="rail-simulator" data-where="interactive motor rail">
+  <h3>Move By and Move To on a rail</h3>
+  <p>Try this: press <strong>Move By 5</strong> twice, then <strong>Move To 5</strong> twice. Notice that the second Move To goes
+  nowhere. Then try to pass a limit, and press E-STOP during homing.</p>
+  <figure data-demo="rail" data-title="Portable: move a motor" aria-label="A motor on a rail with two limits">
+    <div class="controls">
+      <label>Distance or position (mm) <input type="number" id="rl-mm" value="5" min="-30" max="30" step="0.5"></label>
+      <button type="button" id="rl-by">Move By</button><button type="button" id="rl-to">Move To</button>
+      <button type="button" id="rl-home">Home</button><button type="button" id="rl-stop">E-STOP Motors</button>
+      <button type="button" id="rl-power">Restart the motor board</button>
+    </div>
+    <div class="controls"><label>Speed <select id="rl-speed"><option value="1000">1000 μm/s (1 mm/s)</option><option value="5000" selected>5000 μm/s (5 mm/s)</option><option value="20000">20000 μm/s (20 mm/s)</option></select></label></div>
+    <svg id="rl-svg" class="ps-wide" viewBox="0 0 560 120" role="img" aria-label="Rail from minus 5 to 25 millimetres with soft limits at 0 and 20"></svg>
+    <p class="status" id="rl-status" aria-live="polite"></p>
+    <figcaption>The limits, 0 and 20 mm, are made up; each real motor has its own. The sketch refuses an over-limit move before it
+    starts and names the reason in its own words.</figcaption>
+  </figure>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-heaters">
+<h2>Heater pane</h2>
+<p class="intro">Two cards, one per heater. <strong>Main</strong> is under the chip. <strong>Aux</strong> is at the side of the
+chip. The main pane calls them Heater 1 and Heater 2.</p>
+
+<figure class="demo" id="heater-schematic" aria-label="Labelled drawing of a heater card">
+<svg class="ps-wide" viewBox="0 0 560 170" role="img" aria-label="Heater card: flame, power, reading, target and presets">
+  <rect x="1" y="1" width="558" height="168" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+  <rect x="20" y="20" width="300" height="130" rx="8" fill="var(--warn-soft)" stroke="var(--warn)"/>
+  <use href="#ic-mode_heat" x="32" y="60" width="44" height="44" style="fill:var(--warn)"/>
+  <text x="96" y="46" class="ps-lab" style="font-weight:700">Main</text><text x="150" y="46" class="ps-lab">PWM 42%</text>
+  <text x="96" y="82" class="ps-lab" style="font-size:22px">52.3 °C</text>
+  <rect x="96" y="102" width="86" height="24" rx="3" fill="var(--surface)" stroke="var(--line)"/><text x="104" y="118" class="ps-lab">55.0 °C</text>
+  <g fill="var(--surface)" stroke="var(--line)"><rect x="210" y="66" width="44" height="24" rx="4"/><rect x="262" y="66" width="44" height="24" rx="4"/><rect x="262" y="102" width="44" height="24" rx="4"/></g><rect x="210" y="102" width="44" height="24" rx="4" fill="var(--accent-soft)" stroke="var(--accent)"/>
+  <g class="ps-lab" text-anchor="middle"><text x="232" y="82">25</text><text x="284" y="82">37</text><text x="232" y="118">55</text><text x="284" y="118">95</text></g>
+  <g class="ps-lab"><text x="340" y="40">Flame: heat on or off</text><text x="340" y="64">PWM: how hard it works now</text><text x="340" y="88">Large number: the reading</text><text x="340" y="112">Box: the target</text><text x="340" y="136">Buttons: preset targets</text></g>
+</svg>
+<figcaption>A tinted card is heating. The exact arrangement depends on the pane's width.</figcaption>
+</figure>
+
+<section data-term id="heater-switch" data-where="flame on each card">
+  <h3>Heat on or off</h3>
+  <p>The flame is the only thing that starts or stops a heater.</p>
+  <div data-what><p>Tap to start, tap again to stop. The card is tinted while the heater is on.</p></div>
+  <div data-read><p>MicroDrop waits up to 3 seconds for the instrument to confirm, then shows what the instrument reports. If the
+  flame goes back by itself, the request was not accepted: read <a href="#alarms">Alarms</a>.</p></div>
+</section>
+
+<section data-term id="heater-target" data-where="box on each card">
+  <h3>Target temperature</h3>
+  <p>The temperature the heater tries to hold.</p>
+  <div data-what><p>Type it and press <kbd>Enter</kbd>, or tap a preset. The preset that matches the target is highlighted.
+  Neither one switches the heater on.</p></div>
+  <div data-read><p>−50.0 to 114.9 °C in steps of 0.5. The instrument also refuses targets within 5 °C of its own maximum heater
+  temperature. The message then begins <em>target ... °C refused</em> and names the limit.</p></div>
+  <div data-typical><p>37.0 °C. Presets 25, 37, 55 and 95, which you can change in <a href="#pref-presets">Preferences</a>.</p></div>
+</section>
+
+<section data-term id="heater-pwm" data-where="each card">
+  <h3>PWM</h3>
+  <p>How much of the time the heater is powered, in percent. PWM means pulse-width modulation: fast switching between on and
+  off.</p>
+  <div data-read><p>High while warming up, then lower once the target is reached. A steady 100 % with a reading below target means
+  the heater cannot get there. A dash means no reading.</p></div>
+</section>
+
+<section data-term id="heater-tolerance" data-where="protocol step, Tolerance (°C)">
+  <h3>Tolerance in a protocol</h3>
+  <p>A protocol step can set a temperature and wait for it. <em>Tolerance</em> is how close is close enough.</p>
+  <div data-what><p>With target 55 °C and tolerance 1 °C, the step goes on once the reading is between 54 and 56 °C.</p></div>
+  <div data-read><p>It uses the Main heater. If the reading is not in range after 600 seconds, the step fails with <em>not within
+  ... °C of ... °C after 600 s</em>. A heater safety alarm also fails it.</p></div>
+  <div data-typical><p>1.0 °C, from 0 to 20 °C.</p></div>
+</section>
+
+<section data-term id="heater-simulator" data-where="interactive heater">
+  <h3>A heater approaching its target</h3>
+  <p>Try this: narrow the tolerance and watch the waiting time grow. Set it to 0. Then unplug the heater. Notice that a target alone
+  does nothing until the flame is on.</p>
+  <figure data-demo="heater" data-title="Portable: heater" aria-label="Temperature over ten minutes with a tolerance band">
+    <div class="controls">
+      <label>Target (°C) <input type="range" id="ht-target" min="10" max="114" step="1" value="55"></label><output for="ht-target"></output>
+      <label>Tolerance (± °C) <input type="range" id="ht-tol" min="0" max="10" step="0.5" value="1"></label><output for="ht-tol"></output>
+      <label>Board maximum <select id="ht-max"><option value="120" selected>120 °C</option><option value="80">80 °C</option></select></label>
+    </div>
+    <div class="controls">
+      <button type="button" id="ht-flame" aria-pressed="true">Flame: on</button>
+      <label><input type="checkbox" id="ht-broken"> Heater unplugged</label>
+    </div>
+    <svg id="ht-svg" class="ps-wide" viewBox="0 0 560 240" role="img" aria-label="Plot of temperature against time"></svg>
+    <p class="status" id="ht-status" aria-live="polite"></p>
+    <figcaption>Made-up heater: it starts at 24 °C, can only warm, and its speed is invented. Your instrument will take a different
+    time. In the sketch the unplugged heater raises its alarm after 60 s, also an invented number.</figcaption>
+  </figure>
+</section>
+
+<section data-term id="heater-safety" data-where="Alarms 09001, 09002, 09004, 09005">
+  <h3>Heater safety switch-offs</h3>
+  <p>The instrument switches a heater off by itself when it is too hot, does not warm up, loses its sensor, or has not heard from
+  MicroDrop for too long. It stays off until you start it again. Heaters also go off when the connection is lost.</p>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-advanced">
+<h2>Advanced controls</h2>
+<p class="intro">For service and tuning. Wrong motor values can drive a mechanism the wrong way. If you were not asked to change
+something here, leave it.</p>
+
+<section data-term id="advanced-mode" data-where="Edit menu">
+  <h3>Advanced Mode</h3>
+  <p>Without it the pane shows only <em>Enable Advanced Mode (Edit menu) to use the advanced controls.</em> Switch it on with
+  <span class="ui">Edit ▸ Advanced Mode</span>. It also shows the <a href="#port-row">port row</a> in the main pane.</p>
+</section>
+
+<section data-term id="buzzer" data-where="Buzzer group">
+  <h3>Buzzer</h3>
+  <p>One button that sounds or silences the instrument's buzzer. It reads <span class="ui">Buzzer On</span> or
+  <span class="ui">Buzzer Off</span>: the last request, because the instrument does not report the buzzer back.</p>
+</section>
+
+<section data-term id="motor-params" data-where="Motor Params group">
+  <h3>Motor Params</h3>
+  <p>The numbers the motor board uses for each motor.</p>
+  <div data-what><p>Work in this order: choose the <span class="ui">Motor</span>, click <span class="ui">Read</span>, change a value,
+  click <span class="ui">Write (RAM, live)</span>, test the move, and only then <span class="ui">Preset to Flash</span>.</p></div>
+  <div data-read><p><em>RAM</em> is lost when the motor board restarts. <em>Flash</em> is kept. So a bad value can be undone with
+  <span class="ui">Reboot Motor Board</span> as long as you have not saved it to flash.</p></div>
+  <div data-fact="Warning"><p>Rebooting the motor board homes the motors: every axis moves for about 30 s and other motor requests answer
+  busy.</p></div>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">Neg. limit (µm), Pos. limit (µm)</td><td>The soft limits: lowest and highest allowed position.</td></tr>
+      <tr><td class="lbl">Lead / rev (µm)</td><td>Distance moved per turn of the motor.</td></tr>
+      <tr><td class="lbl">Home offset (µm), Home flag (µm)</td><td>Offset of the zero position, and length of the marker
+      that the home sensor sees.</td></tr>
+      <tr><td class="lbl">Step (µm/µstep), Microsteps</td><td>Smallest movement, and how finely a motor step is divided.</td></tr>
+      <tr><td class="lbl">Direction (1=wired), Home direction (0/1)</td><td>Which way is positive, and which way the motor searches
+      for home. Changing either un-homes the motor. Home it before you move it.</td></tr>
+      <tr><td class="lbl">Hold current, Run current (0-31)</td><td>Motor strength at rest and while moving.</td></tr>
+      <tr><td class="lbl">StallGuard, run; StallGuard, home</td><td>Threshold for noticing a blocked motor, −64 to 63.</td></tr>
+      <tr><td class="lbl">Home speed, Run speed (real µm/s)</td><td>Speeds for homing and for moves.</td></tr>
+      <tr><td class="lbl">Accel, run; Accel, home</td><td>How quickly it speeds up, 0 to 64.</td></tr>
+      <tr><td class="lbl">StealthChop (0/1)</td><td>The motor driver's quiet mode.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Fields that older motor firmware does not have are hidden.</p>
+</section>
+
+<section data-term id="pid" data-where="Heater Tuning group, PID Tuning">
+  <h3>PID Tuning</h3>
+  <p>Four numbers decide how a heater corrects its temperature. <em>PID</em> stands for proportional, integral, derivative.</p>
+  <div data-what><p><strong>Kp</strong> reacts to the present error, <strong>Ki</strong> to error that lasts, <strong>Kd</strong> to
+  how fast it changes. <strong>Period (ms)</strong> is the time between corrections.</p></div>
+  <div data-when><p>Click <span class="ui">Read PID</span> first and note the values. Prefer <a href="#auto-tune">Auto-tune</a> to
+  guessing.</p></div>
+  <div data-read><p>Kp, Ki and Kd: 0 to 100. Period: 1 to 65535 ms. Kp and Ki cannot both be 0. Pick <span class="ui">Main</span> or
+  <span class="ui">Aux</span> above first. Changes take effect with <span class="ui">Apply PID</span>.</p></div>
+</section>
+
+<section data-term id="auto-tune" data-where="Heater Tuning group, Auto-tune">
+  <h3>Auto-tune</h3>
+  <p>MicroDrop warms the heater in one known step, watches the response and works out PID values. The heater gets hot during
+  this.</p>
+  <ol class="howto">
+    <li>Switch <strong>both</strong> heaters off. Choose <span class="ui">Main</span> or <span class="ui">Aux</span>.</li>
+    <li>Check the three settings below, then click <span class="ui">Start Auto-tune</span>.</li>
+    <li>Wait. It records 10 s at rest, then heats, then records 30 s with the heater off. The plot shows it live.</li>
+    <li>Read <span class="ui">Fit</span> and the <span class="ui">Proposed</span> values. Choose a
+    <span class="ui">Style</span>: <em>smooth</em> is gentler, <em>fast</em> is quicker.</li>
+    <li>Click <span class="ui">Apply...</span> and confirm. Leave <span class="ui">Persist to flash</span> unticked at first: the
+    values then last until the next restart.</li>
+    <li>Click <a href="#verify">Verify</a>. Happy with the result? Tick <span class="ui">Persist to flash</span> and apply
+    again.</li>
+  </ol>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Setting or result</th><th>Meaning</th><th>Range, start</th></tr></thead>
+    <tbody>
+      <tr id="tune-duty"><td class="lbl">Step duty (%)</td><td>How hard to heat. Higher warms more and gives a clearer
+      response.</td><td>1 to 100, 20</td></tr>
+      <tr id="tune-max"><td class="lbl">Max temp (°C)</td><td>Safety stop. Heating ends 1.5 °C below it.</td><td>30 to 90, 50</td></tr>
+      <tr id="tune-time"><td class="lbl">Time limit (s)</td><td>Longest time for the heating step.</td><td>30 to 3600, 600</td></tr>
+      <tr id="tune-fit"><td class="lbl">Fit</td><td><em>gain</em>: °C per % of power. <em>τ</em>: how slowly it responds.
+      <em>dead time</em>: delay before it reacts. <em>R²</em>: how well the model matches; 1 is perfect.</td><td>result</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><span class="ui">Cancel</span> stops the run and switches the heater off. An E-STOP, a heater alarm or a lost connection ends it
+  too.</p>
+</section>
+
+<section data-term id="verify" data-where="Heater Tuning group, Auto-tune">
+  <h3>Verify</h3>
+  <p>A test drive: the heater goes to <span class="ui">Verify set point (°C)</span> with the values <strong>now on the
+  instrument</strong>. Apply first, or you test the old values. Both heaters must be off when you start it.</p>
+  <div data-read><p>The result lists the rise time, the <em>overshoot</em> (how far it went past the target), and whether it
+  <em>settled</em>, meaning it stayed within ±0.5 °C for 60 s. <em>not settled</em> or a large overshoot: apply the
+  <em>smooth</em> style and verify again.</p></div>
+  <div data-typical><p>40 °C, from 20 to 88.5. After an auto-tune MicroDrop suggests 10 °C above the last reading. It must be at
+  least 1 °C above the present reading and 1.5 °C below <span class="ui">Max temp</span>.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-self-tests">
+<h2>Self Tests</h2>
+<p class="intro"><span class="ui">Tools ▸ Self Tests...</span> opens a window that checks the instrument with the
+<em>capacitor test board</em> in place of a chip. Use it after moving the instrument, when readings look wrong, or when support asks
+for a report. You can close the window during a run and open it again.</p>
+
+<div class="callout warn">
+  <p><strong>Before you start.</strong> Self-tests switch high voltage by themselves: the Voltage test goes up to 200 V, the
+  Channels test uses 100 V. Do not touch the test board during a run. If you tick <span class="ui">Motors: short moves (AXES MOVE)</span>, clear the deck and keep your hands
+  away from <strong>every</strong> mechanism: tray, detector, magnet, filter and both pads. The confirmation names only two of them,
+  but the test itself can move them all.</p>
+</div>
+
+<section data-term id="run-self-tests" data-where="Self Tests window">
+  <h3>Run the tests</h3>
+  <ol class="howto">
+    <li>Switch <a href="#realtime">Realtime</a> off and make sure no protocol runs.</li>
+    <li>Put the capacitor test board on the tray as you would a chip.</li>
+    <li>Tick the tests you want and click <span class="ui">Run selected</span>, or click <span class="ui">Run all</span>.</li>
+    <li>The <a href="#preflight">pre-flight check</a> opens. Follow its hint until it says <em>Ready.</em>, then click
+    <i data-glyph="ICON_PLAY" data-inline data-label="Start the tests"></i>.</li>
+    <li>Watch the run log at the top. <span class="ui">Abort self-test</span> stops between steps, switches high voltage off and
+    puts the pads back.</li>
+    <li>Read the results. Every run with a result is <a href="#self-test-history">saved</a> by itself.</li>
+  </ol>
+  <p>During a run, other requests to the instrument are refused, except abort and <a href="#estop">E-STOP</a>.</p>
+</section>
+
+<section data-term id="self-test-list" data-where="Tests table">
+  <h3>What each test checks</h3>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Test</th><th>Pads</th><th>What it checks</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">System information, System metrics, Boards</td><td>either</td><td>Versions and readings for the report. No
+      pass or fail.</td></tr>
+      <tr><td class="lbl">Voltage</td><td>pressed</td><td>High voltage from 40 to 200 V. Passes if the average error is 10 % or
+      less.</td></tr>
+      <tr><td class="lbl">Shorts</td><td>pressed</td><td>Short circuits between electrodes, using a safe 3.3 V.</td></tr>
+      <tr><td class="lbl">Feedback calibration</td><td>up</td><td>The capacitance measurement, against known capacitors inside the
+      instrument.</td></tr>
+      <tr><td class="lbl">Channels</td><td>pressed</td><td>Every electrode channel at 100 V. Fails on a short or a channel that reads
+      too low.</td></tr>
+      <tr><td class="lbl">Heaters</td><td>either</td><td>Health test: sensors read 5 to 80 °C, no temperature alarms, and, if chosen,
+      each heater warms by 1 °C.</td></tr>
+      <tr><td class="lbl">Motors</td><td>either</td><td>Health test: every motor is homed and reports no fault. Short moves only if
+      you tick them.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section data-term id="self-test-results" data-where="Last result column">
+  <h3>Results</h3>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Word</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">pass</td><td>Within limits.</td></tr>
+      <tr><td class="lbl">FAIL</td><td>The test ran and a value was out of limits. Read the report.</td></tr>
+      <tr><td class="lbl">ERROR</td><td>The test could not finish. That says nothing about the part it checks. Fix the reason and run
+      it again.</td></tr>
+      <tr><td class="lbl">done (no verdict)</td><td>Normal for the tests that only collect information.</td></tr>
+      <tr><td class="lbl">n/a</td><td>It ran, but could not judge the result.</td></tr>
+      <tr><td class="lbl">stopped, not run</td><td>Aborted, or never reached.</td></tr>
+      <tr><td class="lbl">queued, running...</td><td>Waiting, or in progress.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section data-term id="preflight" data-where="panel shown before a run">
+  <h3>Pre-flight check</h3>
+  <p>A last look at the instrument before anything runs. It reads the state again every 2 seconds.</p>
+  <div data-what><p>It shows the tray, the pads, whether a chip is detected and whether the <em>test board</em> is recognised. Buttons
+  move the tray and pads: <span class="ui">Tray in</span>, <span class="ui">Tray out</span>, <span class="ui">Pogos engage</span>,
+  <span class="ui">Pogos release</span>. The tray buttons leave the pads where they are, so release the pads before you move the
+  tray.</p></div>
+  <div data-read><p>The test board is recognised only while the pads are pressed. <span class="ui">Run with the tray</span> is fixed to
+  <em>In</em> for the motor test and for Run all.</p></div>
+  <div data-fact="Caution"><p><span class="ui">Run without a detected test board</span> lets you start anyway. If the pads then find
+  nothing to touch, the Voltage, Shorts and Channels tests give no verdict.</p></div>
+</section>
+
+<section data-term id="preflight-simulator" data-where="interactive pre-flight check">
+  <h3>Get to "Ready."</h3>
+  <p>Try this: reach <em>Ready.</em> from a tray that is out with the pads up. Notice that the board is seen only after the pads
+  press.</p>
+  <figure data-demo="preflight" data-title="Portable: self-test pre-flight" aria-label="Interactive copy of the pre-flight check">
+    <div class="controls">
+      <label><input type="checkbox" id="pf-board" checked> Test board on the tray</label>
+      <label><input type="checkbox" id="pf-required"> The run includes the motor test</label>
+      <label>Run with the tray <select id="pf-want"><option value="in" selected>In</option><option value="out">Out</option></select></label>
+    </div>
+    <div class="controls">
+      <button type="button" id="pf-in">Tray in</button><button type="button" id="pf-out">Tray out</button>
+      <button type="button" id="pf-press">Pogos engage</button><button type="button" id="pf-release">Pogos release</button>
+      <label><input type="checkbox" id="pf-ack"> Run without a detected test board</label>
+    </div>
+    <dl class="ps-facts" aria-live="polite">
+      <dt>Tray</dt><dd id="pf-tray-s"></dd><dt>Pogo pads</dt><dd id="pf-pads-s"></dd><dt>Chip on pads</dt><dd id="pf-chip-s"></dd>
+      <dt>Board check</dt><dd id="pf-board-s"></dd><dt>Hint</dt><dd id="pf-hint"></dd>
+    </dl>
+    <div class="controls"><button type="button" id="pf-start">Start the tests</button></div>
+    <figcaption>The hints and the rule for Start are the app's. The sketch moves instantly and reads the board by itself, so it
+    has no Refresh button.</figcaption>
+  </figure>
+</section>
+
+<section data-term id="self-test-parameters" data-where="Parameters section, folded">
+  <h3>Test parameters</h3>
+  <p>The starting values suit normal checks.</p>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Setting</th><th>Meaning</th><th>Range, start</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">Voltage: sweep points</td><td>How many voltages between 40 and 200 V.</td><td>2 to 20, 5</td></tr>
+      <tr><td class="lbl">Channels: repeats</td><td>Measurements per channel.</td><td>1 to 20, 3</td></tr>
+      <tr><td class="lbl">Channels: active above (pF)</td><td>A channel must read at least this much to pass.</td><td>0.5 to 100,
+      5.0</td></tr>
+      <tr><td class="lbl">Feedback calibration: repeats</td><td>Measurements per point.</td><td>1 to 50, 10</td></tr>
+      <tr><td class="lbl">Feedback calibration: valid above (counts)</td><td>Points with a weaker signal are left out.</td><td>1 to
+      2000, 50</td></tr>
+      <tr><td class="lbl">Feedback calibration: rail below (%)</td><td>Points where more than this share of samples hits the end of the
+      measuring range are left out.</td><td>0 to 50, 1.0</td></tr>
+      <tr><td class="lbl">Heaters: heat step</td><td>Warms each heater that is off at 30 % power until it rises 1 °C: at most 60 s,
+      never past 50 °C.</td><td>on</td></tr>
+      <tr><td class="lbl">Motors: short moves (AXES MOVE)</td><td>Also moves motors 1 mm out and back. Keep hands clear of every
+      mechanism.</td><td>off</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section data-term id="board-diagnostics" data-where="Run section">
+  <h3>Board diagnostics</h3>
+  <p>Reads the signal board's own health record and shows it after the report. It changes nothing. Send the text to support if they ask
+  for it.</p>
+  <div data-read><p>A line starting <em>STALLED</em> means part of the board's software has stopped answering. <em>Not read:</em> gives
+  the reason it could not be read.</p></div>
+</section>
+
+<section data-term id="self-test-history" data-where="Results and History sections">
+  <h3>Reports and history</h3>
+  <p><span class="ui">Results</span> shows the last run as <span class="ui">Report</span>, <span class="ui">Plots</span> or
+  <span class="ui">Both</span>. <span class="ui">History</span> keeps earlier runs.</p>
+  <div data-what><p>Select one run to view it, or several to compare them.
+  <i data-glyph="ICON_DESCRIPTION" data-inline data-label="Create and open the selected run's HTML report"></i> makes a report page
+  you can send. <i data-glyph="ICON_FOLDER_OPEN" data-inline data-label="Open history folder"></i> opens the folder with the
+  files.</p></div>
+  <div data-read><p><i data-glyph="ICON_DELETE" data-inline data-label="Delete selected runs"></i> moves runs to the trash, after
+  asking.</p></div>
+</section>
+
+<section data-term id="save-calibration" data-where="Calibration section">
+  <h3>Save calibration to flash</h3>
+  <p>A run can measure a new calibration. The instrument uses it until it restarts. This button keeps it for good and replaces the saved
+  one.</p>
+  <div data-when><p>Only after a run with the proper test board that passed.</p></div>
+  <div data-read><p>The button is greyed out when there is nothing to save.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-battery">
+<h2>Battery indicator</h2>
+<p class="intro">An icon and a percentage in the status bar when MicroDrop runs on the instrument itself. On another computer it is off
+unless you enable its group in <span class="ui">Tools ▸ Manage Plugins</span>.</p>
+
+<section data-term id="battery" data-where="status bar">
+  <h3>Battery icon</h3>
+  <div class="table-wrap">
+  <table class="small icons-table">
+    <thead><tr><th>Icon</th><th>Name</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td class="icons"><i data-glyph="battery_0_bar"></i><i data-glyph="battery_1_bar"></i><i data-glyph="battery_2_bar"></i><i
+      data-glyph="battery_3_bar"></i><i data-glyph="battery_4_bar"></i><i data-glyph="battery_5_bar"></i><i
+      data-glyph="battery_6_bar"></i><i data-glyph="battery_full"></i></td><td class="lbl">On battery</td><td>Empty to full.</td></tr>
+      <tr><td class="icons"><i data-glyph="battery_charging_20"></i><i data-glyph="battery_charging_30"></i><i
+      data-glyph="battery_charging_50"></i><i data-glyph="battery_charging_60"></i><i data-glyph="battery_charging_80"></i><i
+      data-glyph="battery_charging_90"></i><i data-glyph="battery_charging_full"></i></td><td class="lbl">Charging</td><td>The same
+      with a bolt.</td></tr>
+      <tr><td class="icons"><i data-glyph="battery_unknown"></i></td><td class="lbl">Unknown</td><td>Shown with <em>--</em>. No
+      battery, or no reading.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div data-read><p>Green: 40 % or more. Amber: under 40 %. Red: under 15 %, or a low-voltage alert at any percentage. Grey: no battery
+  or no reading.</p></div>
+  <div data-when><p>Check it before a long protocol. Plug in the charger when it turns amber.</p></div>
+</section>
+
+<section data-term id="battery-panel" data-where="click the battery icon">
+  <h3>Battery panel</h3>
+  <p>Click the icon for details. Click elsewhere or press <kbd>Esc</kbd> to close.</p>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Row</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">Charge, State</td><td>Percent full, and what the battery is doing.</td></tr>
+      <tr><td class="lbl">Time</td><td>Estimated time <em>to full</em> or <em>to empty</em>. It changes with the load.</td></tr>
+      <tr><td class="lbl">Voltage</td><td>For the whole pack, and per cell in brackets.</td></tr>
+      <tr><td class="lbl">Current, Power</td><td>Current <em>into the pack</em> when charging, <em>draw</em> when in use; and the power
+      in watts.</td></tr>
+      <tr><td class="lbl">Pack</td><td>Number of cells, battery type and charge left in ampere-hours (Ah).</td></tr>
+      <tr><td class="lbl">Estimate</td><td>How the percentage was worked out.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>A row with no known value is left out.</p>
+</section>
+
+<section data-term id="battery-simulator" data-where="interactive battery icon">
+  <h3>Read the icon</h3>
+  <p>Try this: slide the charge past 40 and 15 %. Then switch on the low-voltage alert at 80 %. Notice that the alert turns the icon red
+  whatever the percentage.</p>
+  <figure data-demo="battery" data-title="Portable: battery icon" aria-label="Interactive battery icon">
+    <div class="controls">
+      <label>Charge (%) <input type="range" id="bt-pct" min="0" max="100" step="1" value="62"></label><output for="bt-pct"></output>
+      <label><input type="checkbox" id="bt-charge"> Charger connected</label>
+      <label><input type="checkbox" id="bt-alert"> Low-voltage alert</label>
+      <label>Battery <select id="bt-pack"><option value="ok" selected>Connected</option><option value="absent">Not connected</option><option value="stale">No reading</option></select></label>
+    </div>
+    <div class="ps-battery"><svg aria-hidden="true"><use id="bt-icon" href="#ic-battery_4_bar"/></svg><span id="bt-text"></span></div>
+    <p class="status" id="bt-status" aria-live="polite"></p>
+    <figcaption>Icon steps and colour limits are the app's. Colours are approximate.</figcaption>
+  </figure>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-prefs">
+<h2>Preferences and Display Scale</h2>
+<p class="intro"><span class="ui">Edit ▸ Preferences</span>, tab <span class="ui">Portable DropBot Settings</span>.</p>
+
+<section data-term id="pref-fan" data-where="Portable DropBot Settings">
+  <h3>Fan toggle controls</h3>
+  <p>Which fan the <a href="#fan">Fan</a> button switches: <span class="ui">MCU board fan</span> or
+  <span class="ui">Motor board fans</span>.</p>
+  <div data-typical><p>MCU board fan.</p></div>
+</section>
+
+<section data-term id="pref-chip-detect" data-where="Portable DropBot Settings">
+  <h3>Chip detected when</h3>
+  <p>What counts as a chip, and so turns the picture green.</p>
+  <div data-what><p>The chip sensor detects it, both pads touch the chip, or at least one pad touches it.</p></div>
+  <div data-typical><p>The chip sensor detects it (vendor default).</p></div>
+</section>
+
+<section data-term id="pref-engage-mode" data-where="Portable DropBot Settings">
+  <h3>Chip engage mode</h3>
+  <p>How <a href="#chip-lock">Chip lock</a> presses the pads. <span class="ui">Classic</span> presses both to a fixed position.
+  <span class="ui">Smart</span> lowers each pad until it touches the chip, then presses a little further. It lifts them again if it
+  finds no chip.</p>
+  <div data-read><p>Smart needs both pads homed. Unlocking always lifts the pads, whichever mode pressed them.</p></div>
+  <div data-typical><p>Classic.</p></div>
+</section>
+
+<section data-term id="pref-droplet" data-where="Portable DropBot Settings">
+  <h3>Droplet detection threshold (pF)</h3>
+  <p>How much capacitance an electrode must show to count as covered by a droplet. Too low finds droplets that are not there; too high
+  misses small ones.</p>
+  <div data-typical><p>5.0 pF, from 0.1 to 1000.</p></div>
+</section>
+
+<section data-term id="pref-magnet" data-where="Portable DropBot Settings, Magnet">
+  <h3>Engage position (mm)</h3>
+  <p>How high the magnet rises.</p>
+  <div data-what><p><span class="ui">Read</span> shows the instrument's value. <span class="ui">Write</span> changes it until the
+  instrument restarts. <span class="ui">Preset to flash</span> keeps it.</p></div>
+  <div data-read><p>A value above the magnet's soft limit is refused, because the magnet could then never rise.</p></div>
+  <div data-typical><p>14.000 mm.</p></div>
+</section>
+
+<section data-term id="pref-presets" data-where="Portable DropBot Settings, Presets">
+  <h3>Presets</h3>
+  <p>The quick buttons in the panes: <span class="ui">Gain presets</span>, <span class="ui">Temperature presets (°C)</span> and
+  <span class="ui">Move presets (mm)</span>. Type numbers separated by commas, up to 8 each.</p>
+</section>
+
+<section data-term id="display-scale" data-where="Tools ▸ Display Scale...">
+  <h3>Display Scale</h3>
+  <p>Makes the whole interface on the instrument's screen larger or smaller.</p>
+  <div data-what><p>Move <span class="ui">Scale (%)</span>, then click <span class="ui">Apply</span>. The slider alone changes nothing.
+  <span class="ui">Reset to 100%</span> goes back.</p></div>
+  <div data-when><p>Raise it if buttons are hard to hit with a finger. Lower it to fit more panes.</p></div>
+  <div data-read><p>Greyed out where the screen cannot be rescaled this way, such as on a desktop computer. The setting is used again at
+  the next start.</p></div>
+  <div data-typical><p>100 %, from 50 to 200.</p></div>
+</section>
+
+<section data-term id="touchscreen" data-where="on the instrument's own screen">
+  <h3>On the instrument's touchscreen</h3>
+  <p>MicroDrop fills the screen. Leave it with <span class="ui">File ▸ Minimize</span> or the sidebar's <span class="ui">Exit</span>
+  button. Drag a finger to scroll a pane. Press and hold for what a right click does.</p>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="what-happens">
+<h2>What happens when you...</h2>
+<p class="intro">Cause and effect in plain words.</p>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>You...</th><th>The instrument...</th></tr></thead>
+  <tbody>
+    <tr id="wh-picture"><td>click the picture with the tray in</td><td>lifts the pads, makes the magnet safe, then brings the tray
+    out.</td></tr>
+    <tr id="wh-tray"><td>click the tray button instead</td><td>moves the tray but leaves the pads as they are.</td></tr>
+    <tr id="wh-realtime-on"><td>switch Realtime on</td><td>switches high voltage on if a chip is detected, then takes the voltage and
+    frequency you had set.</td></tr>
+    <tr id="wh-realtime-off"><td>switch Realtime off</td><td>switches high voltage off and releases every electrode.</td></tr>
+    <tr id="wh-voltage"><td>change Voltage with Realtime off</td><td>does nothing yet. MicroDrop keeps the latest value and sends it when
+    Realtime goes on.</td></tr>
+    <tr id="wh-preset-heat"><td>tap a temperature preset</td><td>takes the new target. It heats only if the flame is on.</td></tr>
+    <tr id="wh-preset-move"><td>tap a move preset</td><td>moves the chosen motor at once.</td></tr>
+    <tr id="wh-estop"><td>click E-STOP Motors</td><td>stops all motors. High voltage and heaters stay as they were.</td></tr>
+    <tr id="wh-disconnect"><td>disconnect or close MicroDrop</td><td>switches high voltage off and releases the electrodes. Heaters go off
+    when the link is lost.</td></tr>
+    <tr id="wh-clear"><td>click Clear Alarms</td><td>drops the alarms whose cause has gone and keeps the others.</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="troubleshooting">
+<h2>Troubleshooting</h2>
+<p class="intro">Open <a href="#alarms">Alarms</a> first: most refusals are explained there. Part of the message is enough to find your
+row.</p>
+<div class="table-wrap">
+<table class="small">
+  <thead><tr><th>What you see</th><th>Why</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr id="ts-grey"><td>Everything is grey</td><td>Not connected.</td><td>Check power and cable, then wait a few seconds. If you
+    disconnected by hand, connect again in the <a href="#port-row">port row</a>.</td></tr>
+    <tr id="ts-login"><td><em>no Portable Dropbot answered the login handshake</em></td><td>That port has no Portable DropBot, or it did
+    not answer.</td><td>Choose another port, or switch the instrument off and on.</td></tr>
+    <tr id="ts-firmware"><td><em>Portable DropBot Firmware Outdated</em></td><td>The instrument's software is older than MicroDrop
+    needs.</td><td>Update it with the vendor's DropBot Portable UI, Firmware tab. MicroDrop cannot do it.</td></tr>
+    <tr id="ts-nochip"><td><em>HV enable: REFUSED (no device on the pads)</em></td><td>No chip is detected.</td><td>Reseat the chip and
+    press the pads. Check <span class="ui">Chip Status</span> in <a href="#board-status">Board Status</a>.</td></tr>
+    <tr id="ts-halted"><td><em>HV enable: REFUSED (halt latched ...)</em> or a red picture</td><td>A <a href="#halt">halt</a> has not been
+    cleared.</td><td>Remove the cause, then <span class="ui">Clear Halt</span>.</td></tr>
+    <tr id="ts-24v"><td><em>HV enable: REFUSED (24 V domain off)</em></td><td>The instrument's internal 24 V supply is off.</td><td>Switch
+    the instrument off and on. If it returns, contact support.</td></tr>
+    <tr id="ts-busy"><td><em>HV enable: busy (short scan running)</em></td><td>The chip is being checked for shorts.</td><td>Wait a moment
+    and try again.</td></tr>
+    <tr id="ts-voltage"><td><em>voltage ... refused: the HV supply takes 40-200 V</em></td><td>The value asked for, often by a protocol, is
+    outside the range.</td><td>Choose 40 to 200 V. The old value is kept.</td></tr>
+    <tr id="ts-locked"><td>Voltage and Frequency are greyed out while connected</td><td>A protocol step is selected, or a protocol
+    runs.</td><td>Clear the selection, or wait for the run to end.</td></tr>
+    <tr id="ts-fault"><td><em>the mechanism reports FAULT (not homed, or the move failed)</em></td><td>The instrument does not know where the
+    part is.</td><td>Look for something in the way. Then <a href="#home">Home</a> that motor.</td></tr>
+    <tr id="ts-motor-login"><td><em>motor board login: the motor board did not answer</em></td><td>The board that runs the motors is not
+    connected.</td><td>Motor controls stay dead until you reconnect. Switch the instrument off and on if needed.</td></tr>
+    <tr id="ts-contact"><td><em>no contact: the pads found no chip and retracted</em></td><td>Smart mode found no chip.</td><td>Put the chip
+    in straight and lock again.</td></tr>
+    <tr id="ts-pads-homed"><td><em>smart engage needs both pads homed (Home All)</em></td><td>The pads are not homed.</td><td>Run
+    <a href="#home-all">Home All</a>.</td></tr>
+    <tr id="ts-pads-pressed"><td><em>Chip Pads May Still Be Pressed</em></td><td>A failed lock could not lift the pads.</td><td>Look at the
+    instrument. Unlock the chip only when that is safe.</td></tr>
+    <tr id="ts-homing"><td><em>home all: Home All is already running</em></td><td>You clicked it twice.</td><td>Wait. It takes
+    minutes.</td></tr>
+    <tr id="ts-target"><td><em>target ... °C refused</em></td><td>Too close to the board's maximum temperature.</td><td>Choose a target below
+    the limit in the message.</td></tr>
+    <tr id="ts-notwithin"><td><em>not within ... °C of ... °C after 600 s</em></td><td>The protocol waited 10 minutes for the
+    heater.</td><td>Widen the <a href="#heater-tolerance">tolerance</a>, lower the target, or see whether PWM is at 100 %.</td></tr>
+    <tr id="ts-heateroff"><td>A heater went off by itself</td><td>A safety switch-off (09001, 09002, 09004, 09005).</td><td>See
+    <a href="#alarm-codes">Alarm codes</a>, then start it again with the flame.</td></tr>
+    <tr id="ts-tune-on"><td><em>heater ch0 is on: switch it off first</em></td><td>Auto-tune needs both heaters off. ch0 is Main, ch1 is
+    Aux.</td><td>Tap that heater's flame off.</td></tr>
+    <tr id="ts-tune-off"><td><em>heater OFF NOT CONFIRMED: switch it off by hand and check it</em></td><td>MicroDrop could not confirm that
+    the heater stopped.</td><td>Do it now: flame off, then watch the reading fall. If it does not, switch the instrument off.</td></tr>
+    <tr id="ts-st-realtime"><td><em>Self-test not started: realtime mode is on</em></td><td>Self-tests control high voltage
+    themselves.</td><td>Switch Realtime off.</td></tr>
+    <tr id="ts-st-board"><td><em>No test board detected</em></td><td>The pads are up, or the test board is missing.</td><td>Click
+    <span class="ui">Pogos engage</span>, or load the test board.</td></tr>
+    <tr id="ts-st-clear"><td><em>Still active on ... (condition persists?)</em></td><td>The cause of that alarm is still there.</td><td>Look up
+    the <a href="#alarm-codes">code</a> and deal with it first.</td></tr>
+    <tr id="ts-battery"><td><em>Battery monitor unavailable</em></td><td>No fresh battery reading.</td><td>Restart the instrument. The rest of
+    MicroDrop still works.</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="caveats">
+<h2>Good to know</h2>
+<p class="intro">Limits of what the panes can tell you.</p>
+<ul class="uses">
+  <li><strong>One heater, three names.</strong> Heater 1, Main and ch0 are the same. So are Heater 2, Aux and ch1.</li>
+  <li><strong>Not read back.</strong> Fan and buzzer show your last request, not what the hardware does.</li>
+  <li><strong>Buttons are not all guarded.</strong> The tray and pad buttons stay active while Realtime is on. Switch Realtime off
+  first.</li>
+  <li><strong>RAM or flash.</strong> Motor values, magnet height and heater tuning last until a restart unless you save them to
+  flash.</li>
+  <li><strong>Remote use.</strong> You can also run the instrument from another computer. See <em>Control a Portable DropBot from your
+  computer</em> in Help ▸ Tutorials.</li>
+</ul>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="glossary">
+<h2>Glossary</h2>
+<dl class="glossary">
+  <dt id="gl-actuate">Actuate</dt><dd>Put voltage on an electrode so that it pulls a droplet onto itself.</dd>
+  <dt id="gl-alarm">Alarm</dt><dd>A problem the instrument noticed, with a code. It stays listed until cleared.</dd>
+  <dt id="gl-axis">Axis</dt><dd>One motor and the part it moves.</dd>
+  <dt id="gl-electrode">Electrode</dt><dd>A small metal pad in the chip. Droplets move from one to the next.</dd>
+  <dt id="gl-firmware">Firmware</dt><dd>The software inside the instrument.</dd>
+  <dt id="gl-flash">Flash</dt><dd>Memory that survives a restart. RAM does not.</dd>
+  <dt id="gl-halt">Halt</dt><dd>High voltage switched off for safety, until you clear it.</dd>
+  <dt id="gl-home">Home</dt><dd>Drive a motor to its reference point so that its position is known.</dd>
+  <dt id="gl-hv">HV</dt><dd>High voltage, here 40 to 200 V.</dd>
+  <dt id="gl-boards">Motor board, signal board (MCU)</dt><dd>The two circuit boards in the instrument. The first runs the motors, the second
+  does the high voltage, measuring and heating.</dd>
+  <dt id="gl-pogo">Pogo pads</dt><dd>Spring contacts, left and right, that press on the chip.</dd>
+  <dt id="gl-setpoint">Setpoint</dt><dd>The value you ask for, as opposed to the value measured.</dd>
+  <dt id="gl-softlimit">Soft limit</dt><dd>The lowest or highest position a motor will accept.</dd>
+</dl>
+</section>
+
+<script>
+/* Adds a line on top of a log box and keeps the newest few. */
+function psLog(T, box, text) {
+  var line = document.createElement("div");
+  line.textContent = text;
+  box.insertBefore(line, box.firstChild);
+
+  while (box.children.length > 5) { box.removeChild(box.lastChild); }
+}
+
+Tutorial.demo("mechanisms", function (figure, T) {
+  var q = function (id) { return figure.querySelector("#" + id); };
+  var state = { trayIn: true, pads: true, magnet: false, fan: false, light: true, realtime: false };
+  var chip = q("mc-chip");
+  var log = q("mc-log");
+
+  if (T.reduceMotion) { figure.classList.add("ps-still"); }
+
+  function detected() { return chip.checked && state.trayIn && state.pads; }
+
+  function shift(id, x, y) { q(id).style.transform = "translate(" + x + "px, " + y + "px)"; }
+
+  function press(id, on) { q(id).setAttribute("aria-pressed", on ? "true" : "false"); }
+
+  function draw() {
+    shift("mc-tray-g", state.trayIn ? 0 : -150, 0);
+    shift("mc-pads-g", 0, state.pads ? (chip.checked && state.trayIn ? 23 : 33) : 0);
+    shift("mc-mag-g", 0, state.magnet ? -31 : 0);
+    q("mc-chip-g").style.display = chip.checked ? "" : "none";
+    q("mc-lamp").style.opacity = state.light ? 1 : 0.15;
+    q("mc-blades").setAttribute("stroke", state.fan ? "var(--ok)" : "var(--muted)");
+    q("mc-blades").setAttribute("transform", state.fan ? "rotate(45 380 52)" : "");
+    press("mc-lock", state.pads);
+    press("mc-tray", state.trayIn);
+    press("mc-magnet", state.magnet);
+    press("mc-fan", state.fan);
+    press("mc-light", state.light);
+    press("mc-rt", state.realtime);
+    q("mc-tray").textContent = state.trayIn ? "Tray in" : "Tray out";
+    q("mc-colour").textContent = detected() ? "Green: chip detected" : "Amber: no chip detected";
+    q("mc-tray-s").textContent = state.trayIn ? "in" : "out";
+    q("mc-pads-s").textContent = state.pads ? "pressed" : "up";
+    q("mc-mag-s").textContent = state.magnet ? "up (engaged)" : "down";
+    q("mc-hv-s").textContent = state.realtime ? "ON" : "off";
+    chip.disabled = state.trayIn;
+  }
+
+  function blocked() {
+    if (!state.realtime) { return false; }
+
+    psLog(T, log, "Sketch: switch Realtime off first.");
+
+    return true;
+  }
+
+  function on(id, action) {
+    q(id).addEventListener("click", function () { action(); draw(); });
+  }
+
+  on("mc-picture", function () {
+    if (blocked()) { return; }
+
+    state.magnet = false;
+
+    if (state.trayIn) {
+      state.pads = false;
+      state.trayIn = false;
+      psLog(T, log, "Pads up, magnet down, tray out. You can now add or remove the chip.");
+    } else {
+      state.trayIn = true;
+      state.pads = true;
+      psLog(T, log, "Tray in, then pads pressed.");
+    }
+  });
+
+  on("mc-lock", function () {
+    if (blocked()) { return; }
+
+    state.pads = !state.pads;
+    psLog(T, log, state.pads ? "Pads pressed." : "Pads up. The tray did not move.");
+
+    if (!state.pads && state.magnet) {
+      state.magnet = false;
+      psLog(T, log, "Sketch: magnet lowered too.");
+    }
+  });
+
+  on("mc-tray", function () {
+    if (blocked()) { return; }
+
+    state.magnet = false;
+    state.trayIn = !state.trayIn;
+    psLog(T, log, "Tray " + (state.trayIn ? "in" : "out") + ". The pads stayed " + (state.pads ? "pressed." : "up."));
+  });
+
+  on("mc-magnet", function () {
+    if (!detected()) {
+      psLog(T, log, "Magnet not moved: it needs a chip on the pads.");
+      return;
+    }
+
+    state.magnet = !state.magnet;
+    psLog(T, log, state.magnet ? "Magnet up: beads are held." : "Magnet down: beads are free.");
+  });
+
+  on("mc-fan", function () {
+    state.fan = !state.fan;
+    psLog(T, log, "Fan " + (state.fan ? "on" : "off") + " requested. The instrument does not confirm it.");
+  });
+
+  on("mc-light", function () {
+    state.light = !state.light;
+    psLog(T, log, "Light " + (state.light ? "on, at the same percentage as before." : "off. The percentage is kept."));
+  });
+
+  on("mc-rt", function () {
+    if (state.realtime) {
+      state.realtime = false;
+      psLog(T, log, "High voltage off, all electrodes released.");
+    } else if (detected()) {
+      state.realtime = true;
+      psLog(T, log, "High voltage on.");
+    } else {
+      psLog(T, log, "HV enable: REFUSED (no device on the pads)");
+    }
+  });
+
+  chip.addEventListener("change", draw);
+  psLog(T, log, "Chip loaded, tray in, pads pressed.");
+  draw();
+});
+
+Tutorial.demo("alarms", function (figure, T) {
+  var q = function (id) { return figure.querySelector("#" + id); };
+  var kind = q("al-kind"), cause = q("al-cause"), log = q("al-log");
+  var active = "";
+
+  function title(code) {
+    for (var i = 0; i < kind.options.length; i++) {
+      if (kind.options[i].value === code) { return kind.options[i].textContent.slice(6); }
+    }
+
+    return "";
+  }
+
+  function draw() { q("al-active").textContent = active ? "[" + active + "] " + title(active) : "None"; }
+
+  q("al-raise").addEventListener("click", function () {
+    active = kind.value;
+    cause.checked = true;
+    psLog(T, log, "[" + active + "] " + title(active));
+    draw();
+  });
+
+  q("al-clear").addEventListener("click", function () {
+    if (!active) {
+      psLog(T, log, "Sketch: nothing to clear.");
+    } else if (cause.checked) {
+      psLog(T, log, "Still active on signal (condition persists?): " + active);
+    } else {
+      psLog(T, log, "Cleared signal: " + active);
+      active = "";
+    }
+
+    draw();
+  });
+
+  kind.addEventListener("change", function () {
+    active = "";
+    cause.checked = false;
+    draw();
+  });
+
+  draw();
+});
+
+Tutorial.demo("rail", function (figure, T) {
+  var q = function (id) { return figure.querySelector("#" + id); };
+  var LOW = 0, HIGH = 20;
+  var svg = q("rl-svg"), status = q("rl-status");
+  var x = T.scale(-5, 25, 30, 530);
+  var position = 2, homed = true, moving = null, carriage, label;
+
+  T.el("rect", { x: x(LOW), y: 58, width: x(HIGH) - x(LOW), height: 14, fill: "var(--accent-soft)" }, svg);
+  T.el("line", { x1: 30, x2: 530, y1: 65, y2: 65, stroke: "var(--muted)", "stroke-width": 3 }, svg);
+
+  for (var tick = -5; tick <= 25; tick += 5) {
+    T.el("line", { x1: x(tick), x2: x(tick), y1: 74, y2: 80, stroke: "var(--muted)" }, svg);
+    T.text(svg, x(tick), 94, String(tick), { "text-anchor": "middle", "class": "ps-dim" });
+  }
+
+  [LOW, HIGH].forEach(function (limit) {
+    T.el("line", { x1: x(limit), x2: x(limit), y1: 34, y2: 74, stroke: "var(--down)", "stroke-width": 2 }, svg);
+    T.text(svg, x(limit), 28, "limit", { "text-anchor": "middle", "class": "ps-dim" });
+  });
+
+  T.text(svg, 280, 112, "position in mm, measured from home (0)", { "text-anchor": "middle", "class": "ps-dim" });
+  carriage = T.el("rect", { y: 48, width: 26, height: 30, rx: 4, fill: "var(--accent)" }, svg);
+  label = T.text(svg, 0, 42, "", { "text-anchor": "middle", "class": "ps-lab" });
+
+  function draw() {
+    carriage.setAttribute("x", x(position) - 13);
+    carriage.setAttribute("fill", homed ? "var(--accent)" : "var(--muted)");
+    label.setAttribute("x", x(position));
+    label.textContent = homed ? position.toFixed(1) : "?";
+  }
+
+  function say(text, bad) {
+    T.clear(status);
+    var span = document.createElement("span");
+    span.className = bad ? "bad" : "good";
+    span.textContent = text;
+    status.appendChild(span);
+  }
+
+  function finish(text) {
+    moving = null;
+    draw();
+    say(text, false);
+  }
+
+  function run(target, homing, doneText) {
+    var from = position, began = null;
+    var seconds = Math.abs(target - from) / (Number(q("rl-speed").value) / 1000);
+    var move = { homing: homing };
+    moving = move;
+
+    function end() {
+      position = target;
+      if (homing) { homed = true; }
+      finish(doneText);
+    }
+
+    function frame(now) {
+      if (moving !== move) { return; }
+      if (began === null) { began = now; }
+
+      var part = seconds > 0 ? Math.min((now - began) / 1000 / seconds, 1) : 1;
+      position = from + (target - from) * part;
+
+      if (part >= 1) { end(); return; }
+
+      draw();
+      window.requestAnimationFrame(frame);
+    }
+
+    if (T.reduceMotion) { end(); return; }
+
+    say(homing ? "Homing..." : "Moving, about " + seconds.toFixed(1) + " s...", false);
+    window.requestAnimationFrame(frame);
+  }
+
+  function request(relative) {
+    var value = parseFloat(q("rl-mm").value);
+
+    if (moving) { say("Busy: wait for the move to end, or stop it.", true); return; }
+    if (value !== value) { say("Type a number first.", true); return; }
+    if (!homed) { say("Refused: not homed. The motor does not know where it is.", true); return; }
+
+    var start = position;
+    var target = relative ? start + value : value;
+
+    if (target < LOW - 1e-9 || target > HIGH + 1e-9) {
+      say("Refused: " + target.toFixed(1) + " mm is outside the limits, " + LOW + " to " + HIGH + " mm. Nothing moved.", true);
+      return;
+    }
+
+    run(target, false, (relative ? "Moved by " + value.toFixed(1) + " mm: " : "Moved to the position asked for: ") +
+      start.toFixed(1) + " → " + target.toFixed(1) + " mm.");
+  }
+
+  q("rl-by").addEventListener("click", function () { request(true); });
+  q("rl-to").addEventListener("click", function () { request(false); });
+
+  q("rl-home").addEventListener("click", function () {
+    if (moving) { say("Busy: wait for the move to end, or stop it.", true); return; }
+
+    homed = false;
+    run(0, true, "Homed. The position is known again: 0.0 mm.");
+  });
+
+  q("rl-stop").addEventListener("click", function () {
+    if (!moving) { say("Nothing was moving.", false); return; }
+
+    var homing = moving.homing;
+    moving = null;
+    draw();
+    say(homing ? "Stopped during homing: the motor is not homed. Click Home." : "Stopped at " + position.toFixed(1) + " mm.", homing);
+  });
+
+  q("rl-power").addEventListener("click", function () {
+    moving = null;
+    homed = false;
+    draw();
+    say("The motor board restarted in this sketch without homing. Moves are refused until you click Home.", true);
+  });
+
+  draw();
+  say("Homed, at 2.0 mm.", false);
+});
+
+Tutorial.demo("heater", function (figure, T) {
+  var q = function (id) { return figure.querySelector("#" + id); };
+  var ROOM = 24, GAIN = 150, TAU = 120, END = 600, FAIL_AT = 60;
+  var svg = q("ht-svg"), status = q("ht-status"), flame = q("ht-flame");
+  var on = true;
+
+  function simulate(target, broken) {
+    var random = T.random(7), temperature = ROOM, times = [], readings = [], duty = 0;
+
+    for (var t = 0; t <= END; t++) {
+      times.push(t);
+      readings.push(temperature + (random() - 0.5) * 0.2);
+      duty = on ? Math.min(Math.max((target - ROOM) / GAIN + 0.08 * (target - temperature), 0), 1) : 0;
+      temperature += ((broken ? 0 : duty * GAIN) - (temperature - ROOM)) / TAU;
+    }
+
+    return { times: times, readings: readings, duty: duty };
+  }
+
+  function say(text, kind) {
+    T.clear(status);
+    var span = document.createElement("span");
+    if (kind) { span.className = kind; }
+    span.textContent = text;
+    status.appendChild(span);
+  }
+
+  function draw() {
+    var target = Number(q("ht-target").value), tolerance = Number(q("ht-tol").value);
+    var limit = Number(q("ht-max").value) - 5, broken = q("ht-broken").checked;
+    var refused = target >= limit;
+    var run = simulate(refused ? ROOM : target, broken);
+    var reached = -1;
+
+    for (var i = 0; i < run.times.length && reached < 0; i++) {
+      if (Math.abs(run.readings[i] - target) <= tolerance) { reached = run.times[i]; }
+    }
+
+    T.clear(svg);
+    var box = [48, 24, 545, 200];
+    var plot = T.plot(svg, {
+      box: box, x: [0, END], y: [0, 125], title: "Temperature (°C) against time (s)",
+      series: [{ xs: run.times, ys: run.readings, stroke: "var(--accent)", width: 2 }]
+    });
+    var top = plot.sy(Math.min(target + tolerance, 125)), bottom = plot.sy(Math.max(target - tolerance, 0));
+
+    T.el("rect", { x: box[0], y: top, width: box[2] - box[0], height: Math.max(bottom - top, 1), fill: "var(--ok)", opacity: 0.25 }, svg);
+    T.el("line", { x1: box[0], x2: box[2], y1: plot.sy(target), y2: plot.sy(target), stroke: "var(--ok)", "stroke-dasharray": "5 4" }, svg);
+
+    if (on && !refused && !broken && reached >= 0) {
+      T.el("circle", { cx: plot.sx(reached), cy: plot.sy(run.readings[reached]), r: 5, fill: "var(--down)" }, svg);
+    }
+
+    flame.textContent = on ? "Flame: on" : "Flame: off";
+    flame.setAttribute("aria-pressed", on ? "true" : "false");
+
+    if (refused) {
+      say("target " + target + " °C refused: the board accepts targets below " + limit + " °C.", "bad");
+    } else if (!on) {
+      say("The target is set, but the flame is off, so nothing heats.", "");
+    } else if (broken) {
+      say("No warming. After " + FAIL_AT + " s in this sketch: alarm 09002, heater not heating. The heater is switched off and a protocol step fails.", "bad");
+    } else if (reached < 0) {
+      say("not within " + tolerance + " °C of " + target + " °C after 600 s. A protocol step would fail here.", "bad");
+    } else {
+      say("Within " + tolerance + " °C after " + reached + " s: a protocol step would go on now. PWM at the end: " +
+        Math.round(run.duty * 100) + " %.", "good");
+    }
+  }
+
+  var target = T.bind(q("ht-target"), draw, function (value) { return value + " °C"; });
+  var tolerance = T.bind(q("ht-tol"), draw, function (value) { return "± " + value + " °C"; });
+
+  q("ht-max").addEventListener("change", draw);
+  q("ht-broken").addEventListener("change", draw);
+  flame.addEventListener("click", function () { on = !on; draw(); });
+  target.refresh();
+  tolerance.refresh();
+  draw();
+});
+
+Tutorial.demo("preflight", function (figure, T) {
+  var q = function (id) { return figure.querySelector("#" + id); };
+  var trayIn = false, pads = false, started = false;
+
+  function draw() {
+    var required = q("pf-required").checked, want = q("pf-want");
+
+    if (required) { want.value = "in"; }
+
+    want.disabled = required;
+
+    var wantsIn = want.value === "in";
+    var board = q("pf-board").checked && trayIn && pads;
+    var trayOk = trayIn === wantsIn, hint = "Ready.";
+
+    if (!trayOk && wantsIn) {
+      hint = "Start needs the tray IN (use Tray in, then Refresh).";
+    } else if (!trayOk) {
+      hint = "Start needs the tray OUT (use Tray out, then Refresh), or choose In above.";
+    } else if (!board && !q("pf-ack").checked) {
+      hint = "No test board detected: press the pads to read the board ID, or tick the box to run anyway.";
+    }
+
+    q("pf-tray-s").textContent = trayIn ? "in" : "OUT";
+    q("pf-pads-s").textContent = pads ? "pressed" : "up";
+    q("pf-chip-s").textContent = board ? "chip detected" : "NO chip detected (pads up, or no contact)";
+    q("pf-board-s").textContent = board ? "test board detected"
+      : "no / unknown board; the test board is recognised only with the pads pressed";
+    q("pf-start").disabled = hint !== "Ready.";
+    q("pf-hint").textContent = started ? "Started. In the app the tests would run now." : hint;
+    q("pf-board").disabled = trayIn;
+  }
+
+  function on(id, event, action) {
+    q(id).addEventListener(event, function () { started = false; action(); draw(); });
+  }
+
+  function nothing() {}
+
+  on("pf-in", "click", function () { trayIn = true; });
+  on("pf-out", "click", function () { trayIn = false; });
+  on("pf-press", "click", function () { pads = true; });
+  on("pf-release", "click", function () { pads = false; });
+  on("pf-start", "click", function () { started = true; });
+  ["pf-board", "pf-required", "pf-want", "pf-ack"].forEach(function (id) { on(id, "change", nothing); });
+  draw();
+});
+
+Tutorial.demo("battery", function (figure, T) {
+  var q = function (id) { return figure.querySelector("#" + id); };
+  var DISCHARGING = ["battery_0_bar", "battery_1_bar", "battery_2_bar", "battery_3_bar", "battery_4_bar", "battery_5_bar",
+    "battery_6_bar", "battery_full"];
+  var CHARGING = ["battery_charging_20", "battery_charging_20", "battery_charging_30", "battery_charging_50",
+    "battery_charging_60", "battery_charging_80", "battery_charging_90", "battery_charging_full"];
+
+  function draw() {
+    var percent = Number(q("bt-pct").value), pack = q("bt-pack").value;
+    var charging = q("bt-charge").checked, alert = q("bt-alert").checked;
+    var known = pack === "ok", glyph = "battery_unknown", colour = "var(--muted)", text;
+
+    if (known) { glyph = (charging ? CHARGING : DISCHARGING)[Math.round(percent / 100 * 7)]; }
+
+    if (pack === "stale") {
+      text = "Grey. Battery monitor unavailable.";
+    } else if (pack === "absent") {
+      text = "Grey. No battery connected.";
+    } else if (alert) {
+      colour = "var(--down)";
+      text = "Red. Low-voltage alert: connect the charger now, whatever the percentage says.";
+    } else if (percent < 15) {
+      colour = "var(--down)";
+      text = "Red. Under 15 %.";
+    } else if (percent < 40) {
+      colour = "var(--orange)";
+      text = "Amber. Under 40 %.";
+    } else {
+      colour = "var(--ok)";
+      text = "Green. 40 % or more.";
+    }
+
+    q("bt-icon").setAttribute("href", "#ic-" + glyph);
+    q("bt-icon").style.fill = colour;
+    q("bt-text").textContent = known ? percent + " %" : "--";
+    q("bt-status").textContent = text;
+  }
+
+  var percent = T.bind(q("bt-pct"), draw, function (value) { return value + " %"; });
+
+  ["bt-charge", "bt-alert", "bt-pack"].forEach(function (id) { q(id).addEventListener("change", draw); });
+  percent.refresh();
+  draw();
+});
+</script>

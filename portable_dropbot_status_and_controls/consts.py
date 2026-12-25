@@ -71,6 +71,11 @@ PORTABLE_DROPBOT_IMAGE = os.path.join(
     current_folder_path, "images", "portable_dropbot.png"
 )
 
+#: Help > Tutorials page, built from resources/portable_status.src.html.
+PORTABLE_STATUS_TUTORIAL_HTML_PATH = (
+    Path(__file__).parent / "resources" / "portable_status.html"
+)
+
 #: Portable DropBot Settings preferences: display text for each choice,
 #: keyed by the backend's own values.
 FAN_BOARD_LABELS = {
