@@ -16,8 +16,14 @@ from traits.api import Dict, HasTraits, Str, provides
 
 # Microdrop package imports.
 from device_viewer.consts import user_disabled_channels_mirror
-from electrode_controller.models import ElectrodeChannelsRequest
+from electrode_controller.consts import (
+    ELECTRODES_STATE_APPLIED,
+    ElectrodeChannelsRequest,
+)
 from microdrop_application.helpers import get_microdrop_redis_globals_manager
+
+# Microdrop utils imports.
+from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 
 # Local imports.
 from ..consts import LAST_CHANNEL_STATES_REQUESTED_KEY, NUM_ELECTRODES
@@ -38,7 +44,16 @@ class OpenDropElectrodesMixinService(HasTraits):
     message_context = Dict
 
     def on_electrodes_state_change_request(self, message):
-        if self.proxy is None:
+        """Drive exactly the requested channels, minus the user-disabled ones.
+
+        Publishes ELECTRODES_STATE_APPLIED (the number of channels switched
+        on, as the DropBot does) only once the board has answered the write.
+        With realtime mode off the request is only remembered for when it
+        turns on, so it gets no ack; a clear-all is written and acked anyway.
+        """
+        proxy = self.proxy
+
+        if proxy is None:
             logger.warning(
                 "OpenDrop not connected: ignoring electrode state change request."
             )
@@ -59,13 +74,40 @@ class OpenDropElectrodesMixinService(HasTraits):
         channel_mask = np.zeros(NUM_ELECTRODES, dtype=bool)
         if channels_to_actuate is not None:
             channel_mask[channels_to_actuate] = True
-        self.proxy.state_of_channels = channel_mask
 
         app_globals[LAST_CHANNEL_STATES_REQUESTED_KEY] = str(message)
-        telemetry = self._push_state_to_device(force=False)
+
         active_channels = int(channel_mask.sum())
+
+        # Held across the write, so the frame acknowledged below carries this
+        # request's channels and not those of a concurrent one.
+        with proxy.transaction_lock:
+            if self.proxy is not proxy:
+                logger.warning(
+                    "OpenDrop disconnected: ignoring electrode state change request."
+                )
+                return
+
+            proxy.state_of_channels = channel_mask
+
+            if model.channels and not self.realtime_mode:
+                logger.info(
+                    f"OpenDrop realtime mode is off: {active_channels} active "
+                    f"channels remembered, not written"
+                )
+                return
+
+            telemetry = self._push_state_to_device(force=True)
+
+        if telemetry is None:
+            logger.warning(
+                f"OpenDrop electrode update not applied "
+                f"({active_channels} active requested): the board did not answer"
+            )
+            return
+
         logger.info(
             f"OpenDrop electrode update applied: "
-            f"{active_channels}/{NUM_ELECTRODES} active "
-            f"(telemetry={'ok' if telemetry is not None else 'skipped'})"
+            f"{active_channels}/{NUM_ELECTRODES} active"
         )
+        publish_message(topic=ELECTRODES_STATE_APPLIED, message=str(active_channels))
