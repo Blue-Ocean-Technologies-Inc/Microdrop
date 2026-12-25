@@ -286,6 +286,25 @@ def test_realtime_turned_off_during_the_scan_leaves_the_output_off(replies):
     assert [reply["success"] for reply in replies] == [True]
 
 
+def test_a_halt_during_the_scan_keeps_the_output_off(replies, realtime_updates):
+    board = _Board(latched={1, 2}, output_on=True)
+    backend = _Backend(proxy=board, realtime_mode=True)
+
+    def halt():
+        board.update_state(hv_output_enabled=False)
+        board.energised = set()
+
+    board.on_scan = halt
+
+    backend.on_detect_droplets_request("[1, 3]")
+
+    assert not board.output_is_on
+    assert board.energised == set()
+    assert not backend.realtime_mode
+    assert realtime_updates == ["False"]
+    assert [reply["success"] for reply in replies] == [False]
+
+
 def test_an_unconfirmed_restore_is_not_a_success(replies):
     board = _Board(latched=set(), output_on=False)
 

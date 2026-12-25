@@ -237,7 +237,8 @@ class DropletDetectionMixinService(HasTraits):
         realtime mode is on.
 
         Raises unless the board reads back the high voltage it was given, after
-        switching the output and realtime mode off.
+        switching the output and realtime mode off. The same when the board
+        switched it off during the scan (a halt): it must not come back on.
         """
         target_state = original_state.copy()
 
@@ -245,8 +246,12 @@ class DropletDetectionMixinService(HasTraits):
             target_state["hv_output_enabled"] = False
 
         try:
+            if self.realtime_mode:
+                self._confirm_high_voltage(proxy, True)
+
             proxy.state = target_state
             self._confirm_high_voltage(proxy, target_state["hv_output_enabled"])
+            logger.info("Restored the DropBot state")
 
         except Exception as restore_error:
             logger.error(f"Could not restore the DropBot state: {restore_error}")
@@ -308,7 +313,7 @@ class DropletDetectionMixinService(HasTraits):
         if high_voltage_enabled != bool(enabled):
             raise RuntimeError(f"High voltage output did not read back as {enabled}")
 
-        logger.info(f"Restored state:\n {state}")
+        logger.debug(f"State read back:\n {state}")
 
     @staticmethod
     def _get_capacitances(
