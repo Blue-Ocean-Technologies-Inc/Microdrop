@@ -68,7 +68,10 @@ def proxy_module(monkeypatch):
         monkeypatch.setitem(sys.modules, stand_in.__name__, stand_in)
 
     # Imported afresh on the stand-ins, and dropped again so that no other
-    # test gets this copy.
+    # test gets this copy, from the package's attribute either.
+    package_name, _, attribute = MODULE.rpartition(".")
+    package = importlib.import_module(package_name)
+    monkeypatch.setattr(package, attribute, None, raising=False)
     real_module = sys.modules.pop(MODULE, None)
 
     yield importlib.import_module(MODULE)
