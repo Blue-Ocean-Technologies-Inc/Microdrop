@@ -7,16 +7,6 @@
 # available online at https://www.gnu.org/licenses/agpl-3.0.txt
 #
 # Thanks for using Microdrop open source!
-
-# (C) Copyright 2025-2026 Blue Ocean Technologies, Inc., Toronto, ON
-# All rights reserved.
-#
-# This software is provided without warranty under the terms of the AGPL-3.0
-# license included in LICENSE and may be redistributed only under the
-# conditions described in the aforementioned license. The license is also
-# available online at https://www.gnu.org/licenses/agpl-3.0.txt
-#
-# Thanks for using Microdrop open source!
 """A connected OpenDrop answers a protocol step's voltage and frequency with
 SETPOINT_NOT_CONTROLLED; a disconnected one stays silent, so the step's wait
 times out (#1366). No Redis, no hardware."""
