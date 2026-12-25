@@ -159,6 +159,22 @@ def test_electrode_update_published_in_free_mode(
     )
 
 
+def test_selection_resent_when_realtime_turns_on(
+    controller, model, electrode_publisher
+):
+    """The DropBot clears its channels before enabling high voltage, so the
+    selection made with realtime off comes on without another click."""
+    model.connected = True
+    model.electrodes.actuated_channels = {0}
+    electrode_publisher.publish.assert_not_called()
+
+    model.realtime_mode = True
+
+    electrode_publisher.publish.assert_called_once_with(
+        model.electrodes.actuated_channels
+    )
+
+
 def test_electrodes_mirrored_with_realtime_off(controller, model, mirror_publisher):
     controller.peer_check = MirrorPeerCheck(joined=lambda: True)
 
