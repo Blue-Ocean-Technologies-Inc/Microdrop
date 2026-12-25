@@ -399,6 +399,10 @@ class DropbotSelfTestRunMixinService(HasTraits):
                     if cancel.is_set() or not self._self_test_connected(proxy):
                         break
 
+                    # Channels stay latched while realtime mode is off, and some
+                    # tests switch the high voltage on before they clear them.
+                    proxy.turn_off_all_channels()
+
                     progress = {
                         "run_id": request.run_id,
                         "index": index,
