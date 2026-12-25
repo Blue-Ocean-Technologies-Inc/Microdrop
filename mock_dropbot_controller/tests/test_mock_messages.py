@@ -46,6 +46,8 @@ def test_a_mock_self_test_finishes_as_simulated(monkeypatch):
         SimpleNamespace(publish=published.append),
     )
 
-    MockDropbotSelfTestMixin()._finish_mock_self_test({"run_id": "run"})
+    MockDropbotSelfTestMixin._finish_mock_self_test(
+        SimpleNamespace(), {"run_id": "run"}
+    )
 
     assert published == [{"run_id": "run", "simulated": True}]
