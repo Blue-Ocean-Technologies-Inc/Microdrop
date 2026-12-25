@@ -10,8 +10,9 @@
 
 """Active-logger registry + dramatiq actor. The actor receives every
 message on the logging topics and routes it to the controller that is
-active for the current run (set in start_logging, cleared in
-stop_logging). Mirrors execution/listener.py's active-step pattern."""
+active for the current run (set in start_logging, cleared once the
+stopped run's settling delay is over). Mirrors execution/listener.py's
+active-step pattern."""
 
 # Standard library imports.
 import threading
@@ -46,7 +47,7 @@ def set_active_logger(controller) -> None:
 
 
 def clear_active_logger() -> None:
-    """Unregister the active logger (called when a run stops)."""
+    """Unregister the active logger (called when a run's settling ends)."""
     global _active
     with _lock:
         _active = None

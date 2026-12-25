@@ -97,7 +97,9 @@ from pluggable_protocol_tree.services.legacy_protocol_import import (
 from pluggable_protocol_tree.services.persistence import (
     _RESERVED_ROW_METADATA_FIELDS,
     read_valid_protocol_file,
+    repeat_duration_controls_in,
     validate_protocol_schema,
+    write_protocol_file,
 )
 from pluggable_protocol_tree.services.preferences import ProtocolPreferences
 from pluggable_protocol_tree.services.protocol_autosave_controller import (
@@ -184,10 +186,10 @@ class ProtocolTreePane(QWidget):
     # deferred flush completes; QueuedConnection in __init__ marshals it
     # back to the GUI thread so the success dialog runs there.
     _logging_complete = Signal(object)
-    # Emitted (from the flush worker thread) with the error message when a
-    # report the user asked for fails to generate; QueuedConnection marshals
-    # it to the GUI thread so the error dialog runs there.
-    _report_failed = Signal(str)
+    # Emitted (from the flush worker thread) with the error message and
+    # whether the data files were saved, when they or a requested report could
+    # not be written; QueuedConnection marshals it to the GUI thread.
+    _report_failed = Signal(str, bool)
     # Quick-actions toolbar feed: emit True/False on protocol start/end,
     # parameterless selection_changed on each tree selection move.
     # QuickActionsController listens to both to drive button enabled state.
@@ -711,12 +713,7 @@ class ProtocolTreePane(QWidget):
 
     def _dump_protocol_json(self, path):
         """Write the manager's JSON state to ``path``; raise on failure."""
-        # Serialize before opening, so a payload that fails to encode never
-        # truncates the existing file.
-        text = json.dumps(self.manager.to_json(), indent=2)
-
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(text)
+        write_protocol_file(path, self.manager.to_json())
 
     def _write_protocol_json(self, path, parent=None) -> bool:
         """Persist the manager's JSON state to ``path``. Returns True on
@@ -1241,11 +1238,12 @@ class ProtocolTreePane(QWidget):
             )
 
     # --- experiment-bar handlers ------------------------------------
-    @attempt_func_execution_with_error_dialog
-    def _schedule_flush_with_progress(self, controller):
+    # No error dialog wrapper: stop_logging must see a failure, to write the
+    # run at once.
+    def _schedule_flush_with_progress(self, run):
         """Custom flush scheduler: pop the "Generating Run Report..." dialog
-        immediately, then sit through the settling delay (so in-flight
-        capacitance is captured) before running ``controller._flush()`` in
+        immediately, then sit through the settling delay (so late messages
+        are captured) before running the StoppedRun's ``flush()`` in
         a background QThread. Legacy parity with protocol_grid's
         ``@with_loading_screen("Generating Run Report...")``.
 
@@ -1261,9 +1259,10 @@ class ProtocolTreePane(QWidget):
         just a quick data-file write — no dialog, no worker thread, fast
         path mirrors the original ``QTimer.singleShot`` scheduler.
         """
-        settling_ms = int(controller.settling_provider() * 1000)
-        if not controller._generate_report:
-            QTimer.singleShot(settling_ms, controller._flush)
+        settling_ms = int(run.settling_time_s * 1000)
+
+        if not run.generate_report:
+            QTimer.singleShot(settling_ms, run.flush)
             return
 
         progress = QProgressDialog("Generating Run Report...", None, 0, 0, self)
@@ -1279,7 +1278,7 @@ class ProtocolTreePane(QWidget):
             class _FlushWorker(QThread):
                 def run(self_inner):
                     try:
-                        controller._flush()
+                        run.flush()
                     except Exception as e:
                         logger.warning(f"deferred flush failed: {e}")
 
@@ -1291,7 +1290,12 @@ class ProtocolTreePane(QWidget):
             worker.start()
             loop.exec()
 
-        QTimer.singleShot(settling_ms, _start_worker)
+        try:
+            QTimer.singleShot(settling_ms, _start_worker)
+        except Exception:
+            # Nothing else would close it, and it blocks the window.
+            progress.close()
+            raise
 
     @attempt_func_execution_with_error_dialog
     def _on_logging_complete(self, report_path):
@@ -1315,16 +1319,30 @@ class ProtocolTreePane(QWidget):
             logger.warning(f"run-summary success dialog failed: {e}")
 
     @attempt_func_execution_with_error_dialog
-    def _on_report_failed(self, message):
-        """Surface a requested run-summary that failed to generate, so the
-        user isn't left with the same silence as an intentional skip. The
-        run's data files were still written."""
+    def _on_report_failed(self, message, data_saved):
+        """Surface a run whose data files, or requested summary, could not be
+        written, so the user isn't left with the same silence as an
+        intentional skip."""
+        if data_saved:
+            title = "Run Summary Failed"
+            text = (
+                "The run summary could not be generated.<br><br>"
+                "The run's data files were still saved to the experiment "
+                "directory."
+            )
+        else:
+            title = "Run Data Not Saved"
+            text = (
+                "The run's data files could not be saved to the experiment "
+                "directory, so <b>this run's data is missing or incomplete</b>."
+                "<br><br>No run summary was generated. Check that the disk is "
+                "not full and the folder can be written to before the next run."
+            )
+
         error_dialog(
             parent=None,
-            message="The run summary could not be generated.<br><br>"
-            "The run's data files were still saved to the experiment "
-            "directory.",
-            title="Run Summary Failed",
+            message=text,
+            title=title,
             detail=message,
             source=PKG,
         )
@@ -1476,18 +1494,27 @@ class ProtocolTreePane(QWidget):
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
+
+            fields = data.get("fields") if isinstance(data, dict) else None
+
+            has_fixed_fields = isinstance(fields, list) and all(
+                name in fields for name in _RESERVED_ROW_METADATA_FIELDS
+            )
+
+            if not has_fixed_fields:
+                raise ValueError("Not a MicroDrop protocol file.")
         except (OSError, ValueError) as e:
             logger.warning(f"import_into_selected_group: read failed: {e}")
+            error_dialog(parent=self, title="Import error", message=str(e))
+
             return
+
         # Look up positions by name so we stay correct if the
         # persistence schema reorders or adds fixed metadata.
-        fields = data.get("fields") or []
-        try:
-            depth_idx = fields.index("depth")
-            type_idx = fields.index("type")
-            name_idx = fields.index("name")
-        except ValueError:
-            return  # malformed file — no fixed metadata
+        depth_idx = fields.index("depth")
+        uuid_idx = fields.index("uuid")
+        type_idx = fields.index("type")
+        name_idx = fields.index("name")
         # (index, col_id) pairs for the column-value positions:
         # everything except the reserved row-metadata fields.
         col_field_positions = [
@@ -1530,6 +1557,9 @@ class ProtocolTreePane(QWidget):
                 # persistence dedup — inject it explicitly from the
                 # fixed metadata position.
                 values["name"] = row[name_idx]
+                values["repeat_duration_controls"] = repeat_duration_controls_in(
+                    data, row[uuid_idx]
+                )
                 self.manager.add_step(
                     parent_path=target_path,
                     values=values,

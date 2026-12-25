@@ -15,6 +15,9 @@ bar, executor, button state machine)."""
 # Standard library imports.
 from pathlib import Path
 
+# Third-party imports.
+import pytest
+
 # Enthought library imports.
 from traits.api import Directory, Event, HasTraits, Property
 
@@ -578,22 +581,22 @@ def test_flush_with_report_shows_progress_dialog_and_runs_in_worker(qapp, monkey
 
     pane = ptp.ProtocolTreePane([make_name_column()])
     # logging_controller now lives on the dock pane (issue #471); this test
-    # only needs _schedule_flush_with_progress's duck-typed controller
-    # contract (settling_provider / _generate_report / _flush), so a plain
+    # only needs _schedule_flush_with_progress's duck-typed StoppedRun
+    # contract (settling_time_s / generate_report / flush), so a plain
     # stand-in works just as well as the real thing.
-    controller = SimpleNamespace()
+    run = SimpleNamespace()
     # Force the fast (no-wait) path on the settling timer.
-    controller.settling_provider = lambda: 0.0
-    controller._generate_report = True
+    run.settling_time_s = 0.0
+    run.generate_report = True
     flush_thread = {}
 
     def _fake_flush():
         # Capture the thread it ran on so we can assert it's NOT the GUI.
         flush_thread["t"] = QThread.currentThread()
 
-    controller._flush = _fake_flush
+    run.flush = _fake_flush
 
-    pane._schedule_flush_with_progress(controller)
+    pane._schedule_flush_with_progress(run)
     # The scheduler uses QTimer.singleShot(0, ...) + a nested QEventLoop;
     # processing events drains both.
     for _ in range(20):
@@ -643,14 +646,14 @@ def test_flush_progress_dialog_appears_before_settling_delay(qapp, monkeypatch):
     # See test_flush_with_report_shows_progress_dialog_and_runs_in_worker:
     # logging_controller moved to the dock pane; a plain stand-in satisfies
     # the duck-typed contract this method actually needs.
-    controller = SimpleNamespace()
+    run = SimpleNamespace()
     # Pretend settling is non-trivial so the timer wouldn't have fired by
     # the time _schedule_flush_with_progress returns.
-    controller.settling_provider = lambda: 5.0
-    controller._generate_report = True
-    controller._flush = lambda: None
+    run.settling_time_s = 5.0
+    run.generate_report = True
+    run.flush = lambda: None
 
-    pane._schedule_flush_with_progress(controller)
+    pane._schedule_flush_with_progress(run)
 
     # Without ANY event processing yet, the dialog must already be shown.
     assert events[:2] == ["constructed", "show"]
@@ -677,18 +680,61 @@ def test_flush_without_report_skips_progress_dialog(qapp, monkeypatch):
     # See test_flush_with_report_shows_progress_dialog_and_runs_in_worker:
     # logging_controller moved to the dock pane; a plain stand-in satisfies
     # the duck-typed contract this method actually needs.
-    controller = SimpleNamespace()
-    controller.settling_provider = lambda: 0.0
-    controller._generate_report = False
+    run = SimpleNamespace()
+    run.settling_time_s = 0.0
+    run.generate_report = False
     flushed = []
-    controller._flush = lambda: flushed.append(True)
+    run.flush = lambda: flushed.append(True)
 
-    pane._schedule_flush_with_progress(controller)
+    pane._schedule_flush_with_progress(run)
     for _ in range(5):
         qapp.processEvents()
 
     assert flushed == [True]
     assert shown == []  # dialog must NOT appear on fast path
+
+
+@pytest.mark.parametrize("generate_report", [True, False])
+def test_flush_scheduling_failure_reaches_the_caller(
+    qapp, monkeypatch, generate_report
+):
+    """stop_logging writes the run at once only if it sees the failure."""
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import pluggable_protocol_tree.views.protocol_tree_pane as ptp
+    from pluggable_protocol_tree.builtins.name_column import make_name_column
+
+    pane = ptp.ProtocolTreePane([make_name_column()])
+    progress = MagicMock()
+    timer = MagicMock()
+    timer.singleShot.side_effect = RuntimeError("no timer")
+    monkeypatch.setattr(ptp, "QProgressDialog", lambda *a: progress)
+    monkeypatch.setattr(ptp, "QTimer", timer)
+    run = SimpleNamespace(
+        settling_time_s=0.0, generate_report=generate_report, flush=lambda: None
+    )
+
+    with pytest.raises(RuntimeError, match="no timer"):
+        pane._schedule_flush_with_progress(run)
+
+    assert progress.close.called == generate_report
+
+
+def test_on_report_failed_says_whether_the_data_was_saved(qapp, monkeypatch):
+    import pluggable_protocol_tree.views.protocol_tree_pane as ptp
+    from pluggable_protocol_tree.builtins.name_column import make_name_column
+
+    pane = ptp.ProtocolTreePane([make_name_column()])
+    shown = []
+    monkeypatch.setattr(ptp, "error_dialog", lambda **k: shown.append(k))
+
+    pane._on_report_failed("boom", True)
+    pane._on_report_failed("boom", False)
+
+    assert [k["title"] for k in shown] == ["Run Summary Failed", "Run Data Not Saved"]
+    assert "still saved" in shown[0]["message"]
+    assert "could not be saved" in shown[1]["message"]
 
 
 def test_on_logging_complete_shows_success_with_link(qapp, monkeypatch, tmp_path):
@@ -864,27 +910,6 @@ def test_import_into_selected_group_adds_top_level_rows(qapp, tmp_path, monkeypa
     assert dest.children[1].row_type == "group"
     assert dest.children[1].name == "ImportedGroup"
     assert len(dest.children[1].children) == 0
-
-
-def test_import_into_selected_group_noop_on_unreadable_file(qapp, monkeypatch):
-    """A broken file selection -> the method returns without raising
-    and without mutating the tree."""
-    import pluggable_protocol_tree.views.protocol_tree_pane as ptp
-    from pluggable_protocol_tree.builtins.name_column import make_name_column
-
-    pane = ptp.ProtocolTreePane([make_name_column()])
-    target_path = pane.manager.add_group(name="Dest")
-    pane.manager.selection = [tuple(target_path)]
-
-    monkeypatch.setattr(
-        "pluggable_protocol_tree.views.protocol_tree_pane.QFileDialog.getOpenFileName",
-        lambda *a, **k: ("/non/existent.json", ""),
-    )
-
-    before = len(pane.manager.get_row(target_path).children)
-    pane.import_into_selected_group()  # must not raise
-    after = len(pane.manager.get_row(target_path).children)
-    assert before == after
 
 
 def test_delete_last_step_removes_last_top_level_step(qapp):
@@ -1218,6 +1243,94 @@ def test_import_into_selected_group_skips_columns_not_in_live_set(
     # The unknown column id must NOT have leaked onto the row as an
     # orphan attribute.
     assert not hasattr(new_step, "unknown_plugin_col")
+
+
+def _pane_importing(path, monkeypatch):
+    """A pane with one selected group, whose Import dialog picks ``path``."""
+    import pluggable_protocol_tree.views.protocol_tree_pane as ptp
+    from pluggable_protocol_tree.builtins.name_column import make_name_column
+
+    pane = ptp.ProtocolTreePane([make_name_column()])
+    pane.manager.selection = [tuple(pane.manager.add_group(name="Dest"))]
+    monkeypatch.setattr(
+        ptp.QFileDialog, "getOpenFileName", lambda *a, **k: (str(path), "")
+    )
+
+    return pane
+
+
+def test_import_into_selected_group_keeps_loop_control(qapp, tmp_path, monkeypatch):
+    import json
+
+    from pluggable_protocol_tree.builtins.name_column import make_name_column
+    from pluggable_protocol_tree.models.row_manager import RowManager
+
+    source = RowManager(columns=[make_name_column()])
+    source.add_step(values={"repeat_duration_controls": True})
+    source.add_step()
+    path = tmp_path / "p.json"
+    path.write_text(json.dumps(source.to_json()), encoding="utf-8")
+    pane = _pane_importing(path, monkeypatch)
+
+    pane.import_into_selected_group()
+
+    imported = pane.manager.get_row((0,)).children
+    assert [row.repeat_duration_controls for row in imported] == [True, False]
+
+
+def test_import_into_selected_group_ignores_malformed_row_flags(
+    qapp, tmp_path, monkeypatch
+):
+    import json
+
+    from pluggable_protocol_tree.builtins.name_column import make_name_column
+    from pluggable_protocol_tree.models.row_manager import RowManager
+
+    source = RowManager(columns=[make_name_column()])
+    source.add_step()
+    second = source.get_row(source.add_step())
+    data = source.to_json()
+    data["row_flags"] = {second.uuid: True}
+    path = tmp_path / "p.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    pane = _pane_importing(path, monkeypatch)
+
+    pane.import_into_selected_group()
+
+    imported = pane.manager.get_row((0,)).children
+    assert [row.repeat_duration_controls for row in imported] == [False, False]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        None,
+        "not json",
+        "[]",
+        "{}",
+        '{"fields": []}',
+        '{"fields": 3}',
+        '{"fields": [{}]}',
+    ],
+)
+def test_import_into_selected_group_reports_unreadable_file(
+    qapp, tmp_path, monkeypatch, content
+):
+    import pluggable_protocol_tree.views.protocol_tree_pane as ptp
+
+    path = tmp_path / "p.json"
+
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+
+    pane = _pane_importing(path, monkeypatch)
+    errors = []
+    monkeypatch.setattr(ptp, "error_dialog", lambda **k: errors.append(k["title"]))
+
+    pane.import_into_selected_group()
+
+    assert errors == ["Import error"]
+    assert pane.manager.get_row((0,)).children == []
 
 
 def test_pane_has_timeline_bar_under_nav_bar(qapp):

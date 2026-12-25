@@ -300,6 +300,30 @@ def test_copy_paste_includes_children_of_groups(manager):
     assert copied_group.children[0].name == "Inner"
 
 
+def test_copy_paste_keeps_the_loop_control_of_nested_steps(manager):
+    g = manager.add_group(name="G")
+    manager.add_step(parent_path=g, values={"repeat_duration_controls": True})
+    manager.add_step(parent_path=g)
+    manager.select([g])
+
+    payload = manager._serialize_selection()
+    manager._paste_from_payload(payload, target_path=None)
+
+    pasted = manager.root.children[1].children
+    assert [row.repeat_duration_controls for row in pasted] == [True, False]
+
+
+def test_paste_accepts_a_payload_without_row_flags(manager):
+    a = manager.add_step(values={"repeat_duration_controls": True})
+    manager.select([a])
+    payload = manager._serialize_selection()
+    del payload["row_flags"]
+
+    manager._paste_from_payload(payload, target_path=None)
+
+    assert manager.root.children[1].repeat_duration_controls is False
+
+
 # --- iter_execution_steps ---
 
 

@@ -12,20 +12,26 @@
 
 Relocated from the deleted ``protocol_grid.services.experiment_manager`` in
 PPT-9 (#371): the new ``pluggable_protocol_tree`` dock pane is its sole live
-consumer. The class carries no ``protocol_grid`` dependency (stdlib + Qt +
-logging only), so the move is a verbatim lift.
+consumer. The class carries no ``protocol_grid`` dependency.
 """
 
-import sys
+# Standard library imports.
 import shutil
 import subprocess
-import json
+import sys
 from pathlib import Path
 
+# Third-party imports.
 from PySide6.QtWidgets import QApplication
 
-from logger.logger_service import get_logger
+# Microdrop package imports.
+from pluggable_protocol_tree.services.persistence import write_protocol_file
+
+# Microdrop utils imports.
 from microdrop_utils.datetime_helpers import get_current_utc_datetime
+
+# Logger import.
+from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
@@ -53,9 +59,15 @@ class ExperimentManager:
         try:
             if self._is_directory_empty(self._experiment_directory):
                 shutil.rmtree(self._experiment_directory)
-                logger.info(f"Cleaned up empty experiment directory: {self._experiment_directory}")
+                logger.info(
+                    "Cleaned up empty experiment directory: "
+                    f"{self._experiment_directory}"
+                )
             else:
-                logger.info(f"Experiment directory not empty, keeping: {self._experiment_directory}")
+                logger.info(
+                    "Experiment directory not empty, keeping: "
+                    f"{self._experiment_directory}"
+                )
         except Exception as e:
             logger.error(f"Failed to cleanup experiment directory: {e}")
 
@@ -102,8 +114,7 @@ class ExperimentManager:
             file_path = parent_dir / f"protocol_{get_current_utc_datetime()}.json"
 
             # save protocol
-            with open(file_path, "w") as f:
-                json.dump(protocol_data, f, indent=2)
+            write_protocol_file(file_path, protocol_data)
 
             logger.info(f"Auto-saved protocol to: {file_path}")
             return file_path
@@ -119,7 +130,9 @@ class ExperimentManager:
             new_experiment_dir = get_current_utc_datetime()
 
             # create new experiment directory
-            _experiment_directory = self._experiment_directory.parent / new_experiment_dir
+            _experiment_directory = (
+                self._experiment_directory.parent / new_experiment_dir
+            )
             _experiment_directory.mkdir(parents=True, exist_ok=True)
 
             logger.info(f"Initialized new experiment: {_experiment_directory}")
