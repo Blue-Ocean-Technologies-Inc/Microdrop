@@ -63,7 +63,7 @@ pre.svg-src { font-size: .8rem; background: var(--surface-2); border: 1px solid 
   droplet can move between them.</p>
   <p>This tutorial is for anyone who loads their own chip design or fixes its wiring. It covers loading and saving device
   files, changing channel numbers, editing connections, and setting the electrode <strong>area</strong> so the capacitance
-  and volume readouts are right. The three interactive figures run without a chip.</p>
+  and volume readouts are right. The four interactive figures run without a chip.</p>
 </header>
 
 <!-- ============================================================ -->
@@ -138,11 +138,12 @@ file is wrong or missing.</p>
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 170" role="img" aria-label="Schematic: File menu, Device submenu with Load, Load Default Device, Save, Save As, Generate Connections and Edit Connections"><rect x="0.5" y="0.5" width="299" height="169" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="12" y="12" width="56" height="24" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="40" y="28" text-anchor="middle">File</text><rect x="74" y="12" width="78" height="24" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="113" y="28" text-anchor="middle">Device ▸</text><rect x="158" y="12" width="136" height="148" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><rect x="160" y="16" width="132" height="20" rx="2" fill="var(--accent-soft)" stroke="var(--accent)"/><text x="168" y="30">Load…</text><text x="168" y="52">Load Default Device</text><text x="168" y="72">Save</text><text x="168" y="92">Save As…</text><line x1="164" y1="102" x2="288" y2="102" stroke="var(--line)"/><text x="168" y="120">Generate Connections</text><text x="168" y="140">Edit Connections</text></svg></figure>
     <div class="step-text"><h4><span class="step-n">1</span>Load the device file</h4>
-    <p>Choose <span class="ui">File ▸ Device ▸ Load…</span> and pick the <code>.svg</code> file. A file from outside your
+    <p>Choose <span class="ui">File ▸ Device ▸ Load…</span> and pick the <code>.svg</code> file, or
+    <a href="#t-drop">drag the file</a> onto the Device Viewer. A file from outside your
     <a href="#t-repo">Devices folder</a> is copied into it first, and the copy is what MicroDrop opens and saves. A
     <a href="#t-default">bundled device</a> is opened where it is.</p>
-    <p>The chip appears in the Device Viewer, and the pane's title shows the file name. Next time MicroDrop starts, it opens
-    this device again.</p></div>
+    <p>The chip appears in the Device Viewer. The pane's title and the <a href="#t-chip">device chip</a> in the status bar show
+    the file name. Next time MicroDrop starts, it opens this device again.</p></div>
   </li>
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Schematic: the Numbers mode button is on; one electrode shows a text cursor after the number 37"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="#101316"/><g font-weight="600" text-anchor="middle"><rect x="24" y="24" width="56" height="56" rx="3" fill="#1d2228" stroke="#8592b1"/><text x="52" y="58" style="fill:#ffffff;font-size:18px">35</text><rect x="84" y="24" width="56" height="56" rx="3" fill="#1d2228" stroke="#8592b1"/><text x="112" y="58" style="fill:#ffffff;font-size:18px">36</text><rect x="144" y="24" width="56" height="56" rx="3" fill="#1d2228" stroke="#5cc77a" stroke-width="3"/><text x="172" y="58" style="fill:#ffffff;font-size:18px">37|</text><rect x="204" y="24" width="56" height="56" rx="3" fill="#1d2228" stroke="#8592b1"/><text x="232" y="58" style="fill:#ffffff;font-size:18px">38</text></g><rect x="24" y="104" width="252" height="30" rx="4" fill="#2b3138"/><text x="150" y="124" text-anchor="middle" style="fill:#ffffff">Numbers (N): type, then Enter</text></svg></figure>
@@ -183,11 +184,11 @@ file is wrong or missing.</p>
   <li class="step">
     <figure class="step-panel"><svg viewBox="0 0 300 150" role="img" aria-label="Schematic: the pane title reads my_chip (modified); after File, Device, Save it reads my_chip"><rect x="0.5" y="0.5" width="299" height="149" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="14" y="20" width="272" height="28" rx="3" fill="var(--surface-2)" stroke="var(--line)"/><text x="24" y="39">Device Viewer … – my_chip <tspan style="fill:var(--warn);font-weight:700">(modified)</tspan></text><text x="150" y="78" text-anchor="middle" style="fill:var(--muted)">File ▸ Device ▸ Save</text><text x="150" y="92" text-anchor="middle" style="fill:var(--muted)">↓</text><rect x="14" y="104" width="272" height="28" rx="3" fill="var(--surface-2)" stroke="var(--accent)"/><text x="24" y="123">Device Viewer … – my_chip</text></svg></figure>
     <div class="step-text"><h4><span class="step-n">6</span>Save the device file</h4>
-    <p>Channel, connection and area changes add <span class="ui">(modified)</span> to the pane's title. Choose
+    <p>Channel, connection, area and zone region changes add <span class="ui">(modified)</span> to the pane's title. Choose
     <span class="ui">File ▸ Device ▸ Save</span> to write them into the file; the tag goes away.</p>
     <p><span class="ui">Save As…</span> writes a copy under a new name, but MicroDrop keeps the original file open: load the
     copy if you want to go on working on it. A bundled device cannot be saved over: Save opens Save As instead, and
-    MicroDrop carries on with the copy. Zone edits are not tracked by the tag, so save after drawing zones too.</p></div>
+    MicroDrop carries on with the copy.</p></div>
   </li>
 </ol>
 </section>
@@ -300,9 +301,8 @@ things from it; this part lists them.</p>
   <h3>Stored scale</h3>
   <p>The <a href="#t-scale">area scale</a>, kept in the file's <code>&lt;metadata&gt;</code> as
   <code>&lt;scale&gt;0.92&lt;/scale&gt;</code>.</p>
-  <div data-what><p>Read on load; written on Save into the existing <code>&lt;metadata&gt;</code> element.</p></div>
-  <div data-read><p>A file without a <code>&lt;metadata&gt;</code> element does not keep the scale: Save writes everything else
-  and drops the scale without a warning. Inkscape files normally have one; check by reopening the device.</p></div>
+  <div data-what><p>Read on load; written by <span class="ui">Save</span> and <span class="ui">Save As…</span>. If the drawing
+  has no <code>&lt;metadata&gt;</code> element, MicroDrop adds one, so a drawing from any editor keeps its scale.</p></div>
   <div data-typical><p>1.0 (no correction) when the file has none.</p></div>
 </section>
 </section>
@@ -329,7 +329,8 @@ folder and opens the last one you loaded.</p>
   <h3>Load…</h3>
   <p>Open a device file and show it in the Device Viewer.</p>
   <div data-what><p>If the current device has unsaved changes, you are asked first (<a href="#t-modified">Unsaved Device SVG
-  Changes</a>). A file already in the Devices folder, or a <a href="#t-default">bundled device</a>, is opened as it is.
+  Changes</a>). MicroDrop then checks the file you picked; a file with a <a href="#t-load-errors">problem</a> goes no further.
+  A file already in the Devices folder, or a <a href="#t-default">bundled device</a>, is opened as it is.
   A file from elsewhere is copied into the Devices
   folder under the same name and the copy is opened. If a file of that name is already there, you see
   <span class="ui">Warning: File Already Exists</span>:</p>
@@ -346,6 +347,25 @@ folder and opens the last one you loaded.</p>
   windows, and empties the Undo list. The loaded file becomes the <a href="#t-default">Default Device Layout</a>.</p></div>
 </section>
 
+<section data-term id="t-drop" data-where="Device Viewer, drag a file over the chip">
+  <h3>Drag and drop a device file</h3>
+  <p>Drag one <code>.svg</code> file from your file browser over the Device Viewer. When
+  <span class="ui">Drop to Open Device</span> appears, let go.</p>
+  <div data-what><p>The drop asks the same questions as <a href="#t-load">Load…</a>: about unsaved changes, and about a file of
+  the same name in the Devices folder. A message over the chip says where it is:</p>
+  <table class="small">
+    <thead><tr><th>Message</th><th>What is happening</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">Checking Device…</td><td>MicroDrop is checking the file.</td></tr>
+      <tr><td class="lbl">Waiting for Confirmation…</td><td>A question is open. Answer it to go on.</td></tr>
+      <tr><td class="lbl">Loading Device…</td><td>The device is being opened.</td></tr>
+    </tbody>
+  </table></div>
+  <div data-read><p>If the prompt never appears, look at two things. Is a protocol running? Drops are off until it ends. Is the
+  file a device file at all? A file MicroDrop cannot use is not accepted: open it with <span class="ui">Load…</span> to see
+  the reason.</p></div>
+</section>
+
 <section data-term id="t-load-default" data-where="File ▸ Device ▸ Load Default Device">
   <h3>Load Default Device</h3>
   <p>Go back to the <a href="#t-default">bundled 90_pin_array.svg</a>.</p>
@@ -360,11 +380,15 @@ folder and opens the last one you loaded.</p>
   <table class="small">
     <thead><tr><th>Dialog</th><th>Cause</th><th>What to do</th></tr></thead>
     <tbody>
-      <tr><td class="lbl">Error: Cannot Load Device SVG</td><td>The file could not be read: no Device layer or no electrode
-      paths in it (<em>No polygons found in SVG file</em>), a <code>data-channels</code> value that is not one whole number,
-      or broken SVG. The reason is in the message.</td><td>Fix the file and load it again. The previous device stays on screen,
-      but its routes and switched-on electrodes have been cleared. A file loaded from outside the Devices folder has already
-      been copied there; a bundled device is never copied.</td></tr>
+      <tr><td class="lbl">Error: Cannot Load Device SVG<br><em>Could not load device SVG: …</em></td><td>The file failed the
+      check before loading: no width or height, no Device layer, no electrode paths in it, a <code>data-channels</code> value
+      that is not one whole number, or broken SVG. The message gives the reason.</td><td>Your current device, routes and
+      switched-on electrodes are still in place, and the file was not copied. Correct the problem in the file you picked, then
+      load it again.</td></tr>
+      <tr><td class="lbl">Error: Cannot Load Device SVG<br><em>Could not create electrodes from SVG file: …</em></td><td>The file
+      passed the check but failed while it was being opened. This is rare.</td><td>Routes and switched-on electrodes may already
+      be cleared, and a file from outside the Devices folder has been copied there. Read the message, then load a device file
+      you know is good before you go on.</td></tr>
       <tr><td class="lbl">Could not load all electrodes from …</td><td>Some paths could not be turned into shapes; the message
       lists them.</td><td>The rest of the chip loads. Redraw the listed paths.</td></tr>
       <tr><td class="lbl">Zones Not Loaded</td><td>Zone regions name electrodes this file does not have.</td><td>Those regions are
@@ -383,7 +407,9 @@ folder and opens the last one you loaded.</p>
   <p><span class="ui">Save As…</span> opens in the Devices folder and writes the same things into a new file, adding
   <code>.svg</code> if you leave it off.</p></div>
   <div data-read><p>After Save As, MicroDrop still has the <em>original</em> file open: the title keeps its name, a later Save
-  writes to it, and next start opens it. To carry on in the copy, load the copy.</p>
+  writes to it, and next start opens it. The <span class="ui">(modified)</span> tag goes away all the same, although the
+  original file does not have your changes. Check the name in the title or the <a href="#t-chip">device chip</a>, and load the
+  copy before you carry on in it.</p>
   <p>A <a href="#t-default">bundled device</a> is read-only. Save on one says so and opens Save As, suggesting
   <code>&lt;name&gt; - Copy</code>; a name in the bundled folder is refused and the dialog opens again. Once the copy is
   written, MicroDrop carries on with it, with routes, switched-on electrodes and the camera alignment kept: the title,
@@ -394,12 +420,24 @@ folder and opens the last one you loaded.</p>
 <section data-term id="t-modified" data-where="pane title; Unsaved Device SVG Changes">
   <h3>(modified) and Unsaved Device SVG Changes</h3>
   <p>How MicroDrop tells you the device has changes that are not in the file.</p>
-  <div data-what><p>A channel change, a new area scale, and generated or edited connections add
+  <div data-what><p>A channel change, a new area scale, generated or edited connections, and changes to zone regions add
   <span class="ui">(modified)</span> to the Device Viewer's title. Loading another device while it shows asks
-  <span class="ui wrap">Current device svg has unsaved changes. Proceed without saving?</span>: <span class="ui">Yes</span> loads and
-  drops the changes, <span class="ui">No</span> stops.</p></div>
-  <div data-read><p>Zone edits do not set the tag. Closing MicroDrop does not ask either: save before you quit.</p></div>
+  <span class="ui wrap">Current device svg has unsaved changes. Proceed without saving?</span>: <span class="ui">Yes</span> goes on and
+  drops the changes, <span class="ui">No</span> stops. To keep the changes, choose No and save the device first.</p></div>
+  <div data-read><p>Closing MicroDrop does not ask: save before you quit.</p></div>
   <div data-typical><p>No tag after a load, unless the file had no usable connections and MicroDrop generated them.</p></div>
+</section>
+
+<section data-term id="t-chip" data-where="status bar, left side">
+  <h3>Device chip in the status bar</h3>
+  <p>Shows which device is loaded and whether it is saved, even when the Device Viewer is hidden.</p>
+  <figure class="still"><svg viewBox="0 0 420 116" role="img" aria-label="Schematic: the device chip reads my_chip in green when saved and in amber with unsaved changes; its menu lists Change device, Save device and Save device as"><rect x="0.5" y="0.5" width="419" height="115" rx="6" fill="var(--surface)" stroke="var(--line)"/><rect x="16" y="18" width="110" height="26" rx="13" fill="var(--surface-2)" stroke="var(--ok)" stroke-width="2"/><text x="71" y="36" text-anchor="middle">my_chip</text><text x="138" y="36">saved: green</text><rect x="16" y="66" width="110" height="26" rx="13" fill="var(--surface-2)" stroke="var(--orange)" stroke-width="2"/><text x="71" y="84" text-anchor="middle">my_chip</text><text x="138" y="84">unsaved: amber</text><rect x="256" y="16" width="148" height="82" rx="4" fill="var(--surface-2)" stroke="var(--line)"/><text x="268" y="38">Change device…</text><text x="268" y="62">Save device</text><text x="268" y="86">Save device as…</text></svg>
+  <figcaption>The two colours, and the menu that opens when you click the chip.</figcaption></figure>
+  <div data-what><p>The name is the loaded file's; hover to see its full path. Click the chip for
+  <span class="ui">Change device…</span>, <span class="ui">Save device</span> and <span class="ui">Save device as…</span>.
+  They do the same as Load…, Save and Save As… in the File menu.</p></div>
+  <div data-read><p>Green: saved. Amber: unsaved changes, the same ones that add <a href="#t-modified">(modified)</a>.
+  <span class="ui">Change device…</span> is greyed out while a protocol runs.</p></div>
 </section>
 
 <section data-term id="t-default" data-where="Preferences ▸ Device Viewer ▸ Main View ▸ Default Device Layout">
@@ -495,9 +533,9 @@ none. The figure lets you try all three.</p>
   <p>Drawn, but not wired to anything.</p>
   <div data-what><p>A click does not switch it on, it cannot be disabled, and droplet detection and zone checks never see it. A route can still pass over it, but it is never actuated.</p></div>
   <div data-when><p>Decorations, alignment marks, or electrodes you have not numbered yet.</p></div>
-  <div data-read><p><strong>Number every electrode before you build a protocol.</strong> While any electrode has no channel, the
-  protocol tree does not take up the device's channel list (an error goes to the log) and keeps the one it had before, so
-  protocol steps may not switch the electrodes you expect.</p></div>
+  <div data-read><p>The shape stays visible, but it is left out of the protocol's channel list and of the area added up for each
+  channel. The other electrodes work as usual. <strong>Give a channel to every electrode your run needs to switch or
+  sense.</strong> Decorations and alignment marks can stay without one.</p></div>
 </section>
 
 <section data-term id="t-text-layer" data-where="Camera Controls ▸ Alpha Settings ▸ Electrode text">
@@ -514,12 +552,26 @@ none. The figure lets you try all three.</p>
 <section data-term id="t-disable" data-where="right-click an electrode ▸ Disable Electrode">
   <h3>Disable Electrode</h3>
   <p>Take a damaged electrode out of use. It works on the channel, not the shape.</p>
-  <div data-what><p>Disabling one electrode disables its channel, so every electrode sharing that channel turns red and stops
-  responding together. The item appears only on electrodes that have a channel; <span class="ui">Enable Electrode</span>
-  brings it back.</p></div>
-  <div data-read><p>When the DropBot reports channels it has disabled itself, the Device Viewer shows that list instead. The
-  Advanced Mode preference <span class="ui">Allow hardware disables</span> (on to start with) controls this. Disabled channels
-  are not saved in the device file.</p></div>
+  <div data-what><p>Disabling one electrode disables its channel, so every electrode sharing that channel stops responding
+  together. The item appears only on electrodes that have a channel.</p>
+  <p>The DropBot can disable channels too, for example after a short circuit. Both kinds apply at once, and the colour tells
+  them apart:</p>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Disabled by</th><th>Colour</th><th>Tooltip adds</th><th>How to bring it back</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">You</td><td>light grey</td><td><code>[DISABLED by user]</code></td><td><span class="ui">Enable
+      Electrode</span>, or <span class="ui">Enable All Electrodes</span> for all of yours.</td></tr>
+      <tr><td class="lbl">The DropBot</td><td>red</td><td><code>[DISABLED by hardware]</code></td><td>Not from this menu: the item is
+      greyed out and reads <span class="ui wrap">Electrode Disabled by Hardware</span>.</td></tr>
+    </tbody>
+  </table>
+  </div></div>
+  <div data-read><p>If both have disabled a channel, it shows red. Enabling clears only your own disabling, so the electrode
+  stays disabled while the DropBot still reports it. Disabled channels are not saved in the device file.</p></div>
+  <div data-typical><p>The preference <span class="ui">Allow hardware disables</span> is on. With it off, the Device Viewer
+  ignores the DropBot's reports and you no longer see which channels it has disabled. It is in the Preferences window under
+  <span class="ui">Advanced Mode</span>, shown only when Advanced Mode is on.</p></div>
 </section>
 </section>
 
@@ -661,7 +713,27 @@ values. If the areas are wrong, the volume is wrong by the same factor, even aft
   <h3>Reset Measurements</h3>
   <p>Clears Cl and Cf back to <span class="ui">-</span>.</p>
   <div data-read><p>Cl and Cf are kept in MicroDrop's preferences, so they survive a restart and are shared by every device.
-  Reset and measure again when you change chip, coating or liquid.</p></div>
+  Reset and measure again when you change chip, coating or liquid. Until you do, the <a href="#t-reminder">calibration
+  reminder</a> is back.</p></div>
+</section>
+
+<section data-term id="t-reminder" data-where="notifications drawer (the bell in the status bar) ▸ Needs attention">
+  <h3>Calibration reminder</h3>
+  <p>A card that tells you when Cl and Cf are missing or may be out of date.</p>
+  <div data-what><table class="small">
+    <thead><tr><th>Card</th><th>What it means</th></tr></thead>
+    <tbody>
+      <tr><td class="lbl">No calibration saved</td><td>Cl, Cf or both have not been measured.</td></tr>
+      <tr><td class="lbl">Calibration date unknown</td><td>The values were saved before MicroDrop recorded dates, so their age
+      cannot be told.</td></tr>
+      <tr><td class="lbl">Calibration is N days old</td><td>The last measurement was more than seven days ago. Capacitance
+      readings drift over time.</td></tr>
+    </tbody>
+  </table></div>
+  <div data-when><p>Act on it before a run where you need volumes. Click <span class="ui">How to calibrate</span> on the card for
+  the steps, then measure <strong>both</strong> Cl and Cf with the chip and liquid you will use.</p></div>
+  <div data-read><p>A measurement of either value sets a new date, so the card can go away while the other value is still old.
+  That is why you measure both. The card does not know about a new chip or liquid either.</p></div>
 </section>
 
 <section data-term id="t-volume" data-where="Dropbot Status ▸ Volume; Preferences ▸ Device Viewer ▸ Volume Readout">
@@ -671,7 +743,8 @@ values. If the areas are wrong, the volume is wrong by the same factor, even aft
   <span class="ui">Plate gap (µm)</span> preference.</p></div>
   <div data-read><p>Until Cl is measured the readout says <span class="ui wrap">Measure the liquid capacitance to calibrate.</span>
   With nothing switched on it says <span class="ui">No actuated electrodes.</span> A covered area larger than the switched-on
-  area means liquid outside them, or a stale calibration.</p></div>
+  area means liquid outside them, or a stale calibration: check for a <a href="#t-reminder">calibration
+  reminder</a>.</p></div>
   <div data-typical><p>Plate gap 254 µm.</p></div>
   <figure data-demo="area" id="fig-area">
     <div class="table-wrap">
@@ -748,6 +821,8 @@ values. If the areas are wrong, the volume is wrong by the same factor, even aft
     <thead><tr><th>Item</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td class="lbl">Disable Electrode / Enable Electrode</td><td>Only on an electrode with a channel: see <a href="#t-disable">Disable Electrode</a>.</td></tr>
+      <tr><td class="lbl">Electrode Disabled by Hardware</td><td>Greyed out: the DropBot disabled this channel, so you cannot
+      enable it here.</td></tr>
       <tr><td class="lbl">Adjust Electrode Area Scale</td><td>Opens the <a href="#t-scale">Electrode Area Scaler</a> for that electrode.</td></tr>
     </tbody>
   </table>
@@ -784,6 +859,39 @@ values. If the areas are wrong, the volume is wrong by the same factor, even aft
   ids, and switches whatever channels those ids have now. Electrodes the device does not have are not switched.</p></div>
   <div data-when><p>When a chip design was renumbered, or a protocol is shared between labs with different devices.</p></div>
 </section>
+
+<section data-term id="t-commit-demo" data-where="Device Viewer ▸ Paths, next to Run selected routes">
+  <h3>Commit to Step: which settings a step keeps</h3>
+  <p>Execution settings such as Duration are saved in the protocol step, not in the device file. This figure shows when an edit
+  reaches the step. The Device Viewer Tutorial describes the button under <em>Commit to Step</em>.</p>
+  <figure data-demo="commit-step" data-title="Commit to Step: which value does the step use?" aria-label="Interactive: edit a step's Duration with auto-commit on or off, switch steps, and see which value is saved">
+    <div class="controls">
+      <button type="button" id="cm-s1" aria-pressed="true">Step 1</button>
+      <button type="button" id="cm-s2" aria-pressed="false">Step 2</button>
+      <label>Duration (s) <input type="number" id="cm-duration" value="1" min="0.1" step="0.1"></label>
+      <button type="button" id="cm-commit"><span id="cm-auto-icon"><i data-glyph="autorenew"></i></span><span id="cm-manual-icon"><i data-glyph="sync_alt"></i></span> <span id="cm-label"></span></button>
+    </div>
+    <div class="callout" id="cm-prompt" role="group" aria-label="Uncommitted Execution Settings" hidden>
+      <p><strong>Uncommitted Execution Settings</strong><br>Save your execution settings to current protocol step?</p>
+      <div class="controls">
+        <button type="button" id="cm-yes">Commit</button>
+        <button type="button" id="cm-no">Discard</button>
+      </div>
+    </div>
+    <table class="small">
+      <thead><tr><th>Protocol step</th><th>Duration it will run with</th></tr></thead>
+      <tbody>
+        <tr><td id="cm-name1">Step 1</td><td id="cm-v1"></td></tr>
+        <tr><td id="cm-name2">Step 2</td><td id="cm-v2"></td></tr>
+      </tbody>
+    </table>
+    <p class="status" id="cm-status" aria-live="polite"></p>
+    <figcaption><strong>Try this:</strong> change Duration with auto-commit on. Then click the button to turn auto-commit off,
+    change Duration again and select the other step. <strong>Notice that</strong> the table changes at once the first time, and
+    only after <em>Commit</em> the second time. The durations are invented. MicroDrop waits a moment after your last edit
+    before it auto-commits; the figure does not.</figcaption>
+  </figure>
+</section>
 </section>
 
 <!-- ============================================================ -->
@@ -791,14 +899,15 @@ values. If the areas are wrong, the volume is wrong by the same factor, even aft
 <h2>Caveats</h2>
 <div class="callout warn">
   <ul class="uses">
-    <li><strong>Save As keeps the original open.</strong> Load the copy to work on it; a later Save writes to the original.</li>
+    <li><strong>Save As keeps the original open</strong> and still clears <span class="ui">(modified)</span>. Load the copy to
+    work on it; a later Save writes to the original.</li>
     <li><strong>Bundled devices are read-only.</strong> Save on one opens Save As; MicroDrop then works on the copy.</li>
-    <li><strong>Zone edits are not tracked</strong> by <span class="ui">(modified)</span>, and nothing asks you to save when
-    MicroDrop closes.</li>
-    <li><strong>The scale needs a <code>&lt;metadata&gt;</code> element</strong> in the file, or it is lost on Save without a
-    warning.</li>
-    <li><strong>Number every electrode</strong> before building a protocol; an electrode with no channel stops the protocol
-    tree from picking up channel changes.</li>
+    <li><strong>Nothing asks you to save when MicroDrop closes.</strong> Save channel, connection, area and zone changes
+    first.</li>
+    <li><strong>Number every electrode the run needs.</strong> One without a channel stays visible but is never switched or
+    sensed.</li>
+    <li><strong>Enabling does not override the DropBot.</strong> A red electrode was disabled by the hardware and stays
+    disabled.</li>
     <li><strong>One channel per electrode.</strong> A comma list in <code>data-channels</code> stops the file loading.</li>
     <li><strong>Review generated connections.</strong> Wide gaps, big reservoirs and staggered layouts can leave out
     connections you need, and generating again throws away hand edits.</li>
@@ -1363,6 +1472,103 @@ Tutorial.demo("connections", function (figure, T) {
   baseline = copy(adjacency);
   build();
   render();
+});
+
+Tutorial.demo("commit-step", function (figure, T) {
+  function part(name) { return figure.querySelector("#cm-" + name); }
+
+  var saved = [1, 2], current = 0, auto = true, target = null;
+  var steps = [part("s1"), part("s2")], input = part("duration"), prompt = part("prompt");
+
+  function panel() { return parseFloat(input.value); }
+  function valid() { return isFinite(panel()) && panel() > 0; }
+  function pending() { return valid() && panel() !== saved[current]; }
+  function name(index) { return "Step " + (index + 1); }
+
+  function show(message) {
+    var asking = target !== null, waiting = !auto && pending();
+
+    steps.forEach(function (button, index) {
+      button.setAttribute("aria-pressed", String(index === current));
+      button.disabled = asking;
+      part("name" + (index + 1)).textContent = name(index) + (index === current ? " (selected)" : "");
+      part("v" + (index + 1)).textContent = saved[index] + " s";
+    });
+    input.disabled = asking;
+    part("commit").disabled = asking;
+    part("auto-icon").style.display = auto ? "" : "none";
+    part("manual-icon").style.display = auto ? "none" : "";
+    part("label").textContent = auto ? "Auto-commit on" : waiting ? "Commit to Step" : "Nothing to commit";
+    prompt.hidden = !asking;
+    part("status").innerHTML = message;
+  }
+
+  function select(index) {
+    target = null;
+    current = index;
+    input.value = saved[index];
+  }
+
+  function edited() {
+    if (!valid()) { show("Type a duration above 0."); return; }
+
+    if (auto) {
+      saved[current] = panel();
+      show("<span class=\"good\">Auto-commit saved " + panel() + " s to " + name(current) + ".</span>");
+    } else if (pending()) {
+      show("<span class=\"bad\">The panel says " + panel() + " s, but " + name(current) + " still runs with " + saved[current] + " s.</span>");
+    } else {
+      show("The panel and " + name(current) + " agree.");
+    }
+  }
+
+  steps.forEach(function (button, index) {
+    button.addEventListener("click", function () {
+      if (index === current) { return; }
+
+      if (!auto && pending()) {
+        target = index;
+        show("MicroDrop asks before it leaves " + name(current) + ". Choose Commit or Discard.");
+        part("yes").focus();
+        return;
+      }
+
+      select(index);
+      show(name(index) + " is selected. The panel shows its saved value.");
+    });
+  });
+
+  function answer(commit) {
+    if (target === null) { return; }
+
+    var left = current, value = panel(), next = target;
+
+    if (commit) { saved[left] = value; }
+
+    select(next);
+    show(commit ? "<span class=\"good\">" + name(left) + " now runs with " + value + " s.</span>" :
+      "Your " + value + " s was dropped. " + name(left) + " still runs with " + saved[left] + " s.");
+    steps[next].focus();
+  }
+
+  part("yes").addEventListener("click", function () { answer(true); });
+  part("no").addEventListener("click", function () { answer(false); });
+  input.addEventListener("input", edited);
+
+  part("commit").addEventListener("click", function () {
+    if (auto) {
+      auto = false;
+      show("Auto-commit is off. Edits now wait until you commit them.");
+    } else if (pending()) {
+      saved[current] = panel();
+      show("<span class=\"good\">Committed: " + name(current) + " now runs with " + saved[current] + " s.</span> Click the button again to turn auto-commit back on.");
+    } else {
+      auto = true;
+      show("Auto-commit is on again.");
+    }
+  });
+
+  show("Auto-commit is on: an edit goes straight into the selected step.");
 });
 
 Tutorial.demo("area", function (figure, T) {

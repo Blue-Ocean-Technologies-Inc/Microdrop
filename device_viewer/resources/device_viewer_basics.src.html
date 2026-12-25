@@ -180,16 +180,15 @@ you closed.</figcaption>
   <li><strong>Paths</strong>: the route settings, the route table and the buttons that run routes.</li>
   <li><strong>Mode buttons</strong> at the bottom of Paths: what a click or drag on the chip does.</li>
   <li><strong>Status bar.</strong> <span class="ui">Free Mode</span> or <span class="ui">Editing: Step 1</span>: see
-  <a href="#mistakes">Free Mode or a step?</a></li>
+  <a href="#mistakes">Free Mode or a step?</a> It also shows the loaded device's name, green when saved and amber with unsaved
+  changes. Click the name to change or save the device (see the Device Files, Channels &amp; Connections Tutorial).</li>
 </ol>
 <p>Right-click the side panel (or the reveal strip) and choose <span class="ui">Modify Layout...</span> to set the side panel's
-width and the minimum heights of its tables (<span class="ui">Device Viewer Sidebar Width</span>, 320 px to start, and
+width and the minimum heights of its tables (<span class="ui">Device Viewer Sidebar Width</span>, 290 px to start, and
 <span class="ui">Alpha View Min Height</span>, <span class="ui">Layers View Min Height</span>,
 <span class="ui">Zones View Min Height</span>).</p>
-<div class="callout">Neighbouring topics have their own tutorials: loading a device file, channels and connections
-(<a href="https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/issues/811">#811</a>), the camera and its alignment
-(<a href="https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/issues/812">#812</a>) and zones
-(<a href="https://github.com/Blue-Ocean-Technologies-Inc/Microdrop/issues/813">#813</a>).</div>
+<div class="callout">Neighbouring topics have their own tutorials in <span class="ui">Help ▸ Tutorials</span>: Device Files,
+Channels &amp; Connections; Camera &amp; Alignment; and Zones.</div>
 </section>
 
 <section data-part id="walkthrough">
@@ -215,7 +214,7 @@ width and the minimum heights of its tables (<span class="ui">Device Viewer Side
     table under <span class="ui">Paths</span>.</p></div>
   </li>
   <li class="step">
-    <figure class="step-panel"><video data-clip muted loop playsinline controls preload="metadata" width="579" height="440" poster="device_viewer_basics_media/run-loops.webp" aria-label="Three loop routes running at once; the status line counts phases and the pause and stop buttons show">
+    <figure class="step-panel"><video data-clip data-media muted loop playsinline controls preload="metadata" width="579" height="440" poster="device_viewer_basics_media/run-loops.webp" aria-label="Three loop routes running at once; the status line counts phases and the pause and stop buttons show">
 <source src="device_viewer_basics_media/run-loops.webm" type="video/webm">
 </video></figure>
     <div class="step-text"><h4><span class="step-n">3</span>Set it up and run it</h4><p>Open <span class="ui">Execution
@@ -297,7 +296,8 @@ width and the minimum heights of its tables (<span class="ui">Device Viewer Side
 </figure>
   <div data-what><p>The on/off state of each electrode. It is what a protocol step stores and what the DropBot applies.</p></div>
   <div data-when><p>Moving, holding, splitting or merging droplets by hand.</p></div>
-  <div data-read><p>Blue fill: on. Red fill: disabled (cannot be switched).</p></div>
+  <div data-read><p>Blue: on. Light grey: disabled by you. Red: disabled by the DropBot. A disabled electrode cannot be
+  switched on (see <a href="#t-disable">Disable electrodes</a>).</p></div>
   <div data-typical><p>All off when MicroDrop starts.</p></div>
 </section>
 
@@ -312,7 +312,8 @@ width and the minimum heights of its tables (<span class="ui">Device Viewer Side
 </figure>
   <div data-what><p>Three lines: <span class="ui">Electrode ID: …</span> (the name in the device file),
   <span class="ui">Channel: …</span> (the DropBot output it is wired to, the number routes and protocols use) and
-  <span class="ui">Area (mm²): …</span> (after any area scaling). A disabled electrode adds <span class="ui">[DISABLED]</span>.</p></div>
+  <span class="ui">Area (mm²): …</span> (after any area scaling). A disabled electrode adds
+  <span class="ui">[DISABLED by user]</span> or <span class="ui">[DISABLED by hardware]</span>.</p></div>
   <div data-when><p>Finding an electrode's channel; checking an area before you trust a volume.</p></div>
   <div data-typical><p>On. Untick <span class="ui">Enable Electrode Tooltip</span> in the right-click menu to stop it.</p></div>
 </section>
@@ -335,11 +336,13 @@ width and the minimum heights of its tables (<span class="ui">Device Viewer Side
       <tr><td class="lbl">Clear Routes</td><td>Delete every route.</td></tr>
       <tr><td class="lbl"><a href="#t-find">Find Liquid</a></td><td>Switch on the electrodes where liquid is found.</td></tr>
       <tr><td class="lbl">Keyboard Shortcuts…</td><td>The shortcut table (also <kbd>F1</kbd>).</td></tr>
-      <tr><td class="lbl">Enable All Electrodes</td><td>Shown when some are disabled: enable them all again.</td></tr>
+      <tr><td class="lbl">Enable All Electrodes</td><td>Shown when you have disabled some: clears all of yours. Those
+      the DropBot disabled stay disabled.</td></tr>
       <tr><td class="lbl"><a href="#t-disable">Disable All Electrodes</a></td><td>Disable every electrode.</td></tr>
-      <tr><td class="lbl">Disable Electrode / Enable Electrode</td><td>On an electrode with a channel: take it out of use, or back.</td></tr>
+      <tr><td class="lbl">Disable Electrode / Enable Electrode</td><td>On an electrode with a channel: take it out of use, or back.
+      Reads <span class="ui">Electrode Disabled by Hardware</span>, greyed out, when the DropBot disabled it.</td></tr>
       <tr><td class="lbl">Adjust Electrode Area Scale</td><td>On an electrode: opens the <span class="ui">Electrode Area
-      Scaler</span> to correct its area from a measurement (see #811).</td></tr>
+      Scaler</span> to correct its area from a measurement (see the Device Files tutorial).</td></tr>
       <tr><td class="lbl">Enable Electrode Tooltip</td><td>Ticked: show the tooltip above.</td></tr>
     </tbody>
   </table>
@@ -363,10 +366,12 @@ width and the minimum heights of its tables (<span class="ui">Device Viewer Side
 </section>
 
 <section data-term id="t-disable" data-where="right-click menu">
-  <h3>Disable All Electrodes</h3>
-  <p>Takes every electrode out of use; <span class="ui">Enable All Electrodes</span> brings them back.</p>
-  <div data-what><p>Disabled electrodes are filled red, cannot be switched on and say <span class="ui">[DISABLED]</span> in
-  their tooltip.</p></div>
+  <h3>Disable electrodes</h3>
+  <p><span class="ui">Disable All Electrodes</span> takes every electrode out of use;
+  <span class="ui">Enable All Electrodes</span> brings back those you disabled.</p>
+  <div data-what><p>Disabling works per channel: every electrode on that channel is disabled with it. Yours turn light grey. The
+  DropBot can disable channels too; those turn red and no Enable item brings them back. The Device Files, Channels &amp;
+  Connections Tutorial explains both, and the <span class="ui">Allow hardware disables</span> setting.</p></div>
   <div data-when><p>Mostly one at a time, with <span class="ui">Disable Electrode</span>, for a damaged or shorted electrode.
   Disable all, then enable a few, to restrict work to a small area.</p></div>
   <div data-typical><p>None disabled. Undo brings a disabling back.</p></div>
@@ -382,7 +387,7 @@ width and the minimum heights of its tables (<span class="ui">Device Viewer Side
   <div data-what><p>In <i data-glyph="Numbers" data-inline></i> <span class="ui">Edit Electrode Channels</span> mode
   (<kbd>N</kbd>; the label reads <span class="ui">Mode: Channel Edit</span>) a click on an electrode lets you type its channel,
   from 0 to <a href="#t-prefs">Number of channels</a> − 1; leave it empty to unassign it.</p></div>
-  <div data-when><p>Only when the device file is wrong. Changing channels is covered with device files in #811.</p></div>
+  <div data-when><p>Only when the device file is wrong. Changing channels is covered in the Device Files tutorial.</p></div>
 </section>
 </section>
 
@@ -475,11 +480,12 @@ width and the minimum heights of its tables (<span class="ui">Device Viewer Side
 <p class="intro">A route is a line across electrodes. When it runs, MicroDrop switches the electrodes along it on and off in
 turn, and the droplet rides along.</p>
 <figure class="still">
-<div class="still-wrap"><img data-media src="device_viewer_basics_media/paths-panel.webp" width="298" height="648" alt="The Paths section: Execution Settings with Duration, Length, Overlay, Reps, Rep Duration, Ramp Up, Ramp Dn, Lin Reps, the two Lanes sliders, Rot Lock and Re-centre; the run and apply buttons; the Phases checkbox; the empty Path and Run table; and Mode: Draw with the eight mode buttons"><svg viewBox="0 0 298 648" aria-hidden="true"><circle cx="276" cy="34" r="10" class="ann-n"/><text x="276" y="38" class="ann-nt">1</text><circle cx="276" cy="232" r="10" class="ann-n"/><text x="276" y="236" class="ann-nt">2</text><circle cx="276" cy="281" r="10" class="ann-n"/><text x="276" y="285" class="ann-nt">3</text><circle cx="84" cy="347" r="10" class="ann-n"/><text x="84" y="351" class="ann-nt">4</text><circle cx="279" cy="326" r="10" class="ann-n"/><text x="279" y="330" class="ann-nt">5</text><circle cx="105" cy="368" r="10" class="ann-n"/><text x="105" y="372" class="ann-nt">6</text><circle cx="229" cy="397" r="10" class="ann-n"/><text x="229" y="401" class="ann-nt">7</text><circle cx="143" cy="550" r="10" class="ann-n"/><text x="143" y="554" class="ann-nt">8</text></svg></div>
+<div class="still-wrap"><img data-media src="device_viewer_basics_media/paths-panel.webp" width="298" height="648" alt="The Paths section: Execution Settings with Duration, Length, Overlay, Reps, Rep Duration, Ramp Up, Ramp Dn, Lin Reps, the two Lanes sliders, Rot Lock and Re-centre; the run and commit buttons; the Phases checkbox; the empty Path and Run table; and Mode: Draw with the eight mode buttons"><svg viewBox="0 0 298 648" aria-hidden="true"><circle cx="276" cy="34" r="10" class="ann-n"/><text x="276" y="38" class="ann-nt">1</text><circle cx="276" cy="232" r="10" class="ann-n"/><text x="276" y="236" class="ann-nt">2</text><circle cx="276" cy="281" r="10" class="ann-n"/><text x="276" y="285" class="ann-nt">3</text><circle cx="84" cy="347" r="10" class="ann-n"/><text x="84" y="351" class="ann-nt">4</text><circle cx="279" cy="326" r="10" class="ann-n"/><text x="279" y="330" class="ann-nt">5</text><circle cx="105" cy="368" r="10" class="ann-n"/><text x="105" y="372" class="ann-nt">6</text><circle cx="229" cy="397" r="10" class="ann-n"/><text x="229" y="401" class="ann-nt">7</text><circle cx="143" cy="550" r="10" class="ann-n"/><text x="143" y="554" class="ann-nt">8</text></svg></div>
 <figcaption>The <span class="ui">Paths</span> section:
 <ol class="legend"><li><span class="ui">Execution Settings</span> (click to fold).</li><li>The two
 <span class="ui">Lanes</span> sliders.</li><li><span class="ui">Rot Lock</span> and <span class="ui">Re-centre</span>.</li><li><i data-glyph="play_circle" data-inline></i>
-<em>Run selected routes</em>.</li><li><i data-glyph="sync_alt" data-inline></i> <em>Apply execution params to step</em>.</li><li><span class="ui">Phases</span>.</li><li>The
+<em>Run selected routes</em>.</li><li><i data-glyph="sync_alt" data-inline></i> <a href="#t-apply">Commit to Step</a>; it shows
+<i data-glyph="autorenew" data-inline></i> while auto-commit is on.</li><li><span class="ui">Phases</span>.</li><li>The
 <span class="ui">Path</span> / <span class="ui">Run</span> table.</li><li>The mode label and buttons.</li></ol></figcaption>
 </figure>
 
@@ -586,7 +592,7 @@ other route has its <span class="ui">Run</span> cell off, so it waits.</figcapti
 Duration. Changes show at once in the Route Shape tint on the chip.</p>
 
 <figure class="clip">
-<div class="clip-box" style="max-width:650px"><video data-clip muted loop playsinline controls preload="metadata" width="650" height="420" poster="device_viewer_basics_media/route-shape.webp" aria-label="A long route drawn with Length 3 and one lane each side: the tint shows the wide band of electrodes it will use">
+<div class="clip-box" style="max-width:650px"><video data-clip data-media muted loop playsinline controls preload="metadata" width="650" height="420" poster="device_viewer_basics_media/route-shape.webp" aria-label="A long route drawn with Length 3 and one lane each side: the tint shows the wide band of electrodes it will use">
 <source src="device_viewer_basics_media/route-shape.webm" type="video/webm">
 </video></div>
 <figcaption>Real example, 1.5× speed. With Length 3 and a lane each side, the route's tint shows the whole three-wide band its droplet will sweep; the dark outline is where the droplet ends.</figcaption>
@@ -839,8 +845,12 @@ The run is stopped, Overlay set to 1 and the droplet clicked back to the start; 
     <tr><td class="icons"><i data-glyph="chevron_left"></i><i data-glyph="chevron_right"></i></td><td class="lbl">Previous phase /
     Next phase</td><td>While paused, or with Phases ticked.</td></tr>
     <tr><td class="icons"><i data-glyph="stop"></i></td><td class="lbl">Stop execution</td><td>While routes run.</td></tr>
-    <tr><td class="icons"><i data-glyph="sync_alt"></i></td><td class="lbl">Apply execution params to step</td><td>When nothing
-    runs; usable with a protocol step selected whose saved settings differ from the panel.</td></tr>
+    <tr><td class="icons"><i data-glyph="autorenew"></i></td><td class="lbl">Auto-commit on: edits are saved to the step
+    automatically. Click to turn off.</td><td>When no routes run and a step is selected. This is how MicroDrop starts.</td></tr>
+    <tr><td class="icons"><i data-glyph="sync_alt"></i></td><td class="lbl">Commit the execution settings to the step.
+    Auto-commit is off.</td><td>With auto-commit off and changes waiting. Greyed out when no step is selected.</td></tr>
+    <tr><td class="icons"><i data-glyph="sync_alt"></i></td><td class="lbl">Nothing to commit. Click to turn on
+    auto-commit.</td><td>With auto-commit off and nothing waiting. It looks grey, but it works.</td></tr>
   </tbody>
 </table>
 <p>The whole row is greyed out while a protocol runs.</p>
@@ -871,15 +881,22 @@ The run is stopped, Overlay set to 1 and the droplet clicked back to the start; 
 </section>
 
 <section data-term id="t-apply" data-where="Paths, next to Run selected routes">
-  <h3>Apply to a step, and the Uncommitted prompt</h3>
-  <p>With a protocol step selected, the panel shows that step's execution settings. Changing them changes the panel only.</p>
-  <div data-what><p><i data-glyph="sync_alt" data-inline></i> <em>Apply execution params to step</em> writes the panel's
-  values into the selected step.</p></div>
-  <div data-read><p>Select a different step without applying, and MicroDrop asks <span class="ui">Uncommitted Execution
+  <h3>Commit to Step, and the Uncommitted prompt</h3>
+  <p>With a protocol step selected, the panel shows that step's execution settings. One button decides whether your changes go
+  into the step by themselves.</p>
+  <div data-what>
+  <p><i data-glyph="autorenew" data-inline></i> <strong>Auto-commit on.</strong> Each change is saved to the step a moment after
+  you make it. Click the button to turn auto-commit off.</p>
+  <p><i data-glyph="sync_alt" data-inline></i> <strong>Auto-commit off.</strong> Your changes wait in the panel. Click the button
+  to write them to the step. Once nothing is waiting, the button looks grey; click it then to turn auto-commit back on.</p>
+  <p>With no step selected, the button is disabled.</p></div>
+  <div data-when><p>Turn auto-commit off to try settings without touching the step.</p></div>
+  <div data-read><p>Select another step while changes are waiting, and MicroDrop asks <span class="ui">Uncommitted Execution
   Settings</span>: <em>Save your execution settings to current protocol step?</em> <strong>Commit</strong> writes your values
   to the step you were on; <strong>Discard</strong> (or closing the box) drops them. Either way the panel then shows the new
   step's saved values.</p></div>
-  <div data-typical><p>The button is greyed out until the panel and the step disagree.</p></div>
+  <div data-typical><p>On. MicroDrop remembers your choice. Try it in the <em>Commit to Step</em> figure at the end of the Device
+  Files, Channels &amp; Connections Tutorial.</p></div>
 </section>
 </section>
 
@@ -916,14 +933,15 @@ The run is stopped, Overlay set to 1 and the droplet clicked back to the start; 
   layer.</li><li>Its alpha: 0 (invisible) to 100 (solid). Click and type, or use the arrows.</li></ol></figcaption>
 </figure>
   <figure class="clip">
-<div class="clip-box" style="max-width:432px"><video data-clip muted loop playsinline controls preload="metadata" width="432" height="252" poster="device_viewer_basics_media/alpha-eye.webp" aria-label="The Alpha Settings table scrolled to show more layers, then eye buttons clicked to hide and show Route Shape and Route Head">
+<div class="clip-box" style="max-width:432px"><video data-clip muted loop playsinline controls preload="metadata" width="432" height="252" poster="device_viewer_basics_media/alpha-eye.webp" aria-label="The Alpha Settings table moved up to show more layers, then eye buttons clicked to hide and show Route Shape and Route Head">
 <source src="device_viewer_basics_media/alpha-eye.webm" type="video/webm">
 </video></div>
-<figcaption>Real example. Scroll for the lower layers; a click on an eye hides or shows that layer.</figcaption>
+<figcaption>Real example, from an earlier version where the table itself scrolled. Now the table shows every layer: scroll the
+side panel to reach the lower ones. A click on an eye hides or shows that layer.</figcaption>
 </figure>
   <div data-what><p>Layers, with the value each starts at: Route 100, Route Shape 35, Route Head 100, Connections 100,
   Electrode fill 100, Actuated electrodes 100, Electrode text 100, Electrode outline 100, Video 100, Zones 100, Hovered
-  Electrode 20, Hovered Actuation 30. Scroll the table for the rest.</p></div>
+  Electrode 20, Hovered Actuation 30. Scroll the side panel down to reach the lower rows.</p></div>
   <div data-when><p>Fade the electrode fill to see the liquid in the camera picture; hide Route Shape on a busy chip.</p></div>
   <div data-read><p>Right-click the table ▸ <span class="ui">Reset Defaults</span> to go back to the starting values. Alpha
   changes can be undone and are remembered for next time.</p></div>
@@ -939,7 +957,7 @@ The run is stopped, Overlay set to 1 and the droplet clicked back to the start; 
       <tr><td class="lbl">Zoom Sensitivity</td><td>5</td><td>Each zoom step changes the size by 5 % (1 + value/100).</td></tr>
       <tr><td class="lbl">Auto Fit Margin Scale</td><td>95</td><td>How much of the view the chip fills after <em>Fit to View</em>, in %.</td></tr>
       <tr><td class="lbl">Number of channels</td><td>120</td><td>The highest channel you can type is this − 1.</td></tr>
-      <tr><td class="lbl">Device Viewer Sidebar Width</td><td>320</td><td>The side panel's width in px (also via <span class="ui">Modify Layout...</span>).</td></tr>
+      <tr><td class="lbl">Device Viewer Sidebar Width</td><td>290</td><td>The side panel's width in px (also via <span class="ui">Modify Layout...</span>).</td></tr>
       <tr><td class="lbl">Max slug width (electrodes)</td><td>5</td><td>The widest footprint the Lanes sliders allow, route
       electrode included.</td></tr>
     </tbody>
@@ -948,6 +966,20 @@ The run is stopped, Overlay set to 1 and the droplet clicked back to the start; 
   <div data-when><p>Rarely: once per computer or chip family.</p></div>
   <div data-read><p>Numbers only; they take effect as you change them.</p></div>
   <div data-typical><p>As in the Start column.</p></div>
+</section>
+
+<section data-term id="t-layouts" data-where="View menu">
+  <h3>Layout presets</h3>
+  <p>Keep a window arrangement under a name and bring it back with one click.</p>
+  <div data-what><ol>
+    <li>Arrange the panes as you like them.</li>
+    <li>Choose <span class="ui">View ▸ Save Current Layout…</span>. Type a name, such as <em>alignment</em>, and keep or change
+    the shortcut it suggests (<kbd>Alt</kbd>+<kbd>1</kbd> for your first).</li>
+    <li>Later, choose it in <span class="ui">View ▸ Layout Presets</span>, or press its shortcut.</li>
+  </ol></div>
+  <div data-read><p><span class="ui">View ▸ Manage Layout Presets…</span> lists them: rename one, change its shortcut, delete it,
+  or make it the default. <span class="ui">View ▸ Reset Layout</span> then restores the default.</p></div>
+  <div data-typical><p>None saved. The items are there while the Layout Presets plugin is on.</p></div>
 </section>
 </section>
 
@@ -1068,8 +1100,9 @@ not move. After <span class="ui">Realtime On</span> the same loop, run again, ca
     <li><strong>A click is not voltage.</strong> Switching an electrode changes its state only; the DropBot powers it only with
     Realtime on or while a protocol runs.</li>
     <li><strong>Reps and Rep Duration are frozen</strong> (1 and 0) unless a route is a loop or Lin Reps is ticked.</li>
-    <li><strong>Settings belong to the step.</strong> With a step selected, changing Execution Settings does not save them:
-    click <em>Apply execution params to step</em>, or answer <strong>Commit</strong> when you move to another step.</li>
+    <li><strong>Settings belong to the step.</strong> With a step selected and auto-commit on, changing Execution Settings changes
+    the step. With auto-commit off, click <a href="#t-apply">Commit to Step</a>, or answer <strong>Commit</strong> when you move
+    to another step.</li>
     <li><strong>Arrows move liquid, Alt+arrows draw.</strong> Arrow keys step the switched-on electrodes the way they point on
     screen, even with the chip turned. Turning is <kbd>R</kbd> (chip) and <kbd>Shift</kbd>+<kbd>R</kbd> (camera).</li>
     <li><strong>Execution Settings cannot be undone</strong> with Undo; set them back by hand.</li>
