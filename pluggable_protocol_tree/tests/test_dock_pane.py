@@ -573,6 +573,33 @@ def test_completion_flow_aborted_no_skips_report(build_dock_pane, monkeypatch):
     )
 
 
+def test_completion_flow_leaves_a_newer_run_logging(build_dock_pane, monkeypatch):
+    """A run started from a joined laptop while the prompt was open."""
+    import pluggable_protocol_tree.views.dock_pane as dp
+
+    dock_pane = _dock_pane_for_flow(build_dock_pane, with_exp=True)
+
+    def _confirm(**kwargs):
+        dock_pane.logging_controller.current_run.return_value = object()
+
+        return dp.YES
+
+    monkeypatch.setattr(dp, "confirm", _confirm)
+
+    dock_pane._run_completion_flow("aborted")
+
+    dock_pane.logging_controller.stop_logging.assert_not_called()
+
+
+def test_destroy_writes_the_waiting_run_logs(build_dock_pane):
+    dock_pane = build_dock_pane()
+    dock_pane.logging_controller = _mock_of(ProtocolLoggingController)
+
+    dock_pane._write_waiting_run_logs()
+
+    dock_pane.logging_controller.close.assert_called_once_with()
+
+
 def test_completion_flow_error_prompts_summary_like_abort(build_dock_pane, monkeypatch):
     import pluggable_protocol_tree.views.dock_pane as dp
 
@@ -584,6 +611,24 @@ def test_completion_flow_error_prompts_summary_like_abort(build_dock_pane, monke
     dock_pane.logging_controller.stop_logging.assert_called_once_with(
         generate_report=True
     )
+
+
+def test_end_of_run_dialogs_open_over_the_pane(build_dock_pane, monkeypatch):
+    import pluggable_protocol_tree.views.dock_pane as dp
+    from pluggable_protocol_tree.consts import PROTOCOL_END_MESSAGE_KEY
+
+    dock_pane = _dock_pane_for_flow(build_dock_pane, with_exp=True)
+    dock_pane.manager.protocol_metadata[PROTOCOL_END_MESSAGE_KEY] = "Remove the chip"
+    parents = []
+    monkeypatch.setattr(
+        dp, "show_end_message", lambda *a, **k: parents.append(k["parent"])
+    )
+    monkeypatch.setattr(dp, "confirm", lambda **k: parents.append(k["parent"]) or dp.NO)
+
+    dock_pane._run_completion_flow("finished")
+
+    assert parents == [dock_pane._pane, dock_pane._pane]
+    assert dock_pane.executor.dialog_parent is dock_pane._pane
 
 
 def test_completion_flow_preview_shows_info_no_confirm(build_dock_pane, monkeypatch):

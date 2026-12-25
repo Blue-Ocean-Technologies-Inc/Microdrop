@@ -10,19 +10,27 @@
 
 """Active-logger registry + dramatiq actor. The actor receives every
 message on the logging topics and routes it to the controller that is
-active for the current run (set in start_logging, cleared in
-stop_logging). Mirrors execution/listener.py's active-step pattern."""
+active for the current run (set in start_logging, cleared once the
+stopped run's settling delay is over). Mirrors execution/listener.py's
+active-step pattern."""
 
+# Standard library imports.
 import threading
 
+# Third-party imports.
 import dramatiq
 
+# Microdrop package imports.
+from device_viewer.consts import CALIBRATION_DATA, DEVICE_VIEWER_MEDIA_CAPTURED
 from dropbot_controller.consts import CAPACITANCE_UPDATED
-from device_viewer.consts import DEVICE_VIEWER_MEDIA_CAPTURED, CALIBRATION_DATA
 from pluggable_protocol_tree.consts import (
-    ELECTRODES_STATE_CHANGE, LOGGING_LISTENER_NAME,
-    PROTOCOL_LOGGING_DATA_CONTRIBUTION, PROTOCOL_LOGGING_METADATA_CONTRIBUTION,
+    ELECTRODES_STATE_CHANGE,
+    LOGGING_LISTENER_NAME,
+    PROTOCOL_LOGGING_DATA_CONTRIBUTION,
+    PROTOCOL_LOGGING_METADATA_CONTRIBUTION,
 )
+
+# Logger import.
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
@@ -32,14 +40,14 @@ _lock = threading.Lock()
 
 
 def set_active_logger(controller) -> None:
-    """Register the controller that should receive logging messages for the current run."""
+    """Register the controller that receives the current run's logging messages."""
     global _active
     with _lock:
         _active = controller
 
 
 def clear_active_logger() -> None:
-    """Unregister the active logger (called when a run stops)."""
+    """Unregister the active logger (called when a run's settling ends)."""
     global _active
     with _lock:
         _active = None
@@ -68,8 +76,8 @@ def route_to_active_logger(topic: str, payload) -> None:
             sink.on_metadata_contribution(payload)
         elif topic == PROTOCOL_LOGGING_DATA_CONTRIBUTION:
             sink.on_data_contribution(payload)
-    except Exception as e:                     # pragma: no cover - defensive
-        logger.error(f"logging route failed for {topic}: {e}")
+    except Exception as e:  # pragma: no cover - defensive
+        logger.error(f"logging route failed for {topic}: {e}", exc_info=True)
 
 
 @dramatiq.actor(actor_name=LOGGING_LISTENER_NAME, queue_name="default")

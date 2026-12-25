@@ -57,6 +57,14 @@ table.mini td.in { padding-left: 22px; }
 .nb button[hidden] { display: none; }
 .nb-confirm { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 6px 0; background: var(--surface); max-width: 46ch; }
 .nb-confirm[hidden] { display: none; }
+.pf-card { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 6px 0; background: var(--surface); max-width: 52ch; }
+.pf-card[hidden] { display: none; }
+.pf-row { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.pf-row span { flex: 1; }
+.pf-card button { font: inherit; font-size: .82rem; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: var(--ink); cursor: pointer; }
+.pf-card button:disabled, .pf-bar button:disabled { opacity: .45; cursor: default; }
+#pf-full { border: 0; background: none; color: var(--muted); padding: 6px 0; }
+.pf-pill { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; }
 .nb-status { font-family: "Cascadia Mono", Consolas, monospace; font-size: .8rem; color: var(--muted); margin: 4px 0; }
 </style>
 
@@ -66,7 +74,7 @@ table.mini td.in { padding-left: 22px; }
   repeat them, set what each step does, and then run it: play, pause, step through, stop and recover when something goes
   wrong.</p>
   <p>Start with the short walkthrough. The rest is a reference: every button, column, timer and dialog, with what it is,
-  when to use it, how to read it and the value MicroDrop starts with. The short clips loop while they are on screen. The three demos are live: change their settings and watch.</p>
+  when to use it, how to read it and the value MicroDrop starts with. The short clips loop while they are on screen. The five demos are live: change their settings and watch.</p>
 </header>
 
 <!-- ============================================================ -->
@@ -78,8 +86,8 @@ Device Viewer; the <em>Getting Started</em> tutorial covers that.</p>
   <li class="step">
     <div class="step-text"><h4><span class="step-n">1</span>Add a step and give it electrodes</h4>
     <p>Click <i data-glyph="add" data-inline></i> <em>Add step below selection</em> under the tree, or press
-    <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. A row called <em>Step</em> appears and is selected; the status bar reads
-    <em>Editing: Step&nbsp;1</em>. Double-click its <span class="ui">Name</span> to rename it. Now click electrodes in the
+    <kbd>Ctrl</kbd>+<kbd>Enter</kbd>. A row called <em>Step</em> appears and is selected; the status bar
+    reads <em>Step&nbsp;1&nbsp;· 1/1</em>. Double-click its <span class="ui">Name</span> to rename it. Now click electrodes in the
     Device Viewer, or draw a route there: they are written into the selected step's <span class="ui">Electrodes</span> and
     <span class="ui">Routes</span> cells (the cells show how many).</p></div>
     <figure class="clip">
@@ -123,7 +131,8 @@ Device Viewer; the <em>Getting Started</em> tutorial covers that.</p>
   </li>
   <li class="step">
     <div class="step-text"><h4><span class="step-n">4</span>Run, pause, step, stop</h4>
-    <p>Click <i data-glyph="ICON_PLAY" data-inline></i> <em>Play Protocol</em>. The running step turns blue in the tree and
+    <p>Click <i data-glyph="ICON_PLAY" data-inline></i> <em>Play Protocol</em>. If a card opens instead, the
+    <a href="#part-preflight">pre-flight check</a> found something to look at first. The running step turns blue in the tree and
     the <span class="ui">Protocol</span>, <span class="ui">Step</span> and <span class="ui">Phase</span> timers count. Click
     the same button (now <i data-glyph="ICON_PAUSE" data-inline></i>) to pause; while paused,
     <i data-glyph="ICON_PREVIOUS" data-inline></i> / <i data-glyph="ICON_NEXT" data-inline></i> (<kbd>W</kbd> /
@@ -156,7 +165,8 @@ Device Viewer; the <em>Getting Started</em> tutorial covers that.</p>
     <div class="step-text"><h4><span class="step-n">6</span>Fix what the dialogs report, then run again</h4>
     <p>If a protocol opens with <em>Protocol has errors</em> or <em>Protocol warnings</em>, read the list before you click
     on; if a run stops with <em>Protocol error</em>, the dialog names the step and the column that failed. Fix that cell (or
-    the hardware it talks to) and press Play again. <a href="#part-errors">Errors and recovery</a> lists every case.</p></div>
+    the hardware it talks to) and press Play again. <a href="#part-errors">Errors and recovery</a> lists every case, and the <a href="#part-preflight">pre-flight check</a>
+    catches many of them before the run.</p></div>
   </li>
 </ol>
 </section>
@@ -250,16 +260,17 @@ moved, copied and repeated together.</p>
 
 <section data-term id="message" data-where="Message column">
   <h3>Message</h3>
-  <p>A note for the operator, shown before the step runs.</p>
-  <div data-what><p>If filled in, the run pauses at the start of this step and shows a <em>Message Prompt</em> dialog with your
+  <p>A note for the operator, shown before or after a step or a group.</p>
+  <div data-what><p>If filled in, the run pauses at this step and shows a dialog, titled for example <em>Before Step 2: Wash</em>, with your
   text and two buttons: <span class="ui">Continue</span> resumes the run, <span class="ui">Stay Paused</span> (or closing
-  the dialog) leaves it parked on this step.</p></div>
+  the dialog) leaves it parked on this step. On a group the dialog shows once, before the group's first step, however many
+  Reps it has. The <a href="#protocol-run-settings">gear</a> beside AutoSave can move both to after the step or group.</p></div>
   <div data-when><p>Anything a person must do mid-protocol: pipette, insert a chip, check a droplet.</p></div>
-  <div data-read><p>While the dialog is up, the step and phase timers are frozen. A step left parked can only be ended with
-  <i data-glyph="ICON_STOP" data-inline></i> Stop.</p></div>
+  <div data-read><p>While the dialog is up, the step and phase timers are frozen. Leave a parked run with
+  <i data-glyph="ICON_RESUME" data-inline></i> Resume or <i data-glyph="ICON_STOP" data-inline></i> Stop.</p></div>
   <div data-typical><p>Empty: no pause.</p></div>
   <figure class="still">
-  <div class="still-wrap"><img data-media data-simulated="Message Prompt dialog (sim_toolkit shots/pt_dialog_stills.py)" src="protocol_tree_media/message-prompt.webp" width="416" height="357" alt="Simulated still of the Message Prompt dialog: the step's message, Pipette 2 µL of buffer onto the left reservoir, then click Continue, with the buttons Stay Paused and Continue"></div>
+  <div class="still-wrap"><img data-media data-simulated="Message Prompt dialog (sim_toolkit shots/pt_dialog_stills.py)" src="protocol_tree_media/message-prompt.webp" width="416" height="357" alt="Simulated still of a step's message dialog: the step's message, Pipette 2 µL of buffer onto the left reservoir, then click Continue, with the buttons Stay Paused and Continue"></div>
   <figcaption>The dialog a step with a
   Message opens; the text is the step's own.</figcaption>
   </figure>
@@ -372,8 +383,9 @@ loaded, and several are hidden until you show them.</p>
   <div data-typical><p>Hidden at first: <span class="ui">Trail Len</span>, <span class="ui">Trail Overlay</span>,
   <span class="ui">Soft Start</span>, <span class="ui">Soft End</span>, <span class="ui">Lin Reps</span>,
   <span class="ui">Lanes In</span>, <span class="ui">Lanes Out</span>, <span class="ui">In/Out</span>,
-  <span class="ui">Rot Lock</span>, <span class="ui">Re-centre</span>, <span class="ui">Check Droplets</span> and
-  <span class="ui">Volume Threshold %</span>. The route ones are easier to set in the Device Viewer's
+  <span class="ui">Rot Lock</span>, <span class="ui">Re-centre</span>, <span class="ui">Check Droplets</span>,
+  <span class="ui">Volume Threshold %</span>, <span class="ui">Zone Target</span> and
+  <span class="ui">Zone Criterion</span>. The route ones are easier to set in the Device Viewer's
   <em>Execution Settings</em>, which write the same values.</p></div>
 </section>
 
@@ -487,18 +499,24 @@ loaded, and several are hidden until you show them.</p>
   <h3>Voltage (V)</h3>
   <p>The voltage this step drives the electrodes with.</p>
   <div data-what><p>Sent to the DropBot at the start of the step, before any electrode switches; the step waits for the
-  DropBot to confirm it (up to the <a href="#ack-times">ack wait</a>). Editing a cell also makes it the starting value for
-  the next new step and the next session.</p></div>
+  DropBot to confirm it (up to the <a href="#ack-times">ack wait</a>). The cell takes only values inside the connected device's own range.</p></div>
   <div data-when><p>Raise it where droplets move sluggishly; lower it where they split or stick.</p></div>
-  <div data-typical><p>The voltage you last applied (whole volts, from 30 V up to the DropBot's limit, 140 V on most
-  boards).</p></div>
+  <div data-read><p>A protocol made for another device can hold a voltage outside the range. The value is kept, hovering the
+  cell says so (<em>… is outside 30–140 V, the connected device's range.</em>), and the
+  <a href="#preflight-problems">pre-flight check</a> warns. Opening the cell and leaving it does not change it: type a new
+  value.</p></div>
+  <div data-typical><p>Whole volts, 30 to 140 V on most DropBots. A new step starts with the voltage MicroDrop remembered
+  when it started. What you type now is remembered for the next session; it does not change what the next new step starts
+  with today. To carry a value on, copy the step.</p></div>
 </section>
 
 <section data-term id="frequency" data-where="Frequency (Hz) column (DropBot)">
   <h3>Frequency (Hz)</h3>
   <p>The drive frequency for this step.</p>
   <div data-what><p>Sent with the voltage at the start of the step and confirmed the same way.</p></div>
-  <div data-typical><p>The frequency you last applied, in whole hertz (from 100 Hz).</p></div>
+  <div data-read><p>Values outside the device's range are kept, flagged and warned about as for
+  <a href="#voltage">Voltage</a>.</p></div>
+  <div data-typical><p>Whole hertz, 100 to 100,000 Hz on a DropBot. A new step's starting value works as for Voltage.</p></div>
 </section>
 
 <section data-term id="force" data-where="Force (mN/m) column (DropBot)">
@@ -506,9 +524,10 @@ loaded, and several are hidden until you show them.</p>
   <p>The pull this step's voltage gives, worked out from your capacitance calibration.</p>
   <div data-what><p>Read-only and never saved: it follows the step's voltage and the latest calibration in the Device
   Viewer.</p></div>
-  <div data-read><p>Empty until both calibrations (filler and liquid) are measured. Doubling the voltage gives four times the
-  force.</p></div>
-  <div data-typical><p>Empty (0.0) before calibration.</p></div>
+  <div data-read><p>mN/m is force for each metre of the droplet's edge, so a wider droplet is pulled harder in total.
+  Doubling the voltage gives four times the force.</p></div>
+  <div data-typical><p>Blank until both calibrations (filler and liquid) are measured, then two decimals. Blank means
+  unknown, not zero.</p></div>
 </section>
 
 <section data-term id="check-droplets" data-where="Check Droplets column (DropBot, hidden)">
@@ -518,6 +537,9 @@ loaded, and several are hidden until you show them.</p>
   of each route. If any is missing, the run pauses with <em>Droplet Detection Failed</em>, listing
   <em>Expected</em>, <em>Detected</em> and <em>Missing</em> channels: <span class="ui">Continue</span> carries on,
   <span class="ui">Stay Paused</span> leaves the run paused for you to fix it and resume.</p></div>
+  <div data-read><p><strong>A run that carries on does not prove the liquid is there.</strong> If the DropBot does not answer
+  in time, or the ack wait is 0, the run goes on unchecked, with only a line in the log. A step whose electrodes have no
+  channel is not checked either.</p></div>
   <div data-when><p>After dispensing or splitting, where a lost droplet would spoil the rest of the run.</p></div>
   <div data-typical><p>Off. Skipped in Preview Mode; the check waits up to 12 s (its ack wait).</p></div>
 </section>
@@ -525,24 +547,62 @@ loaded, and several are hidden until you show them.</p>
 <section data-term id="volume-threshold" data-where="Volume Threshold % column (hidden)">
   <h3>Volume Threshold %</h3>
   <p>End each phase as soon as the liquid has arrived.</p>
-  <div data-what><p>A percentage of the actuated electrodes' full (liquid-covered) capacitance. Each phase moves on as soon
-  as the measured capacitance reaches it. If it is not reached within the phase's Duration, the run pauses with
+  <div data-what><p>How far the reading must climb from <em>filler only</em> (0%) to <em>fully covered by liquid</em> (100%)
+  over the electrodes that are on: 50 is halfway between the two. Each phase moves on as soon as the measured capacitance
+  gets there. If it is not reached within the phase's Duration, the run pauses with
   <em>Volume Threshold Not Reached</em> (see <a href="#part-errors">Errors</a>).</p></div>
   <div data-when><p>Slow or variable liquids, where a fixed Duration is either too short or wastes time.</p></div>
-  <div data-read><p>Needs a calibration and a loaded device; without them the column is skipped (it says so in the log).
-  Skipped in Preview Mode.</p></div>
+  <div data-read><p>Needs both calibrations (filler and liquid) and a loaded device. Without them each phase just lasts its
+  Duration, unchecked, and only the log says so. Skipped in Preview Mode.</p></div>
   <div data-typical><p>0 = off (0 to 100).</p></div>
+</section>
+
+<section data-term id="zone-target" data-where="Zone Target and Zone Criterion columns (DropBot, hidden)">
+  <h3>Zone Target and Zone Criterion</h3>
+  <p>Let the step pick a region by itself: the first one that has a droplet, or the first one that is free.</p>
+  <div data-what><p><span class="ui">Zone Target</span> is a zone type drawn on the device (see the <em>Zones</em> tutorial).
+  At the start of the step the DropBot is asked which regions of that type hold liquid. MicroDrop goes through the regions
+  in the order they were made, takes the first that fits <span class="ui">Zone Criterion</span> (<em>Has Droplet</em> or
+  <em>No Droplet</em>), and switches it on together with the step's own electrodes.</p></div>
+  <div data-when><p>Take a droplet from whichever reservoir still has one; park a droplet in the first free spot.</p></div>
+  <div data-read><p>Hover the cell for the order the regions are checked in. A type this device does not have shows
+  <em>(missing)</em>. The step fails with a <a href="#run-error">Protocol error</a> when the type is missing, none of its
+  electrodes has a channel, no region fits, or the DropBot does not answer. A wait of 0 also fails it: it cannot choose
+  without an answer. Skipped in Preview Mode.</p></div>
+  <div data-typical><p>(none), which leaves Zone Criterion blank and locked. With a type chosen, <em>Has Droplet</em>. Waits up
+  to 12 s.</p></div>
+  <figure data-demo="zone-pick" data-title="Which region will the step pick?" aria-label="Interactive chip diagram: three regions with or without droplets, and the region the step switches on">
+    <svg viewBox="0 0 480 130" role="img" aria-label="Three regions, A, B and C; the chosen one is dark with a thick outline">
+      <g style="stroke:var(--electrode-edge)"><rect id="zp-box-A" x="30" y="14" width="120" height="76"/><rect id="zp-box-B" x="180" y="14" width="120" height="76"/><rect id="zp-box-C" x="330" y="14" width="120" height="76"/></g>
+      <g style="fill:var(--drop-green)"><circle id="zp-drop-A" cx="90" cy="52" r="26"/><circle id="zp-drop-B" cx="240" cy="52" r="26"/><circle id="zp-drop-C" cx="390" cy="52" r="26"/></g>
+      <g text-anchor="middle" style="fill:var(--ink);font-size:11px"><text id="zp-label-A" x="90" y="112"></text><text id="zp-label-B" x="240" y="112"></text><text id="zp-label-C" x="390" y="112"></text></g>
+    </svg>
+    <div class="controls">
+      <label><input type="checkbox" id="zp-A"> Droplet in A</label>
+      <label><input type="checkbox" id="zp-B" checked> Droplet in B</label>
+      <label><input type="checkbox" id="zp-C" checked> Droplet in C</label>
+      <label>Zone Criterion <select id="zp-rule"><option value="liquid">Has Droplet</option><option value="none">No Droplet</option></select></label>
+      <button type="button" id="zp-redraw">Delete and redraw the first region</button>
+    </div>
+    <p class="status" id="zp-note" aria-live="polite"></p>
+    <figcaption><strong>Try this:</strong> redraw the first region twice. B and C both still hold a droplet, but the step now
+    picks C: only the order decides between them. The regions are invented.</figcaption>
+  </figure>
 </section>
 
 <section data-term id="video-record" data-where="Video and Record columns">
   <h3>Video and Record</h3>
-  <p>Camera on, and screen recording, per step.</p>
+  <p>Camera on, and camera recording, per step.</p>
   <div data-what><p><span class="ui">Video</span> ticked turns the live camera on for the step, unticked turns it off. A run
   of ticked <span class="ui">Record</span> steps is recorded as one video into the experiment folder, starting at the first
-  and stopping at the first unticked step (or the end of the run).</p></div>
-  <div data-read><p>If a recording is already going when you press Play, MicroDrop asks <em>Video Recording In
+  and stopping at the first unticked step (or the end of the run). It records the camera, not the MicroDrop window, and
+  turns the camera on by itself if it was off.</p></div>
+  <div data-read><p>The camera also comes on without Video for a step that captures with a
+  <a href="#capture">Camera Lead</a>. A camera the run turned on is turned off at the end. In <a href="#preview">Preview
+  Mode</a> these columns do nothing: the camera stays as you left it and nothing is recorded.</p>
+  <p>If a recording is already going when you press Play, MicroDrop asks <em>Video Recording In
   Progress</em>: <span class="ui">Continue</span> stops it and lets the protocol make its own,
-  <span class="ui">Cancel</span> does not start the run.</p></div>
+  <span class="ui">Cancel</span> does not start the run. A preview does not ask, and your recording goes on.</p></div>
   <div data-typical><p>Both off.</p></div>
 </section>
 
@@ -551,11 +611,15 @@ loaded, and several are hidden until you show them.</p>
   <p>One picture per step, saved into the experiment folder.</p>
   <div data-what><p><span class="ui">Capture</span> ticked takes a picture during the step; <span class="ui">Capture At</span>
   says when (<em>Step Start</em> or <em>Step End</em>); <span class="ui">Camera Lead (ms)</span> keeps the camera on that
-  long before the picture so it can settle; <span class="ui">Camera Settings</span> shows the resolution the step captures
-  with, taken from the Device Viewer's camera panel while the step is selected (hover for the camera properties).</p></div>
-  <div data-read><p>The other three cells are blank and locked until Capture is ticked. The step waits until the picture is
+  long before the picture so it can settle (0 to 60,000 ms); <span class="ui">Camera Settings</span> shows the resolution the step captures
+  with, taken from the Device Viewer's camera panel while the step is selected (hover for the camera properties), or
+  <em>Camera defaults</em>.</p></div>
+  <div data-read><p>With a lead, <em>Step Start</em> waits the whole lead before the picture; <em>Step End</em> waits only
+  what is left of it after the step's phases. A setting the camera cannot apply is skipped with the message <em>Capture
+  settings not supported</em>, and the picture is still taken: check it.</p>
+  <p>The other three cells are blank and locked until Capture is ticked. The step waits until the picture is
   on disk (up to its ack wait, 15 s).</p></div>
-  <div data-typical><p>Capture off, Step Start, 0 ms (no lead), camera defaults.</p></div>
+  <div data-typical><p>Capture off, Step Start, 0 ms (no lead), camera defaults. Skipped in Preview Mode.</p></div>
 </section>
 
 <section data-term id="other-columns" data-where="columns from hardware plugins">
@@ -584,7 +648,7 @@ loaded, and several are hidden until you show them.</p>
   switch question once for all the rows.</p>
   </div>
   <figure class="clip">
-  <video data-clip data-simulated="Bulk Set Values with Apply to all nested groups (sim_toolkit shots/pt_bulk_set_nested.py)" muted loop playsinline controls preload="metadata" width="700" height="580" poster="protocol_tree_media/bulk-set-nested.webp" aria-label="Simulated clip: a group holding a step and a nested group, and a step after it, are selected; Bulk Set Values is opened from the right-click menu, Voltage is ticked and set to 120, Apply to all nested groups is ticked, OK; every step in both groups and the selected step now read 120">
+  <video data-media data-clip data-simulated="Bulk Set Values with Apply to all nested groups (sim_toolkit shots/pt_bulk_set_nested.py)" muted loop playsinline controls preload="metadata" width="700" height="580" poster="protocol_tree_media/bulk-set-nested.webp" aria-label="Simulated clip: a group holding a step and a nested group, and a step after it, are selected; Bulk Set Values is opened from the right-click menu, Voltage is ticked and set to 120, Apply to all nested groups is ticked, OK; every step in both groups and the selected step now read 120">
   <source src="protocol_tree_media/bulk-set-nested.webm" type="video/webm">
   </video>
   <figcaption>Group 2 (with group 2.2
@@ -702,6 +766,37 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <div data-typical><p>1 (1 to 999).</p></div>
 </section>
 
+<section data-term id="protocol-messages" data-where="envelope beside AutoSave">
+  <h3>Protocol Messages</h3>
+  <p>One message before the whole protocol and one after it.</p>
+  <div data-what><p>Click the envelope <i data-glyph="ICON_MAIL" data-inline></i> beside
+  <span class="ui">AutoSave</span> and fill in either box; the envelope is coloured once a message is set. The first
+  shows on the <em>Preparing protocol run…</em> screen, whose <span class="ui">OK</span> is greyed out until the
+  <a href="#settings">settling time</a> is over; the first step runs when you click it. The second shows as
+  <em>Protocol Finished</em> when the run finishes, before <em>Create New Experiment?</em>.</p></div>
+  <div data-when><p>Load the chip, close the lid; at the end, remove the chip.</p></div>
+  <div data-read><p>The end message first gives the DropBot up to 6 s to confirm that the electrodes are off. If it does not,
+  the message adds <em>The electrodes could not be confirmed off. Check the DropBot before touching the chip.</em> Take that
+  seriously. With the electrode wait in <a href="#ack-times">Column Ack Wait Times</a> at 0, nothing is checked and no
+  warning is shown.</p>
+  <p>On a laptop joined to a portable, <span class="ui">OK</span> reads <em>Waiting for OK on the portable</em>: the
+  person at the portable answers.</p>
+  <p>Each shows once per run, whatever Repeat Protocol says. A run that is stopped or fails skips the second.
+  Both are saved in the protocol file.</p></div>
+  <div data-typical><p>Empty: no message, and no OK to click.</p></div>
+</section>
+
+<section data-term id="protocol-run-settings" data-where="gear beside the envelope">
+  <h3>Protocol Run Settings</h3>
+  <p>When the <a href="#message">Message</a> column's dialogs show.</p>
+  <div data-what><p>Click the gear <i data-glyph="ICON_SETTINGS" data-inline></i> beside the envelope and choose before or
+  after for steps and for groups. <span class="ui">OK</span> makes the choice your preference, for every protocol run on
+  this computer, and records it in the open protocol.</p></div>
+  <div data-read><p>Point at the gear to see the choice in force. It is greyed out during a run, and not shown on a laptop
+  joined to a portable, whose runs follow the portable's choice.</p></div>
+  <div data-typical><p>See <a href="#message-prefs">Protocol Settings</a>, which holds the same two choices.</p></div>
+</section>
+
 <section data-term id="step-phase-rep" data-where="Step Rep and Phase Rep under the timeline">
   <h3>Step repetition and phase repetition</h3>
   <p>Two different kinds of repeat, with a jump box each.</p>
@@ -713,6 +808,157 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <div data-when><p>Paused mid-way through laps or reps: pick another one to go straight to it.</p></div>
   <div data-read><p>With Phase Rep showing, the phase strip shows one lap and the box says which lap. Both boxes hide while
   <a href="#show-full">Show full timeline</a> is ticked.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="part-preflight">
+<h2>The pre-flight check</h2>
+<p class="intro">Before a run starts, MicroDrop looks the protocol over for things that would spoil it: an electrode this
+chip does not have, a step that does nothing, a DropBot that is not connected. It tells you before the droplets move.</p>
+
+<section data-term id="preflight" data-where="Play, Run Selected Steps">
+  <h3>What it does</h3>
+  <p>Every run goes through the check first.</p>
+  <div data-what><p>When everything is fine you hardly notice it: <em>All clear</em> flashes in the status bar and the run
+  starts. When something needs a look, a card opens above the status bar and the run does <strong>not</strong> start until
+  you fix it, or choose <span class="ui">Run anyway</span>.</p>
+  <ul class="uses">
+    <li><strong>A blocker</strong> <i data-glyph="cancel" data-inline></i>: the run cannot start until you fix it.</li>
+    <li><strong>A warning</strong> <i data-glyph="warning" data-inline></i>: the run can start, but read the line
+    first.</li>
+  </ul></div>
+  <div data-read><p>Only the steps this run covers are checked: from the selected step on, or just the rows of Run Selected
+  Steps. A problem in an earlier step does not show. The check looks at settings and connections; it cannot see whether a
+  droplet is on the chip.</p></div>
+  <div data-typical><p>On. Turn it off with <span class="ui">Pre-flight check before runs</span> under
+  <a href="#dialog-settings">Dialog Settings</a>: the status bar item goes away and Play starts the run unchecked.</p></div>
+</section>
+
+<section data-term id="preflight-pill" data-where="left end of the status bar">
+  <h3>The status bar item</h3>
+  <p>One small button that says whether the protocol is ready. Click it to open or close the card at any time.</p>
+  <div class="table-wrap">
+  <table class="small icons-table">
+    <thead><tr><th>Icon</th><th>Text</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="icons"><i data-glyph="check_circle"></i></td><td class="lbl">Ready</td><td>Nothing to look at. Play starts at once.</td></tr>
+      <tr><td class="icons"><i data-glyph="warning"></i></td><td class="lbl">a number</td><td>That many warnings, and no blockers.</td></tr>
+      <tr><td class="icons"><i data-glyph="cancel"></i></td><td class="lbl">a number</td><td>That many blockers. Play will not start the run.</td></tr>
+      <tr><td class="icons"></td><td class="lbl">3/8 · 01:24</td><td>Running: step 3 of 8, 1 min 24 s in.</td></tr>
+      <tr><td class="icons"></td><td class="lbl">3/8 · Waiting on Magnet · 12s left</td><td>Step 3 is waiting for the magnet to confirm. When the time left runs out, the run stops with a <a href="#run-error">Protocol error</a>.</td></tr>
+      <tr><td class="icons"></td><td class="lbl">Paused · 3/8 · 01:24</td><td>The run is paused.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div data-read><p>Hover it for the size of the run: <em>8 steps · ~1m 30s · 12 electrodes</em>. It checks again by itself a
+  moment after you change something; a turning ring means it is about to. It does not check again during a run.</p></div>
+</section>
+
+<section data-term id="preflight-card" data-where="opens above the status bar item">
+  <h3>The card</h3>
+  <p>The list of what was found, blockers first, then warnings.</p>
+  <div data-what><p>Each line has an icon, the problem and where it is, such as <em>Empty step</em>, <em>Step 4</em>. Hover a
+  line for the full explanation, with every step and electrode it means. The top line sums up: <em>Can't run yet</em>, how
+  many things there are to look at, or <em>Ready to run</em>.</p>
+  <p>The grey line under the list, for example <em>9 passed · 2 not checked · 1 muted</em>, opens the full list in four
+  groups: Hardware, Protocol, Peripherals and Data. A check shown with a dash was not made, and says why
+  (<em>Preview</em>, <em>No device</em>, <em>No DropBot</em>). <strong>Not checked is not the same as passed.</strong></p></div>
+  <div data-read><p>The button at the bottom tells you where you stand:</p>
+  <ul class="uses">
+    <li><span class="ui">Run</span>: all clear.</li>
+    <li><span class="ui">Run anyway</span>: warnings only. It starts the run as it is.</li>
+    <li><span class="ui">Run</span>, greyed: there is a blocker. Hover it for the first reason.</li>
+  </ul>
+  <p>Close the card with <kbd>Esc</kbd> or ×.</p></div>
+</section>
+
+<section data-term id="preflight-problems" data-where="lines on the card">
+  <h3>What each line means, and how to fix it</h3>
+  <p>The built-in checks and the DropBot's. Plugins can add lines of their own.</p>
+  <div class="table-wrap">
+  <table class="small">
+    <thead><tr><th>Line</th><th>What it means</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td colspan="3"><strong>Blockers</strong></td></tr>
+      <tr><td class="lbl">Nothing to run</td><td>This run covers no steps.</td><td>Add a step, or select one that is not an empty group.</td></tr>
+      <tr><td class="lbl">Electrode not on device</td><td>The step uses electrodes the loaded chip does not have. Usually the protocol was made for another chip.</td><td>Load the right device, or redraw that step.</td></tr>
+      <tr><td class="lbl">No device</td><td>Steps use electrodes but no device is loaded, so none could be switched.</td><td>Load a device in the Device Viewer.</td></tr>
+      <tr><td class="lbl">No folder · Folder read-only</td><td>There is nowhere to write the run's data.</td><td>Start a <a href="#experiment">New Experiment</a>, or free the folder.</td></tr>
+      <tr><td colspan="3"><strong>Warnings</strong></td></tr>
+      <tr><td class="lbl">Empty step</td><td>No electrodes, no routes and no other setting changed: the step only waits. Name, voltage and frequency do not count as settings.</td><td>Give it electrodes, delete it, or ignore the line if you want the wait.</td></tr>
+      <tr><td class="lbl">Route not contiguous</td><td>A route jumps between two electrodes that do not touch; a droplet is likely to stay behind.</td><td>Redraw the route.</td></tr>
+      <tr><td class="lbl">Disabled electrode</td><td>The step uses an electrode whose channel is disabled, so it will not switch on.</td><td>Route around it, or enable the channel in the Device Viewer.</td></tr>
+      <tr><td class="lbl">DropBot disconnected · No power</td><td>The run would time out at its first step that needs the DropBot.</td><td>Connect it, or its power supply.</td></tr>
+      <tr><td class="lbl">No chip inserted</td><td>The run would go through its steps and move nothing.</td><td>Insert the chip.</td></tr>
+      <tr><td class="lbl">Voltage or Frequency out of range</td><td>The step asks for more or less than this device can give.</td><td>Type a value inside the range the cell shows.</td></tr>
+      <tr><td class="lbl">… column unused</td><td>No step uses that column, so what it does at the start and end of a run is skipped.</td><td>Nothing, unless you meant to use it.</td></tr>
+      <tr><td class="lbl">… ack wait off</td><td>That column's wait is 0: the run would not notice a command that never arrived.</td><td>Set a wait (<a href="#preflight-running">below</a>).</td></tr>
+      <tr><td class="lbl">Shows after step, meant before</td><td>This computer shows <a href="#message">Messages</a> at another moment than the protocol was written for.</td><td>Change it with the <a href="#protocol-run-settings">gear</a> beside the envelope.</td></tr>
+      <tr><td class="lbl">Low disk space</td><td>Under 5 GB free where the experiment is saved.</td><td>Free some space before a run with video.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div data-read><p>In <a href="#preview">Preview Mode</a> the hardware lines are not checked, and a missing device does not
+  block the run. A clean preview check therefore says nothing about the DropBot.</p></div>
+</section>
+
+<section data-term id="preflight-mute" data-where="bell on a warning line">
+  <h3>Ignoring a warning</h3>
+  <p>Quiet a warning you have read and accept.</p>
+  <div data-what><p>Click <i data-glyph="notifications_off" data-inline></i> <em>Ignore for this run</em>. The line moves to
+  the full list and no longer holds up Play. For <em>column unused</em> and <em>ack wait off</em> a menu lets you choose
+  <span class="ui">This run</span> or <span class="ui">Always</span>. To bring a line back, open the full list and click
+  <i data-glyph="notifications_active" data-inline></i> <em>Unmute</em>.</p></div>
+  <div data-read><p>Ignoring for this run ends when a run starts: the next run warns again. It covers that one finding only,
+  so ignoring the empty step 4 does not hide a new empty step 7. Blockers cannot be ignored.</p></div>
+</section>
+
+<section data-term id="preflight-running" data-where="card, during a run; gear on the card">
+  <h3>During a run, and the wait times</h3>
+  <p>While a protocol runs the card shows <span class="ui">Step</span>, <span class="ui">Elapsed</span> and
+  <span class="ui">Waiting on</span>.</p>
+  <div data-what><p>Many columns wait for an <strong>acknowledgement</strong>: a message from the device or camera that says
+  the action is done. When a wait lasts more than a second, the status bar item names the column and counts down the time
+  left. A column set to wait forever has no countdown.</p></div>
+  <div data-when><p>The gear <i data-glyph="ICON_SETTINGS" data-inline></i> <em>Settings</em> turns the card over to
+  <strong>Ack wait times</strong>, the same table as <a href="#ack-times">Column Ack Wait Times</a>. The arrow goes back to the
+  checks, <em>Reset to defaults</em> restores the times, and <span class="ui">All protocol settings…</span> opens the
+  preferences.</p></div>
+  <div data-read><p>On a laptop joined to a portable the gear is not shown: the portable's own times count.</p></div>
+</section>
+
+<section data-term id="preflight-demo-card" data-where="try it">
+  <h3>Break and fix a protocol</h3>
+  <p>A three-step protocol that is ready to run. Break it with the tick boxes, press Play, and see what the check says.</p>
+  <figure data-demo="preflight" data-title="Break and fix a protocol" aria-label="Interactive pre-flight check: break a protocol, read the card, ignore a warning or run it">
+    <div class="controls">
+      <label><input type="checkbox" id="pf-device" checked> Device loaded</label>
+      <label><input type="checkbox" id="pf-bot" checked> DropBot connected</label>
+      <label><input type="checkbox" id="pf-chip" checked> Chip inserted</label>
+      <label><input type="checkbox" id="pf-preview"> Preview Mode</label>
+    </div>
+    <div class="controls">
+      <label><input type="checkbox" id="pf-missing"> Step 1 uses an electrode this chip lacks</label>
+      <label><input type="checkbox" id="pf-empty"> Clear step 2</label>
+      <label><input type="checkbox" id="pf-gap"> Break the route in step 3</label>
+    </div>
+    <div class="controls">
+      <label>Magnet ack wait <select id="pf-wait"><option value="0">0 (don't wait)</option><option value="3">3 s</option><option value="5" selected>5 s</option><option value="-1">∞ (wait forever)</option></select></label>
+      <label>Magnet replies after <input type="range" id="pf-reply" min="0" max="8" step="1" value="2"> <output id="pf-reply-o"></output></label>
+    </div>
+    <div class="pf-card" id="pf-card" role="group" aria-label="Pre-flight card"></div>
+    <div class="controls pf-bar">
+      <button type="button" class="pf-pill" id="pf-pill" aria-controls="pf-card"></button>
+      <button type="button" id="pf-play">Play</button>
+      <button type="button" id="pf-fix">Fix everything</button>
+    </div>
+    <p class="status" id="pf-note" aria-live="polite"></p>
+    <figcaption><strong>Try this:</strong> untick <em>DropBot connected</em>, press Play, then <span class="ui">Run
+    anyway</span>: the run times out at step 1. Then set the magnet to reply after 8 s with a 5 s wait: the check finds
+    nothing wrong, yet the run stops at step 3. The check cannot know that a device will be slow. Steps and times are
+    invented; the rules and wording follow the app.</figcaption>
+  </figure>
 </section>
 </section>
 
@@ -729,7 +975,7 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
     <tbody>
       <tr><td class="icons"><i data-glyph="ICON_FIRST"></i></td><td class="lbl">First Step (A)</td><td>Selects the first step. While paused, the run continues from there.</td></tr>
       <tr><td class="icons"><i data-glyph="ICON_PREVIOUS"></i></td><td class="lbl">Previous Step (W)</td><td>Selects the step before; with nothing selected, the first.</td></tr>
-      <tr><td class="icons"><i data-glyph="ICON_PLAY"></i></td><td class="lbl">Play Protocol</td><td>Runs from the selected step, or from the top when no step is selected. While running it becomes Pause.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_PLAY"></i></td><td class="lbl">Play Protocol</td><td>Runs from the selected step, or from the top when no step is selected, once the <a href="#part-preflight">pre-flight check</a> is clear. While running it becomes Pause.</td></tr>
       <tr><td class="icons"><i data-glyph="video_search" data-on></i></td><td class="lbl">Preview Protocol</td><td>Play while <a href="#preview">Preview Mode</a> is ticked: the button turns yellow.</td></tr>
       <tr><td class="icons"><i data-glyph="ICON_PAUSE"></i></td><td class="lbl">Pause Protocol</td><td>Pauses at once; the timers freeze.</td></tr>
       <tr><td class="icons"><i data-glyph="ICON_PREVIOUS_PHASE"></i><i data-glyph="ICON_RESUME"></i><i data-glyph="ICON_NEXT_PHASE"></i></td><td class="lbl">Previous Phase (Ctrl+Left) · Resume Protocol (Ctrl+R) · Next Phase (Ctrl+Right)</td><td>While paused, Play splits into these three: step a phase back or on, or carry on.</td></tr>
@@ -777,14 +1023,17 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <h3>Starting a run</h3>
   <ol class="howto">
     <li>Check the DropBot is connected, then select the step to start from, or press <kbd>Esc</kbd> to start at the top.</li>
-    <li>Click <i data-glyph="ICON_PLAY" data-inline></i>. If Realtime is off, MicroDrop turns it on for the run and off again
+    <li>Click <i data-glyph="ICON_PLAY" data-inline></i>. The <a href="#part-preflight">pre-flight check</a> looks the run
+    over. If a card opens, fix what it lists or choose <span class="ui">Run anyway</span>.</li>
+    <li>If a video is being recorded, <em>Video Recording In Progress</em> asks whether to end it (see
+    <a href="#video-record">Video and Record</a>).</li>
+    <li>If Realtime is off, MicroDrop turns it on for the run and off again
     afterwards. If it is already on, it asks <em>Keep Realtime Mode Enabled Post-Protocol?</em>: <span class="ui">Yes</span>
     leaves it on afterwards; tick <span class="ui">Don't ask again</span> to keep that answer (Protocol Settings can undo
     it).</li>
-    <li><em>Preparing protocol run…</em> covers the tree for the <a href="#settings">settling time</a>, then the first step
-    runs.</li>
-    <li>If no step uses some columns, <em>Protocol Columns Not Used</em> lists them: their start and end actions are
-    skipped for this run. Click OK.</li>
+    <li><em>Preparing protocol run…</em> covers the tree for the <a href="#settings">settling time</a>. If the protocol has a
+    <a href="#protocol-messages">start message</a>, it shows here and waits for your <span class="ui">OK</span>. Then the
+    first step runs.</li>
   </ol>
   <figure class="clip">
   <video class="tall" data-clip muted loop playsinline controls preload="metadata" width="546" height="770" poster="protocol_tree_media/play-realtime.webp" aria-label="Screen recording of Play pressed with Realtime on and the Keep Realtime Mode Enabled Post-Protocol question answered Yes">
@@ -799,7 +1048,13 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   <h3>While it runs</h3>
   <p>The running step is blue and the tree follows it; the Device Viewer shows its electrodes; the timers count. The tree's
   rows cannot be added, moved or deleted, and cells cannot be edited, unless <span class="ui">Edit ▸ Advanced Mode</span>
-  is on: then cells (not rows) can be edited mid-run, and an edit to the running step is applied to the hardware at once.</p>
+  is on: then cells (not rows) can be edited mid-run. For the running step only <span class="ui">Voltage</span> and
+  <span class="ui">Frequency</span> are sent to the hardware at once (not in Preview Mode). An edit to any other cell does
+  not redo what the step already did.</p>
+  <p>On a laptop <strong>joined to a portable</strong>, the portable runs the protocol: its message timing and waits count,
+  its questions appear on its own screen, and the report is saved there. The laptop follows along, and can start or stop the
+  run only while it holds the portable's input lock. A start is refused with <em>Run Not Started</em> when the two show
+  different protocols: try Run again. See <em>Control a Portable DropBot from your computer</em>.</p>
   <figure class="clip">
   <video style="max-width:min(700px, 100%)" data-clip muted loop playsinline controls preload="metadata" width="700" height="482" poster="protocol_tree_media/run-routes.webp" aria-label="Screen recording of a four-step run: Preparing protocol run, three electrode steps, then a step whose two loop routes run phase by phase while the droplets follow">
   <source src="protocol_tree_media/run-routes.webm" type="video/webm">
@@ -839,6 +1094,23 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   </figure>
 </section>
 
+<section data-term id="status-navigator" data-where="status bar">
+  <h3>Step navigator in the status bar</h3>
+  <p>See and change the current step from anywhere in MicroDrop, even with the protocol pane hidden.</p>
+  <div data-what><p>Between a <em>Previous step</em> and a <em>Next step</em> arrow it names the current step.
+  <i data-glyph="ICON_BLOCK" data-inline></i> <em>Deselect: back to free mode</em> lets go of the step, so your next clicks on
+  the chip are not written into it.</p>
+  <ul class="uses">
+    <li><em>Step 2.1 · 3/8</em>: step 2.1 is selected, the third of eight. <em>(+2 selected)</em> means more rows are selected
+    with it.</li>
+    <li><em>Group 2</em>: a group is selected. <em>Free Mode</em>: nothing is.</li>
+    <li><em>Running · Step 2.1</em>, <em>Paused · …</em>, <em>Preview · …</em>: during a run. The arrows are shown only while
+    nothing runs or the run is paused.</li>
+  </ul></div>
+  <div data-read><p>The thin line along the top edge of the status bar fills up as the run goes on. The protocol's file name is in
+  the status bar too: see the Protocol Files &amp; Experiments tutorial.</p></div>
+</section>
+
 <section data-term id="show-full" data-where="Show full timeline">
   <h3>Show full timeline</h3>
   <p>Unroll every repetition on the timeline.</p>
@@ -872,14 +1144,17 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
 
 <section data-term id="preview" data-where="arrow beside Play ▸ Preview Mode">
   <h3>Preview Mode</h3>
-  <p>A dry run that sends nothing to the hardware.</p>
+  <p>A dry run that moves no droplets and takes no pictures.</p>
   <div data-what><p>Click the small arrow beside Play and tick <span class="ui">Preview Mode</span> (<em>Run the protocol
   without sending any hardware messages (useful when no DropBot is connected)</em>). Play turns yellow with
   <i data-glyph="video_search" data-inline></i>. The Device Viewer still shows every phase; voltage, frequency, droplet
-  checks and volume thresholds are skipped, and Realtime is left alone.</p></div>
+  checks, volume thresholds, zone targets, Video, Record and Capture are skipped. Realtime and the camera are left alone.</p>
+  <p>Despite the tooltip, one thing is still sent: when the preview ends, a connected DropBot is asked to switch all electrodes
+  off.</p></div>
   <div data-when><p>Checking a new protocol's order and timing with no chip in.</p></div>
-  <div data-read><p>At the end, <em>Preview Complete</em> (<em>Preview run completed successfully.</em>) shows for 3 s.
-  Preview runs write no report and do not offer a new experiment. It cannot be changed during a run.</p></div>
+  <div data-read><p>At the end the protocol's <a href="#protocol-messages">end message</a> shows, if it has one, then
+  <em>Preview Complete</em> (<em>Preview run completed successfully.</em>) shows for 3 s.
+  Preview runs write no data files, report or copy of the protocol, and do not offer a new experiment. It cannot be changed during a run.</p></div>
   <div data-typical><p>Off.</p></div>
 </section>
 
@@ -901,7 +1176,11 @@ group's <a href="#reps">Reps</a>, the step's own Reps, and the step's phases × 
   starts a new one; <i data-glyph="sticky_note" data-inline></i> <em>New Note</em> adds a note to it.</p></div>
   <div data-read><p>After a run that finished, MicroDrop asks <em>Create New Experiment?</em>. Then a report is built
   (<em>Generating Run Report...</em>) and <em>Run Summary Generated</em> links to it; open older ones with
-  <i data-glyph="summarize" data-inline></i>. Saving, opening and experiment files are covered in the Protocol Files &amp;
+  <i data-glyph="summarize" data-inline></i>.</p>
+  <p>The <em>Notifications</em> panel keeps a card for each: <em>Protocol finished</em>, with a chime, and <em>Report
+  generated</em>, whose <span class="ui">Show</span> opens the report. The chime means the steps are done, not that the report
+  is saved.</p>
+  <p>Saving, opening and experiment files are covered in the Protocol Files &amp;
   Experiments tutorial.</p></div>
   <figure class="clip">
   <video data-clip muted loop playsinline controls preload="metadata" width="550" height="396" poster="protocol_tree_media/run-summary.webp" aria-label="Screen recording of the end of a run: Create New Experiment answered Yes, Generating Run Report, then Run Summary Generated naming the report file">
@@ -931,12 +1210,15 @@ protocol pane has focus.</p>
       <tr><td class="icons"><i data-glyph="undo"></i></td><td class="lbl">Undo &lt;edit&gt; (Ctrl+Z)</td><td>Takes back the last protocol edit the tooltip names: a cell value, added, deleted, moved or pasted rows, a bulk set, a fill pattern, electrodes or parameters committed from the device viewer. Greyed when there is nothing to undo.</td></tr>
       <tr><td class="icons"><i data-glyph="redo"></i></td><td class="lbl">Redo &lt;edit&gt; (Ctrl+Y / Ctrl+Shift+Z)</td><td>Puts back the last undone edit. A new edit clears what is left to redo.</td></tr>
       <tr><td class="icons"><i data-glyph="unarchive"></i></td><td class="lbl">Import protocol into selected group</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>. Adds the top-level rows of a saved protocol into the one selected group. Greyed unless exactly one group is selected.</td></tr>
-      <tr><td class="icons"><i data-glyph="file_open"></i></td><td class="lbl">Open Protocol</td><td><kbd>Ctrl</kbd>+<kbd>O</kbd>. Asks first if there are unsaved changes.</td></tr>
+      <tr><td class="icons"><i data-glyph="file_open"></i></td><td class="lbl">Open Protocol</td><td><kbd>Ctrl</kbd>+<kbd>O</kbd>. Asks first if there are unsaved changes. Dropping one <code>.json</code> protocol onto the pane does the same.</td></tr>
       <tr><td class="icons"><i data-glyph="save"></i></td><td class="lbl">Save Protocol</td><td><kbd>Ctrl</kbd>+<kbd>S</kbd>. Asks for a name the first time.</td></tr>
       <tr><td class="icons"><i data-glyph="new_window"></i></td><td class="lbl">New protocol</td><td><kbd>Ctrl</kbd>+<kbd>N</kbd>. Starts over with one default step.</td></tr>
       <tr><td class="icons"><i data-glyph="summarize"></i></td><td class="lbl">Browse session reports</td><td><kbd>R</kbd>. The run reports made since MicroDrop started.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_CHECKLIST"></i></td><td class="lbl">Select (Touch mode)</td><td>Each tap adds a row to the selection or takes it out; it shows how many are selected.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_MORE_VERT"></i></td><td class="lbl">More (Touch mode)</td><td>Opens the tree's right-click menu.</td></tr>
     </tbody>
   </table>
+  <p>The last two show only in Touch mode, which is on by default on the portable's touchscreen.</p>
 </section>
 <section data-term id="pane-icons" data-where="Experiment line">
   <h3>Experiment icons</h3>
@@ -953,8 +1235,9 @@ protocol pane has focus.</p>
 <!-- ============================================================ -->
 <section data-part id="part-errors">
 <h2>Errors and recovery</h2>
-<p class="intro">What each dialog means and what to do. When a run ends for any reason, MicroDrop first switches all
-electrodes off, then shows its dialogs.</p>
+<p class="intro">What each dialog means and what to do. When a run ends for any reason, MicroDrop first asks the DropBot
+to switch all electrodes off, then shows its dialogs. That is a request: if the DropBot has lost its connection, check it
+before you touch the chip.</p>
 
 <section data-term id="load-errors" data-where="opening a protocol">
   <h3>Protocol has errors / Protocol warnings</h3>
@@ -1008,7 +1291,7 @@ electrodes off, then shows its dialogs.</p>
   <table class="small">
     <thead><tr><th>Dialog</th><th>Why</th><th>Choices</th></tr></thead>
     <tbody>
-      <tr><td class="lbl">Message Prompt</td><td>The step has a <a href="#message">Message</a>.</td><td><span class="ui">Continue</span> resumes; <span class="ui">Stay Paused</span> parks the step (only Stop gets out).</td></tr>
+      <tr><td class="lbl">Before Step, After Step, Before Group or After Group</td><td>The step or group has a <a href="#message">Message</a>.</td><td><span class="ui">Continue</span> resumes; <span class="ui">Stay Paused</span> parks the run: Resume or Stop.</td></tr>
       <tr><td class="lbl">Droplet Detection Failed</td><td><a href="#check-droplets">Check Droplets</a> found channels missing, or the DropBot reported an error.</td><td><span class="ui">Continue</span> goes on; <span class="ui">Stay Paused</span> leaves the run paused: fix the droplet, then Resume.</td></tr>
       <tr><td class="lbl">Volume Threshold Not Reached</td><td>The <a href="#volume-threshold">threshold</a> was not met within the phase's Duration.</td><td>Set <span class="ui">Extend time by:</span> (5 s) and/or <span class="ui">Change coverage to:</span>, then <span class="ui">Apply &amp; retry</span>; <span class="ui">Proceed anyway</span>; <span class="ui">Rewind</span> (steps without Route Reps Dur) finds the droplet and goes back to that phase; <span class="ui">Pause Protocol</span>. Closing it proceeds.</td></tr>
       <tr><td class="lbl">Route-rep time expired</td><td>Route Reps Dur ran out before the route was back at its start.</td><td><span class="ui">Complete</span> finishes the loop then moves on; <span class="ui">Skip</span> goes to the next step now; <span class="ui">Pause</span> lets you decide.</td></tr>
@@ -1034,24 +1317,19 @@ electrodes off, then shows its dialogs.</p>
     <span class="ui">Insert as New Step</span> keeps them as a step, <span class="ui">Discard Changes</span> drops them.</li>
     <li><em>Switch to Repeat Duration Control</em> / <em>Switch to Route Reps Control</em>: see
     <a href="#route-reps-dur">Route Reps Dur</a>.</li>
-    <li><em>Run Summary Failed</em>: the report could not be built; the run's data files were still saved.</li>
-    <li><em>Protocol Columns Not Used</em>: at Play, the columns no step uses, whose start and end actions are skipped (see
-    <a href="#play">Starting a run</a>).</li>
+    <li><em>Run Summary Failed</em>: the report could not be built. The run's data files are saved in the experiment's
+    <code>data</code> folder.</li>
+    <li><em>Run Data Not Saved</em>: the data files could not be written, so this run's data is missing or incomplete, and there
+    is no report. Before the next run, check that the disk is not full and that the experiment folder can be written to.</li>
+    <li><em>Run Not Started</em>: on a laptop joined to a portable (see <a href="#running">While it runs</a>).</li>
     <li><em>Video Recording In Progress</em>: at Play, while a recording is going (see <a href="#video-record">Video and
     Record</a>).</li>
   </ul>
-  <div class="two">
-  <figure class="still">
-  <div class="still-wrap"><img data-media data-simulated="Protocol Columns Not Used notice (sim_toolkit shots/pt_dialog_stills.py)" src="protocol_tree_media/columns-not-used.webp" width="474" height="428" alt="Simulated still of the Protocol Columns Not Used notice listing Video, Record and Capture, with a Do not show again box and OK"></div>
-  <figcaption><em>Protocol Columns Not
-  Used</em> for a protocol whose steps use none of Video, Record and Capture.</figcaption>
-  </figure>
   <figure class="still">
   <div class="still-wrap"><img data-media data-simulated="Video Recording In Progress question (sim_toolkit shots/pt_dialog_stills.py)" src="protocol_tree_media/video-recording.webp" width="416" height="399" alt="Simulated still of the Video Recording In Progress question: starting the protocol will end the current recording; Cancel and Continue"></div>
   <figcaption><em>Video Recording In
   Progress</em>.</figcaption>
   </figure>
-  </div>
 </section>
 </section>
 
@@ -1063,11 +1341,14 @@ electrodes off, then shows its dialogs.</p>
 <section data-term id="settings" data-where="Protocol Settling Times">
   <h3>Realtime Mode Pre-Protocol (s) and Logs Accepted Post-Protocol (s)</h3>
   <p>Two waits around every run.</p>
-  <div data-what><p><span class="ui">Realtime Mode Pre-Protocol</span>: how long the hardware is given to settle after
-  Realtime is switched on, before the first step (the <em>Preparing protocol run…</em> screen).
-  <span class="ui">Logs Accepted Post-Protocol</span>: how long readings still arriving after the run are added to its log
-  before the report is built.</p></div>
-  <div data-when><p>Raise the first if the first step misbehaves; the second if the report misses the last readings.</p></div>
+  <div data-what><p><span class="ui">Realtime Mode Pre-Protocol</span>: how long the hardware is given to settle before the
+  first step (the <em>Preparing protocol run…</em> screen). Every run waits this long, even when Realtime was already on;
+  Preview Mode does not. <span class="ui">Logs Accepted Post-Protocol</span>: how long MicroDrop waits after the run before it
+  writes the data files and the report. A new run ends this wait early; the data of both runs is kept.</p></div>
+  <div data-when><p>Raise the first if the first step misbehaves.</p></div>
+  <div data-read><p>Readings that arrive during the second wait are saved at the end of the data files, but they belong to no step
+  and the report leaves them out. If you need more readings in the report, add a short step at the end of the
+  protocol.</p></div>
   <div data-typical><p>1.0 s and 3.0 s (0.5 to 15 s).</p></div>
 </section>
 
@@ -1079,22 +1360,42 @@ electrodes off, then shows its dialogs.</p>
   <div data-typical><p>Both on. A run that started with Realtime off always switches it off again.</p></div>
 </section>
 
+<section data-term id="message-prefs" data-where="Message Column">
+  <h3>Show a step's message and Show a group's message</h3>
+  <p>When the <a href="#message">Message</a> column's dialogs show.</p>
+  <div data-what><p>Before or after the step, and before or after the group. The choice covers every step, or every group, of
+  every protocol run on this computer.</p></div>
+  <div data-read><p>A protocol remembers the choice in force when it got its first message. When the computer that runs it is
+  set otherwise, the pre-flight check warns, for example <em>Shows after step, meant before</em>; that computer's choice
+  still applies. On a laptop joined to a portable, the portable's choice counts. To record a new choice, set it with the
+  <a href="#protocol-run-settings">gear</a> beside AutoSave.</p></div>
+  <div data-typical><p><em>Before the step</em> and <em>Before the group</em>.</p></div>
+</section>
+
 <section data-term id="dialog-settings" data-where="Dialog Settings">
-  <h3>Unused columns notice</h3>
-  <p>The tick box in <span class="ui">Dialog Settings</span> hides the <em>Protocol Columns Not Used</em> notice; it is set by
-  the notice's <em>Do not show again</em>. Untick it to see the notice again.</p>
-  <div data-typical><p>Off (the notice shows).</p></div>
+  <h3>Pre-flight check settings</h3>
+  <p>Two tick boxes for the <a href="#part-preflight">pre-flight check</a>.</p>
+  <div data-what><p><span class="ui">Pre-flight check before runs</span>: check every run before it starts. Unticked, runs
+  start unchecked and the status bar item is hidden.</p>
+  <p><span class="ui">Suppress unused column hooks information</span>: hide every <em>column unused</em> warning. To hide
+  just one column's, use <a href="#preflight-mute">Always</a> on the card.</p></div>
+  <div data-typical><p>The check is on; the unused-column warnings are shown.</p></div>
 </section>
 
 <section data-term id="ack-times" data-where="Column Ack Wait Times (0 = don't wait)">
   <h3>Column Ack Wait Times</h3>
-  <p>How long a step waits for the hardware to confirm each column's action.</p>
+  <p>How long a step waits for the <strong>acknowledgement</strong> (<em>ack</em>): the message from a device or camera that
+  says the column's action is done.</p>
   <div data-what><p>A table: <span class="ui">Column</span> and <span class="ui">Wait Time (s)</span>. 0 means do not wait
   (send and carry on); <em>∞ (wait forever)</em> never times out. When a wait runs out, the run stops with a
-  <a href="#run-error">Protocol error</a>.</p></div>
+  <a href="#run-error">Protocol error</a>; Check Droplets is the exception, and <a href="#check-droplets">carries on
+  unchecked</a>.</p></div>
+  <div data-read><p>The same table opens from the gear on the <a href="#preflight-running">pre-flight card</a>. During a run
+  the status bar counts down any wait over a second, except ∞. A column a run uses with a wait of 0 gives the warning
+  <em>ack wait off</em>.</p></div>
   <div data-when><p>Raise one when a slow device keeps timing out; never set 0 for a step whose result the next step depends
   on.</p></div>
-  <div data-typical><p>Electrodes / Routes 5.0, Voltage (V) 5.0, Frequency (Hz) 5.0, Check Droplets 12.0, Capture 15.0;
+  <div data-typical><p>Electrodes / Routes 5.0, Voltage (V) 5.0, Frequency (Hz) 5.0, Check Droplets 12.0, Zone Target 12.0, Capture 15.0;
   hardware plugins add their own rows.</p></div>
 </section>
 
@@ -1102,9 +1403,11 @@ electrodes off, then shows its dialogs.</p>
   <h3>Protocol Setters Config</h3>
   <p>The allowed range and starting value of voltage and frequency.</p>
   <div data-what><p>Six boxes: <span class="ui">Min Voltage (V)</span>, <span class="ui">Max Voltage (V)</span>,
-  <span class="ui">Default Voltage (V)</span>, and the same for frequency in Hz. The voltage and frequency boxes elsewhere in
-  MicroDrop follow the range at once.</p></div>
+  <span class="ui">Default Voltage (V)</span>, and the same for frequency in Hz. The voltage and frequency boxes in
+  Manual Controls and the DropBot Status pane follow the range at once.</p></div>
   <div data-when><p>Narrow the range for a chip that cannot take the full voltage.</p></div>
+  <div data-read><p><strong>It does not limit the protocol.</strong> The tree's Voltage and Frequency cells follow the connected
+  device's own range, so check each step's voltage yourself for a delicate chip.</p></div>
 </section>
 </section>
 
@@ -1122,14 +1425,16 @@ electrodes off, then shows its dialogs.</p>
     Route Reps.</li>
     <li><strong>Hidden columns still apply.</strong> A value in a hidden column (a trail length, Check Droplets) still runs;
     show it with a header right-click.</li>
-    <li><strong>Hardware columns come with their plugin.</strong> Voltage, Frequency, Force, Check Droplets, Volume Threshold,
+    <li><strong>Hardware columns come with their plugin.</strong> Voltage, Frequency, Force, Check Droplets, Volume Threshold, Zone Target,
     Video, Record, Capture, heater, magnet and fluorescence columns appear only when their plugin is loaded.</li>
     <li><strong>Undo covers protocol edits only.</strong> It remembers the last 100 edits until you open or start a new
     protocol, and does nothing while a protocol runs; edits made during a run are not recorded. While a cell is being edited,
     <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes typing in that cell instead.</li>
     <li><strong>Next Step on the last step adds a step.</strong> Use Last Step to just go to the end.</li>
-    <li><strong>Preview runs skip the hardware columns</strong>, so they say nothing about whether voltages or droplet checks
-    will work.</li>
+    <li><strong>Preview runs skip voltage, frequency, droplet checks, volume thresholds, zone targets, Video, Record and
+    Capture</strong>, so they say nothing about whether those will work.</li>
+    <li><strong>A clean pre-flight check is not a promise.</strong> It cannot see droplets, and it cannot know that a device will
+    answer too slowly.</li>
   </ul>
 </div>
 </section>
@@ -1147,7 +1452,11 @@ electrodes off, then shows its dialogs.</p>
   <dt>Slug</dt><dd>A trail more than one electrode wide.</dd>
   <dt>Realtime</dt><dd>When on, the DropBot powers what MicroDrop shows, as it changes.</dd>
   <dt>Free mode</dt><dd>No step selected: clicks in the Device Viewer are not saved into the protocol.</dd>
+  <dt>Acknowledgement (ack)</dt><dd>The message from a device or camera that says an action is done.</dd>
   <dt>Ack wait</dt><dd>How long a step waits for the hardware to confirm an action.</dd>
+  <dt>Pre-flight check</dt><dd>The look MicroDrop takes at a protocol and the hardware before a run starts.</dd>
+  <dt>Blocker, warning</dt><dd>What the pre-flight check finds: a blocker must be fixed, a warning can be accepted.</dd>
+  <dt>Zone, region</dt><dd>A zone is a type of area drawn on the device, such as a reservoir; a region is one such area.</dd>
   <dt>Experiment</dt><dd>The folder a session's captures, logs and reports go into.</dd>
 </dl>
 </section>
@@ -1358,7 +1667,7 @@ Tutorial.demo("navbar", function (figure, T) {
     if (s.state !== "running") { return; }
     var step = STEPS[FRAMES[s.frame][0]];
     if (s.phase < step.phases) { s.phase++; } else if (s.frame < FRAMES.length - 1) { s.frame++; s.phase = 1; } else {
-      finish("Finished: all electrodes off, then Create New Experiment?");
+      finish($("nb-preview").checked ? "Preview finished: electrodes asked to switch off, then Preview Complete." : "Finished: electrodes asked to switch off, then Create New Experiment?");
       return;
     }
     draw();
@@ -1468,9 +1777,243 @@ Tutorial.demo("navbar", function (figure, T) {
     draw();
   });
   $("nb-preview").addEventListener("change", draw);
-  $("nb-yes").addEventListener("click", function () { finish("Stopped: all electrodes off, then Generate Run Summary?"); });
+  $("nb-yes").addEventListener("click", function () { finish($("nb-preview").checked ? "Preview stopped: electrodes asked to switch off." : "Stopped: electrodes asked to switch off, then Generate Run Summary?"); });
   $("nb-no").addEventListener("click", function () { $("nb-confirm").hidden = true; s.note = "Still paused."; draw(); });
   $("nb-reset").addEventListener("click", reset);
   reset();
+});
+
+Tutorial.demo("preflight", function (figure, T) {
+  var $ = function (id) { return figure.querySelector("#" + id); };
+  var TICK_MS = 250;
+  var muted = {}, open = false, full = false, run = null, timer = null;
+
+  function on(id) { return $(id).checked; }
+
+  function checks() {
+    var preview = on("pf-preview"), device = on("pf-device"), bot = on("pf-bot"), wait = +$("pf-wait").value;
+    var rows = [];
+
+    // status, name, problem, where, explanation; "always" marks a finding that can be ignored for good
+    function add(status, name, problem, where, why, always) {
+      rows.push({ status: status, name: name, problem: problem, where: where, why: why, always: always,
+        key: name + "|" + where });
+    }
+
+    if (preview) { add("skip", "DropBot", "", "Preview"); } else if (bot) { add("pass", "DropBot"); } else {
+      add("warn", "DropBot", "DropBot disconnected", "", "The run will time out at its first step.");
+    }
+    if (preview || !bot) { add("skip", "Chip", "", preview ? "Preview" : "No DropBot"); } else if (on("pf-chip")) { add("pass", "Chip"); } else {
+      add("warn", "Chip", "No chip inserted", "", "The run will actuate nothing.");
+    }
+    if (on("pf-empty")) { add("warn", "Steps", "Empty step", "Step 2", "Step 2 actuates and sets nothing."); } else { add("pass", "Steps"); }
+    if (!device) {
+      if (preview) { add("skip", "Electrodes", "", "Preview"); } else {
+        add("fail", "Electrodes", "No device", "", "No device is loaded, so the steps actuate no electrodes.");
+      }
+      add("skip", "Routes", "", "No device");
+    } else {
+      if (on("pf-missing")) { add("fail", "Electrodes", "Electrode not on device", "Step 1", "Step 1: electrode095 not on the loaded device."); } else { add("pass", "Electrodes"); }
+      if (on("pf-gap")) { add("warn", "Routes", "Route not contiguous", "Step 3", "Step 3: route jumps electrode012 → electrode014, not neighbours."); } else { add("pass", "Routes"); }
+    }
+    if (wait === 0) {
+      if (preview) { add("skip", "Magnet ack wait", "", "Preview"); } else {
+        add("warn", "Magnet ack wait", "Magnet ack wait off", "", "This run would not notice a magnet command that never lands.", true);
+      }
+    } else { add("pass", "Magnet ack wait"); }
+    add("pass", "Folder");
+    add("pass", "Disk space");
+    rows.forEach(function (row) { row.muted = row.status === "warn" ? muted[row.key] : ""; });
+
+    return rows;
+  }
+
+  function only(rows, status) { return rows.filter(function (row) { return row.status === status && !row.muted; }); }
+
+  function icon(id, colour) { return '<svg class="ic" aria-hidden="true" style="fill:var(--' + colour + ')"><use href="#ic-' + id + '"/></svg>'; }
+
+  var BADGE = { pass: icon("check_circle", "ok"), warn: icon("warning", "warn"), fail: icon("cancel", "down"), skip: "–" };
+
+  function muteButton(row, scope, text) {
+    return '<button type="button" data-mute="' + row.key + '" data-scope="' + scope + '" aria-label="' + (text + ": " + row.problem) + '">' + text + "</button>";
+  }
+
+  function drawCard(rows, fails, warns) {
+    var html = "";
+
+    if (run) {
+      html = "<strong>Running Protocol</strong><table class=\"mini\"><tr><td>Step</td><td>" + run.step + "/3</td></tr><tr><td>Elapsed</td><td>" +
+        clock(run.t) + "</td></tr>" + (waitLine() ? "<tr><td>Waiting on</td><td>" + waitLine() + "</td></tr>" : "") + "</table>";
+    } else {
+      var things = warns.length + (warns.length === 1 ? " thing" : " things") + " to look at";
+      html = "<strong>" + (fails.length ? "Can't run yet" : warns.length ? things : "Ready to run") + "</strong>";
+      fails.concat(warns).forEach(function (row) {
+        html += '<div class="pf-row">' + BADGE[row.status] + "<span><b>" + row.problem + "</b> " + row.where + "<br><small>" + row.why + "</small></span>";
+        if (row.status === "warn") {
+          html += row.always ? muteButton(row, "this run", "Ignore this run") + muteButton(row, "always", "Always") : muteButton(row, "this run", "Ignore for this run");
+        }
+        html += "</div>";
+      });
+
+      var quiet = rows.filter(function (row) { return row.muted; });
+      var counts = [only(rows, "pass").length + " passed"];
+      if (only(rows, "skip").length) { counts.push(only(rows, "skip").length + " not checked"); }
+      if (quiet.length) { counts.push(quiet.length + " muted"); }
+      html += '<button type="button" id="pf-full" aria-expanded="' + full + '">' + counts.join(" · ") + "</button>";
+      if (full) {
+        only(rows, "pass").concat(only(rows, "skip"), quiet).forEach(function (row) {
+          html += '<div class="pf-row">' + BADGE[row.status] + "<span>" + row.name + " " + (row.muted ? "Muted, " + row.muted : row.where || "") + "</span>";
+          if (row.muted) { html += '<button type="button" data-unmute="' + row.key + '">Unmute</button>'; }
+          html += "</div>";
+        });
+      }
+      html += '<div class="controls"><button type="button" id="pf-run"' + (fails.length ? ' disabled title="' + fails[0].problem + '"' : "") + ">" +
+        (warns.length && !fails.length ? "Run anyway" : "Run") + "</button></div>";
+    }
+    $("pf-card").innerHTML = html;
+    $("pf-card").hidden = !open;
+  }
+
+  function clock(ms) { var s = Math.floor(ms / 1000); return "00:" + (s < 10 ? "0" : "") + s; }
+
+  function waitLine() {
+    if (!run || !run.on || run.waited <= 1000) { return ""; }
+
+    return run.on + (run.limit < 0 ? "" : " · " + Math.ceil((run.limit * 1000 - run.waited) / 1000) + "s left");
+  }
+
+  function draw() {
+    var rows = checks(), fails = only(rows, "fail"), warns = only(rows, "warn"), pill = $("pf-pill");
+    var focused = document.activeElement && $("pf-card").contains(document.activeElement);
+    var focusId = focused ? document.activeElement.id : "";
+
+    if (run) { pill.textContent = run.step + "/3 · " + (waitLine() ? "Waiting on " + waitLine() : clock(run.t)); } else {
+      pill.innerHTML = fails.length ? BADGE.fail + fails.length : warns.length ? BADGE.warn + warns.length : BADGE.pass + "Ready";
+    }
+    pill.setAttribute("aria-label", "Pre-flight check: " + (run ? pill.textContent : fails.length ? fails.length + " blocking" : warns.length ? warns.length + " warnings" : "ready"));
+    pill.setAttribute("aria-expanded", String(open));
+    drawCard(rows, fails, warns);
+    // The card is rebuilt: keep the keyboard where it was.
+    if (focused) { ((open && focusId && $(focusId)) || pill).focus(); }
+    $("pf-play").disabled = !!run;
+    figure.querySelectorAll("input, select").forEach(function (input) { input.disabled = !!run; });
+  }
+
+  function note(text, good) { $("pf-note").innerHTML = '<span class="' + (good ? "good" : "bad") + '">' + text + "</span>"; }
+
+  function end(text, good) {
+    clearInterval(timer);
+    timer = null;
+    run = null;
+    note(text, good);
+    draw();
+  }
+
+  // What each step waits for: [column, wait limit in s, reply in s]; none in a preview.
+  function waits() {
+    var none = ["", 0, 0], wait = +$("pf-wait").value;
+
+    if (on("pf-preview")) { return [none, none, none]; }
+
+    return [["Voltage (V)", 5, on("pf-bot") ? 0 : 99], none, wait === 0 ? none : ["Magnet", wait, +$("pf-reply").value]];
+  }
+
+  function outcome() {
+    var late = waits().map(function (w) { return w[1] >= 0 && w[2] > w[1]; }).indexOf(true);
+
+    if (late >= 0) { return ["Protocol error at step " + (late + 1) + ": " + waits()[late][0] + " timed out after " + waits()[late][1] + ".0s.", false]; }
+    if (on("pf-preview")) { return ["Preview finished. The hardware was not checked.", true]; }
+    if (!on("pf-chip")) { return ["The run finished, but there was no chip: nothing moved.", false]; }
+    if (+$("pf-wait").value === 0) { return ["The run finished without checking that the magnet ever moved.", false]; }
+    if (on("pf-gap")) { return ["The run finished, but a droplet may have stayed behind at the gap in step 3's route.", false]; }
+
+    return ["The run finished.", true];
+  }
+
+  function start() {
+    Object.keys(muted).forEach(function (key) { if (muted[key] === "this run") { delete muted[key]; } });
+
+    if (T.reduceMotion) { end(outcome()[0], outcome()[1]); return; }
+
+    run = { step: 1, t: 0, stepT: 0, on: "", waited: 0, limit: 0 };
+    note("Running. Open the status bar item to see what the run waits for.", true);
+    timer = setInterval(function () {
+      var w = waits()[run.step - 1];
+      run.t += TICK_MS;
+      run.stepT += TICK_MS;
+      run.on = run.stepT < w[2] * 1000 ? w[0] : "";
+      run.waited = run.stepT;
+      run.limit = w[1];
+      if (w[1] >= 0 && w[2] > w[1] && run.stepT >= w[1] * 1000) { end(outcome()[0], false); return; }
+      if (run.stepT >= w[2] * 1000 + 1000) {
+        if (run.step === 3) { end(outcome()[0], outcome()[1]); return; }
+        run.step++;
+        run.stepT = 0;
+        run.on = "";
+      }
+      draw();
+    }, TICK_MS);
+    draw();
+  }
+
+  $("pf-play").addEventListener("click", function () {
+    var rows = checks();
+    if (only(rows, "fail").length || only(rows, "warn").length) {
+      open = true;
+      note("The run did not start: read the card.", false);
+      draw();
+    } else { open = false; start(); }
+  });
+  $("pf-pill").addEventListener("click", function () { open = !open; draw(); });
+  $("pf-card").addEventListener("click", function (event) {
+    var button = event.target.closest("button");
+    if (!button) { return; }
+    if (button.id === "pf-run") { open = false; start(); return; }
+    if (button.id === "pf-full") { full = !full; }
+    if (button.dataset.mute) { muted[button.dataset.mute] = button.dataset.scope; }
+    if (button.dataset.unmute) { delete muted[button.dataset.unmute]; }
+    draw();
+  });
+  figure.addEventListener("keydown", function (event) { if (event.key === "Escape" && open) { open = false; draw(); $("pf-pill").focus(); } });
+  $("pf-fix").addEventListener("click", function () {
+    if (timer) { clearInterval(timer); timer = null; run = null; }
+    ["pf-device", "pf-bot", "pf-chip"].forEach(function (id) { $(id).checked = true; });
+    ["pf-preview", "pf-missing", "pf-empty", "pf-gap"].forEach(function (id) { $(id).checked = false; });
+    $("pf-wait").value = "5";
+    $("pf-reply").value = 2;
+    $("pf-reply").dispatchEvent(new Event("input"));
+    muted = {};
+    note("Everything is back in order.", true);
+    draw();
+  });
+  figure.querySelectorAll("input[type=checkbox], select").forEach(function (input) {
+    input.addEventListener("change", function () { $("pf-note").textContent = ""; draw(); });
+  });
+  T.bind($("pf-reply"), function () { draw(); }, function (value) { return value + " s"; });
+  draw();
+});
+
+Tutorial.demo("zone-pick", function (figure, T) {
+  var $ = function (id) { return figure.querySelector("#" + id); };
+  var order = ["A", "B", "C"];
+
+  function draw() {
+    var wantLiquid = $("zp-rule").value === "liquid";
+    var match = order.filter(function (name) { return $("zp-" + name).checked === wantLiquid; })[0];
+
+    order.forEach(function (name, index) {
+      var hit = name === match;
+      $("zp-box-" + name).style.fill = hit ? "var(--electrode-on)" : "var(--chip-plate)";
+      $("zp-box-" + name).style.strokeWidth = hit ? 5 : 1.5;
+      $("zp-drop-" + name).style.display = $("zp-" + name).checked ? "" : "none";
+      $("zp-label-" + name).textContent = name + ": checked " + ["1st", "2nd", "3rd"][index] + (hit ? ", switched on" : "");
+    });
+    $("zp-note").innerHTML = match ? '<span class="good">Region ' + match + " is the first match: its electrodes are switched on with the step's own.</span>"
+      : '<span class="bad">No region matches: the run stops with Protocol error.</span>';
+  }
+
+  figure.querySelectorAll("input, select").forEach(function (input) { input.addEventListener("change", draw); });
+  $("zp-redraw").addEventListener("click", function () { order.push(order.shift()); draw(); });
+  draw();
 });
 </script>

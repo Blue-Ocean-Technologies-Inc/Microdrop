@@ -63,10 +63,19 @@ class LoggingDeviceContext(HasTraits):
     dielectric_constant = Any
 
     def _channel_areas_default(self):
-        return {
-            int(k): float(v)
-            for k, v in (app_globals.get(CHANNEL_AREAS_KEY) or {}).items()
-        }
+        channel_areas = {}
+
+        for channel, area in (app_globals.get(CHANNEL_AREAS_KEY) or {}).items():
+            # Older versions stored electrodes without a channel as "null".
+            try:
+                channel_areas[int(channel)] = float(area)
+            except (TypeError, ValueError):
+                logger.warning(
+                    f"Run log: ignoring the area {area!r} stored for channel "
+                    f"{channel!r}, not a channel number and an area"
+                )
+
+        return channel_areas
 
     def _device_svg_path_default(self):
         return app_globals.get(DEVICE_SVG_PATH_KEY)

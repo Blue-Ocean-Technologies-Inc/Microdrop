@@ -154,6 +154,10 @@ class ProtocolContext(HasTraits):
         "in-hook waits the UI should reflect"
     )
 
+    #: The widget a hook's dialogs open over; None without a GUI. Touch it on
+    #: the GUI thread only.
+    dialog_parent = Any()
+
     # When True, hooks that drive hardware (e.g. publishing electrode
     # actuation requests) must skip their broker publishes and any
     # ack-waiting tied to them — the protocol runs through its step

@@ -11,23 +11,41 @@
 """Write the collected rows to the legacy artifact set: a columnar
 data_<t>.json and a data_<t>.csv under experiment_dir/data/."""
 
+# Standard library imports.
 import json
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+# Third-party imports.
 import pandas as pd
 
+# Logger import.
 from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
-_ROLLOVER = 2 ** 32   # instrument_time_us is a uint32 microsecond counter
+_ROLLOVER = 2**32  # instrument_time_us is a uint32 microsecond counter
+
+
+def unused_stem(directory, stem, suffixes):
+    """``stem``, or ``stem_2``, ``stem_3``... when a file in ``directory``
+    already has that name with one of ``suffixes``: no run's file is ever
+    overwritten."""
+    candidate = stem
+    number = 2
+
+    while any((directory / f"{candidate}{suffix}").exists() for suffix in suffixes):
+        candidate = f"{stem}_{number}"
+        number += 1
+
+    return candidate
 
 
 class LoggingPersistence:
     @staticmethod
     def to_columnar(entries: List[dict], columns: List[str]) -> Dict:
-        """Transpose a list of row dicts into a {columns, data} columnar dict (missing keys -> None)."""
+        """Transpose a list of row dicts into a {columns, data} columnar dict
+        (missing keys -> None)."""
         data = []
         for col in columns:
             data.append([e.get(col) for e in entries])
@@ -43,7 +61,7 @@ class LoggingPersistence:
         for v in values:
             if v is None:
                 out.append(None)
-                continue          # keep `prev` as the last real value
+                continue  # keep `prev` as the last real value
             if prev is not None and v < prev:
                 offset += _ROLLOVER
             out.append(v + offset)
@@ -51,27 +69,35 @@ class LoggingPersistence:
         return out
 
     @staticmethod
-    def write_data_files(experiment_dir, start_time: str,
-                         entries: List[dict], columns: List[str]) -> Tuple[Path, Path]:
-        """Write data_<start_time>.json + .csv under experiment_dir/data/. Returns (json_path, csv_path)."""
+    def write_data_files(
+        experiment_dir, start_time: str, entries: List[dict], columns: List[str]
+    ) -> Tuple[Path, Path]:
+        """Write data_<start_time>.json + .csv under experiment_dir/data/,
+        numbered when another run started in the same second. Returns
+        (json_path, csv_path)."""
         data_dir = Path(experiment_dir) / "data"
         data_dir.mkdir(parents=True, exist_ok=True)
 
-        safe_time = "".join(c if c not in ':*?"<>|/\\' else "-" for c in str(start_time))
+        safe_time = "".join(
+            c if c not in ':*?"<>|/\\' else "-" for c in str(start_time)
+        )
+
+        stem = unused_stem(data_dir, f"data_{safe_time}", (".json", ".csv"))
 
         columnar = LoggingPersistence.to_columnar(entries, columns)
         # Rollover-correct the instrument time column in place.
         if "instrument_time_us" in columns:
             i = columns.index("instrument_time_us")
             columnar["data"][i] = LoggingPersistence._correct_rollover(
-                columnar["data"][i])
+                columnar["data"][i]
+            )
 
-        json_path = data_dir / f"data_{safe_time}.json"
+        json_path = data_dir / f"{stem}.json"
         json_path.write_text(json.dumps(columnar))
 
         # CSV via a DataFrame built from the columnar form.
         frame = {col: columnar["data"][idx] for idx, col in enumerate(columns)}
-        csv_path = data_dir / f"data_{safe_time}.csv"
+        csv_path = data_dir / f"{stem}.csv"
         pd.DataFrame(frame).to_csv(csv_path, index=False)
 
         logger.debug(f"wrote protocol data files: {json_path}, {csv_path}")

@@ -123,6 +123,12 @@ class BaseCompoundColumnHandler(HasTraits):
     def on_protocol_start(self, ctx):
         pass
 
+    def on_group_start(self, row, ctx):
+        pass
+
+    def on_group_end(self, row, ctx):
+        pass
+
     def on_pre_step(self, row, ctx):
         pass
 

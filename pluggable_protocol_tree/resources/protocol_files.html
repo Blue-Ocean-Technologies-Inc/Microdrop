@@ -526,6 +526,7 @@ ol.howto li { margin: 5px 0; }
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
 <!-- Material Symbols Outlined glyphs (Apache-2.0), traced from the font the app draws its buttons with. -->
 <defs>
+  <symbol id="ic-description" viewBox="0 5 48 48" data-text=""><path d="M16.02 41L32 41L32 37L16.02 37L16.02 41M16.02 33L32 33L32 29L16.02 29L16.02 33M12 49C10.90 49 9.95 48.61 9.17 47.83C8.39 47.05 8 46.10 8 45L8 13C8 11.90 8.39 10.95 9.17 10.17C9.95 9.39 10.90 9 12 9L28 9L40 21L40 45C40 46.10 39.61 47.05 38.83 47.83C38.05 48.61 37.10 49 36 49L12 49M26 23L26 13L12.02 13L12.02 45L36 45L36 23L26 23M12 13L12 23L12 13L12 23L12 45L12 13"/></symbol>
   <symbol id="ic-file_open" viewBox="0 5 48 48" data-text="file_open"><path d="M12 49C10.90 49 9.95 48.61 9.17 47.83C8.39 47.05 8 46.10 8 45L8 13C8 11.90 8.39 10.95 9.17 10.17C9.95 9.39 10.90 9 12 9L28 9L40 21L40 33L36 33L36 23L26 23L26 13L12 13L12 45L30 45L30 49L12 49M43.91 49.75L38 43.84L38 48.30L34 48.30L34 37L45.30 37L45.30 41L40.80 41L46.70 46.91L43.91 49.75M12 45L12 33L12 23L12 13L12 45"/></symbol>
   <symbol id="ic-format_bold" viewBox="0 5 48 48" data-text="format_bold"><path d="M13.59 43L13.59 15L24.66 15C26.82 15 28.82 15.67 30.66 17C32.49 18.33 33.41 20.18 33.41 22.55C33.41 24.24 33.02 25.55 32.26 26.47C31.49 27.39 30.78 28.05 30.11 28.45C30.94 28.82 31.87 29.50 32.88 30.50C33.90 31.50 34.41 33 34.41 35C34.41 37.97 33.32 40.04 31.16 41.23C28.99 42.41 26.95 43 25.05 43L13.59 43M19.66 37.41L24.84 37.41C26.45 37.41 27.42 37 27.77 36.18C28.12 35.36 28.30 34.77 28.30 34.41C28.30 34.03 28.12 33.44 27.77 32.62C27.42 31.81 26.40 31.41 24.70 31.41L19.66 31.41L19.66 37.41M19.66 26L24.30 26C25.40 26 26.20 25.72 26.70 25.15C27.20 24.58 27.45 23.95 27.45 23.25C27.45 22.45 27.17 21.80 26.60 21.30C26.03 20.80 25.30 20.55 24.41 20.55L19.66 20.55L19.66 26"/></symbol>
   <symbol id="ic-format_color_fill" viewBox="0 5 48 48" data-text="format_color_fill"><path d="M12.34 7.80L15.20 5L32.36 22.14C33.12 22.91 33.50 23.86 33.50 25C33.50 26.14 33.12 27.08 32.36 27.84L22.84 37.34C22.08 38.11 21.14 38.50 20 38.50C18.86 38.50 17.92 38.11 17.16 37.34L7.66 27.84C6.89 27.08 6.50 26.14 6.50 25C6.50 23.86 6.89 22.91 7.66 22.14L17.16 12.59L12.34 7.80M20 15.45L10.45 25L29.55 25L20 15.45M38 39C36.91 39 35.97 38.61 35.18 37.83C34.39 37.05 34 36.10 34 35C34 34.30 34.21 33.55 34.62 32.75C35.04 31.95 35.50 31.20 36 30.50C36.30 30.10 36.62 29.69 36.95 29.25C37.29 28.81 37.64 28.40 38 28C38.36 28.40 38.71 28.81 39.05 29.25C39.38 29.69 39.70 30.10 40 30.50C40.50 31.20 40.96 31.95 41.38 32.75C41.79 33.55 42 34.30 42 35C42 36.10 41.61 37.05 40.83 37.83C40.05 38.61 39.10 39 38 39M4 53L4 45L44 45L44 53L4 53"/></symbol>
@@ -561,6 +562,7 @@ ol.howto li { margin: 5px 0; }
       <li><a href="#protocols-folder">Protocols folder</a></li>
       <li><a href="#protocol-menu">New, Open, Save and Save As</a></li>
       <li><a href="#modified">The [modified] marker</a></li>
+      <li><a href="#protocol-chip">The protocol's name in the status bar</a></li>
       <li><a href="#unsaved">Unsaved changes</a></li>
       <li><a href="#device-mismatch">Opening on another device</a></li>
       <li><a href="#missing-columns">Opening without a column's plugin</a></li>
@@ -585,6 +587,7 @@ ol.howto li { margin: 5px 0; }
       <li><a href="#sub-data">data</a></li>
       <li><a href="#sub-reports">reports (the run summary)</a></li>
       <li><a href="#sub-protocols">Auto-saved protocol copy</a></li>
+      <li><a href="#find-step">Which step is “Step 7” in the report?</a></li>
       <li><a href="#sub-captures">captures</a></li>
       <li><a href="#sub-recordings">recordings</a></li>
       <li><a href="#notes">Notes</a></li>
@@ -742,7 +745,9 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
       <text x="18" y="128" style="fill:var(--blue);text-decoration:underline">report_20261113_141822.html</text>
     </svg></figure>
     <div class="step-text"><h4><span class="step-n">4</span>Run it and answer the questions at the end</h4>
-    <p>Press Play. When the run finishes, MicroDrop asks <em>Create New Experiment?</em>.
+    <p>Press Play. If a card opens in the status bar instead of a run starting, the pre-flight check found something: see the
+    <em>Protocol Tree</em> tutorial. When the run finishes, the protocol's end message shows if it has one, then MicroDrop
+    asks <em>Create New Experiment?</em>.
     <span class="ui">Yes</span> starts a new experiment folder for the next run; <span class="ui">No</span> keeps the current
     one. Either way the report of this run goes into the folder the run started in.</p>
     <p>Then <em>Generating Run Report...</em> shows for a few seconds, and <em>Run Summary Generated</em> links to the
@@ -906,6 +911,10 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
     </tbody>
   </table>
   </div>
+  <p><strong>Or drop it in.</strong> Drag one protocol file (<code>.json</code>, up to 10 MB) from your file browser onto the
+  protocol pane. It shows <em>Drop to Open Protocol</em>, then <em>Checking Protocol…</em>, and opens the file with the same
+  questions as Load…. A folder, several files at once, or a <code>.json</code> that is not a protocol is not accepted, and
+  nothing can be dropped during a run.</p>
   <dl class="facts"><dt>When to use it</dt><dd><p>Use <span class="ui">Save As…</span> <em>before</em> you start changing a protocol you want to keep
   unchanged: AutoSave would otherwise write your changes into it.</p></dd>
   <dt>How to read it</dt><dd><p>Create New, Load… and Import Legacy… first check for unsaved changes (<a href="#unsaved">Unsaved
@@ -922,6 +931,22 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
   and the mark goes away. With AutoSave on and a file, it shows only for the moment before AutoSave writes. If it stays,
   AutoSave is off, the protocol has no file yet, or a save failed.</p></dd>
   <dt>Typical value</dt><dd><p>No mark right after a save, a load or New.</p></dd>
+</dl></article>
+
+<article class="term" id="protocol-chip">
+  <h3>The protocol's name in the status bar <span class="where">status bar</span></h3>
+  <p>Shows which protocol is open and whether it is saved, whichever pane you are in.</p>
+  <dl class="facts"><dt>How to read it</dt><dd><p>Hover it for the full path. The colour of the name tells its state:</p>
+  <ul class="uses">
+    <li><strong>Grey:</strong> no file yet (<em>Not saved to a file yet</em>).</li>
+    <li><strong>Green:</strong> saved.</li>
+    <li><strong>Amber:</strong> unsaved changes.</li>
+    <li><strong>Red with a warning sign:</strong> the protocol uses electrodes the loaded device does not have (<a
+    href="#device-mismatch">Opening on another device</a>).</li>
+  </ul></dd>
+  <dt>What it is</dt><dd><p>Click <span class="tbtn tbtn-inline" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-description"/></svg></span> for a menu: <span class="ui">Load…</span> (greyed
+  during a run), <span class="ui">Save</span>, <span class="ui">Save as…</span> and
+  <span class="ui">Edit in protocol tree</span>, which brings the protocol pane forward.</p></dd>
 </dl></article>
 
 <article class="term" id="unsaved">
@@ -957,7 +982,11 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
   <p><span class="ui">Proceed anyway</span> opens it; <span class="ui">Cancel</span> keeps what you had. Expand the details
   for the list.</p></dd>
   <dt>When to use it</dt><dd><p>Load the right device (Device Viewer) first, then the protocol. If you proceed on another device, the
-  wrong electrodes may switch on.</p></dd>
+  wrong electrodes may switch on.</p>
+  <p><strong>Proceed anyway opens the protocol; it does not make it runnable.</strong> When you press Play, the pre-flight
+  check still blocks the run with <em>Electrode not on device</em> if a step uses an electrode the chip lacks, or with
+  <em>No device</em> if none is loaded. Load the right device or redraw those steps. A different channel does not block the
+  run, so check that yourself.</p></dd>
   <dt>Typical value</dt><dd><p>No warning on the device the protocol was written for. Once a device is loaded, the protocol takes
   that device's electrode map, so the next save stores the new map and the channel warning does not come back for that
   file.</p></dd>
@@ -1138,6 +1167,8 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
       </select></label>
       <label><input type="checkbox" id="rf-camera"> a step took pictures or video</label>
     </div>
+    <p>Try this: tick the camera box and choose <em>was a Preview run</em>. Nothing new appears: a preview writes no data and
+    does not use the camera.</p>
     <ul class="pf-tree" id="rf-tree"></ul>
     <dl class="pf-out" aria-live="polite">
       <dt>Item</dt><dd id="rf-name"></dd>
@@ -1190,7 +1221,10 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
   </figure>
   </dd>
   <dt>Typical value</dt><dd><p>Written at the end of every run that is not a Preview, a few seconds after it ends (the
-  <em>Logs Accepted Post-Protocol</em> wait, 3 s). A run stopped before its first step writes empty files.</p></dd>
+  <em>Logs Accepted Post-Protocol</em> wait, 3 s). A run stopped before its first step writes empty files.</p>
+  <p>Readings that arrive during this wait are added at the end of the files, with <code>step_idx</code> 0 and an empty
+  <code>step_id</code>. The report leaves them out. If you start a new run or close MicroDrop during the wait, this run's files
+  are still written.</p></dd>
 </dl></article>
 
 <article class="term" id="sub-reports">
@@ -1217,8 +1251,36 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
   again, then Save As… to give it a proper name and place.</p></dd>
   <dt>How to read it</dt><dd><p>The report's <em>Protocol Path</em> links to it. The <code>step_id</code> in the data files is the
   step's id in this copy.</p></dd>
-  <dt>Typical value</dt><dd><p>One file per run.</p></dd>
+  <dt>Typical value</dt><dd><p>One file per run. A Preview makes none.</p></dd>
 </dl></article>
+
+<article class="term" id="find-step">
+  <h3>Which step is “Step 7” in the report? <span class="where">report ▸ data ▸ protocol copy</span></h3>
+  <p>The report numbers steps in the order they ran, not by their ID in the tree.</p>
+  <dl class="facts"><dt>What it is</dt><dd><p>Every pass of a repeated step gets its own number, so <em>Step 7</em> in the report is often not step 7 in
+  the tree. To find it:</p>
+  <ol class="howto">
+    <li>Open the run's <code>data_….csv</code> and find the rows whose <code>step_idx</code> is 7.</li>
+    <li>Copy the <code>step_id</code> from one of them: a long code.</li>
+    <li>In the report, follow <em>Protocol Path</em> to the protocol copy and open it in a text editor.</li>
+    <li>Search for the code. The same row holds the step's name and settings.</li>
+  </ol></dd>
+  <dt>When to use it</dt><dd><p>Give steps distinct names (<em>Mix 1</em>, <em>Mix 2</em>) before a long run; the lookup is much easier than
+  with ten rows called <em>Step</em>.</p></dd>
+  </dl><figure class="demo" data-demo="find-step" data-title="From a report number to a step" aria-label="Pick a step number from the report and follow it to the step in the tree">
+    <div class="controls">
+      <label>Wash group's Reps <select id="fs-reps"><option>1</option><option>2</option><option selected>3</option></select></label>
+      <label>Step in the report <select id="fs-step"></select></label>
+    </div>
+    <dl class="pf-out" aria-live="polite">
+      <dt>CSV</dt><dd id="fs-csv"></dd>
+      <dt>Protocol copy</dt><dd id="fs-json"></dd>
+      <dt>In the tree</dt><dd id="fs-tree"></dd>
+    </dl>
+    <figcaption><strong>Try this:</strong> compare steps 3, 5 and 7. They share one code, because they are three passes of the
+    same row. The protocol and codes are invented.</figcaption>
+  </figure>
+</article>
 
 <article class="term" id="sub-captures">
   <h3>captures <span class="where">experiment folder ▸ captures</span></h3>
@@ -1226,50 +1288,63 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
   <dl class="facts"><dt>What it is</dt><dd><p>PNG files from the Device Viewer camera: from a step's <em>Capture</em> column, or taken by hand.
   Some cameras add a <code>16bit_raw</code> folder, and the Portable DropBot's PMT a <code>pmt</code> folder.</p></dd>
   <dt>When to use it</dt><dd><p>Open them in the image viewer for analysis.</p></dd>
-  <dt>How to read it</dt><dd><p>Pictures taken during a run are also shown in its report.</p></dd>
+  <dt>How to read it</dt><dd><p>Pictures taken during a run are also shown in its report. A Preview run takes no pictures.</p></dd>
   <dt>Typical value</dt><dd><p>Only present if a picture was taken.</p></dd>
 </dl></article>
 
 <article class="term" id="sub-recordings">
   <h3>recordings <span class="where">experiment folder ▸ recordings</span></h3>
   <p>Camera videos.</p>
-  <dl class="facts"><dt>What it is</dt><dd><p>Video files from the Device Viewer camera: from a step's <em>Video</em> / <em>Record</em> columns,
-  or recorded by hand.</p></dd>
+  <dl class="facts"><dt>What it is</dt><dd><p>Video files from the Device Viewer camera: from a step's <em>Record</em> column, or recorded by
+  hand. They show the camera picture, not the MicroDrop window. The <em>Video</em> column only turns the camera on; it saves
+  nothing.</p></dd>
   <dt>How to read it</dt><dd><p>Videos recorded during a run are listed in its report with a play placeholder.</p></dd>
   <dt>Typical value</dt><dd><p>Only present if a video was recorded.</p></dd>
 </dl></article>
 
 <article class="term" id="notes">
   <h3>Notes <span class="where">experiment folder ▸ Notes; New Note button</span></h3>
-  <p>Sticky notes you write during an experiment, kept in its folder.</p>
+  <p>Three kinds of notes: sticky notes, notes on an experiment, and notes on a picture.</p>
   <dl class="facts"><dt>What it is</dt><dd><p><span class="tbtn tbtn-inline" role="img" aria-label="New Note"><svg class="ic" aria-hidden="true"><use href="#ic-sticky_note"/></svg></span> <em>New Note</em> opens a small
   window titled <em>Exp: &lt;experiment name&gt;</em>. Type, format with the buttons at the bottom, and save with
   <span class="tbtn tbtn-inline" role="img" aria-label="Save Note"><svg class="ic" aria-hidden="true"><use href="#ic-save"/></svg></span> or <kbd>Ctrl</kbd>+<kbd>S</kbd>. Each note is a file
-  <code>Notes\1.html</code>, <code>2.html</code> … that opens in a web browser.</p></dd>
+  <code>Notes\1.html</code>, <code>2.html</code> … that opens in a web browser.</p>
+  <p>The <strong>Image Viewer</strong> has the other two: <span class="ui">Experiment Notes</span> belong to the
+  experiment on display, and <span class="ui">Image Notes</span>, under <span class="ui">Metadata</span>, to the picture on
+  display. Image Notes also work for pictures in an ordinary folder. Both have a <span class="ui">Save</span> button and share
+  one <span class="ui">Autosave</span> box: on, they are saved when you stop typing. Off, they are still saved when you click
+  Save, show other notes or close the viewer.</p></dd>
   <dt>How to read it</dt><dd><p>The label at the top reads <em>Unsaved</em>, <em>Saved (1)</em> or <em>Unsaved changes (1)</em>.
   Saving again overwrites the same file. <span class="tbtn tbtn-inline" role="img" aria-label="Change Background Color"><svg class="ic" aria-hidden="true"><use href="#ic-format_color_fill"/></svg></span>
   changes the note's colour and saves it.</p></dd>
   <dt>When to use it</dt><dd><p>Anything worth remembering: the sample, a lot number, what you saw.</p></dd>
-  <dt>Typical value</dt><dd><p>Nothing is saved until you save: closing the window does not ask. Clicking New Note again while a
+  <dt>Typical value</dt><dd><p>For a sticky note nothing is saved until you save: closing the window does not ask. Clicking New Note again while a
   note of the same experiment is open brings that note to the front.</p></dd>
 </dl></article>
 
 <article class="term" id="run-dialogs">
   <h3>End-of-run questions <span class="where">at the end of a run</span></h3>
-  <p>What MicroDrop asks when a run ends, in order. All electrodes are switched off first.</p>
+  <p>What MicroDrop asks when a run ends, in order. First it asks the DropBot to switch all electrodes off; that is a
+  request, not a confirmation, so check a DropBot that lost its connection before you touch the chip.</p>
   <div class="table-wrap">
   <table class="small">
     <thead><tr><th>Window</th><th>When</th><th>What your answer does</th></tr></thead>
     <tbody>
+      <tr><td class="lbl">Protocol Finished</td><td>The run finished and the protocol has an end message.</td><td>Read it, then <span class="ui">OK</span>. It may add that <em>the electrodes could not be confirmed off</em>: check the DropBot first.</td></tr>
       <tr><td class="lbl">Create New Experiment?</td><td>The run finished.</td><td><span class="ui">Yes</span>: a new experiment becomes active for what comes next. <span class="ui">No</span>: stay in this one. The report is built either way, in the folder the run started in.</td></tr>
       <tr><td class="lbl">Generate Run Summary?</td><td>You stopped the run, or it stopped on an error, after at least one step began.</td><td><span class="ui">Yes</span>: build the report. <span class="ui">No</span>: keep the data files without a report.</td></tr>
       <tr><td class="lbl">Generating Run Report...</td><td>A report is being built.</td><td>Wait; it closes by itself.</td></tr>
       <tr><td class="lbl">Run Summary Generated</td><td>The report is ready.</td><td>Click the file name to open it.</td></tr>
-      <tr><td class="lbl">Run Summary Failed</td><td>The report could not be built.</td><td>The data files were still saved. The details say why.</td></tr>
-      <tr><td class="lbl">Preview Complete</td><td>A Preview run ended.</td><td>Closes by itself after 3 s. A preview writes no data, report or protocol copy.</td></tr>
+      <tr><td class="lbl">Run Summary Failed</td><td>The report could not be built.</td><td>The run's data files are saved in <code>data</code>. The details say why the report failed.</td></tr>
+      <tr><td class="lbl">Run Data Not Saved</td><td>The data files could not be written. This can appear whether or not you asked for a report.</td><td>This run's data is missing or incomplete, and there is no report. Before the next run, check that the disk is not full and that the experiment folder can be written to.</td></tr>
+      <tr><td class="lbl">Preview Complete</td><td>A Preview run ended.</td><td>Closes by itself after 3 s. A preview writes no data, report or protocol copy, and takes no pictures or videos.</td></tr>
     </tbody>
   </table>
   </div>
+  <p>The <em>Notifications</em> panel also gets two cards. <em>Protocol finished</em> comes with a chime when the steps are
+  done; the report may still be on its way. <em>Report generated</em> comes when the report is saved, and its
+  <span class="ui">Show</span> button opens it.</p>
+  <p>On a laptop joined to a portable, the portable asks these questions and keeps the run's report.</p>
   <p>The <em>Protocol Tree</em> tutorial has a clip of these windows (its <em>Experiment</em> card).</p>
 </article>
 
@@ -1281,18 +1356,20 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
   <span class="ui">Size</span>, <span class="ui">Date Created</span>, newest first. Type in <span class="ui">Search:</span>
   to filter by file name; double-click or <span class="ui">Open</span> opens the report in your web browser.</p></dd>
   <dt>How to read it</dt><dd><p>It does not look on disk: reports from earlier sessions are not in the list, even in the same
-  experiment. Hover over a name for the full path.</p></dd>
+  experiment. Hover over a name for the full path. The <em>Report generated</em> card in the
+  <em>Notifications</em> panel opens a report too.</p></dd>
   <dt>Typical value</dt><dd><p>Empty right after MicroDrop starts. Greyed during a run.</p></dd>
 </dl></article>
 
 <article class="term" id="prune">
   <h3>Prune Experiments <span class="where">File ▸ Experiments ▸ Prune Experiments…</span></h3>
-  <p>Clears away experiment folders in which nothing happened.</p>
+  <p>Clears away experiment folders that hold nothing but logs.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>Finds every experiment folder that holds only <code>logs</code> (and empty folders), never the active
   one, and asks <em>Delete … experiment folder(s) that hold only logs?</em>, with the names in the details. Yes moves them
   to the Recycle Bin (Trash on macOS and Linux), where you can restore them. It runs in the background and reports
   the result in a notification card.</p></dd>
-  <dt>How to read it</dt><dd><p><em>No experiments to prune</em> means every folder holds data. If the computer's MicroDrop is
+  <dt>How to read it</dt><dd><p><em>No experiments to prune</em> means no inactive folder qualifies. Anything besides logs keeps a folder: run data, a
+  note, a tag or a favourite mark, even with no pictures in it. If the computer's MicroDrop is
   missing the package that moves files to the Recycle Bin, it offers to update the environment first.</p></dd>
   <dt>When to use it</dt><dd><p>Now and then, to keep <code>Experiments</code> readable.</p></dd>
 </dl></article>
@@ -1415,6 +1492,7 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-note_add"/></svg></span></td><td class="lbl">New Experiment</td><td>A new experiment folder becomes active.</td></tr>
       <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-sticky_note"/></svg></span></td><td class="lbl">New Note</td><td>A note for the active experiment.</td></tr>
       <tr><td class="icons"><span class="tbtn on" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-save_clock"/></svg></span></td><td class="lbl">AutoSave (status bar)</td><td>Green: on; grey: off. Click to switch. <a href="#autosave">AutoSave</a>.</td></tr>
+      <tr><td class="icons"><span class="tbtn" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#ic-description"/></svg></span></td><td class="lbl">the protocol's path (status bar)</td><td>The open protocol and its menu. <a href="#protocol-chip">Its name in the status bar</a>.</td></tr>
     </tbody>
   </table>
 </article>
@@ -1453,10 +1531,11 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
     <li><strong>New Experiment is not greyed during a run either.</strong> The run's data and report still go to the folder
     it started in, but its protocol copy, and pictures taken after the switch, go to the new one. Start new experiments
     between runs.</li>
+    <li><strong>A Preview run takes no pictures or videos.</strong> It does not test your camera steps.</li>
     <li><strong>Session reports lists this session only.</strong> Older reports are in each experiment's
     <code>reports</code> folder.</li>
     <li><strong>Report charts need the internet.</strong> Offline, the report's tables show but its charts stay blank.</li>
-    <li><strong>Notes are not saved by closing.</strong> Press <kbd>Ctrl</kbd>+<kbd>S</kbd> in the note first.</li>
+    <li><strong>Sticky notes are not saved by closing.</strong> Press <kbd>Ctrl</kbd>+<kbd>S</kbd> in the note first.</li>
     <li><strong>Import into a group brings only the top level.</strong> Groups in the imported file arrive empty.</li>
     <li><strong>Experiment folder names are in UTC</strong>; data and report file names are in local time.</li>
   </ul>
@@ -1472,6 +1551,7 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
   <dt>Active experiment</dt><dd>The experiment folder MicroDrop is writing into now.</dd>
   <dt>Run</dt><dd>One press of Play until the protocol ends or is stopped, Repeat Protocol included.</dd>
   <dt>Run report</dt><dd>The web page summarising one run; also called the run summary.</dd>
+  <dt>Pre-flight check</dt><dd>What MicroDrop looks over before a run starts; it can block the run.</dd>
   <dt>AutoSave</dt><dd>Saving the open protocol to its file automatically, shortly after each change.</dd>
   <dt>Electrode map</dt><dd>Which DropBot channel each electrode of the device is wired to.</dd>
   <dt>Legacy protocol</dt><dd>A protocol saved by the old MicroDrop (version 2).</dd>
@@ -2736,10 +2816,11 @@ Tutorial.demo("run-files", function (figure, T) {
     }
 
     if (item.key === "captures" || item.key === "recordings") {
+      if (outcome.value === "preview") { return ["none", "nothing: a Preview does not use the camera"]; }
+
       var took = camera.checked && outcome.value !== "early";
 
-      return took ? ["new", "written as the pictures or videos were taken" + (outcome.value === "preview" ?
-        " (camera columns are not skipped in a Preview)" : "")] : ["none", "nothing: no picture or video was taken"];
+      return took ? ["new", "written as the pictures or videos were taken"] : ["none", "nothing: no picture or video was taken"];
     }
 
     var text = now[item.key];
@@ -2791,10 +2872,10 @@ Tutorial.demo("run-files", function (figure, T) {
 Tutorial.demo("csv", function (figure, T) {
   /* Mirrors logging/ingestion.py log_capacitance and docs/PROTOCOL_REPORT.md. */
   var COLS = {
-    step_idx: "Which step was running, counted in the order steps ran: 1, 2, 3 … A step repeated three times gets three numbers. It is not the tree's ID.",
+    step_idx: "Which step was running, counted in the order steps ran: 1, 2, 3 … A step repeated three times gets three numbers. It is not the tree's ID. 0 means the reading belongs to no step, for example because it arrived after the run ended.",
     utc_time: "When MicroDrop received the reading, in seconds since 1 January 1970 (UTC).",
     instrument_time_us: "The DropBot's own clock, in microseconds; good for exact intervals between readings.",
-    step_id: "The step's permanent id. It matches the step's uuid in the run's protocol copy.",
+    step_id: "The step's permanent id. It matches the step's uuid in the run's protocol copy. Empty when the reading belongs to no step.",
     cap: "The capacitance the DropBot measured, in picofarads. It rises when liquid covers the switched-on electrodes.",
     volt: "The voltage the DropBot measured across the chip.",
     force: "Electrostatic force on the liquid per unit length of the droplet edge, in mN/m, as the DropBot status pane shows it. Empty when no calibration was available during the run.",
@@ -2860,6 +2941,48 @@ Tutorial.demo("decide", function (figure, T) {
 
   select.addEventListener("change", draw);
   draw();
+});
+
+Tutorial.demo("find-step", function (figure, T) {
+  /* Mirrors LoggingIngestion: step_idx counts the steps started, step_id is the row's uuid. */
+  var ROWS = [["1", "Load", "9f2c41e0…"], ["2.1", "Mix", "d3725d2b…"], ["2.2", "Rinse", "51be08aa…"], ["3", "Dry", "c7704f19…"]];
+  var reps = figure.querySelector("#fs-reps");
+  var step = figure.querySelector("#fs-step");
+  var frames = [];
+
+  function draw() {
+    var frame = frames[+step.value - 1];
+    var row = ROWS[frame.row];
+
+    figure.querySelector("#fs-csv").textContent = "step_idx " + step.value + " has step_id " + row[2];
+    figure.querySelector("#fs-json").textContent = "the row with " + row[2] + " is named “" + row[1] + "”";
+    figure.querySelector("#fs-tree").textContent = "ID " + row[0] + ", " + row[1] +
+      (frame.pass ? ", pass " + frame.pass + " of " + reps.value + " of the group Wash (ID 2)" : "");
+  }
+
+  function build(wanted) {
+    frames = [{ row: 0 }];
+
+    for (var pass = 1; pass <= +reps.value; pass++) { frames.push({ row: 1, pass: pass }, { row: 2, pass: pass }); }
+
+    frames.push({ row: 3 });
+    T.clear(step);
+
+    frames.forEach(function (frame, i) {
+      var option = document.createElement("option");
+
+      option.value = String(i + 1);
+      option.textContent = "Step " + (i + 1);
+      step.appendChild(option);
+    });
+
+    step.value = String(Math.min(wanted, frames.length));
+    draw();
+  }
+
+  reps.addEventListener("change", function () { build(+step.value); });
+  step.addEventListener("change", draw);
+  build(7);
 });
 </script>
 </body>

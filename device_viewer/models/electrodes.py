@@ -204,6 +204,7 @@ class Electrodes(HasTraits):
         """
         Get the areas of all electrode area in mm^2 affected by each channel:
         I.e. If a channel maps to multiple electrode_ids, sum areas and map to channel.
+        Electrodes without a channel are left out.
 
         :return: Dictionary of channel to area in mm^2
         """
@@ -212,6 +213,13 @@ class Electrodes(HasTraits):
         if self.channels_electrode_ids_map and self.svg_model.electrode_areas_scaled:
             # We can iterate over the electrode ids for each channel
             for channel, electrode_ids in self.channels_electrode_ids_map.items():
+                if channel is None:
+                    logger.info(
+                        f"{len(electrode_ids)} electrode(s) have no channel: "
+                        f"left out of the channel areas"
+                    )
+                    continue
+
                 # Aggregate the electrode_ids using their area values
                 total_area_scaled = sum(
                     [

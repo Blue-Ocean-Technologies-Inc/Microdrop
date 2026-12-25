@@ -131,7 +131,7 @@ def main() -> int:
     )
     # settling 0 + synchronous flush so the script is deterministic.
     c = ProtocolLoggingController(
-        settling_provider=lambda: 0.0, flush_scheduler=lambda ctrl: ctrl._flush()
+        settling_provider=lambda: 0.0, flush_scheduler=lambda run: run.flush()
     )
 
     c.start_logging(ctx, n_steps=2, preview_mode=False)

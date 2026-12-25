@@ -14,7 +14,7 @@
 from pyface.qt import QtCore, QtWidgets
 
 
-def fit_window_on_screen(window, max_fraction=1.0, keep_position=False):
+def fit_window_on_screen(window, max_fraction=1.0, keep_position=False, over=None):
     """Resize and position ``window`` inside the active screen's usable area.
 
     TraitsUI's Qt toolkit positions dialogs from the primary screen size
@@ -30,8 +30,11 @@ def fit_window_on_screen(window, max_fraction=1.0, keep_position=False):
     keep_position : bool
         Move the window only as far as it is off its own screen, instead of
         centring it on its parent or the screen.
+    over : QWidget, optional
+        Centre the window on this widget (a pane, say) instead of on its
+        parent's window.
     """
-    parent = window.parentWidget()
+    parent = over if over is not None else window.parentWidget()
     anchor = parent.window() if parent is not None and not keep_position else None
     screen = anchor.screen() if anchor is not None else window.screen()
 
@@ -59,6 +62,10 @@ def fit_window_on_screen(window, max_fraction=1.0, keep_position=False):
 
     if not keep_position:
         around = anchor.frameGeometry() if anchor is not None else area
+
+        if over is not None:
+            around = QtCore.QRect(over.mapToGlobal(QtCore.QPoint()), over.size())
+
         frame.moveCenter(around.center())
 
     x = max(area.left(), min(frame.left(), area.right() + 1 - frame.width()))

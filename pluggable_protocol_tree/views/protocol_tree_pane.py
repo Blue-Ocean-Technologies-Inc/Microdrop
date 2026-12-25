@@ -84,6 +84,7 @@ from pluggable_protocol_tree.consts import (
     PROTOCOL_UNDO_SHORTCUT,
 )
 from pluggable_protocol_tree.models.protocol_autosave import ProtocolAutosaveModel
+from pluggable_protocol_tree.models.protocol_messages import record_message_timings
 from pluggable_protocol_tree.models.row import GroupRow
 from pluggable_protocol_tree.models.row_manager import RowManager
 from pluggable_protocol_tree.services.legacy_protocol_import import (
@@ -103,6 +104,12 @@ from pluggable_protocol_tree.services.protocol_autosave_controller import (
     ProtocolAutosaveController,
 )
 from pluggable_protocol_tree.services.protocol_history import ProtocolHistory
+from pluggable_protocol_tree.services.protocol_messages_controller import (
+    ProtocolMessagesController,
+)
+from pluggable_protocol_tree.services.protocol_run_settings_controller import (
+    ProtocolRunSettingsController,
+)
 from pluggable_protocol_tree.services.protocol_state_tracker import (
     PluggableProtocolStateTracker,
 )
@@ -115,10 +122,17 @@ from pluggable_protocol_tree.views.navigation_bar import (
     StatusBar,
     make_separator,
 )
+from pluggable_protocol_tree.views.protocol_messages_view import (
+    ProtocolMessagesButton,
+)
+from pluggable_protocol_tree.views.protocol_run_settings_view import (
+    ProtocolRunSettingsButton,
+)
 from pluggable_protocol_tree.views.protocol_validator_presenter import (
     confirm_report,
 )
 from pluggable_protocol_tree.views.quick_action_bar import QuickActionBar
+from pluggable_protocol_tree.views.run_start_overlay import RunStartOverlay
 from pluggable_protocol_tree.views.timeline_bar import TimelineBar
 from pluggable_protocol_tree.views.touch_tree_tools import TouchTreeTools
 from pluggable_protocol_tree.views.tree_widget import ProtocolTreeWidget
@@ -132,7 +146,6 @@ from microdrop_utils.decorators import attempt_func_execution_with_error_dialog
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 from microdrop_utils.file_drop_filter import FileDropFilter
 from microdrop_utils.file_handler import next_free_numbered_path, safe_copy_file
-from microdrop_utils.pyside_helpers import LoadingOverlay
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -171,10 +184,10 @@ class ProtocolTreePane(QWidget):
     # deferred flush completes; QueuedConnection in __init__ marshals it
     # back to the GUI thread so the success dialog runs there.
     _logging_complete = Signal(object)
-    # Emitted (from the flush worker thread) with the error message when a
-    # report the user asked for fails to generate; QueuedConnection marshals
-    # it to the GUI thread so the error dialog runs there.
-    _report_failed = Signal(str)
+    # Emitted (from the flush worker thread) with the error message and
+    # whether the data files were saved, when they or a requested report could
+    # not be written; QueuedConnection marshals it to the GUI thread.
+    _report_failed = Signal(str, bool)
     # Quick-actions toolbar feed: emit True/False on protocol start/end,
     # parameterless selection_changed on each tree selection move.
     # QuickActionsController listens to both to drive button enabled state.
@@ -229,13 +242,20 @@ class ProtocolTreePane(QWidget):
             schedule_flush=GUI.invoke_later,
         )
 
+        self.protocol_history.before_record = lambda: record_message_timings(
+            self.manager,
+            self.preferences.step_message_timing,
+            self.preferences.group_message_timing,
+        )
+
         self.widget = ProtocolTreeWidget(
             self.manager, preferences=self.preferences, parent=self
         )
 
         # Loading screen shown over the tree during the executor's pre-protocol
         # wait (realtime settle, etc.). Same widget the old protocol_grid used.
-        self.loading_overlay = LoadingOverlay(self.widget.tree)
+        # It also carries the protocol's start message and the operator's OK.
+        self.loading_overlay = RunStartOverlay(self.widget.tree)
 
         self.device_viewer_sync = device_viewer_sync
         if self.device_viewer_sync is not None:
@@ -254,6 +274,19 @@ class ProtocolTreePane(QWidget):
         self.widget.run_selected_requested.connect(self.run_selected_requested)
 
         self._build_status_bar()
+        self.btn_protocol_messages = ProtocolMessagesButton()
+        self.protocol_messages_controller = ProtocolMessagesController(
+            manager=self.manager,
+            button=self.btn_protocol_messages,
+            pane=self,
+        )
+        self.btn_protocol_run_settings = ProtocolRunSettingsButton()
+        self.protocol_run_settings_controller = ProtocolRunSettingsController(
+            manager=self.manager,
+            preferences=self.preferences,
+            button=self.btn_protocol_run_settings,
+            pane=self,
+        )
         self._build_navigation_bar()
         self._install_navigation_shortcuts()
         self._install_history_shortcuts()
@@ -413,7 +446,8 @@ class ProtocolTreePane(QWidget):
 
     def _build_timeline_controls(self):
         """Step-rep and phase-rep selectors (side by side) + the 'show full
-        timeline', 'phase navigation' and AutoSave toggles, shown beneath the
+        timeline', 'phase navigation' and AutoSave toggles and the protocol
+        messages and run settings buttons, shown beneath the
         timeline when the current step has repetitions or the protocol is
         idle. The dock-pane controller populates, shows/hides, wires."""
         row = QWidget()
@@ -443,6 +477,9 @@ class ProtocolTreePane(QWidget):
         )
         layout.addWidget(self.phase_nav_check)
         layout.addWidget(self.autosave_checkbox.control)
+        layout.addSpacing(6)
+        layout.addWidget(self.btn_protocol_messages)
+        layout.addWidget(self.btn_protocol_run_settings)
         layout.addStretch()
         row.setVisible(False)
         return row
@@ -566,8 +603,8 @@ class ProtocolTreePane(QWidget):
 
     # --- loading overlay (view) --------------------------------------
 
-    def show_loading(self, msg, ms):
-        self.loading_overlay.show_loading(msg, duration_ms=ms, auto_stop=False)
+    def show_loading(self, msg, ms, start_message=""):
+        self.loading_overlay.show_run_start(msg, ms, start_message)
 
     def stop_loading(self):
         self.loading_overlay.stop_loading()
@@ -1205,10 +1242,10 @@ class ProtocolTreePane(QWidget):
 
     # --- experiment-bar handlers ------------------------------------
     @attempt_func_execution_with_error_dialog
-    def _schedule_flush_with_progress(self, controller):
+    def _schedule_flush_with_progress(self, run):
         """Custom flush scheduler: pop the "Generating Run Report..." dialog
-        immediately, then sit through the settling delay (so in-flight
-        capacitance is captured) before running ``controller._flush()`` in
+        immediately, then sit through the settling delay (so late messages
+        are captured) before running the StoppedRun's ``flush()`` in
         a background QThread. Legacy parity with protocol_grid's
         ``@with_loading_screen("Generating Run Report...")``.
 
@@ -1224,9 +1261,10 @@ class ProtocolTreePane(QWidget):
         just a quick data-file write — no dialog, no worker thread, fast
         path mirrors the original ``QTimer.singleShot`` scheduler.
         """
-        settling_ms = int(controller.settling_provider() * 1000)
-        if not controller._generate_report:
-            QTimer.singleShot(settling_ms, controller._flush)
+        settling_ms = int(run.settling_time_s * 1000)
+
+        if not run.generate_report:
+            QTimer.singleShot(settling_ms, run.flush)
             return
 
         progress = QProgressDialog("Generating Run Report...", None, 0, 0, self)
@@ -1242,7 +1280,7 @@ class ProtocolTreePane(QWidget):
             class _FlushWorker(QThread):
                 def run(self_inner):
                     try:
-                        controller._flush()
+                        run.flush()
                     except Exception as e:
                         logger.warning(f"deferred flush failed: {e}")
 
@@ -1278,16 +1316,30 @@ class ProtocolTreePane(QWidget):
             logger.warning(f"run-summary success dialog failed: {e}")
 
     @attempt_func_execution_with_error_dialog
-    def _on_report_failed(self, message):
-        """Surface a requested run-summary that failed to generate, so the
-        user isn't left with the same silence as an intentional skip. The
-        run's data files were still written."""
+    def _on_report_failed(self, message, data_saved):
+        """Surface a run whose data files, or requested summary, could not be
+        written, so the user isn't left with the same silence as an
+        intentional skip."""
+        if data_saved:
+            title = "Run Summary Failed"
+            text = (
+                "The run summary could not be generated.<br><br>"
+                "The run's data files were still saved to the experiment "
+                "directory."
+            )
+        else:
+            title = "Run Data Not Saved"
+            text = (
+                "The run's data files could not be saved to the experiment "
+                "directory, so <b>this run's data is missing or incomplete</b>."
+                "<br><br>No run summary was generated. Check that the disk is "
+                "not full and the folder can be written to before the next run."
+            )
+
         error_dialog(
             parent=None,
-            message="The run summary could not be generated.<br><br>"
-            "The run's data files were still saved to the experiment "
-            "directory.",
-            title="Run Summary Failed",
+            message=text,
+            title=title,
             detail=message,
             source=PKG,
         )

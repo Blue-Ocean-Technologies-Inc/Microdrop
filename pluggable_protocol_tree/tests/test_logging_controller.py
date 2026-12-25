@@ -10,6 +10,7 @@
 
 # Standard library imports.
 import json
+import threading
 from types import SimpleNamespace
 
 # Third-party imports.
@@ -20,11 +21,15 @@ from traits.api import Event, HasTraits
 
 # Microdrop package imports.
 import pluggable_protocol_tree.services.logging.listener as L
+import pluggable_protocol_tree.services.logging.models as logging_models
+from device_viewer.consts import CHANNEL_AREAS_KEY
 from pluggable_protocol_tree.services.logging.consts import FORCE_COLUMN
 from pluggable_protocol_tree.services.logging.controller import (
     ProtocolLoggingController,
 )
 from pluggable_protocol_tree.services.logging.models import LoggingDeviceContext
+from pluggable_protocol_tree.services.logging.persistence import LoggingPersistence
+from pluggable_protocol_tree.services.logging.reporting import LoggingReport
 
 # Microdrop utils imports.
 from microdrop_utils.force_math_helpers import force_for_step
@@ -52,8 +57,8 @@ def _ctx(tmp_path):
     )
 
 
-def _immediate(controller):
-    controller._flush()
+def _immediate(run):
+    run.flush()
 
 
 def test_start_logging_preview_is_noop(tmp_path):
@@ -86,6 +91,33 @@ def test_actuation_area_summed_from_channel_areas(tmp_path):
     assert e["Actuated Area (mm^2)"] == 5.0  # 2.0 + 3.0
     assert e["actuated_channels"] == [5, 6]
     c.stop_logging()
+
+
+def test_actuation_logged_when_an_electrode_has_no_channel(tmp_path, monkeypatch):
+    # An electrode without a channel reached app_globals as the key "null".
+    monkeypatch.setattr(
+        logging_models, "app_globals", {CHANNEL_AREAS_KEY: {"null": 9.0, "5": 2.0}}
+    )
+    context = LoggingDeviceContext(
+        experiment_directory=tmp_path,
+        device_svg_path=None,
+        capacitance_per_unit_area=2.0,
+    )
+    c = ProtocolLoggingController(
+        settling_provider=lambda: 0.0, flush_scheduler=_immediate
+    )
+    c.start_logging(context, n_steps=1, preview_mode=False)
+
+    try:
+        c._on_step_started(_step_started_event(_FakeRow()))
+        c.on_actuation(json.dumps({"channels": [5]}))
+
+        assert context.channel_areas == {5: 2.0}
+        assert c._ingestion._actuated_channels == [5]
+        assert c._ingestion._actuated_area == 2.0
+
+    finally:
+        c.stop_logging()
 
 
 def test_flush_writes_artifacts_and_clears_sink(tmp_path):
@@ -528,13 +560,11 @@ def test_has_data_true_once_a_step_started(tmp_path):
 def test_report_failure_callback_fires_when_requested_report_fails(tmp_path):
     from unittest.mock import patch
 
-    from pluggable_protocol_tree.services.logging.reporting import LoggingReport
-
     failures = []
     c = ProtocolLoggingController(
         settling_provider=lambda: 0.0,
         flush_scheduler=_immediate,
-        report_failure_callback=failures.append,
+        report_failure_callback=lambda *failure: failures.append(failure),
     )
     c.start_logging(_ctx(tmp_path), n_steps=1, preview_mode=False)
     c._on_step_started(_step_started_event(_FakeRow()))
@@ -543,7 +573,9 @@ def test_report_failure_callback_fires_when_requested_report_fails(tmp_path):
     ):
         c.stop_logging(generate_report=True)
     assert len(failures) == 1
-    assert "render boom" in failures[0]
+    message, data_saved = failures[0]
+    assert "render boom" in message
+    assert data_saved is True
 
 
 # --- externally contributed metadata / data rows (contribution topics) -----
@@ -591,9 +623,257 @@ def test_report_failure_callback_silent_when_report_not_requested(tmp_path):
     c = ProtocolLoggingController(
         settling_provider=lambda: 0.0,
         flush_scheduler=_immediate,
-        report_failure_callback=failures.append,
+        report_failure_callback=lambda *failure: failures.append(failure),
     )
     c.start_logging(_ctx(tmp_path), n_steps=1, preview_mode=False)
     c._on_step_started(_step_started_event(_FakeRow()))
     c.stop_logging(generate_report=False)  # user declined -> no failure notice
     assert failures == []
+
+
+# --- each stopped run is written on its own, whatever starts meanwhile ------
+
+
+def _capacitance(value, instrument_time_us=1):
+    return json.dumps(
+        {
+            "capacitance": f"{value}pF",
+            "voltage": "100V",
+            "instrument_time_us": instrument_time_us,
+            "reception_time": 2,
+        }
+    )
+
+
+@pytest.fixture
+def media_bucket(monkeypatch):
+    from pluggable_protocol_tree.services.logging import controller as ctrl_mod
+
+    fake_globals = {}
+    monkeypatch.setattr(ctrl_mod, "app_globals", fake_globals)
+
+    return fake_globals
+
+
+@pytest.fixture
+def delayed(media_bucket):
+    """A controller whose stopped runs wait in ``runs`` until flushed."""
+    runs = []
+    controller = ProtocolLoggingController(
+        settling_provider=lambda: 3.0, flush_scheduler=runs.append
+    )
+
+    yield controller, runs
+
+    L.clear_active_logger()
+
+
+def _run_folder(tmp_path, name):
+    folder = tmp_path / name
+    folder.mkdir()
+
+    return folder
+
+
+def _start_with_reading(controller, folder, value):
+    controller.start_logging(_ctx(folder), n_steps=1, preview_mode=False)
+    controller._on_step_started(_step_started_event(_FakeRow()))
+    controller.on_actuation(json.dumps({"channels": [5]}))
+    controller.on_capacitance(_capacitance(value))
+
+
+def _written_column(folder, column):
+    (json_path,) = (folder / "data").glob("data_*.json")
+    payload = json.loads(json_path.read_text())
+
+    return payload["data"][payload["columns"].index(column)]
+
+
+def test_run_started_while_settling_keeps_both_logs(tmp_path, delayed):
+    c, runs = delayed
+    first = _run_folder(tmp_path, "first")
+    second = _run_folder(tmp_path, "second")
+
+    _start_with_reading(c, first, 10)
+    c.stop_logging(generate_report=False)
+    _start_with_reading(c, second, 20)
+
+    # The first run's timer fires in the middle of the second run.
+    runs[0].flush()
+    assert L.get_active_logger() is c
+
+    c.on_capacitance(_capacitance(21))
+    c.stop_logging(generate_report=False)
+    runs[1].flush()
+
+    assert _written_column(first, "Capacitance (pF)") == [10.0]
+    assert _written_column(second, "Capacitance (pF)") == [20.0, 21.0]
+    assert L.get_active_logger() is None
+
+
+def test_run_started_while_settling_leaves_captures_with_their_run(
+    tmp_path, delayed, media_bucket
+):
+    c, runs = delayed
+    _start_with_reading(c, _run_folder(tmp_path, "first"), 10)
+    capture = tmp_path / "video.mkv"
+    capture.write_bytes(b"")
+    c.stop_logging(generate_report=False)
+    media_bucket["media_captures"] = [
+        json.dumps({"path": capture.as_posix(), "type": "video"})
+    ]
+
+    _start_with_reading(c, _run_folder(tmp_path, "second"), 20)
+    runs[0].flush()
+
+    assert len(runs[0].ingestion.media["video"]) == 1
+    assert c._ingestion.media["video"] == []
+
+
+def test_preview_started_while_settling_keeps_the_log(tmp_path, delayed):
+    c, runs = delayed
+    _start_with_reading(c, tmp_path, 10)
+    c.stop_logging(generate_report=False)
+
+    c.start_logging(_ctx(tmp_path), n_steps=1, preview_mode=True)
+    c.on_capacitance(_capacitance(99))
+    c.stop_logging()
+    runs[0].flush()
+
+    assert _written_column(tmp_path, "Capacitance (pF)") == [10.0]
+
+
+def test_run_started_before_the_last_one_was_stopped_saves_it(tmp_path, delayed):
+    """A joined laptop can start a run while the end-of-run dialogs of the
+    last one are still open."""
+    c, _runs = delayed
+    first = _run_folder(tmp_path, "first")
+    second = _run_folder(tmp_path, "second")
+    _start_with_reading(c, first, 10)
+    first_run = c.current_run()
+
+    _start_with_reading(c, second, 20)
+    c.close()
+
+    assert c.current_run() is not first_run
+    assert _written_column(first, "Capacitance (pF)") == [10.0]
+    assert _written_column(second, "Capacitance (pF)") == [20.0]
+
+
+def test_close_writes_a_settling_run_once(tmp_path, delayed):
+    c, runs = delayed
+    reported = []
+    c.completion_callback = reported.append
+    _start_with_reading(c, tmp_path, 10)
+    c.stop_logging(generate_report=True)
+
+    c.close()
+    runs[0].flush()
+
+    assert _written_column(tmp_path, "Capacitance (pF)") == [10.0]
+    assert len(c.all_report_paths) == 1
+    assert reported == []
+
+
+def test_close_waits_for_a_run_being_written(tmp_path, delayed, monkeypatch):
+    c, runs = delayed
+    writing = threading.Event()
+    write = LoggingPersistence.write_data_files
+
+    def _slow_write(*args):
+        writing.set()
+        threading.Event().wait(0.2)
+
+        return write(*args)
+
+    monkeypatch.setattr(LoggingPersistence, "write_data_files", _slow_write)
+    _start_with_reading(c, tmp_path, 10)
+    c.stop_logging(generate_report=False)
+    threading.Thread(target=runs[0].flush).start()
+    assert writing.wait(5)
+
+    c.close()
+
+    assert _written_column(tmp_path, "Capacitance (pF)") == [10.0]
+
+
+def test_run_is_written_at_once_when_the_flush_cannot_be_scheduled(tmp_path):
+    def _broken_scheduler(run):
+        raise RuntimeError("no timer")
+
+    c = ProtocolLoggingController(
+        settling_provider=lambda: 0.0, flush_scheduler=_broken_scheduler
+    )
+    _start_with_reading(c, tmp_path, 10)
+    c.stop_logging(generate_report=False)
+
+    assert _written_column(tmp_path, "Capacitance (pF)") == [10.0]
+
+
+# --- messages that arrive during the settling delay ------------------------
+
+
+def test_late_readings_are_saved_but_stay_out_of_the_report(
+    tmp_path, delayed, monkeypatch
+):
+    c, runs = delayed
+    reported = {}
+
+    def _build_html(**kwargs):
+        reported.update(kwargs)
+
+        return "<html></html>"
+
+    monkeypatch.setattr(LoggingReport, "build_html", _build_html)
+    _start_with_reading(c, tmp_path, 10)
+    c.stop_logging()
+
+    c.on_capacitance(_capacitance(99, instrument_time_us=9_000_000))
+    c.on_data_contribution(json.dumps({"Temperature (C)": 64.5}))
+    c.on_data_contribution(json.dumps({"PMT": 7, "step_idx": 1}))
+    c.on_metadata_contribution(json.dumps({"Heater Firmware": "v2"}))
+    runs[0].flush()
+
+    # The row that names its step counts for it; the others for none.
+    assert [e["step_idx"] for e in reported["entries"]] == [1, 1]
+    assert [e.get("Capacitance (pF)") for e in reported["entries"]] == [10.0, None]
+    assert reported["metadata"]["Heater Firmware"] == "v2"
+
+    assert _written_column(tmp_path, "step_idx") == [1, 1, 0, 0]
+    assert _written_column(tmp_path, "Capacitance (pF)") == [10.0, None, 99.0, None]
+    assert _written_column(tmp_path, "Temperature (C)") == [None, None, None, 64.5]
+
+
+def test_late_readings_stop_once_the_run_is_written(tmp_path, delayed):
+    c, runs = delayed
+    _start_with_reading(c, tmp_path, 10)
+    c.stop_logging(generate_report=False)
+    runs[0].flush()
+
+    c.on_capacitance(_capacitance(99))
+
+    assert L.get_active_logger() is None
+    assert runs[0].ingestion.late_entries == []
+
+
+# --- a failed data write is always reported --------------------------------
+
+
+@pytest.mark.parametrize("generate_report", [True, False])
+def test_failed_data_write_is_reported_as_not_saved(
+    tmp_path, monkeypatch, generate_report
+):
+    def _disk_full(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(LoggingPersistence, "write_data_files", _disk_full)
+    failures = []
+    c = ProtocolLoggingController(
+        settling_provider=lambda: 0.0,
+        flush_scheduler=_immediate,
+        report_failure_callback=lambda *failure: failures.append(failure),
+    )
+    _start_with_reading(c, tmp_path, 10)
+    c.stop_logging(generate_report=generate_report)
+
+    assert failures == [("disk full", False)]
