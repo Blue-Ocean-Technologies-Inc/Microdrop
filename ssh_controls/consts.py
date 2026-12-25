@@ -23,13 +23,11 @@ HELP_PATH = os.path.join(os.path.dirname(__file__), "help")
 listener_name = f"{PKG}_listener"
 
 GENERATE_KEYPAIR = "ssh_service/request/generate_keypair"
-KEY_UPLOAD = "ssh_service/request/key_upload"
 SYNC_EXPERIMENTS_REQUEST = "ssh_service/request/sync_experiments"
 
 ACTOR_TOPIC_DICT = {
     listener_name: [
         GENERATE_KEYPAIR,
-        KEY_UPLOAD,
         SYNC_EXPERIMENTS_REQUEST,
     ]
 }
@@ -38,9 +36,6 @@ ACTOR_TOPIC_DICT = {
 SSH_KEYGEN_SUCCESS = "ssh_service/success/ssh_keygen_success"
 SSH_KEYGEN_WARNING = "ssh_service/warning/ssh_keygen_warning"
 SSH_KEYGEN_ERROR = "ssh_service/error/ssh_keygen_error"
-
-SSH_KEY_UPLOAD_SUCCESS = "ssh_service/success/ssh_key_upload_success"
-SSH_KEY_UPLOAD_ERROR = "ssh_service/error/ssh_key_upload_error"
 
 # --- Remote experiments sync ----------------------------------------------
 # Response topics (ssh_controls service -> frontend)

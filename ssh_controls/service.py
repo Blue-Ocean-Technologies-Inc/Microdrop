@@ -39,8 +39,6 @@ from microdrop_utils.ssh_options import (
 
 # Local imports.
 from .consts import (
-    SSH_KEY_UPLOAD_ERROR,
-    SSH_KEY_UPLOAD_SUCCESS,
     SSH_KEYGEN_ERROR,
     SSH_KEYGEN_SUCCESS,
     SSH_KEYGEN_WARNING,
@@ -100,8 +98,8 @@ def _asked_by_another_process(origin, request):
     """Return True, logging it, when ``origin`` names another process.
 
     Every process on the Redis gets the ssh requests, a joined portable's own
-    MicroDrop included; only the asking one has the key, folder and password
-    a request names.
+    MicroDrop included; only the asking one has the key and folder a request
+    names.
     """
     if is_other_process(origin):
         logger.debug(f"Another process's {request} request ignored")
@@ -196,99 +194,6 @@ class SSHService(HasTraits):
                 message = {"title": err_title, "text": err_msg}
                 _reply(message, SSH_KEYGEN_ERROR, origin)
 
-    def _on_key_upload_request(self, config):
-        """
-        Uploads the public key to the server using password auth.
-        'config' is a dict from the ViewModel's model.
-        """
-        from paramiko import AuthenticationException
-
-        from microdrop_utils import paramiko_helpers
-
-        config = json.loads(config)
-        origin = config.get("origin", "")
-
-        if _asked_by_another_process(origin, "key upload"):
-            return
-
-        pub_key = config.get("generated_pub_key")
-        if not pub_key:
-            _reply(
-                {"text": "No key has been generated or read yet."},
-                SSH_KEY_UPLOAD_ERROR,
-                origin,
-            )
-            return
-
-        if not all(
-            [config["host"], config["port"], config["username"], config["password"]]
-        ):
-            _reply(
-                {"text": "All connection fields are required."},
-                SSH_KEY_UPLOAD_ERROR,
-                origin,
-            )
-            return
-
-        ssh_client = None
-        try:
-            # Use the helper function to connect
-            ssh_client = paramiko_helpers.get_password_authenticated_client(
-                host=config["host"],
-                port=config["port"],
-                username=config["username"],
-                password=config["password"],
-            )
-
-            # Use the helper function to upload
-            exit_status = paramiko_helpers.upload_public_key(ssh_client, pub_key)
-
-            if exit_status == 0:
-                _reply(
-                    {
-                        "text": (
-                            f"Public key authorized on {config['host']}.\n"
-                            "You can now try connecting with your private key."
-                        )
-                    },
-                    SSH_KEY_UPLOAD_SUCCESS,
-                    origin,
-                )
-            else:
-                _reply(
-                    {
-                        "text": (
-                            "The server failed to add the key. Check permissions "
-                            "or see server logs."
-                        )
-                    },
-                    SSH_KEY_UPLOAD_ERROR,
-                    origin,
-                )
-
-        except AuthenticationException:
-            _reply(
-                {
-                    "text": (
-                        "Authentication Failed. Please check your username and "
-                        "password."
-                    )
-                },
-                SSH_KEY_UPLOAD_ERROR,
-                origin,
-            )
-
-        except Exception as e:
-            _reply(
-                {"text": f"An unexpected error occurred: {e}"},
-                SSH_KEY_UPLOAD_ERROR,
-                origin,
-            )
-
-        finally:
-            if ssh_client:
-                ssh_client.close()
-
     def _on_sync_experiments_request(self, message):
         """Handler for ``ssh_service/request/sync_experiments``.
 
@@ -296,7 +201,7 @@ class SSHService(HasTraits):
         the remote backend. Publishes a ``started`` ack on receipt and
         either ``success`` or ``error`` when the blocking rsync call
         completes. Blocks this dramatiq worker for the duration of the
-        transfer (consistent with _on_key_upload_request).
+        transfer.
         """
         try:
             model = ExperimentsSyncRequest.model_validate_json(message)

@@ -14,8 +14,6 @@ from pathlib import Path
 
 # Microdrop package imports.
 from ssh_controls.consts import (
-    SSH_KEY_UPLOAD_ERROR,
-    SSH_KEY_UPLOAD_SUCCESS,
     SSH_KEYGEN_ERROR,
     SSH_KEYGEN_SUCCESS,
     SSH_KEYGEN_WARNING,
@@ -47,8 +45,6 @@ ACTOR_TOPIC_DICT = {
         SSH_KEYGEN_SUCCESS,
         SSH_KEYGEN_WARNING,
         SSH_KEYGEN_ERROR,
-        SSH_KEY_UPLOAD_SUCCESS,
-        SSH_KEY_UPLOAD_ERROR,
     ],
     sync_listener_name: [
         SYNC_EXPERIMENTS_STARTED,

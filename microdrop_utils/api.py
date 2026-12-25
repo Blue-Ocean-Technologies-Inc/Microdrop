@@ -24,8 +24,8 @@ Topic Naming Conventions
 ------------------------
 Topics follow MQTT-style hierarchical naming with ``/`` delimiters::
 
-    <domain>/signals/<event_name>   -- emitted when something happens (backend -> frontend)
-    <domain>/requests/<action_name> -- request an action be performed   (frontend -> backend)
+    <domain>/signals/<event_name>   -- something happened (backend -> frontend)
+    <domain>/requests/<action_name> -- request an action  (frontend -> backend)
     <domain>/error                  -- error notification
 
 MQTT wildcards are supported for subscriptions only (not publishing):
@@ -57,49 +57,49 @@ Frontend handlers (``DramatiqControllerBase``):
     Methods named ``_on_{last_topic_segment}_triggered()`` are called reflectively.
 
 Backend handlers (``DropbotControllerBase``):
-    Methods named ``on_{last_topic_segment}_request()`` or ``on_{last_topic_segment}_signal()``.
+    Methods named ``on_{last_topic_segment}_request()`` or
+    ``on_{last_topic_segment}_signal()``.
 """
+
+# Microdrop package imports. All topic values come from the plugins' consts.py.
+
+# Microdrop package imports.
 import device_viewer.consts
-from logger.logger_service import get_logger
+from device_viewer import consts as _device_viewer
+from dropbot_controller import consts as _dropbot
+from dropbot_preferences_ui import consts as _prefs_ui
+from dropbot_protocol_controls import consts as _dpc
+from electrode_controller import consts as _electrode
+from microdrop_application import consts as _app
+from mock_dropbot_controller import consts as _mock
+from opendrop_controller import consts as _opendrop
+from ssh_controls import consts as _ssh
 
-logger = get_logger(__name__)
-
-# ---------------------------------------------------------------------------
-# Core messaging primitives
-# ---------------------------------------------------------------------------
-from microdrop_utils.dramatiq_pub_sub_helpers import (  # noqa: E402
-    publish_message,
-    ValidatedTopicPublisher,
-    MessageRouterActor,
-    MessageRouterData,
-    MQTTMatcher,
-)
-from microdrop_utils.dramatiq_controller_base import (  # noqa: E402
+# Microdrop utils imports.
+from microdrop_utils.dramatiq_controller_base import (
     DramatiqControllerBase,
     basic_listener_actor_routine,
     generate_class_method_dramatiq_listener_actor,
 )
+from microdrop_utils.dramatiq_pub_sub_helpers import (
+    MessageRouterActor,
+    MessageRouterData,
+    MQTTMatcher,
+    ValidatedTopicPublisher,
+    publish_message,
+)
 
+# Logger import.
+from logger.logger_service import get_logger
 
-# ---------------------------------------------------------------------------
-# Source imports — all topic values come from plugin consts.py modules
-# ---------------------------------------------------------------------------
-from dropbot_controller import consts as _dropbot
-from dropbot_protocol_controls import consts as _dpc
-from electrode_controller import consts as _electrode
-from device_viewer import consts as _device_viewer
-from microdrop_application import consts as _app
 # The Z-Stage/magnet stack ships as an installable plugin now — its topics
 # are only aggregated here when the plugin is present in the environment.
 try:
     from peripheral_controller import consts as _peripheral
 except ImportError:
     _peripheral = None
-from ssh_controls import consts as _ssh
-from opendrop_controller import consts as _opendrop
-from mock_dropbot_controller import consts as _mock
-from dropbot_preferences_ui import consts as _prefs_ui
 
+logger = get_logger(__name__)
 
 # ===================================================================
 # Topic Constants -- organised by domain / plugin
@@ -109,85 +109,94 @@ from dropbot_preferences_ui import consts as _prefs_ui
 # Dropbot Controller  (dropbot_controller/consts.py)
 # ---------------------------------------------------------------------------
 
+
 class DropbotTopics:
     """All topics owned by the DropBot controller plugin."""
 
     class Signals:
         """Topics emitted by the backend when hardware events occur."""
-        CAPACITANCE_UPDATED     = _dropbot.CAPACITANCE_UPDATED
-        SHORTS_DETECTED         = _dropbot.SHORTS_DETECTED
-        HALTED                  = _dropbot.HALTED
-        CHIP_INSERTED           = _dropbot.CHIP_INSERTED
-        SELF_TESTS_PROGRESS     = _dropbot.SELF_TESTS_PROGRESS
-        DROPLETS_DETECTED       = _dropbot.DROPLETS_DETECTED
+
+        CAPACITANCE_UPDATED = _dropbot.CAPACITANCE_UPDATED
+        SHORTS_DETECTED = _dropbot.SHORTS_DETECTED
+        HALTED = _dropbot.HALTED
+        CHIP_INSERTED = _dropbot.CHIP_INSERTED
+        SELF_TESTS_PROGRESS = _dropbot.SELF_TESTS_PROGRESS
+        DROPLETS_DETECTED = _dropbot.DROPLETS_DETECTED
 
     class Warnings:
         """Warning-level signals published by the backend."""
-        NO_DROPBOT_AVAILABLE    = _dropbot.NO_DROPBOT_AVAILABLE
-        NO_POWER                = _dropbot.NO_POWER
+
+        NO_DROPBOT_AVAILABLE = _dropbot.NO_DROPBOT_AVAILABLE
+        NO_POWER = _dropbot.NO_POWER
 
     class Requests:
         """Topics consumed by the backend -- send these to request an action."""
-        START_DEVICE_MONITORING             = _dropbot.START_DEVICE_MONITORING
-        DETECT_SHORTS                       = _dropbot.DETECT_SHORTS
-        RETRY_CONNECTION                    = _dropbot.RETRY_CONNECTION
-        HALT                                = _dropbot.HALT
-        SET_VOLTAGE                         = _dropbot.SET_VOLTAGE
-        SET_FREQUENCY                       = _dropbot.SET_FREQUENCY
-        RUN_ALL_TESTS                       = _dropbot.RUN_ALL_TESTS
-        TEST_VOLTAGE                        = _dropbot.TEST_VOLTAGE
-        TEST_ON_BOARD_FEEDBACK_CALIBRATION  = _dropbot.TEST_ON_BOARD_FEEDBACK_CALIBRATION
-        TEST_SHORTS                         = _dropbot.TEST_SHORTS
-        TEST_CHANNELS                       = _dropbot.TEST_CHANNELS
-        CHIP_CHECK                          = _dropbot.CHIP_CHECK
-        SELF_TEST_CANCEL                    = _dropbot.SELF_TEST_CANCEL
-        DETECT_DROPLETS                     = _dropbot.DETECT_DROPLETS
-        CHANGE_SETTINGS                     = _dropbot.CHANGE_SETTINGS
+
+        START_DEVICE_MONITORING = _dropbot.START_DEVICE_MONITORING
+        DETECT_SHORTS = _dropbot.DETECT_SHORTS
+        RETRY_CONNECTION = _dropbot.RETRY_CONNECTION
+        HALT = _dropbot.HALT
+        SET_VOLTAGE = _dropbot.SET_VOLTAGE
+        SET_FREQUENCY = _dropbot.SET_FREQUENCY
+        RUN_ALL_TESTS = _dropbot.RUN_ALL_TESTS
+        TEST_VOLTAGE = _dropbot.TEST_VOLTAGE
+        TEST_ON_BOARD_FEEDBACK_CALIBRATION = _dropbot.TEST_ON_BOARD_FEEDBACK_CALIBRATION
+        TEST_SHORTS = _dropbot.TEST_SHORTS
+        TEST_CHANNELS = _dropbot.TEST_CHANNELS
+        CHIP_CHECK = _dropbot.CHIP_CHECK
+        SELF_TEST_CANCEL = _dropbot.SELF_TEST_CANCEL
+        DETECT_DROPLETS = _dropbot.DETECT_DROPLETS
+        CHANGE_SETTINGS = _dropbot.CHANGE_SETTINGS
 
     class Errors:
         """Error topics for the DropBot domain."""
-        DROPBOT_ERROR           = _dropbot.DROPBOT_ERROR
+
+        DROPBOT_ERROR = _dropbot.DROPBOT_ERROR
 
 
 # ---------------------------------------------------------------------------
 # Hardware Topics  (shared across dropbot_controller & electrode_controller)
 # ---------------------------------------------------------------------------
 
+
 class HardwareTopics:
     """Cross-cutting hardware topics used by multiple controller plugins."""
 
     class Signals:
         """Signals emitted by hardware backends."""
-        CONNECTED                 = _dropbot.DROPBOT_CONNECTED
-        DISCONNECTED              = _dropbot.DROPBOT_DISCONNECTED
-        REALTIME_MODE_UPDATED     = _dropbot.REALTIME_MODE_UPDATED
+
+        CONNECTED = _dropbot.DROPBOT_CONNECTED
+        DISCONNECTED = _dropbot.DROPBOT_DISCONNECTED
+        REALTIME_MODE_UPDATED = _dropbot.REALTIME_MODE_UPDATED
         DISABLED_CHANNELS_CHANGED = _dropbot.DISABLED_CHANNELS_CHANGED
 
     class Requests:
         """Requests accepted by hardware backends."""
+
         ELECTRODES_STATE_CHANGE = _electrode.ELECTRODES_STATE_CHANGE
-        ELECTRODES_DISABLE      = _electrode.ELECTRODES_DISABLE_REQUEST
-        SET_REALTIME_MODE       = _dropbot.SET_REALTIME_MODE
+        ELECTRODES_DISABLE = _electrode.ELECTRODES_DISABLE_REQUEST
+        SET_REALTIME_MODE = _dropbot.SET_REALTIME_MODE
 
 
 # ---------------------------------------------------------------------------
 # UI Topics  (device_viewer/consts.py, dropbot_preferences_ui/consts.py)
 # ---------------------------------------------------------------------------
 
+
 class UITopics:
     """Topics for UI state synchronisation between frontend plugins."""
 
-    DEVICE_VIEWER_STATE_CHANGED     = _device_viewer.DEVICE_VIEWER_STATE_CHANGED
-    PROTOCOL_GRID_DISPLAY_STATE     = _device_viewer.PROTOCOL_GRID_DISPLAY_STATE
-    CALIBRATION_DATA                = _device_viewer.CALIBRATION_DATA
-    DROPLET_CHECK_DECISION_REQUEST  = _dpc.DROPLET_CHECK_DECISION_REQUEST
+    DEVICE_VIEWER_STATE_CHANGED = _device_viewer.DEVICE_VIEWER_STATE_CHANGED
+    PROTOCOL_GRID_DISPLAY_STATE = _device_viewer.PROTOCOL_GRID_DISPLAY_STATE
+    CALIBRATION_DATA = _device_viewer.CALIBRATION_DATA
+    DROPLET_CHECK_DECISION_REQUEST = _dpc.DROPLET_CHECK_DECISION_REQUEST
     DROPLET_CHECK_DECISION_RESPONSE = _dpc.DROPLET_CHECK_DECISION_RESPONSE
-    DEVICE_VIEWER_SCREEN_CAPTURE    = _device_viewer.DEVICE_VIEWER_SCREEN_CAPTURE
-    DEVICE_VIEWER_SCREEN_RECORDING  = _device_viewer.DEVICE_VIEWER_SCREEN_RECORDING
-    DEVICE_VIEWER_CAMERA_ACTIVE     = _device_viewer.DEVICE_VIEWER_CAMERA_ACTIVE
-    DEVICE_VIEWER_MEDIA_CAPTURED    = _device_viewer.DEVICE_VIEWER_MEDIA_CAPTURED
-    DEVICE_VIEWER_RECORDING_STATE   = device_viewer.consts.DEVICE_VIEWER_RECORDING_STATE
-    ROUTES_EXECUTING                = _device_viewer.ROUTES_EXECUTING
+    DEVICE_VIEWER_SCREEN_CAPTURE = _device_viewer.DEVICE_VIEWER_SCREEN_CAPTURE
+    DEVICE_VIEWER_SCREEN_RECORDING = _device_viewer.DEVICE_VIEWER_SCREEN_RECORDING
+    DEVICE_VIEWER_CAMERA_ACTIVE = _device_viewer.DEVICE_VIEWER_CAMERA_ACTIVE
+    DEVICE_VIEWER_MEDIA_CAPTURED = _device_viewer.DEVICE_VIEWER_MEDIA_CAPTURED
+    DEVICE_VIEWER_RECORDING_STATE = device_viewer.consts.DEVICE_VIEWER_RECORDING_STATE
+    ROUTES_EXECUTING = _device_viewer.ROUTES_EXECUTING
     VOLTAGE_FREQUENCY_RANGE_CHANGED = _prefs_ui.VOLTAGE_FREQUENCY_RANGE_CHANGED
 
 
@@ -195,10 +204,12 @@ class UITopics:
 # Application-level Topics  (microdrop_application/consts.py)
 # ---------------------------------------------------------------------------
 
+
 class ApplicationTopics:
     """Application-wide topics published by the core MicroDrop plugin."""
-    ADVANCED_MODE_CHANGE    = _app.ADVANCED_MODE_CHANGE
-    PROTOCOL_RUNNING        = _device_viewer.PROTOCOL_RUNNING
+
+    ADVANCED_MODE_CHANGE = _app.ADVANCED_MODE_CHANGE
+    PROTOCOL_RUNNING = _device_viewer.PROTOCOL_RUNNING
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +217,7 @@ class ApplicationTopics:
 # ---------------------------------------------------------------------------
 
 if _peripheral is not None:
+
     class ZStageTopics:
         """Topics for the ZStage peripheral (MR-Box magnets / z-stage)."""
 
@@ -213,110 +225,123 @@ if _peripheral is not None:
 
         class Signals:
             """Signals emitted by the ZStage backend."""
-            CONNECTED           = _peripheral.CONNECTED
-            DISCONNECTED        = _peripheral.DISCONNECTED
-            POSITION_UPDATED    = _peripheral.ZSTAGE_POSITION_UPDATED
+
+            CONNECTED = _peripheral.CONNECTED
+            DISCONNECTED = _peripheral.DISCONNECTED
+            POSITION_UPDATED = _peripheral.ZSTAGE_POSITION_UPDATED
 
         class Requests:
             """Requests accepted by the ZStage backend."""
+
             START_DEVICE_MONITORING = _peripheral.START_DEVICE_MONITORING
-            GO_HOME                 = _peripheral.GO_HOME
-            MOVE_UP                 = _peripheral.MOVE_UP
-            MOVE_DOWN               = _peripheral.MOVE_DOWN
-            SET_POSITION            = _peripheral.SET_POSITION
-            RETRY_CONNECTION        = _peripheral.RETRY_CONNECTION
-            UPDATE_CONFIG           = _peripheral.UPDATE_CONFIG
+            GO_HOME = _peripheral.GO_HOME
+            MOVE_UP = _peripheral.MOVE_UP
+            MOVE_DOWN = _peripheral.MOVE_DOWN
+            SET_POSITION = _peripheral.SET_POSITION
+            RETRY_CONNECTION = _peripheral.RETRY_CONNECTION
+            UPDATE_CONFIG = _peripheral.UPDATE_CONFIG
 
         class Errors:
             """Error topics for the ZStage domain."""
-            ERROR               = _peripheral.ERROR
+
+            ERROR = _peripheral.ERROR
 else:
-    ZStageTopics = None            # magnet plugin not installed
+    ZStageTopics = None  # magnet plugin not installed
 
 
 # ---------------------------------------------------------------------------
 # SSH Controls  (ssh_controls/consts.py)
 # ---------------------------------------------------------------------------
 
+
 class SSHTopics:
     """Topics for the SSH key management service."""
 
     class Requests:
         """Requests accepted by the SSH controls backend."""
-        GENERATE_KEYPAIR            = _ssh.GENERATE_KEYPAIR
-        KEY_UPLOAD                  = _ssh.KEY_UPLOAD
-        SYNC_EXPERIMENTS            = _ssh.SYNC_EXPERIMENTS_REQUEST
+
+        GENERATE_KEYPAIR = _ssh.GENERATE_KEYPAIR
+        SYNC_EXPERIMENTS = _ssh.SYNC_EXPERIMENTS_REQUEST
 
     class Started:
         """Progress signals published by the SSH controls service."""
-        SYNC_EXPERIMENTS_STARTED    = _ssh.SYNC_EXPERIMENTS_STARTED
+
+        SYNC_EXPERIMENTS_STARTED = _ssh.SYNC_EXPERIMENTS_STARTED
 
     class Success:
         """Success signals published by the SSH controls backend."""
-        SSH_KEYGEN_SUCCESS          = _ssh.SSH_KEYGEN_SUCCESS
-        SSH_KEY_UPLOAD_SUCCESS      = _ssh.SSH_KEY_UPLOAD_SUCCESS
-        SYNC_EXPERIMENTS_SUCCESS    = _ssh.SYNC_EXPERIMENTS_SUCCESS
+
+        SSH_KEYGEN_SUCCESS = _ssh.SSH_KEYGEN_SUCCESS
+        SYNC_EXPERIMENTS_SUCCESS = _ssh.SYNC_EXPERIMENTS_SUCCESS
 
     class Warnings:
         """Warning signals published by the SSH controls backend."""
-        SSH_KEYGEN_WARNING          = _ssh.SSH_KEYGEN_WARNING
+
+        SSH_KEYGEN_WARNING = _ssh.SSH_KEYGEN_WARNING
 
     class Errors:
         """Error signals published by the SSH controls backend."""
-        SSH_KEYGEN_ERROR            = _ssh.SSH_KEYGEN_ERROR
-        SSH_KEY_UPLOAD_ERROR        = _ssh.SSH_KEY_UPLOAD_ERROR
-        SYNC_EXPERIMENTS_ERROR      = _ssh.SYNC_EXPERIMENTS_ERROR
+
+        SSH_KEYGEN_ERROR = _ssh.SSH_KEYGEN_ERROR
+        SYNC_EXPERIMENTS_ERROR = _ssh.SYNC_EXPERIMENTS_ERROR
 
 
 # ---------------------------------------------------------------------------
 # OpenDrop Controller  (opendrop_controller/consts.py)
 # ---------------------------------------------------------------------------
 
+
 class OpenDropTopics:
     """Topics owned by the OpenDrop controller plugin."""
 
     class Signals:
         """Signals emitted by the OpenDrop backend."""
-        TEMPERATURES_UPDATED    = _opendrop.OPENDROP_TEMPERATURES_UPDATED
-        FEEDBACK_UPDATED        = _opendrop.OPENDROP_FEEDBACK_UPDATED
-        BOARD_INFO              = _opendrop.OPENDROP_BOARD_INFO
+
+        TEMPERATURES_UPDATED = _opendrop.OPENDROP_TEMPERATURES_UPDATED
+        FEEDBACK_UPDATED = _opendrop.OPENDROP_FEEDBACK_UPDATED
+        BOARD_INFO = _opendrop.OPENDROP_BOARD_INFO
 
     class Requests:
         """Requests accepted by the OpenDrop backend."""
-        RETRY_CONNECTION    = _opendrop.RETRY_CONNECTION
-        SET_FEEDBACK        = _opendrop.SET_FEEDBACK
-        SET_TEMPERATURES    = _opendrop.SET_TEMPERATURES
-        SET_TEMPERATURE_1   = _opendrop.SET_TEMPERATURE_1
-        SET_TEMPERATURE_2   = _opendrop.SET_TEMPERATURE_2
-        SET_TEMPERATURE_3   = _opendrop.SET_TEMPERATURE_3
-        CHANGE_SETTINGS     = _opendrop.CHANGE_SETTINGS
+
+        RETRY_CONNECTION = _opendrop.RETRY_CONNECTION
+        SET_FEEDBACK = _opendrop.SET_FEEDBACK
+        SET_TEMPERATURES = _opendrop.SET_TEMPERATURES
+        SET_TEMPERATURE_1 = _opendrop.SET_TEMPERATURE_1
+        SET_TEMPERATURE_2 = _opendrop.SET_TEMPERATURE_2
+        SET_TEMPERATURE_3 = _opendrop.SET_TEMPERATURE_3
+        CHANGE_SETTINGS = _opendrop.CHANGE_SETTINGS
 
 
 # ---------------------------------------------------------------------------
 # Mock DropBot Controller  (mock_dropbot_controller/consts.py)
 # ---------------------------------------------------------------------------
 
+
 class MockDropbotTopics:
     """Topics owned by the mock DropBot controller (for testing without hardware)."""
 
     class Requests:
         """Requests accepted by the mock DropBot backend."""
-        CHANGE_SIM_SETTINGS     = _mock.MOCK_CHANGE_SIM_SETTINGS
-        SIMULATE_CONNECT        = _mock.MOCK_SIMULATE_CONNECT
-        SIMULATE_DISCONNECT     = _mock.MOCK_SIMULATE_DISCONNECT
-        SIMULATE_CHIP_INSERT    = _mock.MOCK_SIMULATE_CHIP_INSERT
-        SIMULATE_SHORTS         = _mock.MOCK_SIMULATE_SHORTS
-        SIMULATE_HALT           = _mock.MOCK_SIMULATE_HALT
+
+        CHANGE_SIM_SETTINGS = _mock.MOCK_CHANGE_SIM_SETTINGS
+        SIMULATE_CONNECT = _mock.MOCK_SIMULATE_CONNECT
+        SIMULATE_DISCONNECT = _mock.MOCK_SIMULATE_DISCONNECT
+        SIMULATE_CHIP_INSERT = _mock.MOCK_SIMULATE_CHIP_INSERT
+        SIMULATE_SHORTS = _mock.MOCK_SIMULATE_SHORTS
+        SIMULATE_HALT = _mock.MOCK_SIMULATE_HALT
 
     class Signals:
         """Signals emitted by the mock DropBot backend."""
-        ACTUATED_CHANNELS_UPDATED   = _mock.MOCK_ACTUATED_CHANNELS_UPDATED
-        STREAM_STATUS_UPDATED       = _mock.MOCK_STREAM_STATUS_UPDATED
+
+        ACTUATED_CHANNELS_UPDATED = _mock.MOCK_ACTUATED_CHANNELS_UPDATED
+        STREAM_STATUS_UPDATED = _mock.MOCK_STREAM_STATUS_UPDATED
 
 
 # ===================================================================
 # Wildcard subscription patterns
 # ===================================================================
+
 
 class WildcardPatterns:
     """Pre-built wildcard subscription patterns commonly used by plugins.
@@ -324,21 +349,23 @@ class WildcardPatterns:
     These are convenience constants for the MQTT-style wildcard subscriptions
     accepted by ``MessageRouterData.add_subscriber_to_topic``.
     """
-    ALL_DROPBOT_SIGNALS     = "dropbot/signals/#"
-    ALL_DROPBOT_REQUESTS    = "dropbot/requests/#"
-    ALL_HARDWARE_SIGNALS    = "hardware/signals/#"
-    ALL_HARDWARE_REQUESTS   = "hardware/requests/#"
-    ALL_OPENDROP_SIGNALS    = "opendrop/signals/#"
-    ALL_OPENDROP_REQUESTS   = "opendrop/requests/#"
-    ALL_MOCK_DROPBOT_SIGNALS    = "mock_dropbot/signals/#"
-    ALL_MOCK_DROPBOT_REQUESTS   = "mock_dropbot/requests/#"
-    ALL_ZSTAGE_SIGNALS      = "ZStage/signals/#"
-    ALL_ZSTAGE_REQUESTS     = "ZStage/requests/#"
+
+    ALL_DROPBOT_SIGNALS = "dropbot/signals/#"
+    ALL_DROPBOT_REQUESTS = "dropbot/requests/#"
+    ALL_HARDWARE_SIGNALS = "hardware/signals/#"
+    ALL_HARDWARE_REQUESTS = "hardware/requests/#"
+    ALL_OPENDROP_SIGNALS = "opendrop/signals/#"
+    ALL_OPENDROP_REQUESTS = "opendrop/requests/#"
+    ALL_MOCK_DROPBOT_SIGNALS = "mock_dropbot/signals/#"
+    ALL_MOCK_DROPBOT_REQUESTS = "mock_dropbot/requests/#"
+    ALL_ZSTAGE_SIGNALS = "ZStage/signals/#"
+    ALL_ZSTAGE_REQUESTS = "ZStage/requests/#"
 
 
 # ===================================================================
 # Convenience helpers
 # ===================================================================
+
 
 def get_all_topics() -> dict[str, list[str]]:
     """Return a dictionary mapping each domain to its list of topic strings.
@@ -371,7 +398,8 @@ def get_all_topics() -> dict[str, list[str]]:
 
 
 def _collect_string_attrs(cls, result: list[str]) -> None:
-    """Recursively collect all string class attributes from *cls* and its nested classes."""
+    """Recursively collect the string class attributes of *cls* and its nested
+    classes."""
     for name in dir(cls):
         if name.startswith("_"):
             continue

@@ -11,19 +11,22 @@
 # Standard library imports.
 import json
 import os
+import threading
 
 # Enthought library imports.
+from pyface.api import GUI
 from pyface.qt.QtCore import QObject, Signal, Slot
 from traits.api import HasTraits, Instance
 
 # Microdrop package imports.
-from ssh_controls.consts import GENERATE_KEYPAIR, KEY_UPLOAD
+from ssh_controls.consts import GENERATE_KEYPAIR
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
 from microdrop_utils.listener_queue import SESSION_LISTENER_QUEUE
 
 # Local imports.
+from .key_upload import upload_key_with_password
 from .model import SSHControlModel
 from .preferences import SSHControlPreferences
 from .replies import own_reply
@@ -47,7 +50,8 @@ class SSHControlViewModel(HasTraits):
     """
     The ViewModel. Owns the transient Model (password, generated-key)
     and the persisted SSHControlPreferences helper. Mediates between
-    the View (GUI) and the Dramatiq controller.
+    the View (GUI), the Dramatiq controller (key generation) and the key
+    upload, which runs in this process.
 
     The Model retains mirror fields (host/port/username/key_name) so
     any consumer holding the model sees current values; the Prefs
@@ -119,16 +123,18 @@ class SSHControlViewModel(HasTraits):
             self.view_signals.enable_upload_button.emit(True)
             return
 
-        # Pass a copy of the config to the controller
-        config = {
+        # In this process, never as a message: a published password can be read
+        # by every program on the Redis and is logged at DEBUG level.
+        connection = {
             "host": self.prefs.host,
             "port": self.prefs.port,
             "username": self.prefs.username,
             "password": self.model.password,
-            "generated_pub_key": self.model.generated_pub_key,
-            "origin": SESSION_LISTENER_QUEUE,
+            "public_key": self.model.generated_pub_key,
         }
-        publish_message(json.dumps(config), KEY_UPLOAD)
+        threading.Thread(
+            target=self._upload_key, args=(connection,), daemon=True
+        ).start()
 
     # --- Slots for the View (Data Binding) ---
     #
@@ -213,25 +219,21 @@ class SSHControlViewModel(HasTraits):
         title, text = reply.get("title"), reply.get("text")
         self.view_signals.show_message_box.emit("warning", title, text)
 
-    ##################### Key Upload Service #########################
-    def _on_ssh_key_upload_success_triggered(self, message):
-        reply = own_reply(message)
+    ##################### Key Upload #########################
+    def _upload_key(self, connection):
+        """Upload with ``connection`` (upload_key_with_password's arguments) on
+        this worker thread and hand the outcome to the GUI thread."""
+        succeeded, text = upload_key_with_password(**connection)
 
-        if reply is None:
-            return
+        GUI.invoke_later(self._show_key_upload_outcome, succeeded, text)
 
-        text = reply.get("text", "")
-        self.view_signals.key_upload_status_text_changed.emit(f"Success: {text}")
-        self.view_signals.show_message_box.emit("info", "Success", text)
+    def _show_key_upload_outcome(self, succeeded, text):
+        """Show how the upload ended and allow another."""
+        if succeeded:
+            status, box = f"Success: {text}", ("info", "Success", text)
+        else:
+            status, box = f"Error: {text}", ("error", "Key Upload Error", text)
+
+        self.view_signals.key_upload_status_text_changed.emit(status)
         self.view_signals.enable_upload_button.emit(True)
-
-    def _on_ssh_key_upload_error_triggered(self, message):
-        reply = own_reply(message)
-
-        if reply is None:
-            return
-
-        text = reply.get("text", "")
-        self.view_signals.key_upload_status_text_changed.emit(f"Error: {text}")
-        self.view_signals.show_message_box.emit("error", "Key Upload Error", text)
-        self.view_signals.enable_upload_button.emit(True)
+        self.view_signals.show_message_box.emit(*box)
