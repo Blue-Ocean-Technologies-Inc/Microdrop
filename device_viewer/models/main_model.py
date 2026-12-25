@@ -194,6 +194,10 @@ class DeviceViewMainModel(HasTraits):
     realtime_mode = Bool(False)
     connected = Bool(False)  # is dropbot connected
 
+    #: A Find Liquid started here awaits its reply: DROPLETS_DETECTED names no
+    #: requester, and protocol columns report their own failures.
+    find_liquid_pending = Bool(False)
+
     uuid = UUID(
         desc="The uuid of the model. Used to figure out if a state message is "
         "from this model or not."
@@ -779,3 +783,7 @@ class DeviceViewMainModel(HasTraits):
         if event.new:
             logger.info("Protocol running. Model is not not editable.")
             self.editable = False
+
+            # From here a failed reply is taken for the protocol's; a refused
+            # Find Liquid gets no reply and would leave this set.
+            self.find_liquid_pending = False

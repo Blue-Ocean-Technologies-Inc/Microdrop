@@ -30,3 +30,13 @@ def test_building_the_model_raises_in_no_handler():
         pop_exception_handler()
 
     assert model.volume_estimate.capacitance_pf == model.calibration.last_capacitance
+
+
+def test_a_starting_protocol_ends_the_wait_for_find_liquid():
+    # A refused request gets no reply; the next failure is the protocol's.
+    model = DeviceViewMainModel(preferences=DeviceViewerPreferences())
+    model.find_liquid_pending = True
+
+    model.protocol_running = True
+
+    assert model.find_liquid_pending is False
