@@ -17,6 +17,7 @@ E-STOP: test_motion_safety). Hardware-free, no Redis."""
 # Standard library imports.
 import json
 import struct
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 # Third-party imports.
@@ -127,8 +128,9 @@ class _Base(HasTraits):
     #: Why the PMT mixin refuses a PMT move; "" allows it.
     pmt_move_refusal = Str()
 
-    def _pmt_move_refusal(self):
-        return self.pmt_move_refusal
+    @contextmanager
+    def _pmt_move_claim(self, moves_pmt=True):
+        yield self.pmt_move_refusal if moves_pmt else ""
 
     def _motor_firmware_at_least(self, version):
         assert version == PMT_PRESET_PARK_MOTOR_FIRMWARE

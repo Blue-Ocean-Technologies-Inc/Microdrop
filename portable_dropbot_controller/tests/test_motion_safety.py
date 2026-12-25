@@ -36,6 +36,9 @@ from portable_dropbot_controller.motion_safety import (
 from portable_dropbot_controller.services import (
     portable_dropbot_motors_mixin_service as motors_service,
 )
+from portable_dropbot_controller.services.portable_dropbot_pmt_mixin_service import (
+    PortableDropbotPmtMixinService,
+)
 
 #: The vendor's plan for the firmware's default table.
 DEFAULT_PLAN = ["pmt_reset", "mag_reset", "pushpad_reset", "tray_reset", "flu_reset"]
@@ -141,8 +144,12 @@ class _Base(HasTraits):
         self.snapshots += 1
 
 
-class _Harness(motors_service.PortableDropbotMotorsMixinService, _Base):
-    pass
+class _Harness(
+    motors_service.PortableDropbotMotorsMixinService,
+    PortableDropbotPmtMixinService,
+    _Base,
+):
+    """With the real PMT mixin: Home All shares its session claim."""
 
 
 def _harness(replies=None, home_seq=None):
@@ -294,6 +301,51 @@ def test_a_second_home_all_is_refused_while_one_runs():
 
     assert harness.log == []
     assert harness.errors == [("home all", "Home All is already running")]
+
+
+@pytest.mark.parametrize(
+    ("session", "reason"),
+    [
+        ("_pmt_capturing", "a PMT capture is running"),
+        ("_pmt_acquiring", "a buffered acquire is running"),
+    ],
+)
+def test_home_all_is_refused_while_a_session_needs_the_pmt(session, reason):
+    harness = _harness()
+    harness.trait_set(**{session: True})
+
+    harness.on_home_all_request("")
+
+    assert harness.log == ["realtime off", "get_params"]
+    assert harness.errors == [("home all", f"refused: {reason}")]
+    assert harness._pmt_manual_moves == 0
+
+
+def test_home_all_runs_during_a_live_stream():
+    harness = _harness()
+    harness._pmt_streaming = True
+
+    harness.on_home_all_request("")
+
+    assert harness.log[2:] == DEFAULT_PLAN
+    assert harness.errors == []
+
+
+def test_no_capture_starts_until_home_all_has_ended():
+    harness = _harness({"mag_reset": None})
+    refusals = []
+
+    def estop():
+        refusals.append(harness._claim_pmt_capture())
+        harness.on_motor_estop_request("")
+
+    harness.proxy.motor.on_call["mag_reset"] = estop
+
+    harness.on_home_all_request("")
+
+    assert refusals == ["the PMT is moving"]
+    assert harness.log[-1] == "motor_estop"
+    assert harness._claim_pmt_capture() == ""
 
 
 def test_the_estop_skips_the_proxy_lock_and_marks_every_motor():

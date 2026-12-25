@@ -494,6 +494,42 @@ def test_move_to_spot_allowed_while_streaming(published):
     assert h.errors == []
 
 
+def test_no_capture_or_acquire_starts_during_a_manual_move(published):
+    h = _Harness()
+    h.proxy = _Session(h.log)
+    capture = json.loads(_request([{"slot": 1, "gain": 10, "exposure_s": 1.0}]))
+    capture["stop_live_stream"] = True
+    h._pmt_streaming = True
+    h._pmt_stream_stop_event = threading.Event()
+
+    def move(location):
+        h.on_pmt_capture_request(json.dumps(capture))
+        h.on_pmt_acquire_request(json.dumps({"gain": 50}))
+
+        return _PmtCtrlReply(location)
+
+    h.proxy.motor.pmt_ctrl = move
+
+    h.on_pmt_move_to_spot_request("1")
+
+    assert published["done"][-1]["error"] == "the PMT is moving"
+    assert published["acquire"][-1]["error"] == "the PMT is moving"
+    # The stream is not stopped for a capture the move refuses anyway.
+    assert not h._pmt_stream_stop_event.is_set()
+    assert h.errors == []
+
+
+def test_a_move_that_raises_leaves_no_claim(published):
+    h = _Harness()
+    h.proxy = _Session(h.log)
+
+    with pytest.raises(RuntimeError):
+        with h._pmt_move_claim():
+            raise RuntimeError("interrupted")
+
+    assert h._claim_pmt_capture() == ""
+
+
 def test_capture_runs_each_spot_and_tears_down(published, tmp_path):
     h = _Harness()
     h.proxy = _Session(h.log)

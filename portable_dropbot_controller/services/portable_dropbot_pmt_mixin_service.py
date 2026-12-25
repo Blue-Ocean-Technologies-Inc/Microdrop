@@ -17,7 +17,9 @@ live stream, and the buffered acquire. Only one may run at a time — the
 firmware itself enforces this (a stream/acquire start while another
 session is open replies BUSY) — so `_pmt_claim` guards the check-and-set
 of `_pmt_capturing` / `_pmt_streaming` / `_pmt_acquiring`; whichever flag
-is already set gives the refusal its reason. A stream start received
+is already set gives the refusal its reason. A manual PMT move counts
+itself under the same claim (`_pmt_move_claim`), so no capture or acquire
+starts during one; a stream may. A stream start received
 while the stream is already running is not a new session, it is a live
 avg/osr/gain update (no restart, no sample gap), so it is handled before
 the claim is even consulted.
@@ -297,7 +299,8 @@ class PortableDropbotPmtMixinService(PmtMotionMixin):
         spot = int(float(str(message)))
         context = f"PMT move to spot {spot}"
 
-        failure = self._pmt_move_refusal() or self._move_pmt(context, spot)
+        with self._pmt_move_claim() as refusal:
+            failure = refusal or self._move_pmt(context, spot)
 
         if failure:
             self._publish_error(context, failure)
@@ -360,7 +363,7 @@ class PortableDropbotPmtMixinService(PmtMotionMixin):
         """
 
         with self._pmt_claim:
-            reason = self._pmt_busy_reason()
+            reason = self._pmt_spot_session_refusal()
 
             if not reason:
                 self._pmt_capturing = True
@@ -407,10 +410,10 @@ class PortableDropbotPmtMixinService(PmtMotionMixin):
         reason = self._claim_pmt_capture()
 
         # A step's capture stops a running stream instead of refusing —
-        # only the stream blocker is ever preempted, never a capture or
-        # acquire already in progress.
+        # only the stream blocker is ever preempted, never a capture,
+        # acquire or manual PMT move already in progress.
         stream_is_only_blocker = self._pmt_streaming and not (
-            self._pmt_capturing or self._pmt_acquiring
+            self._pmt_capturing or self._pmt_acquiring or self._pmt_manual_moves
         )
 
         if reason and request.stop_live_stream and stream_is_only_blocker:
@@ -983,7 +986,7 @@ class PortableDropbotPmtMixinService(PmtMotionMixin):
             return
 
         with self._pmt_claim:
-            reason = self._pmt_busy_reason()
+            reason = self._pmt_spot_session_refusal()
 
             if not reason:
                 self._pmt_acquiring = True
