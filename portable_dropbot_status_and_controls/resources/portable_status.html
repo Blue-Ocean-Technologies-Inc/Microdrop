@@ -1494,9 +1494,9 @@ for a report. You can close the window during a run and open it again.</p>
 
 <div class="callout warn">
   <p><strong>Before you start.</strong> Self-tests switch high voltage by themselves: the Voltage test goes up to 200 V, the
-  Channels test uses 100 V. Do not touch the test board during a run. If you tick <span class="ui">Motors: short moves (AXES MOVE)</span>, clear the deck and keep your hands
-  away from <strong>every</strong> mechanism: tray, detector, magnet, filter and both pads. The confirmation names only two of them,
-  but the test itself can move them all.</p>
+  Channels test uses 100 V. Do not touch the test board during a run. If you tick <span class="ui">Motors: short moves (AXES MOVE)</span>, the motor test moves
+  <strong>every</strong> mechanism: light detector (PMT), magnet, both pads, chip tray and filter wheel. Clear the deck and keep your
+  hands away. MicroDrop asks you to confirm before the run.</p>
 </div>
 
 <article class="term" id="run-self-tests">
@@ -1531,8 +1531,9 @@ for a report. You can close the window during a run and open it again.</p>
       too low.</td></tr>
       <tr><td class="lbl">Heaters</td><td>either</td><td>Health test: sensors read 5 to 80 °C, no temperature alarms, and, if chosen,
       each heater warms by 1 °C.</td></tr>
-      <tr><td class="lbl">Motors</td><td>either</td><td>Health test: every motor is homed and reports no fault. Short moves only if
-      you tick them.</td></tr>
+      <tr><td class="lbl">Motors</td><td>either; up with short moves</td><td>Health test: every motor is homed and reports no fault.
+      Nothing moves unless you tick the short moves. Then the pads lift first, and each mechanism in turn goes to its home position
+      and moves 1 mm out and back. At the end the pads go back to where they were.</td></tr>
     </tbody>
   </table>
   </div>
@@ -1613,8 +1614,8 @@ for a report. You can close the window during a run and open it again.</p>
       measuring range are left out.</td><td>0 to 50, 1.0</td></tr>
       <tr><td class="lbl">Heaters: heat step</td><td>Warms each heater that is off at 30 % power until it rises 1 °C: at most 60 s,
       never past 50 °C.</td><td>on</td></tr>
-      <tr><td class="lbl">Motors: short moves (AXES MOVE)</td><td>Also moves motors 1 mm out and back. Keep hands clear of every
-      mechanism.</td><td>off</td></tr>
+      <tr><td class="lbl">Motors: short moves (AXES MOVE)</td><td>Lifts the pads, then moves every mechanism, one at a time: to its
+      home position, then 1 mm out and back. The 1 mm move is skipped where there is no room. Keep hands clear.</td><td>off</td></tr>
     </tbody>
   </table>
   </div>
