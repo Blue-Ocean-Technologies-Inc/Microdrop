@@ -42,8 +42,9 @@ class PreflightContext(HasTraits):
 
     #: Every protocol step, in order: dicts of a value per column id, then
     #: path, electrodes, routes (a list of electrode-id lists), duration_s,
-    #: repeats (the step's frame count in this run) and set_columns (ids of
-    #: the columns it sets away from their defaults).
+    #: repeats (the step's frame count in one pass of this run, whatever
+    #: Repeat Protocol) and set_columns (ids of the columns it sets away
+    #: from their defaults).
     steps = List(Dict)
 
     #: The paths of the steps this run covers; empty runs nothing.

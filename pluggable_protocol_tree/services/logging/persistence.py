@@ -27,18 +27,29 @@ logger = get_logger(__name__)
 _ROLLOVER = 2**32  # instrument_time_us is a uint32 microsecond counter
 
 
-def unused_stem(directory, stem, suffixes):
+def reserve_stem(directory, stem, suffixes):
     """``stem``, or ``stem_2``, ``stem_3``... when a file in ``directory``
     already has that name with one of ``suffixes``: no run's file is ever
-    overwritten."""
+    overwritten. The name is taken by creating its first file, empty, so two
+    runs written at once cannot get the same one."""
     candidate = stem
     number = 2
 
-    while any((directory / f"{candidate}{suffix}").exists() for suffix in suffixes):
+    while True:
+        paths = [directory / f"{candidate}{suffix}" for suffix in suffixes]
+
+        if not any(path.exists() for path in paths):
+            try:
+                paths[0].touch(exist_ok=False)
+
+                return candidate
+
+            # Another run took the name since the check.
+            except FileExistsError:
+                pass
+
         candidate = f"{stem}_{number}"
         number += 1
-
-    return candidate
 
 
 class LoggingPersistence:
@@ -82,8 +93,6 @@ class LoggingPersistence:
             c if c not in ':*?"<>|/\\' else "-" for c in str(start_time)
         )
 
-        stem = unused_stem(data_dir, f"data_{safe_time}", (".json", ".csv"))
-
         columnar = LoggingPersistence.to_columnar(entries, columns)
         # Rollover-correct the instrument time column in place.
         if "instrument_time_us" in columns:
@@ -92,8 +101,11 @@ class LoggingPersistence:
                 columnar["data"][i]
             )
 
+        payload = json.dumps(columnar)
+
+        stem = reserve_stem(data_dir, f"data_{safe_time}", (".json", ".csv"))
         json_path = data_dir / f"{stem}.json"
-        json_path.write_text(json.dumps(columnar))
+        json_path.write_text(payload)
 
         # CSV via a DataFrame built from the columnar form.
         frame = {col: columnar["data"][idx] for idx, col in enumerate(columns)}

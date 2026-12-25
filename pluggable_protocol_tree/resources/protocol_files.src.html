@@ -73,7 +73,7 @@ ol.howto li { margin: 5px 0; }
   <h1>Protocol Files &amp; Experiments</h1>
   <p>MicroDrop keeps two kinds of things for you. A <strong>protocol file</strong> is your recipe: the steps, saved as one
   <code>.json</code> file wherever you choose. An <strong>experiment folder</strong> is your lab notebook: one folder per
-  session, where every run leaves its data, its report, a copy of the protocol it ran, pictures and notes.</p>
+  session, where every run leaves its data, its report, a copy of the protocol, pictures and notes.</p>
   <p>This page shows how to save and open protocols, what AutoSave and Undo do, what a run leaves behind, and how to bring in
   protocols from the old MicroDrop. Where each folder sits on your computer is in <em>Help ▸ Tutorials ▸ Help, Logs &amp;
   Saved Files</em>; this page links there rather than repeating it.</p>
@@ -112,8 +112,8 @@ folder, and a new experiment never changes the protocol you have open.</p>
 <!-- ============================================================ -->
 <section data-part id="walkthrough">
 <h2>Quick walkthrough</h2>
-<p class="intro">From a fresh experiment to a saved protocol, a run and its report. It assumes a chip is loaded in the
-Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</em> tutorial shows how to build one).</p>
+<p class="intro">From a fresh experiment to a saved protocol, a run and its report. It assumes the drawing of your chip is
+loaded in the Device Viewer, the chip is in the DropBot, and you have a protocol with a few steps (the <em>Protocol Tree</em> tutorial shows how to build one).</p>
 <ol class="steps">
   <li class="step">
     <figure class="step-panel"><svg class="sch" viewBox="0 0 300 150" role="img" aria-label="The Experiment line above the protocol tree: the New Experiment button, the underlined experiment name, and the New Note button">
@@ -154,7 +154,8 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
     a <em>Save Protocol</em> window asks for a file name. It opens in the Protocols folder of the loaded device. Type a
     name and click <span class="ui">Save</span>.</p>
     <p>The pane's title changes from <em>untitled</em> to your file name. From now on, AutoSave writes your changes to
-    that file.</p></div>
+    that file, if the <span class="ui">AutoSave</span> box under the timeline is ticked. If not, press
+    <kbd>Ctrl</kbd>+<kbd>S</kbd> after you edit.</p></div>
   </li>
   <li class="step">
     <figure class="step-panel"><svg class="sch" viewBox="0 0 300 150" role="img" aria-label="Timeline of an edit: the title shows modified, about one and a half seconds later AutoSave writes the file and the mark goes away">
@@ -217,7 +218,7 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
     </svg></figure>
     <div class="step-text"><h4><span class="step-n">5</span>Look at what the run left</h4>
     <p>Choose <span class="ui">File ▸ Experiments ▸ Open Experiment Folder</span>. You find the run's data
-    (<code>data</code>), its report (<code>reports</code>), a copy of the protocol exactly as it ran
+    (<code>data</code>), its report (<code>reports</code>), a copy of the whole protocol
     (<code>protocols</code>) and the log (<code>logs</code>). Steps that took pictures or videos filled
     <code>captures</code> and <code>recordings</code>.</p>
     <p>If you answered <span class="ui">Yes</span> to <em>Create New Experiment?</em>, the open folder is the new
@@ -264,7 +265,7 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
     old MicroDrop's folder, pick the <span class="ui">Device</span> and the <span class="ui">Protocol</span>, and click
     <span class="ui">Import</span>.</p>
     <p>MicroDrop converts the steps, saves them as a new protocol file and shows <em>Legacy protocol imported</em>. Open its
-    details to see what could not be converted (<a href="#part-legacy">Old MicroDrop protocols</a>).</p></div>
+    details to see where it was saved and what could not be converted (<a href="#part-legacy">Old MicroDrop protocols</a>).</p></div>
   </li>
 </ol>
 </section>
@@ -389,7 +390,8 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
     <li><strong>Grey:</strong> no file yet (<em>Not saved to a file yet</em>).</li>
     <li><strong>Green:</strong> saved.</li>
     <li><strong>Amber:</strong> unsaved changes.</li>
-    <li><strong>Red with a warning sign:</strong> the protocol uses electrodes the loaded device does not have (<a
+    <li><strong>Red with a warning sign:</strong> the protocol uses electrodes the loaded device does not have, or no device is
+    loaded. Hover it for the reason (<a
     href="#device-mismatch">Opening on another device</a>).</li>
   </ul></div>
   <div data-what><p>Click <i data-glyph="ICON_DESCRIPTION" data-inline></i> for a menu: <span class="ui">Load…</span> (greyed
@@ -407,7 +409,8 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
       <tr><td class="lbl">Unsaved Protocol Changes</td><td>New, Load or Import Legacy with unsaved changes: <em>Proceed without saving?</em></td><td><span class="ui">Yes</span> drops the changes; <span class="ui">No</span> goes back so you can save.</td></tr>
       <tr><td class="lbl">Unsaved Protocol Changes</td><td>Closing MicroDrop with unsaved changes: <em>Exit without saving?</em></td><td><span class="ui">No</span> keeps MicroDrop open; <span class="ui">Yes</span> closes it.</td></tr>
       <tr><td class="lbl">Protocol File Not Found</td><td>New, Load or Import Legacy when the open protocol's file was deleted or moved.</td><td>The same choice.</td></tr>
-      <tr><td class="lbl">Save error / Load error</td><td>The file could not be written or read; the message says why.</td><td><span class="ui">OK</span>. Nothing changed in MicroDrop.</td></tr>
+      <tr><td class="lbl">Save error</td><td>The file could not be written; the message says why.</td><td><span class="ui">OK</span>. Your protocol is still on screen, and the old file is unchanged. Do not close MicroDrop before you have saved: use Save As… to save in another place.</td></tr>
+      <tr><td class="lbl">Load error</td><td>The file could not be read; the message says why.</td><td><span class="ui">OK</span>. The protocol you had stays open.</td></tr>
     </tbody>
   </table>
   </div>
@@ -433,7 +436,8 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
   wrong electrodes may switch on.</p>
   <p><strong>Proceed anyway opens the protocol; it does not make it runnable.</strong> When you press Play, the pre-flight
   check still blocks the run with <em>Electrode not on device</em> if a step uses an electrode the chip lacks, or with
-  <em>No device</em> if none is loaded. Load the right device or redraw those steps. A different channel does not block the
+  <em>No device</em> if none is loaded. But <strong>a protocol opened with no device loaded can still run</strong>, on the channels saved
+  in its file, so always load the right device first. Otherwise redraw those steps. A different channel does not block the
   run, so check that yourself.</p></div>
   <div data-typical><p>No warning on the device the protocol was written for. Once a device is loaded, the protocol takes
   that device's electrode map, so the next save stores the new map and the channel warning does not come back for that
@@ -461,8 +465,8 @@ Device Viewer and you have a protocol with a few steps (the <em>Protocol Tree</e
   <em>Import protocol into selected group</em> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>) and pick a file. Its
   top-level steps are added at the end of the group, with their values. The button is greyed unless one group is
   selected.</p></div>
-  <div data-read><p>Only the top level comes in: a group in that file arrives as an empty group, without its steps. Values
-  of columns that are not loaded here are skipped without a warning, and nothing is checked against the device. One
+  <div data-read><p>Only the top level comes in: a group in that file arrives as an empty group, without its steps. If the file cannot be
+  read, <em>Import error</em> says why and nothing is added. Values of columns that are not loaded here are skipped without a warning, and nothing is checked against the device. One
   <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the whole import back.</p></div>
   <div data-when><p>Reusing a block, such as a wash sequence, in a bigger protocol. To bring in a whole protocol with its
   groups, open it instead and copy and paste the rows.</p></div>
@@ -495,8 +499,8 @@ edit too, so AutoSave writes it.</p>
     <li><em>AutoSave is off. Turn it on to write protocol changes to the protocol file automatically.</em></li>
   </ul>
   <p>If a write fails (a full disk, a read-only or unplugged drive), an <em>AutoSave Failed</em> warning appears once. Your
-  changes stay in MicroDrop and <em>[modified]</em> stays; the next change tries again, or use Save As… to pick another
-  place.</p></div>
+  changes stay in MicroDrop and <em>[modified]</em> stays. The file still holds the last good save. Do not close MicroDrop: use Save As…
+  to save in another place. The next change also tries again.</p></div>
   <div data-typical><p>On. The choice is remembered across restarts. Opening a protocol never rewrites its file.</p></div>
 </section>
 
@@ -629,8 +633,8 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
 <section data-term id="sub-logs" data-where="experiment folder ▸ logs">
   <h3>logs</h3>
   <p>MicroDrop's diary while this experiment was active.</p>
-  <div data-what><p>One text file per experiment, <code>microdrop.frontend.&lt;computer&gt;-&lt;process&gt;.log</code>,
-  started when the experiment starts. It covers everything MicroDrop did, not only the runs.</p></div>
+  <div data-what><p>One text file each time MicroDrop runs, <code>microdrop.frontend.&lt;computer&gt;-&lt;process&gt;.log</code>,
+  started when the experiment starts. After New Experiment, the log goes on in the new folder. It covers everything MicroDrop did, not only the runs.</p></div>
   <div data-when><p>Attach it when you report a problem.</p></div>
   <div data-read><p>One line per event, with time and level; search for <code>ERROR</code>. The <em>Help, Logs &amp; Saved
   Files</em> tutorial explains it in detail.</p></div>
@@ -668,8 +672,8 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
     <p class="pf-explain" id="csv-out" aria-live="polite"></p>
   </figure>
   </div>
-  <div data-typical><p>Written at the end of every run that is not a Preview, a few seconds after it ends (the
-  <em>Logs Accepted Post-Protocol</em> wait, 3 s). A run stopped before its first step writes empty files.</p>
+  <div data-typical><p>Written after every run that is not a Preview, a few seconds after you answer the questions at
+  its end (the <em>Logs Accepted Post-Protocol</em> wait, 3 s). A run stopped before its first step writes empty files.</p>
   <p>Readings that arrive during this wait are added at the end of the files, with <code>step_idx</code> 0 and an empty
   <code>step_id</code>. The report leaves them out. If you start a new run or close MicroDrop during the wait, this run's files
   are still written.</p></div>
@@ -691,9 +695,10 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
 
 <section data-term id="sub-protocols" data-where="experiment folder ▸ protocols">
   <h3>Auto-saved protocol copy</h3>
-  <p>The protocol exactly as it ran, kept with its results.</p>
+  <p>The protocol as it was on screen when the run ended, kept with its results.</p>
   <div data-what><p><code>protocols\protocol_&lt;UTC time&gt;.json</code>, a full protocol file. It is written at the end of
-  every run that is not a Preview, whether the run finished or not, and has nothing to do with your own file or with
+  every run that is not a Preview, whether the run finished or not. It always holds the whole protocol, even after Run Selected
+  Steps or Stop; the <code>step_id</code> values in the data show which steps ran. It has nothing to do with your own file or with
   AutoSave.</p></div>
   <div data-when><p>To know what produced a result, even after you changed the protocol. Open it with Load… to run it
   again, then Save As… to give it a proper name and place.</p></div>
@@ -708,7 +713,8 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
   <div data-what><p>Every pass of a repeated step gets its own number, so <em>Step 7</em> in the report is often not step 7 in
   the tree. To find it:</p>
   <ol class="howto">
-    <li>Open the run's <code>data_….csv</code> and find the rows whose <code>step_idx</code> is 7.</li>
+    <li>Open the run's <code>data_….csv</code> and find the rows whose <code>step_idx</code> is 7. If there are none, no
+    reading was taken during that step; look at the steps before and after it.</li>
     <li>Copy the <code>step_id</code> from one of them: a long code.</li>
     <li>In the report, follow <em>Protocol Path</em> to the protocol copy and open it in a text editor.</li>
     <li>Search for the code. The same row holds the step's name and settings.</li>
@@ -725,7 +731,7 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
       <dt>Protocol copy</dt><dd id="fs-json"></dd>
       <dt>In the tree</dt><dd id="fs-tree"></dd>
     </dl>
-    <figcaption><strong>Try this:</strong> compare steps 3, 5 and 7. They share one code, because they are three passes of the
+    <figcaption><strong>Try this:</strong> with Wash Reps at 3, compare steps 3, 5 and 7. They share one code, because they are three passes of the
     same row. The protocol and codes are invented.</figcaption>
   </figure>
 </section>
@@ -772,8 +778,8 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
 
 <section data-term id="run-dialogs" data-where="at the end of a run">
   <h3>End-of-run questions</h3>
-  <p>What MicroDrop asks when a run ends, in order. First it asks the DropBot to switch all electrodes off; that is a
-  request, not a confirmation, so check a DropBot that lost its connection before you touch the chip.</p>
+  <p>What MicroDrop asks when a run ends, in order. First it asks the DropBot to switch all electrodes off. That is a
+  request, not a confirmation: check the DropBot before you touch the chip, above all after Stop or an error.</p>
   <div class="table-wrap">
   <table class="small">
     <thead><tr><th>Window</th><th>When</th><th>What your answer does</th></tr></thead>
@@ -785,7 +791,7 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
       <tr><td class="lbl">Run Summary Generated</td><td>The report is ready.</td><td>Click the file name to open it.</td></tr>
       <tr><td class="lbl">Run Summary Failed</td><td>The report could not be built.</td><td>The run's data files are saved in <code>data</code>. The details say why the report failed.</td></tr>
       <tr><td class="lbl">Run Data Not Saved</td><td>The data files could not be written. This can appear whether or not you asked for a report.</td><td>This run's data is missing or incomplete, and there is no report. Before the next run, check that the disk is not full and that the experiment folder can be written to.</td></tr>
-      <tr><td class="lbl">Preview Complete</td><td>A Preview run ended.</td><td>Closes by itself after 3 s. A preview writes no data, report or protocol copy, and takes no pictures or videos.</td></tr>
+      <tr><td class="lbl">Preview Complete</td><td>A Preview run finished. It does not show if you stopped the preview or it failed.</td><td>Closes by itself after 3 s. A preview writes no data, report or protocol copy, and takes no pictures or videos.</td></tr>
     </tbody>
   </table>
   </div>
@@ -869,9 +875,10 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
     <li>If the Device Viewer shows another device, or none, <em>Device mismatch</em> offers to load this one:
     <span class="ui">Yes</span> loads it, <span class="ui">No</span> keeps the current one, whose wiring may not match.</li>
     <li>The steps are converted. MicroDrop may show <em>Protocol has errors</em> or <em>Protocol warnings</em> as on any
-    open.</li>
+    open. <span class="ui">Cancel</span> stops the import, but a device you loaded in point 2 stays loaded.</li>
     <li>The result is saved as <code>Protocols\&lt;device name&gt;\&lt;old protocol name&gt;.json</code>, never over an
-    existing file (a second import gets <code>(2)</code>), and becomes the open protocol. Undo is cleared.</li>
+    existing file (a second import gets <code>(2)</code>), and becomes the open protocol. Undo is cleared. If it could not be
+    saved, the details of the next window say so: use Save As….</li>
     <li><em>Legacy protocol imported</em> says how many steps came in; its details hold the conversion report.</li>
   </ol>
 </section>
@@ -1020,7 +1027,7 @@ Tutorial.demo("inside", function (figure, T) {
     flags: ["row_flags", "Steps whose loops are timed by Route Reps Dur instead of counted by Route Reps.",
       "Keeps that choice per step. Steps not listed use Route Reps."],
     columns: ["columns", "One entry per column, with its id and the program part (plugin) that provides it.",
-      "On opening, a column whose plugin is not loaded is reported as an error and its values are dropped."],
+      "On opening, MicroDrop warns about a column whose plugin is not loaded. Cancel keeps the protocol you had; OK opens the file without that column's values."],
     fields: ["fields", "The order of the values in every row: depth, uuid, type, name, then one per column.",
       "Read with rows: the 5th field names the 5th value of each row."],
     rows: ["rows", "One line per step or group, top to bottom. depth is how deep in groups it sits (0 = top level), uuid " +
@@ -1149,6 +1156,8 @@ Tutorial.demo("edit-life", function (figure, T) {
   }
 
   function edit() {
+    var before = s.mem;
+
     s.mem = s.next;
     s.next += 1;
     s.pending = $("el-auto").checked;
@@ -1156,7 +1165,7 @@ Tutorial.demo("edit-life", function (figure, T) {
     if (s.running) {
       log("Edited during the run (Advanced Mode): not recorded for Undo.");
     } else {
-      s.undo.push(s.mem);
+      s.undo.push(before);
       log("Edited a Duration cell.");
     }
   }
@@ -1186,8 +1195,7 @@ Tutorial.demo("edit-life", function (figure, T) {
     } else if (!s.undo.length) {
       log("Nothing to undo.");
     } else {
-      s.undo.pop();
-      s.mem = s.undo.length ? s.undo[s.undo.length - 1] : 0;
+      s.mem = s.undo.pop();
       s.pending = $("el-auto").checked;
       log("Undo: back to version " + s.mem + "." + (modified() ? "" : " That matches the file, so no [modified]."));
     }
@@ -1258,9 +1266,9 @@ Tutorial.demo("run-files", function (figure, T) {
   /* Mirrors dock_pane._run_completion_flow, logging/controller.py and docs/PROTOCOL_REPORT.md. */
   var ITEMS = [
     { key: "logs", name: "logs\\microdrop.frontend.…log", by: "MicroDrop's logger, from the moment the experiment starts." },
-    { key: "data", name: "data\\data_<run start>.csv and .json", by: "The run's logger, a few seconds after the run ends." },
+    { key: "data", name: "data\\data_<run start>.csv and .json", by: "The run's logger, a few seconds after you answer the questions at the end of the run." },
     { key: "reports", name: "reports\\report_<time>.html", by: "MicroDrop, while Generating Run Report... is shown." },
-    { key: "protocols", name: "protocols\\protocol_<UTC time>.json", by: "The end of the run: a copy of the protocol as it ran." },
+    { key: "protocols", name: "protocols\\protocol_<UTC time>.json", by: "The end of the run: a copy of the whole protocol, as it is on screen then." },
     { key: "captures", name: "captures\\…png", by: "The Device Viewer camera, on each picture." },
     { key: "recordings", name: "recordings\\…", by: "The Device Viewer camera, on each video." },
     { key: "Notes", name: "Notes\\1.html …", by: "You, when you save a note." }
@@ -1354,7 +1362,7 @@ Tutorial.demo("csv", function (figure, T) {
     force: "Electrostatic force on the liquid per unit length of the droplet edge, in mN/m, as the DropBot status pane shows it. Empty when no calibration was available during the run.",
     area: "The total area of the electrodes switched on at that moment.",
     cpa: "Capacitance divided by the switched-on area. Empty when nothing was on.",
-    thick: "An estimate of the dielectric layer's thickness. Empty when no dielectric was picked in the DropBot pane.",
+    thick: "An estimate of the dielectric layer's thickness. It is right only when liquid fully covers the switched-on electrodes. Empty when no dielectric was picked in the DropBot pane, or when the reading is too low.",
     chan: "The DropBot channels switched on at that moment."
   };
   var out = figure.querySelector("#csv-out");
@@ -1390,7 +1398,7 @@ Tutorial.demo("decide", function (figure, T) {
     ["add a saved protocol's steps to this one", "Select a group, then Import protocol into selected group (Ctrl+Shift+I).",
       "The other file's top-level steps are added to the end of that group."],
     ["know exactly what ran", "Open the run's report: its Protocol Path links to the protocol copy in the experiment's protocols folder.",
-      "The copy is written at the end of every run, whatever you did to your own file since."],
+      "The copy is the whole protocol as it was when the run ended. The step_id values in the run's data show which steps ran."],
     ["give a protocol to a colleague", "Send the .json file, and the device file if they do not have it.",
       "The file does not name its device, and columns from plugins they do not have are dropped when they open it."],
     ["use a protocol from the old MicroDrop", "File ▸ Protocol ▸ Import Legacy….",

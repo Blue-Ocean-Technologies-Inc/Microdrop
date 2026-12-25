@@ -25,7 +25,7 @@ import pandas as pd
 from pluggable_protocol_tree.services.logging.consts import RUN_TIMESTAMP_FMT
 from pluggable_protocol_tree.services.logging.persistence import (
     LoggingPersistence,
-    unused_stem,
+    reserve_stem,
 )
 
 # Logger import.
@@ -600,7 +600,7 @@ class LoggingReport:
         reports_dir = Path(experiment_dir) / "reports"
         reports_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime(RUN_TIMESTAMP_FMT)
-        stem = unused_stem(reports_dir, f"report_{stamp}", (".html",))
+        stem = reserve_stem(reports_dir, f"report_{stamp}", (".html",))
         path = reports_dir / f"{stem}.html"
         path.write_text(html, encoding="utf-8")
         return path

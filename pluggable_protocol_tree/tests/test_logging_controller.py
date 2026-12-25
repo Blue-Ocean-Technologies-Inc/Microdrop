@@ -760,6 +760,26 @@ def test_run_started_before_the_last_one_was_stopped_saves_it(tmp_path, delayed)
     assert _written_column(second, "Capacitance (pF)") == [20.0]
 
 
+def test_stopping_an_ended_run_leaves_the_newer_one_logging(tmp_path, delayed):
+    c, runs = delayed
+    c.start_logging(_ctx(tmp_path), n_steps=1, preview_mode=False)
+    first_run = c.current_run()
+    c.start_logging(_ctx(tmp_path), n_steps=1, preview_mode=False)
+    second_run = c.current_run()
+
+    c.stop_logging(run_log=first_run)
+    # A run that logged nothing, such as a preview, has None for its token.
+    c.stop_logging(run_log=None)
+    assert c.current_run() is second_run
+    assert runs == []
+
+    c.stop_logging(run_log=second_run, generate_report=False)
+    assert c.current_run() is None
+    assert len(runs) == 1
+
+    c.close()
+
+
 def test_close_writes_a_settling_run_once(tmp_path, delayed):
     c, runs = delayed
     reported = []
