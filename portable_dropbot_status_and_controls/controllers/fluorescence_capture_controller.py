@@ -48,6 +48,9 @@ from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
+#: The status line while a manual frame is awaited.
+MANUAL_FRAME_PROGRESS = "capturing a manual frame..."
+
 
 class FluorescenceCaptureController(CapturePaneController):
     STEP_COLUMN_ID = FLUORESCENCE_CAPTURE_COLUMN_ID
@@ -114,7 +117,7 @@ class FluorescenceCaptureController(CapturePaneController):
         }
 
         self.model.manual_capture_request_id = request_id
-        self.model.progress = "capturing a manual frame..."
+        self.model.progress = MANUAL_FRAME_PROGRESS
 
         # The device viewer answers only a saved frame, so a failed one is
         # known by its silence. invoke_after runs on the GUI thread.
@@ -133,7 +136,11 @@ class FluorescenceCaptureController(CapturePaneController):
         if not self.model.finish_manual_capture(request_id):
             return
 
-        self.model.progress = (
-            f"FAILED: no manual frame saved within {FLUORESCENCE_FRAME_TIMEOUT_S:g} s"
-        )
         logger.warning(f"Manual fluorescence frame {request_id}: no saved frame")
+
+        # A capture started meanwhile has its own status on the line.
+        if self.model.progress == MANUAL_FRAME_PROGRESS:
+            self.model.progress = (
+                "FAILED: no manual frame saved within "
+                f"{FLUORESCENCE_FRAME_TIMEOUT_S:g} s"
+            )

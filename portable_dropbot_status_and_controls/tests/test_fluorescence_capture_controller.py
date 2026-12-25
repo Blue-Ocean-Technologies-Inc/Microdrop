@@ -253,6 +253,19 @@ def test_unanswered_manual_frame_releases_the_button(monkeypatch):
     assert model.progress.startswith("FAILED")
 
 
+def test_timeout_keeps_the_status_of_a_capture_started_meanwhile(monkeypatch):
+    model, _controller, _sent, timeouts = _wire_manual_frame(monkeypatch)
+    model.manual_capture_button = True
+    [(_ms, expire, args)] = timeouts
+    model.start_button = True
+    assert model.progress == "starting..."
+
+    expire(*args)
+
+    assert model.manual_capture_request_id == ""
+    assert model.progress == "starting..."
+
+
 def test_timeout_ignores_an_answered_or_replaced_request(monkeypatch):
     model, _controller, _sent, timeouts = _wire_manual_frame(monkeypatch)
     model.manual_capture_button = True
