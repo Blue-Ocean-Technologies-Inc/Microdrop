@@ -37,6 +37,20 @@ from .consts import (
 # methods that need it: it loads its service module on import.
 
 
+def motor_moves_text():
+    """What the motor test moves, for the confirm and the tooltip: every axis
+    of the vendor's MOTOR_AXIS_NAMES, in its default home-sequence order."""
+    from dropbot_portable import self_test
+
+    distance_mm = self_test.MOTOR_MOVE_UM / 1000
+
+    return (
+        "the light detector (PMT), the magnet, both pogo pads, the chip tray "
+        "and the filter wheel. One at a time, each travels to its home "
+        f"position, then moves {distance_mm:g} mm out and back"
+    )
+
+
 class SelfTestParameters(BaseSelfTestParameters):
     """Qt-free parameters, defaulting to the vendor's and kept for the
     session (the hub model outlives the panel)."""
@@ -62,7 +76,7 @@ class SelfTestParameters(BaseSelfTestParameters):
     #: The heater test heats each OFF heater briefly (the vendor default).
     heaters_heat_step = Bool(True)
 
-    #: The motor test moves PMT-Y and the filter out and back; off by
+    #: The motor test homes every axis, then moves it out and back; off by
     #: default, as in the vendor tab, since the axes MOVE.
     motors_moves = Bool(False)
 

@@ -71,8 +71,8 @@ E-STOP
 
 Health tests
     The vendor's ``HEALTH_TESTS`` run like the others (after them in Run
-    all). ``test_motors`` needs the tray IN, and its ``moves`` (PMT-Y and
-    the filter go out and back) is confirmed by the operator first.
+    all). ``test_motors`` needs the tray IN, and its ``moves`` (every axis
+    homes, then goes out and back) is confirmed by the operator first.
     ``test_heaters``' heat step drives each OFF heater and switches it off
     again on every path of its own, cancel and E-STOP included; while it
     runs, a disconnect or the backend's teardown also switches both heaters
@@ -134,8 +134,8 @@ UNSAVED_TARE = "tare"
 UNSAVED_PARTS = (UNSAVED_CALIBRATION, UNSAVED_TARE)
 
 #: Tests that need the tray IN (the vendor pre-flight's TRAY_IN_TESTS: the
-#: motor test moves PMT-Y, and the PMT / magnet interlocks want the tray
-#: inside). Every other test runs with the tray in or out.
+#: motor test can move every axis, and the PMT / magnet interlocks want the
+#: tray inside). Every other test runs with the tray in or out.
 TRAY_IN_TESTS = ("test_motors",)
 
 
