@@ -897,8 +897,8 @@ a.link-missing { color: var(--muted); text-decoration: none; cursor: default; }
 </article>
 <article class="term" id="pmt-buffered-acquire">
   <h3>Buffered acquire and Acquire <span class="where">Live stream &amp; acquire</span></h3>
-  <p>Records about 10 seconds at 1 kHz (1,000 samples per second) at the current position and gain. Move the PMT to your spot first, and do not click
-    <span class="ui">Home All</span> until Acquire has finished: it moves the PMT, and the file would mix readings from different places.
+  <p>Records about 10 seconds at 1 kHz (1,000 samples per second) at the current position and gain. Move the PMT to your spot first and wait until it has
+    stopped: Acquire is refused while the PMT moves. <span class="ui">Home All</span> is refused until Acquire has finished.
     It ignores <span class="ui">Avg</span> and <span class="ui">OSR</span>. Use it when you need every sample,
     for instance to look for fast flicker. Stop the live stream first. The LED is off meanwhile.
     <span class="ui">Acquire</span> shows <span class="ui">acquiring (~20 s)...</span> while the
