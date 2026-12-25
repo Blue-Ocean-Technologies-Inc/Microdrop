@@ -93,15 +93,7 @@ class OpenDropControllerBase(RealtimeModeMixin):
         specific_sub_topic = topics_tree[-1]
         requested_method = None
 
-        if topic == OPENDROP_CONNECTED:
-            self.opendrop_connection_active = True
-            requested_method = f"on_{specific_sub_topic}_signal"
-
-        elif topic == OPENDROP_DISCONNECTED:
-            self.opendrop_connection_active = False
-            requested_method = f"on_{specific_sub_topic}_signal"
-
-        elif topic in {START_DEVICE_MONITORING, RETRY_CONNECTION, CHANGE_SETTINGS}:
+        if topic in {START_DEVICE_MONITORING, RETRY_CONNECTION, CHANGE_SETTINGS}:
             requested_method = f"on_{specific_sub_topic}_request"
 
         elif primary_sub_topic == "requests":
@@ -217,11 +209,6 @@ class OpenDropControllerBase(RealtimeModeMixin):
 
         self._publish_telemetry(telemetry)
         return telemetry
-
-    def on_connected_signal(self, message):
-        if not self.opendrop_connection_active:
-            self.opendrop_connection_active = True
-            self.opendrop_connection_active = True
 
     def on_disconnected_signal(self, message):
         self.opendrop_connection_active = False

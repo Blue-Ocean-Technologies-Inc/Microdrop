@@ -177,12 +177,10 @@ class OpenDropMonitorMixinService(HasTraits):
 
             time.sleep(BOARD_PROBE_INTERVAL_S)
 
-    def on_connected_signal(self, message):
-        # The board may be gone again by the time its signal arrives.
-        self.opendrop_connection_active = self.proxy is not None
-
     def on_disconnected_signal(self, message):
-        # Also runs for the signal published here, by then inactive.
+        """Drop a lost connection. Called where the loss is noticed, never for
+        the published signal, which can arrive after a reconnect."""
+        # The monitor and a failed write can both notice the same loss.
         was_active = self.opendrop_connection_active
         super().on_disconnected_signal(message)
 

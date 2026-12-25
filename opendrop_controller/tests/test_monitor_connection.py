@@ -37,6 +37,7 @@ from opendrop_controller.services.opendrop_monitor_mixin_service import (
 
 # Microdrop utils imports.
 from microdrop_utils import realtime_mode_mixin
+from microdrop_utils.datetime_helpers import TimestampedMessage
 
 STATE_TOPICS = (OPENDROP_CONNECTED, OPENDROP_DISCONNECTED, REALTIME_MODE_UPDATED)
 
@@ -189,12 +190,34 @@ def test_no_second_attempt_starts_while_one_runs(published, board):
     assert board.proxies == []
 
 
-def test_a_late_connected_signal_does_not_revive_a_lost_connection(board):
-    controller = _Controller(opendrop_connection_active=True)
+def _echo(controller, topic):
+    """Deliver a signal the backend published itself."""
+    controller.listener_actor_routine(TimestampedMessage("True", 1.0), topic)
 
-    controller.on_connected_signal("True")
+
+def test_a_late_connected_signal_does_not_revive_a_lost_connection(board):
+    controller = _Controller()
+
+    _echo(controller, OPENDROP_CONNECTED)
 
     assert not controller.opendrop_connection_active
+
+
+def test_a_late_disconnected_signal_leaves_the_new_connection_alone(published, board):
+    controller = _Controller()
+    _monitor_tick(controller)
+    _lose_the_port(controller, board)
+    _monitor_tick(controller)
+    controller.realtime_mode = True
+    published.clear()
+
+    _echo(controller, OPENDROP_DISCONNECTED)
+
+    assert controller.proxy is board.proxies[-1]
+    assert controller.proxy.is_open
+    assert controller.opendrop_connection_active
+    assert controller.realtime_mode
+    assert published == []
 
 
 def _lose_the_port(controller, board):

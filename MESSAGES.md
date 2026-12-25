@@ -327,7 +327,7 @@ The device viewer keeps two disabled sets on `Electrodes`; `disabled_channels` i
 ### OpenDrop connection (#1386)
 
 - `OPENDROP_CONNECTED = "hardware/signals/connected"` goes out only once the board has answered a state write; a port that opens onto a silent board is not a connection. The board gets `BOARD_BOOT_TIMEOUT_S` (5 s) to answer, then the port is closed and the 2 s monitor tries again. Failed attempts publish nothing and are logged once.
-- `OPENDROP_DISCONNECTED = "hardware/signals/disconnected"` goes out once per lost connection.
+- `OPENDROP_DISCONNECTED = "hardware/signals/disconnected"` goes out once per lost connection. The backend does not subscribe to either signal: it tracks its connection itself, so one delivered late cannot touch a newer connection.
 
 ### OpenDrop protocol acknowledgements (#1366)
 
