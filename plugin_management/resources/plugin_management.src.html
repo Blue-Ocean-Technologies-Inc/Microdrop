@@ -383,7 +383,9 @@ placeholders, except the magnet's pane.</figcaption>
   <li>Switching a group off removes its columns from the open protocol. The values are kept in memory: switch the
   group back on in the same session and they return on the same steps. Steps you added meanwhile get the column's
   default.</li>
-  <li><strong>Saving while a column is missing</strong> writes the protocol without that column's values.</li>
+  <li><strong>Saving while a column is missing</strong> writes the protocol without that column's values. AutoSave,
+  which is on by default, does this by itself about 2 seconds after your next edit. Switch the group back on before you
+  edit the protocol. If the file was already saved, switch the group on, check the values, then save again.</li>
   <li><strong>Opening a protocol</strong> that has a column from a plugin that is not loaded shows
   <span class="ui">Protocol has errors</span>: <em>… column(s) in this protocol have no matching plugin; their values
   will be dropped on load</em>. <span class="ui">OK</span> opens it without those values;
@@ -984,8 +986,8 @@ reinstall them from Manage Plugins afterwards.</figcaption>
     <li><strong>Some changes need a relaunch.</strong> The card says so and why. The relaunch uses the standard
     <code>microdrop</code> task, not a Launcher profile.</li>
     <li><strong>Columns and saved protocols.</strong> Switching a group off hides its protocol columns; the values come
-    back if you switch it on again before closing MicroDrop. Saving meanwhile, or opening a protocol without the plugin,
-    loses those values (opening warns first).</li>
+    back if you switch it on again before closing MicroDrop. Saving meanwhile (AutoSave does it after your next edit), or
+    opening a protocol without the plugin, loses those values in the file (opening warns first).</li>
     <li><strong>Pinned versions keep asking.</strong> An older version you chose is listed in Plugin Updates at every
     start; answer <span class="ui">Later</span>.</li>
     <li><strong>The saved channel list can be old.</strong> If the Status or Version column looks wrong, click
