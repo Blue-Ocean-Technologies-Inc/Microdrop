@@ -1491,9 +1491,11 @@ class ProtocolTreePane(QWidget):
 
             fields = data.get("fields") if isinstance(data, dict) else None
 
-            if not isinstance(
-                fields, list
-            ) or not _RESERVED_ROW_METADATA_FIELDS.issubset(fields):
+            has_fixed_fields = isinstance(fields, list) and all(
+                name in fields for name in _RESERVED_ROW_METADATA_FIELDS
+            )
+
+            if not has_fixed_fields:
                 raise ValueError("Not a MicroDrop protocol file.")
         except (OSError, ValueError) as e:
             logger.warning(f"import_into_selected_group: read failed: {e}")
