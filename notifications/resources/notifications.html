@@ -924,7 +924,9 @@ dl.when dd { margin: 0; }
   <h3>Resolved and done cards <span class="where">Activity</span></h3>
   <p>A tick shows that a card has been dealt with.</p>
   <dl class="facts"><dt>What it is</dt><dd><p>When you press a card's button, the button is replaced by a tick and its name. When the reason for the
-  card goes away, the card moves to Activity by itself with what fixed it, such as <em>✓ Calibrated</em>.</p></dd>
+  card goes away, the card moves to Activity by itself with what fixed it, such as <em>✓ Calibrated</em>.</p>
+  <p>A <em>… failed to load</em> card is ticked <em>✓ Loaded</em> or <em>✓ Cleared</em> when you try again and the plugin
+  loads. If the plugin fails again, the card comes back as new.</p></dd>
   <dt>When to use it</dt><dd><p>You do not need to dismiss these. They are the record that the job was done.</p></dd>
 </dl></article>
 
@@ -1004,6 +1006,7 @@ dl.when dd { margin: 0; }
     <tr id="card-connected"><td>DropBot connected</td><td>MicroDrop can talk to the DropBot.</td><td>Nothing.</td></tr>
     <tr id="card-disconnected"><td>DropBot disconnected</td><td>The cable came out or the connection was lost.</td><td>Check the USB cable and the power. The same card changes to <em>connected</em> when it is back.</td></tr>
     <tr id="card-chip"><td>Chip inserted<br>Chip removed</td><td>The connected DropBot sees a chip, or no longer does.</td><td>If you did not touch the chip, reseat it.</td></tr>
+    <tr id="card-find-liquid"><td>Find Liquid failed</td><td>MicroDrop could not measure where the liquid is. The reason is on the card.</td><td>Read the reason, check the DropBot, then try Find Liquid again.</td></tr>
     <tr id="card-dialogs"><td>DropBot Halted<br>ERROR: No Power<br>and other error and warning windows</td><td>A copy of a window you have already seen, so you can read it again. It arrives without a pop-up or sound.</td><td>Follow <span class="ui">How do I…?</span> if the card has it.</td></tr>
   </tbody>
 </table>
@@ -1041,7 +1044,7 @@ dl.when dd { margin: 0; }
 <table class="small">
   <thead><tr><th>Card</th><th>Why</th><th>What to do</th></tr></thead>
   <tbody>
-    <tr id="card-load-failed"><td>… failed to load</td><td>One plugin stopped with an error while starting. The rest of MicroDrop runs without it.</td><td>Click <span class="ui">How do I…?</span> on the card.</td></tr>
+    <tr id="card-load-failed"><td>… failed to load</td><td>One plugin stopped with an error while starting. The rest of MicroDrop runs without it.</td><td>Click <span class="ui">How do I…?</span> on the card. When the plugin loads later, the card is <a href="#resolved">ticked</a> by itself.</td></tr>
     <tr id="card-plugin-job"><td>Installing …, Upgrading …, Uninstalling …<br>… installed, … upgraded, … uninstalled</td><td>One card follows one job from start to end.</td><td>If it says <em>Relaunch MicroDrop to finish</em>, restart when convenient.</td></tr>
     <tr id="card-plugin-unlocked"><td>N plugins unlocked · N enabled.</td><td>Your sign-in worked.</td><td>Nothing.</td></tr>
     <tr id="card-log"><td>Any other warning or error</td><td>MicroDrop wrote it to its log. The title is the first line of the message.</td><td>If something is not working, or the card counts up fast (<em>×50</em>), read it and look at the log. Otherwise you can leave it.</td></tr>
