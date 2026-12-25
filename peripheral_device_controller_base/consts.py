@@ -26,7 +26,8 @@ DEFAULT_ALWAYS_ALLOWED_SUBTOPICS = ["start_device_monitoring", "retry_connection
 # flashes. An upload-capable controller extends its _always_allowed_subtopics
 # with these (see PeripheralFirmwareUploadService).
 FIRMWARE_UPLOAD_ALWAYS_ALLOWED_SUBTOPICS = [
-    "upload_firmware", "cancel_firmware_upload",
+    "upload_firmware",
+    "cancel_firmware_upload",
 ]
 
 
@@ -58,6 +59,9 @@ def firmware_upload_finished_topic(device_name: str) -> str:
 
 
 def connected_topic(device_name: str) -> str:
+    """Signal: the device connected; the message is its serial port. A start
+    request for an already connected device is answered with
+    ``<device>_connected`` instead, which frontends must not take for a port."""
     return f"{device_name}/signals/connected"
 
 

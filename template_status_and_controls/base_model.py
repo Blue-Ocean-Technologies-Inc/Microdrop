@@ -121,9 +121,9 @@ class BaseStatusModel(HasTraits):
 
     @observe("connected")
     def _on_connected_changed(self, event):
-        # if connection status changed then we assume search is running
-        if not self.searching:
-            self.searching = True
+        # A connection ends the search and a lost one restarts it. The backend's
+        # own searching signal may be handled before this change, so agree with it.
+        self.searching = not event.new
 
         self.connection_status_text = "Active" if event.new else "Inactive"
         self.halted = False
