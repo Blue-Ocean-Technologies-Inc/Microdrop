@@ -54,6 +54,9 @@ class _DropbotStates(DropbotStatesSettingMixinService):
 class _TimingOutProxy:
     transaction_lock = threading.Lock()
 
+    def turn_off_all_channels(self):
+        pass
+
     def update_state(self, **states):
         raise TimeoutError("no reply from the board")
 
@@ -98,6 +101,7 @@ def test_a_failed_realtime_enable_publishes_off_and_never_on(
         "publish_message",
         lambda topic, message: published.append((topic, message)),
     )
+    monkeypatch.setattr(dropbot_states_setting_mixin_service, "app_globals", {})
     backend = _DropbotStates(proxy=_TimingOutProxy())
 
     backend.on_set_realtime_mode_request("True")

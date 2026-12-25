@@ -8,6 +8,8 @@
 #
 # Thanks for using Microdrop open source!
 
+# Microdrop package imports.
+from dropbot_controller.consts import PROTOCOL_SET_FREQUENCY, PROTOCOL_SET_VOLTAGE
 
 # This module's package.
 PKG = ".".join(__name__.split(".")[:-1])
@@ -17,6 +19,10 @@ PKG_name = PKG.title().replace("_", " ")
 DEFAULT_BAUD_RATE = 115200
 DEFAULT_SERIAL_TIMEOUT = 0.05
 DEFAULT_READ_TIMEOUT_MS = 500
+#: How long a board may take to answer once its port is open: opening the port
+#: resets some boards, so reopening it sooner would only restart their boot.
+BOARD_BOOT_TIMEOUT_S = 5
+BOARD_PROBE_INTERVAL_S = 0.25
 NUM_ELECTRODE_BYTES = 18
 NUM_ELECTRODES = 144
 NUM_CONTROL_OUT_BYTES = 14
@@ -60,6 +66,9 @@ ACTOR_TOPIC_DICT = {
     f"{PKG}_listener": [
         "opendrop/requests/#",
         "hardware/requests/#",
+        # By name: every other DropBot request is the DropBot's alone.
+        PROTOCOL_SET_VOLTAGE,
+        PROTOCOL_SET_FREQUENCY,
         OPENDROP_CONNECTED,
         OPENDROP_DISCONNECTED,
     ]

@@ -178,6 +178,14 @@ class OpenDropControllerBase(RealtimeModeMixin):
                 message=json.dumps({"board_id": self.board_id}),
             )
 
+    def _write_state(self, proxy):
+        """Write the state to the board behind ``proxy``; return its telemetry."""
+        return proxy.write_state(
+            feedback_enabled=self.feedback_enabled,
+            temperatures_c=self.set_temperatures,
+            read_timeout_ms=int(self.preferences.read_timeout_ms),
+        )
+
     def _push_state_to_device(self, force: bool = False):
         if self.proxy is None:
             return None
@@ -185,11 +193,7 @@ class OpenDropControllerBase(RealtimeModeMixin):
             return None
 
         try:
-            telemetry = self.proxy.write_state(
-                feedback_enabled=self.feedback_enabled,
-                temperatures_c=self.set_temperatures,
-                read_timeout_ms=int(self.preferences.read_timeout_ms),
-            )
+            telemetry = self._write_state(self.proxy)
         except OSError as e:
             logger.warning(
                 "OpenDrop device disconnected (OSError errno=%s).",
@@ -206,7 +210,6 @@ class OpenDropControllerBase(RealtimeModeMixin):
 
         if not telemetry.get("connected", False):
             logger.warning("OpenDrop response timeout/disconnect detected.")
-            self._publish_disconnected()
             self.on_disconnected_signal("")
             return None
 
@@ -230,3 +233,5 @@ class OpenDropControllerBase(RealtimeModeMixin):
             except Exception:
                 pass
             self.proxy = None
+
+        self._publish_realtime_mode()
