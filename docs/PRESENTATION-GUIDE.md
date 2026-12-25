@@ -23,7 +23,7 @@ The software controls hardware platforms (currently **DropBot** and **OpenDrop**
 
 MicroDrop Next-Gen is a **three-layer, message-driven system**:
 
-1. **Frontend** (PySide6/Qt6 GUI) — Interactive SVG device viewer where users click electrodes, plus a protocol grid for automated sequences. Built on the [Envisage](https://docs.enthought.com/envisage/) plugin framework.
+1. **Frontend** (PySide6/Qt6 GUI) — Interactive SVG device viewer where users click electrodes, plus a protocol tree for automated sequences. Built on the [Envisage](https://docs.enthought.com/envisage/) plugin framework.
 
 2. **Message Server** (Redis + Dramatiq) — A pub/sub message router using MQTT-style topic matching. All communication between frontend and backend flows through here. The server can run on localhost, LAN, or cloud — enabling remote hardware control.
 
@@ -88,7 +88,7 @@ Single self-contained HTML file — all CSS, JS, and SVG logos are inline. No ex
 |---|---------------|-------|---------|
 | 1 | — | Title | µdrop logo (SVG), subtitle, tech tags (PySide6/Redis/Dramatiq/PySerial), supported hardware (DropBot + OpenDrop logos), Sci-Bots logo at bottom |
 | 2 | Architecture | Three-Layer System | Frontend → Message Server → Backend stack diagram |
-| 3 | Frontend | Plugin-Based GUI | 4-card grid: Device Viewer, Protocol Grid, Logger UI, Peripheral UI |
+| 3 | Frontend | Plugin-Based GUI | 4-card grid: Device Viewer, Protocol Tree, Logger UI, DropBot Status & Controls |
 | 4 | Communication | Message Bus — Redis + Dramatiq | Request/signal flow diagrams, topic examples, MQTT wildcards |
 | 5 | Hardware | Backend → DropBot Communication | 4-layer stack: Controller → SerialProxy → Firmware → DMF Chip |
 | 6 | DropBot Python API | Connection & Properties | Code block + 2-column grid of attributes/setters |

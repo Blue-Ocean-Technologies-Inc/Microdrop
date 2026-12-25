@@ -1,0 +1,1095 @@
+<!--
+  (C) Copyright 2026-2026 Blue Ocean Technologies, Inc., Toronto, ON
+  All rights reserved.
+
+  This software is provided without warranty under the terms of the AGPL-3.0
+  license included in LICENSE and may be redistributed only under the
+  conditions described in the aforementioned license. The license is also
+  available online at https://www.gnu.org/licenses/agpl-3.0.txt
+
+  Thanks for using Microdrop open source!
+-->
+<title>How MicroDrop Works</title>
+<nav data-contents></nav>
+
+<style>
+.table-wrap { overflow-x: auto; }
+table.small td, table.small th { overflow-wrap: anywhere; }
+table.small code { white-space: normal; }
+svg .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .box.here { stroke: var(--accent); stroke-width: 3; fill: var(--accent-soft); }
+svg .box.stop { stroke: var(--down); stroke-width: 3; }
+svg .box.off { stroke-dasharray: 5 4; opacity: .6; }
+svg .name { fill: var(--ink); font-weight: 700; }
+svg .wire { stroke: var(--muted); stroke-width: 2; fill: none; }
+ol.hw-trail { margin: 8px 0 0; padding-left: 1.6em; font-size: .9rem; min-height: 5em; }
+ol.hw-trail li { margin: 3px 0; }
+ol.hw-trail li.stop { color: var(--warn); font-weight: 600; }
+.hw-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .85rem; color: var(--muted); margin: 4px 0; }
+.hw-legend span::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 5px; border-radius: 2px;
+  background: var(--key); vertical-align: -1px; }
+.hw-levels { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.hw-level { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 4px 8px; font-size: .85rem;
+  font-family: Consolas, "DejaVu Sans Mono", monospace; min-width: 6em; }
+.hw-level b { display: block; font-weight: 600; }
+.hw-level.yes { border-color: var(--ok); }
+.hw-level.no { border-color: var(--down); }
+.controls input[type="text"] { font: inherit; font-family: Consolas, "DejaVu Sans Mono", monospace; font-size: .85rem; width: min(24em, 66vw);
+  padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.controls select { max-width: 78vw; }
+.controls [aria-invalid="true"] { border-color: var(--down); }
+.hw-route { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; margin: 8px 0; }
+.hw-route > div { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 8px 10px; font-size: .88rem; }
+.hw-route > div.mid { border-color: var(--accent); }
+.hw-route h4 { margin: 0 0 4px; font-size: .8rem; color: var(--muted); }
+.hw-route ul { margin: 0; padding-left: 1.1em; }
+.hw-route code { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .hw-route { grid-template-columns: minmax(0, 1fr); } }
+.hw-card { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 10px 12px; margin: 8px 0; min-height: 7em; }
+.hw-card p { margin: 4px 0; }
+.hw-card .ask { font-weight: 700; }
+</style>
+
+<header data-hero>
+  <h1>How MicroDrop Works</h1>
+  <p>MicroDrop looks like one program with one window. Inside, it is several parts that send each other messages. Knowing
+  which part does what explains most of what you will see: why a lit electrode does not always move a droplet, why a
+  protocol waits, and why the rest keeps working when one part is missing.</p>
+  <p>You do not need to read code for this page. Parts 1 to 6 are for everyone; the last part is for people who want to
+  write plugins. The simulations are simplified models with made-up timings, not recordings of the app.</p>
+</header>
+
+<!-- ============================================================ -->
+<section data-part id="big-picture">
+<h2>The big picture</h2>
+<p class="intro">Five parts stand between your mouse and a droplet. A request passes through them one after another.</p>
+
+<figure aria-label="Schematic of the five parts of MicroDrop">
+<svg viewBox="0 0 640 230" role="img" aria-label="Schematic: the window, the message server and the backend are software; a USB cable leads from the backend to the instrument, which holds the chip. Requests go right, signals come back left.">
+  <rect x="6" y="28" width="396" height="150" rx="8" fill="var(--surface-2)" stroke="var(--line)"/>
+  <text x="16" y="20">Software (one computer, or several)</text>
+  <rect x="424" y="28" width="210" height="150" rx="8" fill="var(--surface-2)" stroke="var(--line)"/>
+  <text x="434" y="20">On the bench</text>
+  <rect class="box" x="16" y="62" width="112" height="76" rx="6"/><text class="name" x="72" y="92" text-anchor="middle">1 Window</text><text x="72" y="112" text-anchor="middle">what you click</text><text x="72" y="127" text-anchor="middle">and read</text>
+  <rect class="box" x="148" y="62" width="112" height="76" rx="6"/><text class="name" x="204" y="92" text-anchor="middle">2 Server</text><text x="204" y="112" text-anchor="middle">passes the</text><text x="204" y="127" text-anchor="middle">messages on</text>
+  <rect class="box" x="280" y="62" width="112" height="76" rx="6"/><text class="name" x="336" y="92" text-anchor="middle">3 Backend</text><text x="336" y="112" text-anchor="middle">the only part that</text><text x="336" y="127" text-anchor="middle">talks to hardware</text>
+  <rect class="box" x="432" y="62" width="92" height="76" rx="6"/><text class="name" x="478" y="92" text-anchor="middle">4 Instrument</text><text x="478" y="112" text-anchor="middle">makes the high</text><text x="478" y="127" text-anchor="middle">voltage</text>
+  <rect class="box" x="540" y="62" width="88" height="76" rx="6"/><text class="name" x="584" y="92" text-anchor="middle">5 Chip</text><text x="584" y="112" text-anchor="middle">electrodes</text><text x="584" y="127" text-anchor="middle">and droplets</text>
+  <path class="wire" d="M128 82 H146 M260 82 H278 M392 82 H430 M524 82 H538" style="stroke:var(--accent)"/>
+  <path class="wire" d="M130 118 H148 M262 118 H280 M394 118 H432 M526 118 H540" style="stroke:var(--orange)"/>
+  <text x="411" y="56" text-anchor="middle">USB</text>
+  <text x="16" y="206" style="fill:var(--accent)">requests: "switch these electrodes on"  →</text>
+  <text x="628" y="206" text-anchor="end" style="fill:var(--orange)">←  signals: "connected", "capacitance is 42 pF"</text>
+</svg>
+<figcaption><strong>Schematic.</strong> Upper lines carry requests towards the chip; lower lines carry signals back.</figcaption>
+</figure>
+
+<section data-term id="chip" data-where="the part you slide in">
+  <h3>Chip and electrodes</h3>
+  <p>The chip is a plate with small metal pads, the electrodes, under a thin insulating layer.</p>
+  <div data-what><p>Each electrode is wired to a numbered <strong>channel</strong> of the instrument. When a channel is on and the high
+  voltage is on, the electrode pulls a nearby droplet over itself. This is digital microfluidics (DMF).</p></div>
+  <div data-when><p>You choose electrodes in the Device Viewer. The device file (an SVG drawing) tells MicroDrop where each electrode is
+  and which channel it uses.</p></div>
+  <div data-read><p>An electrode without a channel number cannot be switched. An electrode that shares its channel switches together with
+  every other electrode on that channel.</p></div>
+</section>
+
+<section data-term id="instrument" data-where="DropBot, Portable DropBot or OpenDrop">
+  <h3>Instrument</h3>
+  <p>The box that makes the high voltage and switches it to the channels.</p>
+  <div data-what><p>MicroDrop can drive a DropBot, a Portable DropBot or an OpenDrop. A mock (pretend) device also exists for practising
+  without hardware. This page uses the DropBot as its example.</p></div>
+  <div data-when><p>Connect both the USB cable and the power supply. With USB only, MicroDrop finds the DropBot but reports <em>ERROR: No Power</em>.</p></div>
+  <div data-read><p>The instrument also measures. While it is connected it keeps sending its capacitance and voltage back.</p></div>
+</section>
+
+<section data-term id="backend" data-where="no window of its own">
+  <h3>Backend</h3>
+  <p>The part of MicroDrop that owns the USB connection.</p>
+  <div data-what><p>It looks for the instrument, checks every request, and turns it into a hardware command. It refuses requests it cannot carry
+  out, and writes the reason in the log. No other part talks to the instrument.</p></div>
+  <div data-when><p>Always, although you never open it. In a normal start it runs inside the same program as the window.</p></div>
+  <div data-read><p>You see it through its signals: the droplet icon in the status bar changes colour, readings change, and warning
+  windows appear.</p></div>
+  <div data-typical><p>The window starts the search when it opens. The backend then looks for a DropBot every 2 seconds until it finds one. After <em>ERROR: No Power</em> the search
+  waits until you click <span class="ui">Retry</span>.</p></div>
+</section>
+
+<section data-term id="message-server" data-where="a small program named Redis">
+  <h3>Message server</h3>
+  <p>The post office between the parts.</p>
+  <div data-what><p>Every message carries a <strong>topic</strong>, a name such as <code>hardware/signals/connected</code>. Each part tells the server
+  which topics it wants. Every part that asked for a topic gets its own copy of the message. The sender does not know who listens.</p></div>
+  <div data-when><p>Normally you never touch it: MicroDrop starts it, or uses one that is already running at the same address.</p></div>
+  <div data-read><p>It holds messages and shared values in memory. A server that MicroDrop started stops with MicroDrop and saves nothing. A server that was
+  already running keeps running, and keeps the shared values. Your files are saved by the other parts.</p></div>
+  <div data-typical><p>This computer, address <code>127.0.0.1</code>, port <code>6379</code>.</p></div>
+</section>
+
+<section data-term id="window" data-where="also called the frontend">
+  <h3>Window</h3>
+  <p>Everything you see: the Device Viewer, the protocol tree, the status pane, the menus.</p>
+  <div data-what><p>The window turns clicks into requests and signals into pictures and numbers. It also runs your protocol: the steps are timed here, not in the instrument's electronics. The exception is a window
+  <a href="#where-it-runs">joined to a Portable DropBot</a>.</p></div>
+  <div data-when><p>Whenever you work with MicroDrop.</p></div>
+  <div data-read><p>A lit electrode in the Device Viewer means <em>you asked for it</em>. It does not prove that the instrument switched it on. See
+  <a href="#one-click">Follow one click</a>.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="why-separate">
+<h2>Why the parts are separate</h2>
+<p class="intro">Because the parts only exchange messages, one can be missing while others still do part of their work, and they need not be on the same computer.</p>
+
+<section data-term id="what-still-works" data-where="when one part is missing">
+  <h3>What still works when a part is missing</h3>
+  <p>Find the missing part in the first column.</p>
+  <div class="table-wrap"><table class="small">
+    <thead><tr><th>Missing</th><th>Still works</th><th>Does not work</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Chip</strong></td><td>All of the software. The instrument stays connected; its droplet icon is orange.</td><td>Moving droplets. If a run uses electrodes, the check before it warns <em>No chip inserted</em>.</td></tr>
+      <tr><td><strong>Instrument</strong></td><td>Drawing and editing devices, writing and saving protocols, Preview Mode, looking at images and logs.</td><td>High voltage and every reading. The realtime icon is greyed out. The droplet icon is grey.</td></tr>
+      <tr><td><strong>Backend</strong> (only if it runs separately)</td><td>Drawing devices and writing protocols, as without an instrument.</td><td>Nobody searches for the instrument, so it never connects, even with the cables in. If the backend stops
+      while you work, the window can go on showing the last connection and Realtime state, and your requests get no answer.</td></tr>
+      <tr><td><strong>Message server</strong></td><td>Files already on disk. Buttons in an open window may still react.</td><td>MicroDrop may not open at all. If the server stops while you work, requests cannot leave the window and signals cannot
+      arrive. A protocol that is running stops with an error.</td></tr>
+      <tr><td><strong>Window</strong> (only if it runs separately)</td><td>The backend keeps running and keeps the instrument. <strong>High voltage can stay on.</strong></td><td>Protocols, because the window runs them. A Portable DropBot that you joined runs them itself and carries on.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="callout warn"><p><strong>High voltage.</strong> When the backend runs separately, closing the window does not switch the high voltage off. The same is true for a window
+  joined to a Portable DropBot. Stop the run and switch <span class="ui">Realtime</span> off before you close the window.</p>
+  <p><strong>The icons show the last news, not a live check.</strong> If a part stopped without a word, the window cannot know whether the high voltage is on. Unplug the
+  instrument's power supply before you touch the chip.</p></div>
+</section>
+
+<section data-term id="where-it-runs" data-where="one computer or two">
+  <h3>Where each part can run</h3>
+  <p>The same parts can be arranged in three ways.</p>
+  <div class="table-wrap"><table class="small">
+    <thead><tr><th>Arrangement</th><th>Window</th><th>Server and backend</th><th>What to remember</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Normal start</strong></td><td>This computer</td><td>This computer, started and stopped together with the window</td><td>Close MicroDrop and everything stops. Only a message server that was already running before stays on.</td></tr>
+      <tr><td><strong>Joined to a Portable DropBot</strong></td><td>This computer</td><td>The computer inside the instrument</td><td>MicroDrop must be running on the instrument. It runs the protocol; your window sends Play, Pause and Stop and shows the progress. Questions during a run open
+      on the instrument's screen. Closing your window stops nothing there. If the network drops, your window tries to connect again.</td></tr>
+      <tr><td><strong>Halves started separately</strong></td><td>Any computer</td><td>Any computer that reaches the same server; the backend must be where the USB cable is</td><td>Start the message server first. The separate window and backend programs do not start it for you.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The <strong>SSH &amp; Remote Backend Tutorial</strong> under <span class="ui">Help ▸ Tutorials</span> shows how to set up a second computer.</p>
+  <div class="callout"><p>Two MicroDrops on the same server can both receive the same messages and compete for one instrument. MicroDrop warns about it in the
+  notifications: <em>Another MicroDrop instance is running</em>. Close the one you did not mean to start. Joining a Portable DropBot does not cause this warning.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="one-click">
+<h2>Follow one click</h2>
+<p class="intro">You click an electrode in the Device Viewer. This is what happens until the capacitance reading changes.</p>
+
+<div class="callout warn" id="click-is-not-voltage"><p><strong>A click changes an on/off state. It does not apply voltage.</strong> The high voltage comes from
+<a href="#realtime-mode">Realtime mode</a>. With Realtime off, a click changes the picture (and the selected
+protocol step, if there is one), but nothing is sent to the instrument.</p></div>
+
+<figure id="click-demo" data-demo="click" data-title="Follow one click" aria-label="Step through the messages of one electrode click, with switches that disconnect each part">
+  <div class="controls" role="group" aria-label="Parts that are present">
+    <label><input type="checkbox" data-part-switch="realtime" checked> Realtime mode on</label>
+    <label><input type="checkbox" data-part-switch="server" checked> Message server</label>
+    <label><input type="checkbox" data-part-switch="backend" checked> Backend</label>
+    <label><input type="checkbox" data-part-switch="instrument" checked> Instrument connected</label>
+    <label><input type="checkbox" data-part-switch="chip" checked> Chip inserted</label>
+  </div>
+  <svg viewBox="0 0 640 170" role="img" aria-label="Five boxes: window, server, backend, instrument, chip. The current one is highlighted."></svg>
+  <div class="controls">
+    <button type="button" data-do="next">Next</button>
+    <button type="button" data-do="play">Play all</button>
+    <button type="button" data-do="reset">Click again from the start</button>
+  </div>
+  <div class="status" aria-live="polite"></div>
+  <ol class="hw-trail" aria-label="What has happened so far"></ol>
+  <figcaption><strong>Try it.</strong> Press <span class="ui">Next</span> until the end. Then remove one part and play again. Notice where
+  the message stops, and that the electrode in the window lights up every time. The example is a click in Free Mode on an electrode that has a channel and is not
+  disabled. The capacitance values are made up.</figcaption>
+</figure>
+
+<section data-term id="realtime-mode" data-where="status pane button; status-bar icon; key T in the Device Viewer">
+  <h3>Realtime mode</h3>
+  <p>The switch between "planning on the screen" and "driving the chip".</p>
+  <div data-what><p>Switching it on tells the backend to turn on the high-voltage output. The electrodes that are lit in the picture then become live. Switching it
+  off turns the output off.</p></div>
+  <div data-when><p>On, while you move droplets by hand. Off, while you set up, change a chip, or do nothing. A protocol run turns it on by itself.</p></div>
+  <div data-read><p>The status pane button reads <span class="ui">Realtime On</span> or <span class="ui">Realtime Off</span>. In the status bar the
+  <i data-glyph="live_tv" data-inline data-on></i> icon does the same. Both are unavailable without a connection, and locked while a protocol runs.</p></div>
+  <div data-typical><p>Off.</p></div>
+  <div class="callout warn" id="realtime-traps"><p><strong>Old electrodes can come on first.</strong> When Realtime goes off, the instrument remembers which channels were selected. When you switch it on
+  again, those channels can be live for a moment, even if you have cleared them in the picture. The window sends its own selection right after.</p>
+  <p><strong>The T key is not locked during a run.</strong> In the Device Viewer it still switches Realtime. If you switch it off this way, the high voltage goes off and the
+  run normally stops with a time-out at the next electrodes.</p></div>
+</section>
+
+<section data-term id="free-mode" data-where="protocol status bar: Free Mode, Step N or Group N">
+  <h3>What your click changes</h3>
+  <p>The same click means different things, depending on what is selected in the protocol tree.</p>
+  <div data-fact="No step selected"><p><em>Free Mode</em>. You drive the chip by hand. Nothing is stored in the protocol.</p></div>
+  <div data-fact="A step selected"><p><em>Step N</em>. The click is stored in that step. If you selected several steps, it is stored in all of them. With Realtime on, the
+  step's electrodes are also sent to the chip.</p></div>
+  <div data-fact="Protocol running"><p>The viewer is locked, so your click does nothing. With <span class="ui">Edit ▸ Advanced Mode</span> on, clicks are allowed and
+  sent.</p></div>
+  <div data-fact="Click does nothing?"><p>The electrode has no channel, its channel is disabled, or the Device Viewer is in a mode that does not switch electrodes, such as Pan. Choose Edit or Draw.</p></div>
+</section>
+
+<section data-term id="capacitance-back" data-where="Capacitance in the status pane">
+  <h3>Capacitance: the answer from the chip</h3>
+  <p>Capacitance (in picofarads, pF) grows with the area of liquid over the electrodes that are on.</p>
+  <div data-what><p>The instrument measures it again and again, not once per click. The backend passes on every value. The status pane shows it, the Device
+  Viewer keeps the newest one, and a running protocol records it.</p></div>
+  <div data-read><p>Use it as a clue. If the value rises after a click, liquid probably moved over the electrode. If it stays flat, the electrode may be dry or not
+  driven. Watch the droplet itself to be sure.</p></div>
+  <div data-typical="While Realtime is off"><p>The status pane shows "-".</p></div>
+</section>
+
+<section data-term id="acknowledgement" data-where="used by protocols">
+  <h3>Acknowledgement</h3>
+  <p>A short reply that means "I have carried out the request".</p>
+  <div data-what><p>After the backend has switched the channels, it sends back how many it switched on. A click by hand does not wait for this reply. A protocol
+  normally does: see <a href="#one-step">Follow one protocol step</a>.</p></div>
+  <div data-read="What it does not say"><p>The reply does not say that a droplet moved. The number can also be smaller than you asked for, if the instrument has disabled a channel. The
+  protocol does not compare the numbers; the log warns about an <em>Actuation discrepancy</em>.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="one-step">
+<h2>Follow one protocol step</h2>
+<p class="intro">A protocol is a list of steps. For each step the protocol tree sends requests, waits for replies, and then holds the electrodes
+for the step's Duration.</p>
+
+<ol class="steps stack">
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 120" role="img" aria-label="Schematic: checks, then realtime on, then the first step"><rect class="box" x="8" y="40" width="80" height="40" rx="5"/><text x="48" y="64" text-anchor="middle">checks</text><path class="wire" d="M88 60 H110"/><rect class="box" x="110" y="40" width="80" height="40" rx="5"/><text x="150" y="64" text-anchor="middle">Realtime on</text><path class="wire" d="M190 60 H212"/><rect class="box here" x="212" y="40" width="80" height="40" rx="5"/><text x="252" y="64" text-anchor="middle" style="fill:var(--ink)">Step 1</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">1</span>Before the first step</h4>
+    <p>You press <i data-glyph="ICON_PLAY" data-inline data-label="Play Protocol"></i>. MicroDrop checks the protocol and the hardware. If it finds a
+    problem, a card opens and the run does not start. <span class="ui">Run anyway</span> ignores warnings, but not blocking problems. (The preference <em>Pre-flight check before runs</em> switches the
+    checks off.)</p>
+    <p>Then it turns Realtime on, starts the data log and shows <em>Preparing protocol run…</em>, normally for one second.</p>
+    <p>It may ask you something first. If Realtime was already on: <em>Keep Realtime Mode Enabled Post-Protocol?</em> If a video is being recorded: whether to stop it. If the
+    protocol has a start message, the run waits for your OK.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 120" role="img" aria-label="Schematic: voltage and frequency are sent together and both must answer"><rect class="box" x="20" y="16" width="110" height="34" rx="5"/><text x="75" y="38" text-anchor="middle">set voltage</text><rect class="box" x="20" y="68" width="110" height="34" rx="5"/><text x="75" y="90" text-anchor="middle">set frequency</text><path class="wire" d="M130 33 H180 M130 85 H180"/><path class="wire" d="M184 20 V100" style="stroke:var(--accent);stroke-width:4"/><text x="196" y="64">both replied</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">2</span>Voltage and frequency first</h4>
+    <p>The step's voltage and frequency are sent at the same time. The electrodes follow only when both replies are back. So they do not
+    switch with the previous step's voltage. If a reply does not come, the run stops before any electrode of this step is switched. With a waiting time of 0, MicroDrop does not
+    wait for that reply.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 120" role="img" aria-label="Schematic: for each phase, send, wait for the reply, then hold for the Duration"><rect x="12" y="44" width="34" height="32" fill="var(--orange)"/><rect x="46" y="44" width="100" height="32" fill="var(--accent)"/><rect x="152" y="44" width="34" height="32" fill="var(--orange)"/><rect x="186" y="44" width="100" height="32" fill="var(--accent)"/><text x="12" y="36">phase 1</text><text x="152" y="36">phase 2</text><text x="46" y="94">Duration</text><text x="186" y="94">Duration</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">3</span>Electrodes, phase by phase</h4>
+    <p>A <strong>phase</strong> is one set of electrodes that are on together. A step without routes has one phase. A route, a path that you draw across electrodes, has
+    several: about one for each move. Trails, soft start or end, and repetitions change the number. For every phase MicroDrop sends the electrodes, waits for the acknowledgement, and then holds for the <strong>Duration</strong>.</p>
+    <p>Duration counts <em>per phase</em>, not per step. The wait for the reply comes on top.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 120" role="img" aria-label="Schematic: end-of-step photo, then droplet check, then the next step"><rect class="box" x="6" y="40" width="64" height="40" rx="5"/><text x="38" y="64" text-anchor="middle">photo</text><path class="wire" d="M70 60 H86"/><rect class="box" x="86" y="40" width="112" height="40" rx="5"/><text x="142" y="64" text-anchor="middle">Check Droplets</text><path class="wire" d="M198 60 H214"/><rect class="box here" x="214" y="40" width="80" height="40" rx="5"/><text x="254" y="64" text-anchor="middle" style="fill:var(--ink)">Next step</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">4</span>After the step</h4>
+    <p>A photo set to <em>Step End</em> is taken first. (A photo set to <em>Step Start</em> was taken before the electrodes.) Then, if the step has
+    <span class="ui">Check Droplets</span>, MicroDrop asks the instrument whether there is a droplet on the electrodes where it expects one. Then the next step begins.</p></div>
+  </li>
+  <li class="step">
+    <figure class="step-panel"><svg viewBox="0 0 300 120" role="img" aria-label="Schematic: last step, then requests to restore Realtime and to switch all electrodes off"><rect class="box" x="8" y="40" width="80" height="40" rx="5"/><text x="48" y="64" text-anchor="middle">last step</text><path class="wire" d="M88 60 H110"/><rect class="box" x="110" y="40" width="80" height="40" rx="5"/><text x="150" y="64" text-anchor="middle">Realtime back</text><path class="wire" d="M190 60 H212"/><rect class="box" x="212" y="40" width="80" height="40" rx="5"/><text x="252" y="64" text-anchor="middle">all off</text></svg></figure>
+    <div class="step-text"><h4><span class="step-n">5</span>After the last step</h4>
+    <p>MicroDrop asks the backend to switch Realtime off, unless it was on before and you chose to keep it. It asks for all electrodes to be
+    switched off, and closes the data log. It tries the same clean-up when the protocol stops early or fails.</p></div>
+  </li>
+</ol>
+
+<div class="callout warn" id="run-end-safety"><p><strong>The end of a run does not mean that the chip is safe to touch.</strong> Make sure that Realtime is off.</p>
+<ul><li>If you chose to keep Realtime on, the high voltage stays on after the run.</li>
+<li>If the connection was lost, the clean-up may not have reached the instrument. MicroDrop then cannot tell whether the electrodes and the high voltage are off. Unplug the
+instrument's power supply before you touch the chip.</li></ul></div>
+
+<figure id="step-demo" data-demo="step" data-title="One step on a timeline" aria-label="Timeline of one protocol step with adjustable duration, phases, reply time and volume threshold">
+  <div class="controls">
+    <label>Duration <input type="range" id="hw-dur" min="0.5" max="8" step="0.5" value="2" aria-label="Duration per phase in seconds"> <output for="hw-dur"></output></label>
+    <label>Phases <input type="range" id="hw-phases" min="1" max="4" step="1" value="2" aria-label="Number of phases"> <output for="hw-phases"></output></label>
+    <label>Electrodes / Routes wait time <input type="range" id="hw-wait" min="0" max="10" step="1" value="5" aria-label="Acknowledgement wait time in seconds"> <output for="hw-wait"></output></label>
+  </div>
+  <div class="controls">
+    <label>The backend replies <select id="hw-reply">
+      <option value="0.3">quickly (0.3 s)</option>
+      <option value="3">slowly (3 s)</option>
+      <option value="never">never</option>
+    </select></label>
+    <label>Volume Threshold <select id="hw-volume">
+      <option value="off">off (0)</option>
+      <option value="met">on, reached halfway</option>
+      <option value="missed">on, never reached</option>
+    </select></label>
+    <button type="button" data-do="play">Play</button>
+  </div>
+  <div class="hw-legend"><span style="--key:var(--purple)">voltage and frequency</span><span style="--key:var(--orange)">waiting for a reply</span><span style="--key:var(--accent)">holding (Duration)</span><span style="--key:var(--ok)">watching the volume</span><span style="--key:var(--down)">stopped</span><span style="--key:var(--gold)">paused, asks you</span></div>
+  <svg viewBox="0 0 640 120" role="img" aria-label="Timeline of the step"></svg>
+  <div class="status" aria-live="polite"></div>
+  <figcaption><strong>Try it.</strong> Set the reply to <em>slowly</em> and lower the wait time to 2 s, then to 0 s. Notice that 2 s stops the
+  protocol, while 0 s runs on without knowing whether the electrodes switched. Then switch the Volume Threshold on: the watching starts with the request, so it overlaps the wait
+  for the reply. All times are examples, and voltage and frequency always succeed here.</figcaption>
+</figure>
+
+<section data-term id="ack-wait" data-where="Edit ▸ Preferences ▸ Protocol Settings">
+  <h3>What a step waits for</h3>
+  <p>Each column that sends a request has its own longest waiting time, listed under <em>Column Ack Wait Times (0 = don't wait)</em>.</p>
+  <div class="table-wrap"><table class="small">
+    <thead><tr><th>Waits for</th><th class="num">Default</th><th>If the reply does not come</th></tr></thead>
+    <tbody>
+      <tr><td>Electrodes / Routes: channels switched</td><td class="num">5 s</td><td>The protocol stops with <em>Protocol error</em>.</td></tr>
+      <tr><td>Voltage applied</td><td class="num">5 s</td><td>The same.</td></tr>
+      <tr><td>Frequency applied</td><td class="num">5 s</td><td>The same.</td></tr>
+      <tr><td>Check Droplets: droplet positions</td><td class="num">12 s</td><td>The run goes on without the check. Only the log says so. (If the reply does come and droplets are missing, the run pauses and asks you.)</td></tr>
+      <tr><td>Capture: photo saved (and first the camera settings, if the step has any)</td><td class="num">15 s</td><td>The protocol stops with <em>Protocol error</em>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>If a wait lasts a second or more, the indicator at the left end of the status bar says so, for example <em>3/8 · Waiting on Voltage · 4s left</em>.</p>
+  <div data-read="Special values"><p><strong>0</strong> means send and carry on at once. For Check Droplets, 0 skips the check. <strong>∞</strong> means wait until
+  the reply comes or you press Stop; the status bar then shows no countdown.</p></div>
+</section>
+
+<section data-term id="step-timeout" data-where="Protocol error window">
+  <h3>Time-out</h3>
+  <p>A reply did not arrive within the waiting time. The run stops (only Check Droplets lets it go on).</p>
+  <div data-what><p>The window <em>Protocol error</em> names the step and the column, then: <em>Timed out after 5.0s waiting for a reply on
+  'hardware/electrodes_state_applied'. No matching message arrived — the hardware or backend responder for this topic may be disconnected, not running, or
+  slower than the timeout.</em></p></div>
+  <div data-when="Usual causes"><p>The instrument was unplugged or lost power, it halted (which turns Realtime off), Realtime was switched off, or the backend could not carry
+  out the request. Often the log has the reason. If the backend itself crashed, it may have written nothing.</p></div>
+  <div data-typical="What to do"><p>Before you touch the chip, read <a href="#run-end-safety">the warning about the end of a run</a>. Check the droplet icon in the status
+  bar. If it is green, open the log. Raise the waiting time only if the hardware
+  really is slow.</p></div>
+</section>
+
+<section data-term id="step-pause" data-where="Pause button and questions during a run">
+  <h3>Pause</h3>
+  <p>The run waits, and the electrodes stay as they are.</p>
+  <div data-what><p>You pause with <i data-glyph="ICON_PAUSE" data-inline data-label="Pause"></i>; the hold time stops counting too. MicroDrop also pauses by itself to ask
+  you something: a step's Message, <em>Droplet Detection Failed</em>, or <em>Volume Threshold Not Reached</em>.</p></div>
+  <div data-when><p>To look at the chip or fix a droplet.</p></div>
+  <div class="callout warn"><p><strong>Paused is not off.</strong> The high voltage stays on while a run is paused. Stop the run and make sure Realtime is off before you touch the chip.</p></div>
+</section>
+
+<section data-term id="step-stop" data-where="Stop Protocol button">
+  <h3>Stop</h3>
+  <p>The run ends early, and MicroDrop still sends the clean-up requests.</p>
+  <div data-what><p><i data-glyph="ICON_STOP" data-inline data-label="Stop Protocol"></i> first pauses the run, then asks <em>Select YES to force finish protocol...</em> After
+  <span class="ui">Yes</span> the run ends and MicroDrop tries the clean-up. After <span class="ui">No</span> it stays paused: press
+  <i data-glyph="ICON_RESUME" data-inline data-label="Resume Protocol"></i> to go on.</p></div>
+  <div class="callout warn"><p>Stop does not always switch the high voltage off: see <a href="#run-end-safety">the warning about the end of a run</a>.</p></div>
+</section>
+
+<section data-term id="volume-threshold" data-where="Volume Threshold column">
+  <h3>A condition instead of a fixed time</h3>
+  <p>A step can end a phase as soon as enough liquid has arrived.</p>
+  <div data-what><p>With a Volume Threshold, MicroDrop watches the capacitance. When it reaches the target, the phase ends early. If it does not within the
+  Duration, the run pauses and <em>Volume Threshold Not Reached</em> opens. The clock starts when the electrodes are requested. The phase still needs its acknowledgement.</p></div>
+  <div data-fact="Your choices"><p><span class="ui">Apply &amp; retry</span> with more time or a lower coverage, <span class="ui">Proceed anyway</span>, or <span class="ui">Pause Protocol</span>.
+  <span class="ui">Rewind</span> looks for the droplet and goes back to that phase; it is missing when the step repeats for a set time.</p></div>
+  <div data-when><p>For slow or uneven liquids. It needs a loaded device and a capacitance calibration; without them the column is skipped.</p></div>
+  <div data-typical><p>0, which is off.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="plugins">
+<h2>Plugins</h2>
+<p class="intro">Nearly everything in MicroDrop is a plugin: a package that adds one feature. The Device Viewer is one, the protocol tree is one, and
+the backend for your instrument is one too.</p>
+
+<section data-term id="plugin-adds" data-where="Tools ▸ Manage Plugins…">
+  <h3>What a plugin can add</h3>
+  <p>One plugin may add several of these at once.</p>
+  <ul class="uses">
+    <li>a <strong>pane</strong> in the window, listed in the <span class="ui">View</span> menu;</li>
+    <li><strong>menu items</strong> and <strong>status-bar icons</strong>;</li>
+    <li><strong>columns</strong> in the protocol tree;</li>
+    <li>a page of <strong>preferences</strong>, or a <strong>tutorial</strong> in this menu;</li>
+    <li>a <strong>backend</strong> for a piece of hardware. It has nothing to look at.</li>
+  </ul>
+  <p>The heater, magnet and fluorescence plugins are installed separately. Each has a <em>UI</em> group and a <em>backend</em> group; you need both to use the
+  hardware.</p>
+</section>
+
+<section data-term id="load-order" data-where="at start-up">
+  <h3>Load order</h3>
+  <p>Plugins start one after another, in the order of MicroDrop's own list.</p>
+  <div data-what><p>The basic ones come first (messages, log), then the window and its panes, then the backend. Some slower ones start only after the window
+  is on the screen: the Image Viewer, the tutorials and the SSH tools among them.</p></div>
+  <div data-when="Why it matters"><p>Just after the start, a pane or menu entry can be missing for a moment. When two plugins offer the same thing, the earlier
+  one goes first.</p></div>
+  <div data-read><p>Hover the <i data-glyph="ICON_EXTENSION" data-inline data-label="Plugins"></i> icon in the status bar. It says how many plugins are loaded and whether
+  any failed.</p></div>
+</section>
+
+<section data-term id="plugin-off" data-where="Manage Plugins window">
+  <h3>When a plugin is off</h3>
+  <p>Its panes, menu items, icons and columns are gone. The rest of MicroDrop carries on.</p>
+  <div data-what><p>Messages for the missing plugin simply find no listener.</p></div>
+  <div data-when="Watch out"><p>If a protocol needs a column of that plugin, opening it shows <em>Protocol has errors</em>. Choose <span class="ui">Cancel</span>, switch the plugin on and open the file
+  again. <span class="ui">OK</span> opens the protocol <strong>without</strong> those columns and their settings.</p>
+  <p>If only the <em>UI</em> group is on, the controls are there but nothing answers them.</p></div>
+  <div data-typical="What to do"><p>Open <span class="ui">Tools ▸ Manage Plugins… ▸ Available Groups</span>, tick the group and click <span class="ui">Apply</span>. If it is not in the list, it is not installed: use
+  <span class="ui">Browse Plugins…</span>.</p></div>
+</section>
+
+<section data-term id="plugin-failed" data-where="Plugin Load Status window">
+  <h3>When a plugin fails</h3>
+  <p>MicroDrop skips it and starts the rest.</p>
+  <div data-what><p>MicroDrop tries to take out whatever the plugin had already added. The window does not open if an essential plugin fails, such as the message
+  router or the main window, or if a plugin is so broken that it cannot even be loaded.</p></div>
+  <div data-read><p>The plugin icon's tooltip counts the failures. Click the icon to open <em>Plugin Load Status</em>: it lists the plugins MicroDrop tried to start, their start-up times and any errors.</p></div>
+  <div data-typical="What to do"><p>Read the error there. If the failed plugin is the backend, the window works but the instrument never connects.</p></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="where-things-live">
+<h2>Where things live</h2>
+<p class="intro">Messages do not last: MicroDrop does not keep them for the next start. Files do last. They live in two folders: one for your work and one for the
+settings.</p>
+
+<div class="table-wrap"><table class="small" id="places-table">
+  <thead><tr><th>What</th><th>Where</th><th>Good to know</th></tr></thead>
+  <tbody>
+    <tr id="place-experiments"><td><strong>Experiments</strong></td><td><code>Experiments</code>, one folder for each, named by date and time</td><td>A normal start makes a new one. (If the message server kept running, MicroDrop goes on with the last one.) <span class="ui">File ▸ Experiments ▸ New Experiment</span> makes another. The time is UTC, so it can
+      differ from your clock.</td></tr>
+    <tr id="place-devices"><td><strong>Device files</strong></td><td><code>Devices</code></td><td>SVG drawings of chips with their channel numbers.</td></tr>
+    <tr id="place-protocols"><td><strong>Protocols</strong></td><td><code>Protocols</code>, in a folder for each device</td><td>Save and Load start in the folder of the current device; a protocol's electrodes must exist on the device. MicroDrop also puts copies of what you ran in <code>protocols</code> in the experiment folder.</td></tr>
+    <tr id="place-captures"><td><strong>Captures</strong></td><td><code>captures</code> and <code>recordings</code> in the experiment folder</td><td>Photos and videos. The Image Viewer opens the captures. Those of a Portable DropBot that you joined are copied to <code>Remote-Experiments</code> in your own work folder.</td></tr>
+    <tr id="place-data"><td><strong>Run data and reports</strong></td><td><code>data</code> and <code>reports</code> in the experiment folder</td><td>Written while a protocol runs and after it.</td></tr>
+    <tr id="place-logs"><td><strong>Logs</strong></td><td><code>logs</code> in the experiment folder</td><td>What each part did, and why something was refused. To open it: <span class="ui">View ▸ Microdrop Console Logs</span>, then <span class="ui">Open Log File</span>. Send it when you ask for help. A separate backend
+      writes its own file.</td></tr>
+    <tr id="place-preferences"><td><strong>Preferences</strong></td><td><code>preferences.ini</code> in the settings folder</td><td>Also remembers which plugins are on. The window layout is kept in the same folder.</td></tr>
+  </tbody>
+</table></div>
+<ul class="uses">
+  <li>The <strong>work folder</strong> is <code>Documents\Sci-Bots\Microdrop</code> in your home folder.</li>
+  <li>The <strong>settings folder</strong> is <code>%APPDATA%\Sci-Bots\Microdrop</code> on Windows and <code>~/.sci-bots/Microdrop</code> elsewhere.</li>
+  <li>The quick way in: <span class="ui">File ▸ Experiments ▸ Open Experiment Folder</span>.</li>
+</ul>
+<div class="callout"><p><strong>Two computers, two sets of files.</strong> Each part writes its files on the computer where it runs. If the backend runs elsewhere, its log is
+there too. The <strong>Help, Logs &amp; Saved Files Tutorial</strong> describes every folder.</p></div>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="nothing-happens">
+<h2>"Why is nothing happening?"</h2>
+<p class="intro">Follow the chain from the window to the chip and find the first link that is broken.</p>
+
+<figure id="nothing-demo" data-demo="nothing" data-title="Why is nothing happening?" aria-label="Decision guide: answer yes or no until the cause is found">
+  <div class="controls"><label>What is not happening? <select id="hw-problem">
+    <option value="electrode">I click electrodes, but the droplet does not move</option>
+    <option value="connect">The instrument does not connect</option>
+    <option value="start">I press Play, but the protocol does not start</option>
+    <option value="stuck">The protocol runs, but it is stuck or stopped</option>
+    <option value="plugin">A pane, menu item or column is missing</option>
+  </select></label></div>
+  <div class="hw-card" aria-live="polite"></div>
+  <div class="controls">
+    <button type="button" data-do="yes">Yes</button>
+    <button type="button" data-do="no">No</button>
+    <button type="button" data-do="back">Start over</button>
+  </div>
+  <figcaption><strong>Try it.</strong> Pick what you see and answer the questions with your own screen in view. Notice that the questions always
+  walk from the window towards the chip.</figcaption>
+</figure>
+
+<section data-term id="signs" data-where="status bar and protocol tree">
+  <h3>Signs to look at first</h3>
+  <p>These icons often tell you which link is broken without opening anything. They show the last news that reached the window.</p>
+  <div class="table-wrap"><table class="small icons-table">
+    <thead><tr><th>Icon</th><th>Name</th><th>What it tells you</th></tr></thead>
+    <tbody>
+      <tr><td class="icons"><i data-glyph="ICON_DROP_EC"></i></td><td class="lbl">Instrument</td><td>Grey: <em>Disconnected</em>. Orange: <em>Connected (No Chip)</em>. Green: <em>Connected (Chip Detected)</em>. Red: <em>Halted (Device Fault)</em>, after too much current.</td></tr>
+      <tr><td class="icons"><i data-glyph="live_tv"></i></td><td class="lbl">Realtime mode</td><td>Whether the high voltage is meant to be on. Click it to switch. If it is grey and does not react, hover it: the tooltip says why.</td></tr>
+      <tr><td class="icons"><i data-glyph="check_circle"></i></td><td class="lbl">Ready</td><td>The checks before a run found no problem.</td></tr>
+      <tr><td class="icons"><i data-glyph="warning"></i></td><td class="lbl">Warnings</td><td>With a number: things to look at before a run. You can run anyway.</td></tr>
+      <tr><td class="icons"><i data-glyph="cancel"></i></td><td class="lbl">Blocking problems</td><td>With a number: the run cannot start until they are fixed.</td></tr>
+      <tr><td class="icons"><i data-glyph="ICON_EXTENSION"></i></td><td class="lbl">Plugins</td><td>How many plugins are loaded, and whether any failed.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section data-term id="messages-table" data-where="windows, cards and log">
+  <h3>Messages and what to do</h3>
+  <p>The text in the first column is MicroDrop's own.</p>
+  <div class="table-wrap"><table class="small">
+    <thead><tr><th>What you see</th><th>Why</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>Tooltip of the grey Realtime icon: <em>Cannot enable realtime mode. No device connection</em></td><td>The instrument is not connected.</td><td>Check USB and power. Then, for a DropBot, <span class="ui">Tools ▸ DropBot® ▸ Search for DropBot Connection</span>.</td></tr>
+      <tr><td><em>ERROR: No Power</em></td><td>USB is connected, but MicroDrop found no power.</td><td>Plug the supply in and click <span class="ui">Retry</span>. MicroDrop does not search again until you do.</td></tr>
+      <tr><td><em>DropBot Halted</em></td><td>Too much current (the droplet icon turns red) or too much load on the chip. MicroDrop asks for Realtime to be switched off.</td><td>Read the reason in the window and follow its advice.
+      <strong>Make sure that Realtime is off before you touch the chip.</strong> If you are not sure, unplug the power supply.</td></tr>
+      <tr><td><em>Shorts Detected</em></td><td>Some channels are short-circuited.</td><td>Answer <span class="ui">No</span> to disable them. Their electrodes then no longer switch.</td></tr>
+      <tr><td><em>DropBot disconnected</em> (check before a run)</td><td>A warning. If you run anyway, the run normally stops at its first step, because no reply comes.</td><td>Connect the instrument, or tick <span class="ui">Preview Mode</span> to watch the
+      protocol without driving electrodes.</td></tr>
+      <tr><td><em>Protocol error … Timed out after …</em></td><td>A reply did not come in time.</td><td>See <a href="#step-timeout">Time-out</a>.</td></tr>
+      <tr><td>Log: <em>Electrode actuation ignored: realtime mode is off</em></td><td>A request reached the backend while Realtime was off.</td><td>Switch Realtime on.</td></tr>
+      <tr><td>Log: <em>Request for '…' refused: …</em></td><td>The backend did not carry out a request. The reason follows, for example that the DropBot is disconnected.</td><td>Remove the reason, for example connect the instrument, and
+      repeat the action.</td></tr>
+      <tr><td>Notification: <em>Another MicroDrop instance is running</em></td><td>Two MicroDrops share one message server and can both get the same messages.</td><td>Close the one you did not mean to start.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="developers">
+<h2>For developers</h2>
+<p class="intro">Plugins do not call each other directly. They publish to topics and subscribe to topics. A topic and the content of its message are
+the contract between two parts.</p>
+
+<figure id="topic-demo" data-demo="topics" data-title="Topic explorer" aria-label="Pick a topic to see who publishes it and who subscribes to it">
+  <div class="controls">
+    <label>Topic <select id="hw-topic"></select></label>
+    <button type="button" data-do="prev" aria-label="Previous topic">◀</button>
+    <button type="button" data-do="next" aria-label="Next topic">▶</button>
+  </div>
+  <div class="hw-route" aria-live="polite">
+    <div><h4>Published by</h4><ul data-out="pubs"></ul></div>
+    <div class="mid"><h4>Topic</h4><p data-out="topic"></p><p data-out="note"></p><p data-out="payload"></p></div>
+    <div><h4>Delivered to</h4><ul data-out="subs"></ul></div>
+  </div>
+  <figcaption><strong>Try it.</strong> Step through the topics. Notice that the backend carries out the <code>…/requests/…</code> topics and sends most
+  <code>…/signals/…</code> topics. Others, such as the data log, can get a copy. Taken from the code for the standard DropBot set; other instruments and plugins add their own listeners.</figcaption>
+</figure>
+
+<section data-term id="wildcards" data-where="in ACTOR_TOPIC_DICT">
+  <h3>Wildcards</h3>
+  <p>A subscriber can ask for many topics with one filter. MicroDrop's router compares each topic with every filter. The rules are those of MQTT.</p>
+  <div data-fact="/"><p>Splits a topic into levels. Upper and lower case matter.</p></div>
+  <div data-fact="+"><p>Matches exactly one level, whatever it is called.</p></div>
+  <div data-fact="#"><p>Matches everything from here on, including nothing: <code>dropbot/signals/#</code> also matches <code>dropbot/signals</code>. It must be the last
+  level.</p></div>
+  <div data-fact="Publishing"><p>Use one complete topic. Wildcards are for subscribers only. MicroDrop does not check this for you.</p></div>
+</section>
+
+<figure id="matcher-demo" data-demo="matcher" data-title="Topic matcher" aria-label="Type a filter and a topic to see whether they match, level by level">
+  <div class="controls">
+    <label>Filter <input type="text" id="hw-filter" value="dropbot/signals/+" spellcheck="false" autocomplete="off"></label>
+    <label>Example <select id="hw-filter-pick" aria-label="Example filters"></select></label>
+  </div>
+  <div class="hw-levels" aria-hidden="true"></div>
+  <div class="status" aria-live="polite"></div>
+  <div class="table-wrap"><table class="small"><thead><tr><th>Topic</th><th>Delivered?</th></tr></thead><tbody></tbody></table></div>
+  <div class="controls"><label>Your own topic <input type="text" id="hw-own" value="dropbot/signals/capacitance_updated" spellcheck="false" autocomplete="off"></label></div>
+  <figcaption><strong>Try it.</strong> Change the last <code>+</code> to <code>#</code>. Notice that <code>dropbot/signals/warnings/no_power</code> is now delivered too: it is one
+  level deeper, which <code>+</code> cannot reach. For valid filters the page follows the rules of MicroDrop's router.</figcaption>
+</figure>
+
+<section data-term id="handlers" data-where="from topic to method">
+  <h3>From a topic to a method</h3>
+  <p>For most listeners, the last level of the topic decides which method runs. Some, such as the protocol tree, compare the whole topic instead.</p>
+  <div data-fact="Window side"><p><code>hardware/signals/connected</code> calls <code>_on_connected_triggered</code>. A topic without such a method is skipped.</p></div>
+  <div data-fact="Backend side"><p><code>hardware/requests/electrodes_state_change</code> calls <code>on_electrodes_state_change_request</code>. Signals end in <code>_signal</code>
+  instead. While no DropBot is connected, requests are refused. The exceptions are the requests to search, to retry and to change settings.</p></div>
+  <div data-fact="Subscribing"><p>List your listener and its topics in <code>ACTOR_TOPIC_DICT</code> in your plugin's <code>consts.py</code>, and contribute it to
+  <code>ACTOR_TOPIC_ROUTES</code>.</p></div>
+  <div data-fact="Publishing"><p>For new topics use <code>ValidatedTopicPublisher</code> with a message model, kept beside the topic in <code>consts.py</code>.</p></div>
+</section>
+
+<section data-term id="step-hooks" data-where="protocol columns">
+  <h3>Protocol column hooks</h3>
+  <p>A protocol column can act at fixed moments of a run.</p>
+  <div data-what><p>In each step: <code>on_pre_step</code>, <code>on_step</code>, <code>on_post_step</code>. Around the run: <code>on_pre_protocol_start</code>,
+  <code>on_protocol_start</code>, <code>on_protocol_end</code>, <code>on_post_protocol_end</code>.</p></div>
+  <div data-read="Order"><p>Lower <code>priority</code> runs first. Columns with the same priority run at the same time, and the next priority waits for all of them. Voltage and
+  frequency have 20, the electrodes have 30.</p></div>
+  <div data-when="To wait for a reply"><p>Declare the topic in <code>wait_for_topics</code> and call <code>ctx.wait_for(topic, timeout=…)</code>.</p></div>
+</section>
+
+<section data-term id="read-next" data-where="files in the source folder">
+  <h3>Where to read next</h3>
+  <p>These files are in MicroDrop's source folder.</p>
+  <ul class="uses">
+    <li><code>MESSAGES.md</code>: every topic, who sends it, who receives it, and the longer flows.</li>
+    <li><code>docs/PLUGIN_DEVELOPMENT.md</code>: how plugins are found, installed and switched on, and how to write one.</li>
+    <li><code>docs/ENVISAGE_TRAITS_GUIDE.md</code>: the framework behind the plugins, models and views.</li>
+  </ul>
+</section>
+</section>
+
+<!-- ============================================================ -->
+<section data-part id="good-to-know">
+<h2>Good to know</h2>
+<ul class="uses">
+  <li><strong>The picture is a wish.</strong> The Device Viewer shows what was asked for. The droplet itself shows what happened, and the capacitance is a good clue.</li>
+  <li><strong>Lit electrodes wait for Realtime.</strong> Electrodes that you lit with Realtime off become live when you switch it on. Look at the picture
+  first. Electrodes from before can also be live for a moment: see <a href="#realtime-traps">Realtime mode</a>.</li>
+  <li><strong>Paused, stopped or disconnected does not mean voltage-free.</strong> See <a href="#run-end-safety">the warning about the end of a run</a>.</li>
+  <li><strong>Preview Mode does not drive the protocol's electrodes.</strong> It plays the steps on the screen and sends no voltage, frequency or electrodes. Camera actions such as
+  Video, Record and Capture still run. When a preview ends with the instrument connected, all electrodes are switched off. Preview does not switch Realtime off.</li>
+  <li><strong>A wait time of 0 hides faults.</strong> The step carries on even if the instrument did nothing.</li>
+  <li><strong>Voltage and frequency changed with Realtime off are kept</strong> and sent when you switch it on.</li>
+</ul>
+</section>
+
+<section data-part id="glossary">
+<h2>Glossary</h2>
+<dl class="glossary">
+  <dt>Acknowledgement (ack)</dt><dd>A reply that says a request was carried out. It does not say that a droplet moved.</dd>
+  <dt>Actuate</dt><dd>To switch an electrode on. It pulls droplets only while the high voltage is on too.</dd>
+  <dt>Backend</dt><dd>The part that talks to the instrument.</dd>
+  <dt>Channel</dt><dd>A numbered output of the instrument, wired to one or more electrodes.</dd>
+  <dt>Frontend</dt><dd>Another name for the window.</dd>
+  <dt>Phase</dt><dd>One set of electrodes that are on together within a step.</dd>
+  <dt>Plugin</dt><dd>A package that adds one feature to MicroDrop.</dd>
+  <dt>Publish, subscribe</dt><dd>To send a message to a topic; to ask for the messages of a topic.</dd>
+  <dt>Realtime mode</dt><dd>The switch for the high-voltage output.</dd>
+  <dt>Redis</dt><dd>The program used as message server.</dd>
+  <dt>Request, signal</dt><dd>A message that asks for something; a message that reports something.</dd>
+  <dt>Topic</dt><dd>The name of a kind of message, written in levels such as <code>dropbot/signals/halted</code>.</dd>
+</dl>
+</section>
+
+<script>
+Tutorial.demo("click", function (figure, T) {
+  var svg = figure.querySelector("svg"), status = figure.querySelector(".status"), trail = figure.querySelector("ol");
+  var buttons = {}, timer = null, index = 0, path = [];
+  var BOXES = [["window", "Window"], ["server", "Server"], ["backend", "Backend"], ["instrument", "Instrument"], ["chip", "Chip"]];
+
+  figure.querySelectorAll("button").forEach(function (b) { buttons[b.dataset.do] = b; });
+
+  function present(name) { return figure.querySelector('[data-part-switch="' + name + '"]').checked; }
+
+  // Each entry: [box, text, stops here].
+  function build() {
+    var out = [["window", "You click. The window lights the electrode in the picture."]];
+
+    if (!present("realtime")) {
+      out.push(["window", "Stops here: Realtime is off, so nothing is sent to the instrument. The electrode stays lit and becomes live when you switch Realtime on.", true]);
+      return out;
+    }
+
+    if (!present("server")) {
+      out.push(["server", "Stops here: without the message server the request cannot be delivered. New readings do not arrive either.", true]);
+      return out;
+    }
+
+    if (present("backend") && !present("instrument")) {
+      out.push(["window", "Stops here: the window knows that no instrument is connected, so it sends nothing.", true]);
+      return out;
+    }
+
+    out.push(["window", "Realtime is on, so the window publishes the list of channels that should be on: hardware/requests/electrodes_state_change."]);
+    out.push(["server", "The server hands the message to everyone who subscribed to that topic."]);
+
+    if (!present("backend")) {
+      out.push(["backend", "Stops here: the backend stopped while you were working, so nobody answers. The window may still show the instrument as connected.", true]);
+      return out;
+    }
+
+    out.push(["backend", "The backend checks the request, leaves out disabled channels and sends the rest over USB."]);
+    out.push(["instrument", "The instrument switches the channels. The high voltage was already on, because Realtime is on."]);
+
+    out.push(["backend", "The backend replies how many channels it switched on: hardware/electrodes_state_applied. This does not say that a droplet moved."]);
+
+    if (!present("chip")) {
+      out.push(["chip", "There is no chip, so there is no droplet to move. The backend replied all the same. The droplet icon in the status bar is orange."]);
+      return out;
+    }
+
+    out.push(["chip", "In this example the electrode pulls the droplet over itself."]);
+    out.push(["instrument", "The instrument measures all the time. More liquid now lies over the electrode, so its next reading is higher."]);
+    out.push(["server", "The backend publishes the reading, and the server passes it on: dropbot/signals/capacitance_updated."]);
+    out.push(["window", "The capacitance in the status pane rises, here from 12 pF to 42 pF."]);
+    return out;
+  }
+
+  function draw() {
+    var now = path[index], done = index === path.length - 1;
+    T.clear(svg);
+
+    BOXES.forEach(function (box, i) {
+      var x = 8 + i * 128, name = box[0], off = name !== "window" && !present(name);
+      var cls = "box" + (off ? " off" : "") + (now[0] === name ? (now[2] ? " stop" : " here") : "");
+
+      if (i) { T.el("path", { class: "wire", d: "M" + (x - 16) + " 60 H" + x }, svg); }
+
+      T.el("rect", { class: cls, x: x, y: 26, width: 112, height: 68, rx: 6 }, svg);
+      T.text(svg, x + 56, 56, box[1], { "text-anchor": "middle", class: "name" });
+      T.text(svg, x + 56, 76, off ? "missing" : (now[0] === name ? (now[2] ? "stops here" : "now") : ""), { "text-anchor": "middle" });
+    });
+
+    var moved = done && !now[2];
+    var charged = present("chip") && path.slice(0, index + 1).some(function (p) { return p[0] === "chip" && !p[2]; });
+    T.text(svg, 8, 122, "In the window");
+    T.el("rect", { x: 8, y: 130, width: 30, height: 30, fill: "var(--electrode-on)" }, svg);
+    T.text(svg, 46, 150, "electrode lit");
+    T.text(svg, 264, 122, "Reading");
+    var reading = !present("realtime") || (present("server") && present("backend") && !present("instrument")) ? "-" :
+      !present("server") || !present("backend") ? "nothing new" : !present("chip") ? "not simulated" : (moved ? "42 pF" : "12 pF");
+    T.text(svg, 264, 150, reading, { class: "name" });
+    T.text(svg, 392, 122, "On the chip");
+    T.el("rect", { x: 392, y: 130, width: 30, height: 30, fill: "var(--surface)", stroke: "var(--electrode-edge)" }, svg);
+    T.el("rect", { x: 424, y: 130, width: 30, height: 30, fill: charged ? "var(--electrode-on)" : "var(--surface)", stroke: "var(--electrode-edge)" }, svg);
+
+    if (present("chip")) {
+      T.el("circle", { cx: charged ? 439 : 407, cy: 145, r: 12, fill: "var(--drop-blue)" }, svg);
+    }
+
+    T.text(svg, 464, 150, present("chip") ? (charged ? "droplet moved" : "droplet not moved") : "no chip");
+
+    trail.innerHTML = "";
+    path.slice(0, index + 1).forEach(function (p) {
+      var li = document.createElement("li");
+      li.textContent = p[1];
+      if (p[2]) { li.className = "stop"; }
+      trail.appendChild(li);
+    });
+
+    status.innerHTML = done ? (now[2] ? '<span class="bad">The message stopped.</span> The window still shows the electrode lit.' :
+      !present("chip") ? '<span class="bad">No droplet moved,</span> although the backend replied. The reply only means that channels were switched.' :
+      '<span class="good">The droplet moved, and a new reading came back.</span> On a real chip, watch the droplet to be sure.') : "Step " + (index + 1) + " of " + path.length;
+    buttons.next.disabled = done;
+    buttons.play.disabled = done;
+  }
+
+  function halt() { if (timer) { clearInterval(timer); timer = null; } }
+
+  function reset() { halt(); path = build(); index = 0; draw(); }
+
+  function advance() {
+    if (index < path.length - 1) { index += 1; draw(); }
+    if (index === path.length - 1) { halt(); }
+  }
+
+  buttons.next.addEventListener("click", function () { halt(); advance(); });
+  buttons.reset.addEventListener("click", reset);
+  buttons.play.addEventListener("click", function () {
+    halt();
+
+    if (T.reduceMotion) { index = path.length - 1; draw(); return; }
+
+    advance();
+    if (index < path.length - 1) { timer = setInterval(advance, 1300); }
+  });
+
+  figure.querySelectorAll("[data-part-switch]").forEach(function (box) { box.addEventListener("change", reset); });
+  reset();
+});
+
+Tutorial.demo("step", function (figure, T) {
+  var q = function (id) { return figure.querySelector("#" + id); };
+  var svg = figure.querySelector("svg"), status = figure.querySelector(".status"), play = figure.querySelector("button");
+  var reply = q("hw-reply"), volume = q("hw-volume"), wait = q("hw-wait"), duration = q("hw-dur"), phases = q("hw-phases");
+  var SETUP = 0.4, frameId = null, plan = null;
+  var COLORS = { setup: "var(--purple)", wait: "var(--orange)", hold: "var(--accent)", watch: "var(--ok)", error: "var(--down)", pause: "var(--gold)" };
+
+  function build() {
+    var limit = +wait.value, hold = +duration.value, count = +phases.value;
+    var never = reply.value === "never", delay = never ? Infinity : +reply.value;
+    var parts = [], t = 0, end = null;
+
+    function add(kind, from, to, label) { if (to > from) { parts.push({ kind: kind, from: from, to: to, label: label }); } }
+
+    add("setup", 0, SETUP, "");
+    t = SETUP;
+
+    for (var i = 1; i <= count && !end; i++) {
+      // Seconds after the electrode request: the reply (or the wait's limit),
+      // the end of the watching, and the end of the phase.
+      var acked = limit > 0 ? Math.min(delay, limit) : 0, failed = limit > 0 && delay > limit;
+      var watched = volume.value === "off" ? 0 : volume.value === "met" ? hold / 2 : hold;
+      var length = volume.value === "off" ? acked + hold : Math.max(acked, watched);
+
+      if (failed && !(volume.value === "missed" && hold < limit)) { end = "timeout"; length = acked; }
+      else if (volume.value === "missed") { end = "paused"; length = hold; }
+
+      add("wait", t, t + Math.min(acked, length), "");
+      add("hold", t + acked, t + length, "phase " + i);
+      add("watch", t, t + Math.min(watched, length), "");
+      t += length;
+    }
+
+    return { parts: parts, total: t, end: end, limit: limit, hold: hold, count: count, never: never };
+  }
+
+  function message() {
+    var total = plan.total.toFixed(1) + " s";
+
+    if (plan.end === "timeout") {
+      return '<span class="bad">Protocol error after ' + total + ".</span> Timed out after " + plan.limit.toFixed(1) +
+        "s waiting for a reply on 'hardware/electrodes_state_applied'. The run ends and MicroDrop tries the clean-up. The electrodes may still be on.";
+    }
+
+    if (plan.end === "paused") {
+      return '<span class="bad">Paused after ' + total + ".</span> Volume Threshold Not Reached: you can retry with more time or a lower coverage, proceed anyway, pause or rewind.";
+    }
+
+    var text = '<span class="good">Step finished after ' + total + ".</span> " + (volume.value === "met" ?
+      "The volume was reached " + (plan.hold / 2).toFixed(2) + " s after each request. Each phase ended then, or when the reply came if that was later." :
+      "Held for " + plan.count + " × " + plan.hold.toFixed(1) + " s.");
+
+    if (plan.limit === 0) {
+      text += plan.never ? " Nobody replied, and the run did not notice: the droplets may not have moved." : " It did not wait for any reply.";
+    }
+
+    return text;
+  }
+
+  function draw(now) {
+    var x = T.scale(0, Math.max(plan.total, 1), 12, 612);
+    T.clear(svg);
+    T.el("rect", { x: 12, y: 36, width: 600, height: 34, fill: "var(--surface)", stroke: "var(--line)" }, svg);
+
+    plan.parts.forEach(function (p) {
+      if (p.from >= now) { return; }
+      var to = Math.min(p.to, now), width = x(to) - x(p.from), strip = p.kind === "watch";
+      T.el("rect", { x: x(p.from), y: strip ? 73 : 36, width: Math.max(width, 1), height: strip ? 8 : 34, fill: COLORS[p.kind] }, svg);
+
+      if (p.label && x(p.to) - x(p.from) > 54) { T.text(svg, x(p.from) + 4, 28, p.label); }
+    });
+
+    if (now >= plan.total && plan.end) {
+      T.el("rect", { x: 608, y: 28, width: 10, height: 50, fill: COLORS[plan.end === "paused" ? "pause" : "error"] }, svg);
+    }
+
+    var step = plan.total > 20 ? 5 : plan.total > 8 ? 2 : 1;
+
+    for (var s = 0; s <= plan.total; s += step) {
+      T.el("line", { class: "axis", x1: x(s), x2: x(s), y1: 84, y2: 92 }, svg);
+      T.text(svg, x(s), 106, s + " s", { "text-anchor": "middle" });
+    }
+  }
+
+  function show() {
+    if (frameId) { cancelAnimationFrame(frameId); frameId = null; }
+    plan = build();
+    draw(plan.total);
+    status.innerHTML = message();
+  }
+
+  play.addEventListener("click", function () {
+    show();
+
+    if (T.reduceMotion) { return; }
+
+    var start = null, length = Math.min(plan.total, 6) * 1000;
+    status.textContent = "Running…";
+
+    function tick(ms) {
+      if (start === null) { start = ms; }
+      var share = Math.min((ms - start) / length, 1);
+      draw(plan.total * share);
+
+      if (share < 1) { frameId = requestAnimationFrame(tick); }
+      else { frameId = null; status.innerHTML = message(); }
+    }
+
+    frameId = requestAnimationFrame(tick);
+  });
+
+  T.bind(duration, show, function (v) { return (+v).toFixed(1) + " s"; });
+  T.bind(phases, show);
+  T.bind(wait, show, function (v) { return +v ? v + " s" : "0 (off)"; });
+  reply.addEventListener("change", show);
+  volume.addEventListener("change", show);
+  show();
+});
+
+Tutorial.demo("nothing", function (figure, T) {
+  var pick = figure.querySelector("select"), card = figure.querySelector(".hw-card"), buttons = {};
+  figure.querySelectorAll("button").forEach(function (b) { buttons[b.dataset.do] = b; });
+
+  // Each question: [question, the cause, the answer that points to it (default "no")]. The last entry is the end.
+  var GUIDES = {
+    electrode: [
+      ["Does the electrode light up in the Device Viewer when you click it?", "The window did not take the click. First choose Edit or Draw in the Device Viewer: other modes such as Pan do not switch electrodes. Then right-click the electrode: it may have no channel, or its channel may be disabled. While a protocol runs, the viewer is locked unless Edit ▸ Advanced Mode is on."],
+      ["Is the droplet icon in the status bar green?", "Grey: the instrument is not connected; pick “The instrument does not connect” above. Orange: no chip is detected; insert it again. Red: the DropBot halted after too much current; read its window and fix the cause first."],
+      ["Is Realtime on?", "Your clicks only change the picture. Click the Realtime button in the status pane. Look at the picture first: every electrode that is lit becomes live."],
+      ["Does the capacitance change when you light the electrode under the droplet?", "The electrode is probably not driven, or there is no liquid over it. Check that the channel numbers of the device file fit your chip, and look in the log for an “Actuation discrepancy” warning."],
+      "The electrode is probably driven. Look at the chip: the droplet must touch the next electrode, and the voltage must be high enough for your liquid."
+    ],
+    connect: [
+      ["Is the power supply plugged in, and the USB cable too?", "Plug both in. If the window “ERROR: No Power” is open, click Retry: MicroDrop does not search again until you do."],
+      ["Does the plugin icon in the status bar report a failed plugin?", "Click it and look for the backend of your instrument. Without its backend, nobody searches for the instrument.", "yes"],
+      ["Did you start MicroDrop for the instrument you have?", "Each kind of instrument has its own backend. Start MicroDrop again for the right one."],
+      ["Is another MicroDrop running on the same instrument?", "Two of them can compete for one instrument. Close the one you did not mean to start.", "yes"],
+      "For a DropBot, choose Tools ▸ DropBot® ▸ Search for DropBot Connection. If it still does not connect, unplug all cables, plug them back in, and look at the newest errors in View ▸ Microdrop Console Logs."
+    ],
+    start: [
+      ["Did a card open above the status bar when you pressed Play?", "The checks found something. A blocking problem must be fixed first, for example no steps or no device loaded. If there are only warnings, you can choose Run anyway.", "yes"],
+      ["Is Preview Mode ticked, in the menu of the small arrow beside Play?", "In Preview Mode the protocol plays on the screen and does not drive electrodes. Untick it.", "yes"],
+      ["Is a question window open, perhaps behind the main window?", "Answer it. A run can wait for a start message or for a question about a recording that is still active.", "yes"],
+      "Open View ▸ Microdrop Console Logs and look for the newest error."
+    ],
+    stuck: [
+      ["Is a “Protocol error” window open?", "The window names the step and the column that failed. “Timed out” means a reply did not come: check the instrument first, then the log.", "yes"],
+      ["Does the status bar say Paused?", "Answer the open question, or press Resume.", "yes"],
+      ["Does the left end of the status bar say “Waiting on …”?", "The step waits for that column's reply and the countdown shows how long. At zero, most columns stop the run with an error; Check Droplets lets it go on. Without a countdown the wait time is ∞: it ends when the reply comes or you press Stop.", "yes"],
+      "The step is probably just holding. The Duration counts for every phase, and repetitions add phases. Check the Duration and the repetition settings of the current step."
+    ],
+    plugin: [
+      ["Has MicroDrop been open for more than a few seconds?", "Some plugins load only after the window is on the screen. Wait a moment."],
+      ["Did you look in the View menu?", "Panes that are not part of the first layout are listed there. Click the entry to show the pane."],
+      ["Is the plugin's group ticked in Tools ▸ Manage Plugins…?", "Look on the Available Groups tab. Tick the group and click Apply. For hardware, tick both the UI and the backend group. If it is not listed, it is not installed: use Browse Plugins…."],
+      "The plugin may have failed to start. Click the plugin icon in the status bar and read its error in Plugin Load Status."
+    ]
+  };
+  var step = 0;
+
+  function show(text, ask) {
+    card.innerHTML = "";
+    var p = document.createElement("p");
+    p.textContent = text;
+    if (ask) { p.className = "ask"; }
+    card.appendChild(p);
+    buttons.yes.disabled = buttons.no.disabled = !ask;
+  }
+
+  function next() {
+    var item = GUIDES[pick.value][step];
+
+    if (typeof item === "string") { show(item, false); }
+    else { show((step + 1) + ". " + item[0], true); }
+  }
+
+  function restart() { step = 0; next(); }
+
+  function answer(given) {
+    var item = GUIDES[pick.value][step];
+
+    if (given === (item[2] || "no")) { show(item[1], false); }
+    else { step += 1; next(); }
+  }
+
+  buttons.yes.addEventListener("click", function () { answer("yes"); });
+  buttons.no.addEventListener("click", function () { answer("no"); });
+  buttons.back.addEventListener("click", restart);
+  pick.addEventListener("change", restart);
+  restart();
+});
+
+Tutorial.demo("topics", function (figure, T) {
+  var pick = figure.querySelector("select"), out = {}, buttons = {};
+  figure.querySelectorAll("[data-out]").forEach(function (n) { out[n.dataset.out] = n; });
+  figure.querySelectorAll("button").forEach(function (b) { buttons[b.dataset.do] = b; });
+  var BACKEND = "DropBot backend", VIEWER = "Device Viewer", PANE = "DropBot status pane", TREE = "Protocol tree", LOG = "Protocol data log",
+    RUN = "Running protocol", MENU = "Tools ▸ DropBot® menu";
+
+  // [topic, note, payload, publishers, subscribers]
+  var TOPICS = [
+    ["hardware/requests/electrodes_state_change", "Switch these channels on and all others off. Applies no voltage by itself. The backend leaves out channels that you disabled. With Realtime off it ignores the request, except an empty list, which clears all channels.", "JSON with a list named channels", [VIEWER, TREE, RUN + " and its clean-up", BACKEND + " (after a halt)"], [BACKEND, LOG, RUN + " (Volume Threshold)"]],
+    ["hardware/electrodes_state_applied", "The backend has carried out the request above. A run accepts any number, even one lower than requested.", "How many channels were switched on, as text", [BACKEND], [RUN]],
+    ["hardware/requests/set_realtime_mode", "Turn the high-voltage output on or off.", "True or False, as text", [PANE + " and status-bar icon", VIEWER + " (key T)", RUN, BACKEND + " (after a halt)"], [BACKEND]],
+    ["hardware/signals/realtime_mode_updated", "The mode the backend has set. Also sent after a self-test.", "True or False, as text", [BACKEND], [VIEWER, PANE, TREE]],
+    ["dropbot/requests/set_voltage", "The voltage set by hand.", "Volts, a whole number", [PANE], [BACKEND]],
+    ["dropbot/requests/protocol_set_voltage", "The voltage of a step. This one is answered.", "Volts, a whole number", [RUN], [BACKEND]],
+    ["dropbot/signals/voltage_applied", "The answer to the topic above, sent when the command has returned.", "The requested volts, not a measurement", [BACKEND], [RUN, PANE + " (gets all dropbot/signals/#, does not use this one)"]],
+    ["dropbot/signals/capacitance_updated", "A new reading. Sent again and again while connected.", "JSON with the capacitance, the measured voltage and two times", [BACKEND], [VIEWER, PANE + " (uses it while Realtime is on)", LOG + " (records during a run)", RUN + " (Volume Threshold)"]],
+    ["hardware/signals/connected", "The connection is up. It says nothing about the chip. Repeated when you search while already connected.", "Nothing, or a short text", [BACKEND], [VIEWER, PANE, TREE, BACKEND]],
+    ["hardware/signals/disconnected", "The connection is gone.", "Nothing", [BACKEND], [VIEWER, PANE, TREE, MENU, BACKEND]],
+    ["dropbot/signals/chip_inserted", "Whether a chip is in. Sent when that changes and when the backend checks.", "True or False, as text", [BACKEND], [VIEWER, PANE, MENU]],
+    ["dropbot/signals/halted", "The instrument stopped itself after a fault. The backend then asks for Realtime to be switched off.", "JSON with the fault's name, the reason and advice", [BACKEND], [VIEWER, PANE]],
+    ["dropbot/signals/warnings/no_power", "MicroDrop found the instrument on USB, but no power.", "The error text", [BACKEND], [PANE]],
+    ["ui/device_viewer/state_changed", "Electrodes or routes were edited. The selected steps store them; in Free Mode they stay outside the protocol.", "The viewer's state", [VIEWER], [TREE]],
+    ["ui/protocol_tree_display_state", "Show this step or phase.", "Electrodes, routes, the step, its route settings, and whether you may edit", [TREE, RUN], [VIEWER]],
+    ["microdrop/protocol_running", "A run started (after its preparation) or ended. Many controls lock while it is True.", "True or False, as text", [TREE], [VIEWER, PANE, "Image Viewer", TREE, "Plugin management", "Camera settings of the protocol columns"]]
+  ];
+
+  function fill(list, names) {
+    list.innerHTML = "";
+    names.forEach(function (name) { var li = document.createElement("li"); li.textContent = name; list.appendChild(li); });
+  }
+
+  function show() {
+    var t = TOPICS[pick.selectedIndex];
+    out.topic.innerHTML = "<code>" + t[0] + "</code>";
+    out.note.textContent = t[1];
+    out.payload.textContent = "Contains: " + t[2] + ".";
+    fill(out.pubs, t[3]);
+    fill(out.subs, t[4]);
+  }
+
+  function move(by) { pick.selectedIndex = (pick.selectedIndex + by + TOPICS.length) % TOPICS.length; show(); }
+
+  TOPICS.forEach(function (t) { var o = document.createElement("option"); o.textContent = t[0]; pick.appendChild(o); });
+  pick.selectedIndex = 0;
+  pick.addEventListener("change", show);
+  buttons.prev.addEventListener("click", function () { move(-1); });
+  buttons.next.addEventListener("click", function () { move(1); });
+  show();
+});
+
+Tutorial.demo("matcher", function (figure, T) {
+  var filter = figure.querySelector("#hw-filter"), own = figure.querySelector("#hw-own"), pick = figure.querySelector("select");
+  var levels = figure.querySelector(".hw-levels"), status = figure.querySelector(".status"), body = figure.querySelector("tbody");
+  var EXAMPLES = ["dropbot/signals/+", "dropbot/signals/#", "hardware/requests/#", "+/signals/connected", "+/+/connected", "#"];
+  var TOPICS = ["dropbot/signals/halted", "dropbot/signals/capacitance_updated", "dropbot/signals/warnings/no_power", "dropbot/signals",
+    "hardware/signals/connected", "hardware/requests/electrodes_state_change", "dropbot/requests/set_voltage"];
+
+  // The rules of MQTTMatcher.iter_match.
+  function matches(pattern, topic) {
+    var f = pattern.split("/"), t = topic.split("/"), special = topic.charAt(0) === "$";
+
+    for (var i = 0; i < f.length; i++) {
+      if (f[i] === "#") { return i === f.length - 1 && !(special && i === 0); }
+
+      if (i >= t.length) { return false; }
+
+      if (f[i] === "+") { if (special && i === 0) { return false; } }
+      else if (f[i] !== t[i]) { return false; }
+    }
+
+    return f.length === t.length;
+  }
+
+  function row(topic, mine, valid, wildOwn) {
+    var tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td"), code = document.createElement("code");
+    var checked = valid && !(mine && wildOwn), hit = checked && matches(filter.value, topic);
+    code.textContent = topic;
+    a.appendChild(code);
+
+    if (mine) { a.appendChild(document.createTextNode(" (yours)")); }
+
+    b.textContent = !checked ? "not checked" : hit ? "✓ yes" : "– no";
+    b.style.color = hit ? "var(--ok)" : "var(--muted)";
+    tr.appendChild(a);
+    tr.appendChild(b);
+    body.appendChild(tr);
+
+    return hit;
+  }
+
+  function show() {
+    var parts = filter.value.split("/"), hash = parts.indexOf("#"), hits = 0;
+    var late = hash >= 0 && hash < parts.length - 1;
+    var mixed = parts.some(function (p) { return p.length > 1 && /[+#]/.test(p); });
+    var wildOwn = /[+#]/.test(own.value);
+    levels.innerHTML = "";
+
+    parts.forEach(function (p, i) {
+      var div = document.createElement("div"), name = document.createElement("b");
+      div.className = "hw-level" + (late && i > hash ? " no" : (p === "+" || p === "#") ? " yes" : "");
+      name.textContent = p || "(empty)";
+      div.appendChild(name);
+      div.appendChild(document.createTextNode(p === "+" ? "any one level" : p === "#" ? "all the rest" : "exactly this"));
+      levels.appendChild(div);
+    });
+
+    body.innerHTML = "";
+    TOPICS.forEach(function (t) { hits += row(t, false, !late && !mixed, wildOwn) ? 1 : 0; });
+    row(own.value, true, !late && !mixed, wildOwn);
+    filter.setAttribute("aria-invalid", late || mixed ? "true" : "false");
+    own.setAttribute("aria-invalid", wildOwn ? "true" : "false");
+
+    if (late) { status.innerHTML = '<span class="bad"># must be the last level.</span> Correct the filter to see what matches.'; }
+    else if (mixed) { status.innerHTML = '<span class="bad">A wildcard must stand alone in its level.</span> Correct the filter to see what matches.'; }
+    else if (wildOwn) { status.innerHTML = '<span class="bad">Do not publish to a wildcard.</span> Give your topic a complete name.'; }
+    else { status.innerHTML = '<span class="good">' + hits + " of " + TOPICS.length + "</span> example topics are delivered."; }
+  }
+
+  EXAMPLES.forEach(function (e) { var o = document.createElement("option"); o.textContent = e; pick.appendChild(o); });
+  pick.addEventListener("change", function () { filter.value = pick.value; show(); });
+  filter.addEventListener("input", show);
+  own.addEventListener("input", show);
+  show();
+});
+</script>

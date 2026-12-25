@@ -37,6 +37,8 @@ from .consts import (
     HELP_ACTIONS_ADDITION_ID,
     HELP_LOGS_STORAGE_TUTORIAL_HTML_PATH,
     HELP_LOGS_STORAGE_TUTORIAL_TITLE,
+    HOW_MICRODROP_WORKS_TUTORIAL_HTML_PATH,
+    HOW_MICRODROP_WORKS_TUTORIAL_TITLE,
     LISTENER_NAME,
     OPEN_TUTORIAL,
     PKG,
@@ -181,6 +183,11 @@ class UserHelpPlugin(Plugin):
                 title=GETTING_STARTED_TUTORIAL_TITLE,
                 path=GETTING_STARTED_TUTORIAL_HTML_PATH,
                 order=TUTORIAL_ORDER_START,
+            ),
+            TutorialEntry(
+                title=HOW_MICRODROP_WORKS_TUTORIAL_TITLE,
+                path=HOW_MICRODROP_WORKS_TUTORIAL_HTML_PATH,
+                order=TUTORIAL_ORDER_START + 10,
             ),
             TutorialEntry(
                 title=HELP_LOGS_STORAGE_TUTORIAL_TITLE,
