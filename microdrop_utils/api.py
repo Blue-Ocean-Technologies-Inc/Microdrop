@@ -61,8 +61,6 @@ Backend handlers (``DropbotControllerBase``):
     ``on_{last_topic_segment}_signal()``.
 """
 
-# Microdrop package imports. All topic values come from the plugins' consts.py.
-
 # Microdrop package imports.
 import device_viewer.consts
 from device_viewer import consts as _device_viewer
