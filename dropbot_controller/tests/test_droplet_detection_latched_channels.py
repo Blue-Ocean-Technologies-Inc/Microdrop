@@ -103,7 +103,7 @@ class _Board:
         return self._state["hv_output_enabled"]
 
     def update_state(self, **changes):
-        if self.switch_off_fails and changes == {"hv_output_enabled": False}:
+        if self.switch_off_fails and changes.get("hv_output_enabled") is False:
             raise OSError("Did not receive response.")
 
         self._state.update(changes)
@@ -300,6 +300,7 @@ def test_a_halt_during_the_scan_keeps_the_output_off(replies, realtime_updates):
 
     assert not board.output_is_on
     assert board.energised == set()
+    assert board.frequency == 10_000
     assert not backend.realtime_mode
     assert realtime_updates == ["False"]
     assert [reply["success"] for reply in replies] == [False]

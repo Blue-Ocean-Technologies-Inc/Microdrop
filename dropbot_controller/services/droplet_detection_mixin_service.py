@@ -257,7 +257,11 @@ class DropletDetectionMixinService(HasTraits):
             logger.error(f"Could not restore the DropBot state: {restore_error}")
 
             try:
-                proxy.update_state(hv_output_enabled=False)
+                # With the frequency: the detection's own must not stay behind
+                # for the next actuation.
+                proxy.update_state(
+                    hv_output_enabled=False, frequency=original_state["frequency"]
+                )
                 self._confirm_high_voltage(proxy, False)
                 outcome = "the high voltage output was switched off"
 
