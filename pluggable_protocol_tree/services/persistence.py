@@ -29,6 +29,7 @@ import importlib.util
 import json
 import os
 import stat as stat_module
+import uuid
 from pathlib import Path
 from typing import Iterator
 
@@ -56,10 +57,6 @@ logger = get_logger(__name__)
 _FIXED_ROW_METADATA_FIELDS = ("depth", "uuid", "type", "name")
 _RESERVED_ROW_METADATA_FIELDS = frozenset(_FIXED_ROW_METADATA_FIELDS)
 _VALID_ROW_TYPES = frozenset({"step", "group"})
-
-#: Permissions of a new protocol file: the atomic write's aside file is
-#: private to the user, and the experiment folder may be shared.
-_NEW_FILE_MODE = 0o644
 
 
 def _is_exact_int(value) -> bool:
@@ -197,6 +194,21 @@ def is_valid_protocol_file(
     )
 
 
+def _new_file_mode(folder):
+    """The permissions a file newly created in ``folder`` gets.
+
+    Read off an empty file made there: asking for the umask means changing
+    it, for every thread of the process.
+    """
+    probe = folder / f".{uuid.uuid4().hex}.partial"
+    probe.touch(exist_ok=False)
+
+    try:
+        return stat_module.S_IMODE(probe.stat().st_mode)
+    finally:
+        probe.unlink()
+
+
 def write_protocol_file(path, data) -> None:
     """Write the protocol dict ``data`` to ``path`` as JSON; raise on failure,
     leaving the file already there as it was.
@@ -206,7 +218,7 @@ def write_protocol_file(path, data) -> None:
     """
     content = json.dumps(data, indent=2).encode("utf-8")
     target = Path(os.path.realpath(path))
-    mode = _NEW_FILE_MODE
+    mode = None
 
     if target.exists():
         if not os.access(target, os.W_OK):
@@ -216,8 +228,14 @@ def write_protocol_file(path, data) -> None:
 
     write_atomically(target, content)
 
+    if os.name == "nt" and mode is None:
+        # A new file takes its folder's access rights there.
+        return
+
     try:
-        target.chmod(mode)
+        # The atomic write's aside file is private to the user; a new protocol
+        # gets the permissions of any other new file.
+        target.chmod(_new_file_mode(target.parent) if mode is None else mode)
     except OSError as e:
         # The protocol is saved; some file systems (a FAT USB stick) have no
         # permissions to set.
@@ -295,8 +313,17 @@ def _walk_with_depth(
 
 def repeat_duration_controls_in(payload, row_uuid) -> bool:
     """Whether Route Reps Dur controls the saved or copied row ``row_uuid``;
-    False when ``payload`` has no ``row_flags`` (older files and copies)."""
-    row_flags = (payload.get("row_flags") or {}).get(row_uuid) or {}
+    False when ``payload`` has no ``row_flags`` (older files and copies) or
+    malformed ones."""
+    all_flags = payload.get("row_flags")
+
+    if not isinstance(all_flags, dict):
+        return False
+
+    row_flags = all_flags.get(str(row_uuid))
+
+    if not isinstance(row_flags, dict):
+        return False
 
     return bool(row_flags.get("repeat_duration_controls", False))
 
