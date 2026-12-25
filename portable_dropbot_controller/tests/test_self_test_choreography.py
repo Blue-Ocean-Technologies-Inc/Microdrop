@@ -146,6 +146,7 @@ def test_plan_run_moves_the_pads_again_after_the_motor_test_moved_them():
     steps = plan_run([MOTORS, CALIBRATION], False, MOVES_ON)
 
     assert _kinds(steps) == [
+        (STEP_HV_OFF, None, ""),
         (STEP_TEST, None, MOTORS),
         (STEP_HV_OFF, None, ""),
         (STEP_PADS, False, ""),
@@ -216,8 +217,22 @@ def test_pads_that_started_up_are_sent_up_again_after_motor_moves():
 
     summary = execute_run([MOTORS], False, board, threading.Event(), MOVES_ON)
 
-    assert board.log == [("test", MOTORS, 0), ("hv_off",), ("pads", False)]
+    assert board.log == [
+        ("hv_off",),
+        ("test", MOTORS, 0),
+        ("hv_off",),
+        ("pads", False),
+    ]
     assert summary["restore_note"] == "HV off; pads restored (up)"
+
+
+def test_unconfirmed_hv_off_never_starts_motor_moves_with_the_pads_up():
+    board = _FakeBoard(hv_status=0)
+
+    summary = execute_run([MOTORS], False, board, threading.Event(), MOVES_ON)
+
+    assert not any(entry[0] in ("pads", "test") for entry in board.log)
+    assert "HV off not confirmed" in summary["error"]
 
 
 def test_motor_test_without_moves_moves_no_pads():

@@ -19,7 +19,8 @@ where the next test wants them (``TEST_PADS``: pressed, up, or either;
 * the pad state before the run is read first; it is what the pads go back
   to at the end, on abort and on error;
 * the HV is switched off, and the off CONFIRMED (status 1), before every
-  pad move; a move is never sent when the off is not confirmed;
+  pad move and every motor test with moves, wherever the pads are; neither
+  is sent when the off is not confirmed;
 * every pad move is read back, and a move whose read-back does not match the
   target ends the run;
 * a motor test with moves drives the pads itself, so their state counts as
@@ -152,16 +153,21 @@ def needs_pad_move(tests, initial, test_kwargs):
 
 def plan_run(tests, initial, test_kwargs):
     """The run's steps: per test, an HV-off and a pad move when the test wants
-    the pads elsewhere than they are, then the test. ``initial`` None
-    (unknown) plans a move before the first test that cares."""
+    the pads elsewhere than they are, then the test. A test that moves the
+    axes gets the HV-off even with the pads in place: the vendor's does not
+    switch the HV off itself. ``initial`` None (unknown) plans a move before
+    the first test that cares."""
     steps = []
     current = initial
 
     for index, name in enumerate(tests):
         target = pad_target(name, test_kwargs)
+        pads_must_move = target is not None and current is not target
 
-        if target is not None and current is not target:
-            steps.append(Step(STEP_HV_OFF, index, text="HV off before the pad move..."))
+        if pads_must_move or moves_axes(name, test_kwargs):
+            steps.append(Step(STEP_HV_OFF, index, text="HV off before the move..."))
+
+        if pads_must_move:
             steps.append(Step(STEP_PADS, index, target, text=pad_text(target, name)))
             current = target
 
