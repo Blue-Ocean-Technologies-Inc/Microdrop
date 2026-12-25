@@ -327,7 +327,8 @@ The device viewer keeps two disabled sets on `Electrodes`; `disabled_channels` i
 ### OpenDrop protocol acknowledgements (#1366)
 
 - `ELECTRODES_STATE_CHANGE` → `opendrop_controller` writes the whole channel state to the board and waits for its reply, then publishes `ELECTRODES_STATE_APPLIED = "hardware/electrodes_state_applied"` — the number of channels switched on (user-disabled ones left out) as a plain integer string, as the DropBot does. The protocol's routes column waits for it.
-- No ack when the board does not answer, the write fails or the payload is invalid: the step fails on its ack wait. With realtime mode off the channels are only remembered and written when it turns on, so there is no ack either; a clear-all (`{"channels": []}`) is written and acked with `0` regardless.
+- No ack when the board does not answer, the write fails or the payload is invalid: the step fails on its ack wait. With realtime mode off the channels are only remembered and written when it turns on, so there is no ack either; a clear-all (`{"channels": []}`) is written and acked with `0` regardless. The remembered channels are kept apart from the state other requests (feedback, temperatures, settings) write, so those switch nothing on.
+- A request overtaken by a newer one is skipped, without an ack, only once the newer one has passed validation.
 - Board writes are at least 50 ms apart: a changed state waits its turn, an unchanged one is answered from the last reply.
 - `PROTOCOL_SET_VOLTAGE` / `PROTOCOL_SET_FREQUENCY` (subscribed by name, not with `dropbot/requests/#`) → a connected OpenDrop changes nothing, since its voltage and frequency are set on the board, and answers `VOLTAGE_APPLIED` / `FREQUENCY_APPLIED` with `SETPOINT_NOT_CONTROLLED = "not_controlled"` in place of a value. A subscriber must not parse these payloads as a number unchecked. A disconnected board does not answer, so the step still fails on its ack wait.
 

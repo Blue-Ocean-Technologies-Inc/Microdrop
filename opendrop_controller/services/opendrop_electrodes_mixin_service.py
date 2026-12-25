@@ -105,7 +105,7 @@ class OpenDropElectrodesMixinService(HasTraits):
 
             self._newest_handled_at = message.timestamp_dt
             app_globals[LAST_CHANNEL_STATES_REQUESTED_KEY] = str(message)
-            proxy.state_of_channels = channel_mask
+            proxy.selected_channels = channel_mask
 
             if model.channels and not self.realtime_mode:
                 logger.info(
@@ -114,6 +114,7 @@ class OpenDropElectrodesMixinService(HasTraits):
                 )
                 return
 
+            proxy.state_of_channels = channel_mask
             telemetry = self._push_state_to_device(force=True)
 
         if telemetry is None:

@@ -28,11 +28,18 @@ from electrode_controller.consts import (
     ELECTRODES_STATE_CHANGE,
 )
 from opendrop_controller import opendrop_controller_base
-from opendrop_controller.consts import NUM_CONTROL_IN_BYTES, NUM_ELECTRODE_BYTES
+from opendrop_controller.consts import (
+    NUM_CONTROL_IN_BYTES,
+    NUM_ELECTRODE_BYTES,
+    SET_FEEDBACK,
+)
 from opendrop_controller.opendrop_controller_base import OpenDropControllerBase
 from opendrop_controller.opendrop_serial_proxy import OpenDropSerialProxy
 from opendrop_controller.services import (
     opendrop_electrodes_mixin_service as electrodes_service,
+)
+from opendrop_controller.services.opendrop_states_setting_mixin_service import (
+    OpenDropStatesSettingMixinService,
 )
 
 # Microdrop utils imports.
@@ -75,7 +82,9 @@ class _SerialPort:
 
 
 class _Controller(
-    electrodes_service.OpenDropElectrodesMixinService, OpenDropControllerBase
+    electrodes_service.OpenDropElectrodesMixinService,
+    OpenDropStatesSettingMixinService,
+    OpenDropControllerBase,
 ):
     preferences = Any()
 
@@ -117,6 +126,12 @@ def _request(controller, channels):
     )
 
 
+def _deliver(controller, topic, payload, timestamp):
+    """Hand a message to the listener, as the message router does."""
+    controller.opendrop_connection_active = True
+    controller.listener_actor_routine(TimestampedMessage(payload, timestamp), topic)
+
+
 def test_an_answered_write_acks_the_channels_switched_on(acks):
     controller, port = _controller()
 
@@ -139,15 +154,33 @@ def test_back_to_back_changes_are_each_written_before_their_ack(acks):
 
 def test_a_clear_is_written_and_acked_while_a_newer_request_waits(acks):
     controller, port = _controller()
-    clear = TimestampedMessage(json.dumps({"channels": []}), 1.0)
     newer = TimestampedMessage(json.dumps({"channels": [1]}), 2.0)
     controller.timestamps[ELECTRODES_STATE_CHANGE] = newer.timestamp_dt
 
-    controller.on_electrodes_state_change_request(clear)
-    controller.on_electrodes_state_change_request(newer)
+    _deliver(controller, ELECTRODES_STATE_CHANGE, '{"channels": []}', 1.0)
+    _deliver(controller, ELECTRODES_STATE_CHANGE, newer, 2.0)
 
     assert [frame[0] for frame in port.electrode_frames] == [0, 0b10]
     assert acks == ["0", "1"]
+
+
+def test_a_clear_overtaken_by_an_invalid_request_is_written_and_acked(acks):
+    controller, port = _controller()
+
+    _deliver(controller, ELECTRODES_STATE_CHANGE, "not a request", 2.0)
+    _deliver(controller, ELECTRODES_STATE_CHANGE, '{"channels": []}', 1.0)
+
+    assert port.electrode_frames == [bytes(NUM_ELECTRODE_BYTES)]
+    assert acks == ["0"]
+
+
+def test_an_older_setting_does_not_undo_a_newer_one(acks):
+    controller, _port = _controller()
+
+    _deliver(controller, SET_FEEDBACK, "True", 2.0)
+    _deliver(controller, SET_FEEDBACK, "False", 1.0)
+
+    assert controller.feedback_enabled
 
 
 def test_a_request_overtaken_by_a_newer_one_is_not_written(acks):
@@ -197,6 +230,53 @@ def test_realtime_off_neither_writes_nor_acks_an_actuation(acks):
 
     assert port.electrode_frames == []
     assert acks == []
+
+
+def test_a_setting_written_with_realtime_off_switches_no_channel_on(acks):
+    controller, port = _controller(realtime_mode=False)
+    _request(controller, [0])
+
+    controller.on_set_feedback_request("True")
+
+    assert port.electrode_frames == [bytes(NUM_ELECTRODE_BYTES)]
+
+
+def test_realtime_on_drives_the_remembered_channels(acks):
+    controller, port = _controller(realtime_mode=False)
+    _request(controller, [0])
+
+    controller.on_set_realtime_mode_request("True")
+
+    assert [frame[0] for frame in port.electrode_frames] == [0b01]
+    assert controller.realtime_mode
+
+
+def test_a_failed_realtime_on_leaves_no_channel_to_write(acks):
+    controller, _port = _controller(realtime_mode=False)
+    proxy = controller.proxy
+    _request(controller, [0])
+
+    def fail(**kwargs):
+        raise RuntimeError("write failed")
+
+    proxy.write_state = fail
+
+    with pytest.raises(RuntimeError):
+        controller.on_set_realtime_mode_request("True")
+
+    assert not controller.realtime_mode
+    assert not proxy.state_of_channels.any()
+
+
+def test_realtime_off_forgets_the_channels(acks):
+    controller, port = _controller()
+    _request(controller, [0])
+
+    controller.on_set_realtime_mode_request("False")
+    controller.on_set_realtime_mode_request("True")
+
+    assert [frame[0] for frame in port.electrode_frames][:2] == [0b01, 0]
+    assert not controller.proxy.state_of_channels.any()
 
 
 def test_realtime_off_still_applies_and_acks_a_clear_all(acks):
