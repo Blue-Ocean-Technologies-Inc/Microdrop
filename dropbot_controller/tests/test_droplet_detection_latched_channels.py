@@ -306,6 +306,24 @@ def test_a_halt_during_the_scan_keeps_the_output_off(replies, realtime_updates):
     assert [reply["success"] for reply in replies] == [False]
 
 
+def test_the_output_is_never_written_on_under_realtime_mode(replies, monkeypatch):
+    board = _Board(latched={1, 2}, output_on=True)
+    written = []
+    update_state = board.update_state
+
+    def record(**changes):
+        written.append(changes)
+        update_state(**changes)
+
+    monkeypatch.setattr(board, "update_state", record)
+
+    _Backend(proxy=board, realtime_mode=True).on_detect_droplets_request("[1, 3]")
+
+    assert written
+    assert not any("hv_output_enabled" in changes for changes in written)
+    assert [reply["success"] for reply in replies] == [True]
+
+
 def test_an_unconfirmed_restore_is_not_a_success(replies):
     board = _Board(latched=set(), output_on=False)
 

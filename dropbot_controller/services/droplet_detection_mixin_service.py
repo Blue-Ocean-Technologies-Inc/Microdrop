@@ -214,11 +214,18 @@ class DropletDetectionMixinService(HasTraits):
                 )
 
             try:
-                proxy.update_state(
-                    hv_output_enabled=True,
-                    hv_output_selected=True,
-                    frequency=DROPLET_DETECTION_FREQUENCY,
-                )
+                detection_state = {
+                    "hv_output_selected": True,
+                    "frequency": DROPLET_DETECTION_FREQUENCY,
+                }
+
+                # Under realtime mode the output is on already. It is not
+                # written: the board can halt by itself at any moment, and that
+                # must not be undone.
+                if not self.realtime_mode:
+                    detection_state["hv_output_enabled"] = True
+
+                proxy.update_state(**detection_state)
 
                 # proxy.frequency = DROPLET_DETECTION_FREQUENCY
                 # also turns on HV unlike update_state(voltage=num):
@@ -236,21 +243,21 @@ class DropletDetectionMixinService(HasTraits):
         """Write ``original_state`` back, with the high voltage off unless
         realtime mode is on.
 
-        Raises unless the board reads back the high voltage it was given, after
-        switching the output and realtime mode off. The same when the board
-        switched it off during the scan (a halt): it must not come back on.
+        Under realtime mode the output is left as the board has it, never
+        written: a halt during the scan must not be undone. Raises unless it
+        then reads back on under realtime mode and off otherwise, after
+        switching the output and realtime mode off.
         """
         target_state = original_state.copy()
 
-        if not self.realtime_mode:
+        if self.realtime_mode:
+            del target_state["hv_output_enabled"]
+        else:
             target_state["hv_output_enabled"] = False
 
         try:
-            if self.realtime_mode:
-                self._confirm_high_voltage(proxy, True)
-
             proxy.state = target_state
-            self._confirm_high_voltage(proxy, target_state["hv_output_enabled"])
+            self._confirm_high_voltage(proxy, self.realtime_mode)
             logger.info("Restored the DropBot state")
 
         except Exception as restore_error:
