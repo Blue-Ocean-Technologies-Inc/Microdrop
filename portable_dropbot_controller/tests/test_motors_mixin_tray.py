@@ -15,12 +15,15 @@ setTray — the 1-byte state of current firmware and the legacy 12-byte
 shape; FAULT, a refusal and a timeout all fail and are published.
 Hardware-free, no Redis."""
 
+# Standard library imports.
+from contextlib import contextmanager
+
 # Third-party imports.
 import pytest
 from pydantic import ValidationError
 
 # Enthought library imports.
-from traits.api import Any, HasTraits, List
+from traits.api import Any, HasTraits, List, Str
 
 # Microdrop package imports.
 from portable_dropbot_controller.consts import (
@@ -86,6 +89,12 @@ class _Base(HasTraits):
     log = List()
     snapshots = List()
     errors = List()
+    #: Why the PMT mixin refuses a PMT move; "" allows it.
+    pmt_move_refusal = Str()
+
+    @contextmanager
+    def _pmt_move_claim(self, moves_pmt=True):
+        yield self.pmt_move_refusal if moves_pmt else ""
 
     def _proxy_call(self, context, call, serialize=True):
         return True, call()
@@ -202,4 +211,16 @@ def test_a_fault_a_refusal_or_a_timeout_fails_and_is_published(reply, error):
     harness.on_move_tray_request('{"direction": "in", "actuate_pogos": false}')
 
     assert harness.errors == [("tray in (tray only)", error)]
+    assert harness.snapshots == [True]
+
+
+def test_a_tray_move_is_refused_while_a_session_needs_the_pmt():
+    """The firmware parks the PMT before it moves the tray."""
+    harness = _harness()
+    harness.pmt_move_refusal = "refused: a buffered acquire is running"
+
+    harness.on_move_tray_request("out")
+
+    assert harness.log == []
+    assert harness.errors == [("tray out", "refused: a buffered acquire is running")]
     assert harness.snapshots == [True]

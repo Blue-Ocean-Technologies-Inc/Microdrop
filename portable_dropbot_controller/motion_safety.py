@@ -81,6 +81,8 @@ _PARKED_AFTER_RESET = (
     | param_layout.HS_UNIT_PAD_R
 )
 _PARK_STEP_PREFIX = "park_"
+#: The plan steps that move the PMT, or may: a tray move parks it first.
+_PMT_STEPS = ("pmt_reset", "tray_reset", f"{_PARK_STEP_PREFIX}{MOTOR_IDS['pmt']}")
 #: Reset step -> its command id, for the driver's account of a failed one.
 _RESET_COMMANDS = {
     "pmt_reset": MotorBoard.PMT_RESET,
@@ -238,8 +240,8 @@ class MotionSafetyMixin(HasTraits):
     """Home All, the stops and ``_motion_call``, the judged motion call
     every motion handler goes through, for the motors mixin. Composes into
     the controller, which provides ``proxy``, ``pads_smart_engaged``,
-    ``_proxy_call``, the publish helpers and the states mixin's
-    ``_leave_realtime_mode``."""
+    ``_proxy_call``, the publish helpers, the states mixin's
+    ``_leave_realtime_mode`` and the PMT mixin's ``_pmt_move_claim``."""
 
     #: Motor ids a stop or E-STOP was sent to since their last move began:
     #: the interrupted move's failed reply is then logged, not published.
@@ -366,9 +368,6 @@ class MotionSafetyMixin(HasTraits):
     def _home_all(self):
         self._home_all_estopped = False
 
-        # Nothing stays energized while the deck moves.
-        self._leave_realtime_mode()
-
         ok, reply = self._proxy_call(
             "home sequence read",
             lambda: self.proxy.motor.get_params(param_layout.HOME_SEQ_KEY),
@@ -381,6 +380,21 @@ class MotionSafetyMixin(HasTraits):
             return
 
         plan = home_all_plan(rows)
+        moves_pmt = any(step in _PMT_STEPS for step in plan)
+
+        # Claimed for the whole plan: no capture or acquire starts during it.
+        with self._pmt_move_claim(moves_pmt) as refusal:
+            if refusal:
+                self._publish_error("home all", refusal)
+                return
+
+            # Nothing stays energized while the deck moves.
+            self._leave_realtime_mode()
+
+            self._run_home_plan(plan)
+
+    def _run_home_plan(self, plan):
+        """Run the plan's steps in order until done or an E-STOP."""
         logger.info(f"Portable Dropbot Home All: {', '.join(plan)}")
         failed = []
 

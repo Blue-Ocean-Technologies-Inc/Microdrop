@@ -17,6 +17,7 @@ E-STOP: test_motion_safety). Hardware-free, no Redis."""
 # Standard library imports.
 import json
 import struct
+from contextlib import contextmanager
 from types import SimpleNamespace
 
 # Third-party imports.
@@ -24,7 +25,7 @@ import pytest
 from dropbot_portable.portable_dropbot_service import _is_urgent_thread
 
 # Enthought library imports.
-from traits.api import Any, Bool, Dict, HasTraits, List
+from traits.api import Any, Bool, Dict, HasTraits, List, Str
 
 # Microdrop package imports.
 from portable_dropbot_controller import portable_dropbot_controller_base
@@ -124,6 +125,12 @@ class _Base(HasTraits):
     snapshots = List()
     #: Whether the fake motor firmware parks the PMT at `_dp_park`.
     pmt_presets = Bool(True)
+    #: Why the PMT mixin refuses a PMT move; "" allows it.
+    pmt_move_refusal = Str()
+
+    @contextmanager
+    def _pmt_move_claim(self, moves_pmt=True):
+        yield self.pmt_move_refusal if moves_pmt else ""
 
     def _motor_firmware_at_least(self, version):
         assert version == PMT_PRESET_PARK_MOTOR_FIRMWARE
@@ -304,6 +311,38 @@ def test_a_refused_pmt_reset_is_published():
 
     assert harness.log == [("pmt_reset",)]
     assert harness.errors == [("motor pmt home (PMT_RESET, ends at park)", REFUSAL)]
+
+
+def test_pmt_home_is_refused_while_a_session_needs_the_spot():
+    harness = _harness(True)
+    harness.pmt_move_refusal = "refused: a buffered acquire is running"
+
+    harness.on_motor_home_request("pmt")
+
+    assert harness.log == []
+    assert harness.errors == [("motor pmt home", harness.pmt_move_refusal)]
+
+
+def test_pmt_move_is_refused_while_a_session_needs_the_spot():
+    harness = _harness(True)
+    harness.pmt_move_refusal = "refused: a buffered acquire is running"
+
+    harness.on_motor_move_request('{"motor": "pmt", "mode": "relative", "value": 100}')
+
+    assert harness.log == []
+    assert harness.errors == [
+        ("motor pmt relative move 100 um", harness.pmt_move_refusal)
+    ]
+
+
+def test_other_motors_home_whatever_the_pmt_is_doing():
+    harness = _harness(0)
+    harness.pmt_move_refusal = "refused: a buffered acquire is running"
+
+    harness.on_motor_home_request("tray")
+
+    assert harness.log == [("motorHome", 0)]
+    assert harness.errors == []
 
 
 @pytest.mark.parametrize(

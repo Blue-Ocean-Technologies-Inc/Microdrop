@@ -68,6 +68,10 @@ class PortableDropbotStatusAndControlsModel(DropletReadoutsModelMixin, BaseStatu
         suffix=" Hz",
         desc="HV frequency setpoint (Hz)",
     )
+    #: The setpoints the backend reports it holds (ActuationSetpointsUpdated),
+    #: fired by the message handler. An event, so a reconnect reporting the
+    #: same values again still corrects a pane edited in between.
+    setpoints_reported = Event()
     light_intensity = Range(
         *LIGHT_INTENSITY_BOUNDS,
         DEFAULT_LIGHT_INTENSITY,

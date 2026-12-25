@@ -33,13 +33,14 @@ that account is the failure reason reported.
 
 # Standard library imports.
 import struct
+from contextlib import contextmanager
 
 # Third-party imports.
 from dropbot_portable import MotorBoard
 from dropbot_portable.param_layout import unpack_park
 
 # Enthought library imports.
-from traits.api import Any, HasTraits
+from traits.api import Any, HasTraits, Int
 
 # Local imports.
 from .consts import (
@@ -186,12 +187,16 @@ def pmt_park_failure(reply):
 
 class PmtMotionMixin(HasTraits):
     """PMT moves for the PMT mixin service. Composes into the controller,
-    which provides ``proxy``, ``_proxy_call``, ``_publish_error`` and the
-    board firmware mixin's ``_motor_firmware_known`` /
-    ``_motor_firmware_at_least``."""
+    which provides ``proxy``, ``_proxy_call``, ``_publish_error``, the PMT
+    mixin's session flags, ``_pmt_claim`` and ``_pmt_busy_reason``, and the board
+    firmware mixin's ``_motor_firmware_known`` / ``_motor_firmware_at_least``."""
 
     #: The session the location-1 warning was given for: once per connection.
     _pmt_location_one_warned_for = Any()
+
+    #: Manual PMT moves in flight, counted under `_pmt_claim`; a capture or
+    #: a buffered acquire does not start until it is back to 0.
+    _pmt_manual_moves = Int(0)
 
     def _pmt_presets_supported(self):
         """True when every PMT location is a preset and park is
@@ -202,6 +207,52 @@ class PmtMotionMixin(HasTraits):
             return None
 
         return self._motor_firmware_at_least(PMT_PRESET_PARK_MOTOR_FIRMWARE)
+
+    def _pmt_move_refusal(self):
+        """Why the PMT must stay where it is, or "": a capture owns the
+        motor and a buffered acquire records one spot. A live stream allows
+        moves, so the operator can watch the signal at the new spot."""
+
+        if self._pmt_capturing or self._pmt_acquiring:
+            return f"refused: {self._pmt_busy_reason()}"
+
+        return ""
+
+    @contextmanager
+    def _pmt_move_claim(self, moves_pmt=True):
+        """Hold off captures and acquires for the block, a manual motion;
+        yields why the PMT must not move, or "" when it may. A motion that
+        leaves the PMT alone (``moves_pmt`` False) claims nothing.
+
+        `_pmt_claim` itself is held only to check and count, never during
+        the move, so a stop or a stream start never waits for it. A capture's
+        own moves go straight to ``_move_pmt``."""
+
+        if not moves_pmt:
+            yield ""
+            return
+
+        with self._pmt_claim:
+            refusal = self._pmt_move_refusal()
+
+            if not refusal:
+                self._pmt_manual_moves += 1
+
+        try:
+            yield refusal
+        finally:
+            if not refusal:
+                with self._pmt_claim:
+                    self._pmt_manual_moves -= 1
+
+    def _pmt_spot_session_refusal(self):
+        """Why a session that measures at one spot (a capture or a buffered
+        acquire) cannot start, or ""; the caller holds `_pmt_claim`."""
+
+        if self._pmt_manual_moves:
+            return "the PMT is moving"
+
+        return self._pmt_busy_reason()
 
     def _pmt_spot_location(self, spot):
         return pmt_spot_location(spot, self._pmt_presets_supported())

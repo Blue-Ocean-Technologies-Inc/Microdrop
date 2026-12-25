@@ -12,7 +12,7 @@
 import json
 
 # Enthought library imports.
-from traits.api import observe
+from traits.api import Bool, observe
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import YES, confirm
@@ -55,6 +55,10 @@ class PortableDropbotStatusAndControlsController(
     """Portable Dropbot controls controller: voltage and frequency
     edits publish to the portable backend (queued while realtime mode
     is off, exactly as the DropBot pane does)."""
+
+    #: True while a backend setpoint report is written into the model: those
+    #: changes show what the backend holds and are not sent back.
+    _applying_setpoints_report = Bool(False)
 
     def init(self, info):
         # Populate the port picker as soon as the pane opens; the
@@ -184,13 +188,35 @@ class PortableDropbotStatusAndControlsController(
     def frequency_setattr(self, info, obj, traitname, value):
         return super().setattr(info, obj, traitname, value)
 
+    @observe("model:setpoints_reported")
+    def _show_reported_setpoints(self, event):
+        """Show the HV setpoints the backend holds. An edit still queued for
+        realtime mode stays: it is what the next actuation will use."""
+        self._applying_setpoints_report = True
+
+        try:
+            if SET_VOLTAGE not in self.message_dict:
+                self.model.voltage = event.new.voltage
+
+            if SET_FREQUENCY not in self.message_dict:
+                self.model.frequency = event.new.frequency
+
+        finally:
+            self._applying_setpoints_report = False
+
     @observe("model:voltage")
     def _on_voltage_changed(self, event):
+        if self._applying_setpoints_report:
+            return
+
         if self._publish_or_queue(topic=SET_VOLTAGE, message=str(int(event.new))):
             logger.debug(f"Voltage --> {event.new} V")
 
     @observe("model:frequency")
     def _on_frequency_changed(self, event):
+        if self._applying_setpoints_report:
+            return
+
         if self._publish_or_queue(topic=SET_FREQUENCY, message=str(int(event.new))):
             logger.debug(f"Frequency --> {event.new} Hz")
 

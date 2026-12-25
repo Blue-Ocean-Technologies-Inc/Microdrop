@@ -463,14 +463,71 @@ def test_park_refused_by_the_motor_is_reported(published):
     assert len(h.errors) == 1 and "-7" in h.errors[0]
 
 
-def test_move_to_spot_refused_while_a_capture_is_running(published):
+@pytest.mark.parametrize(
+    "session, reason",
+    [
+        ("_pmt_capturing", "a PMT capture is running"),
+        ("_pmt_acquiring", "a buffered acquire is running"),
+    ],
+)
+def test_move_to_spot_refused_while_a_session_needs_the_spot(
+    published, session, reason
+):
     h = _Harness()
     h.proxy = _Session(h.log)
-    h._pmt_capturing = True
+    h.trait_set(**{session: True})
 
     h.on_pmt_move_to_spot_request("1")
 
     assert h.log == []
+    assert h.errors == [f"PMT move to spot 1: refused: {reason}"]
+
+
+def test_move_to_spot_allowed_while_streaming(published):
+    h = _Harness()
+    h.proxy = _Session(h.log)
+    h._pmt_streaming = True
+
+    h.on_pmt_move_to_spot_request("1")
+
+    assert h.log != []
+    assert h.errors == []
+
+
+def test_no_capture_or_acquire_starts_during_a_manual_move(published):
+    h = _Harness()
+    h.proxy = _Session(h.log)
+    capture = json.loads(_request([{"slot": 1, "gain": 10, "exposure_s": 1.0}]))
+    capture["stop_live_stream"] = True
+    h._pmt_streaming = True
+    h._pmt_stream_stop_event = threading.Event()
+
+    def move(location):
+        h.on_pmt_capture_request(json.dumps(capture))
+        h.on_pmt_acquire_request(json.dumps({"gain": 50}))
+
+        return _PmtCtrlReply(location)
+
+    h.proxy.motor.pmt_ctrl = move
+
+    h.on_pmt_move_to_spot_request("1")
+
+    assert published["done"][-1]["error"] == "the PMT is moving"
+    assert published["acquire"][-1]["error"] == "the PMT is moving"
+    # The stream is not stopped for a capture the move refuses anyway.
+    assert not h._pmt_stream_stop_event.is_set()
+    assert h.errors == []
+
+
+def test_a_move_that_raises_leaves_no_claim(published):
+    h = _Harness()
+    h.proxy = _Session(h.log)
+
+    with pytest.raises(RuntimeError):
+        with h._pmt_move_claim():
+            raise RuntimeError("interrupted")
+
+    assert h._claim_pmt_capture() == ""
 
 
 def test_capture_runs_each_spot_and_tears_down(published, tmp_path):

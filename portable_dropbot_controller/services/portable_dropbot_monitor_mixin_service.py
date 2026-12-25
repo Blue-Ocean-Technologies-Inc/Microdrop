@@ -160,20 +160,22 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
         """Answer a frontend that joined a live connection: most signals go
         out only on a change, so re-send the connection, realtime mode and
         a full status read (signal board and motors: the chip lock, tray and
-        magnet icons) and the light and fan state for every indicator.
+        magnet icons), the light and fan state and the HV setpoints for every
+        indicator.
         Firmware versions are left out: re-sending them would repeat the
         outdated-firmware warning on every frontend."""
         self._publish_connected()
         self._publish_realtime_mode()
         self._publish_status_snapshot()
         self._publish_light_fan_state()
+        self._publish_actuation_setpoints()
 
         fan = "unknown" if self.fan_on is None else ("on" if self.fan_on else "off")
         logger.info(
             f"Portable Dropbot status re-sent on request: connected, realtime "
             f"{'on' if self.realtime_mode else 'off'}, status and motors "
             f"(lock, tray, magnet), light {'on' if self.light_on else 'off'}, "
-            f"fan {fan}."
+            f"fan {fan}, setpoints {self.voltage} V / {self.frequency} Hz."
         )
 
     def cleanup(self):
@@ -490,6 +492,7 @@ class PortableDropbotMonitorMixinService(StatusEventsMixin, BoardFirmwareMixin):
             self._apply_light_intensity()
             self._publish_connected()
             self._publish_light_fan_state()
+            self._publish_actuation_setpoints()
             firmware_versions_publisher.publish(firmware)
             # Before the first snapshot, which is the events' merge base.
             self._start_status_events(session)

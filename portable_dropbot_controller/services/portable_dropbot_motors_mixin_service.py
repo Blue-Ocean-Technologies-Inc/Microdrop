@@ -133,13 +133,19 @@ class PortableDropbotMotorsMixinService(MotionSafetyMixin):
         # The vendor UI's tray move: one CHIP_CABIN_CTRL, the pogo pushpad
         # macro unless tray-only. The firmware's own interlocks park the
         # PMT and make the magnet tray-safe first, or refuse the move.
-        self._motion_call(
-            move,
-            lambda: self.proxy.motor.chip_cabin_ctrl(
-                TRAY_ACTION_CODES[direction], flags
-            ),
-            MotorBoard.CHIP_CABIN_CTRL,
-        )
+        with self._pmt_move_claim() as refusal:
+            if refusal:
+                self._publish_error(move, refusal)
+            else:
+                self._motion_call(
+                    move,
+                    lambda: self.proxy.motor.chip_cabin_ctrl(
+                        TRAY_ACTION_CODES[direction], flags
+                    ),
+                    MotorBoard.CHIP_CABIN_CTRL,
+                )
+
+        # After a refusal too: the pane's tray button re-syncs from it.
         self._publish_status_snapshot()
 
     def _tray_toggle_direction(self):
@@ -397,7 +403,8 @@ class PortableDropbotMotorsMixinService(MotionSafetyMixin):
 
     def on_motor_move_request(self, message):
         """JSON {"motor": name, "mode": "absolute"|"relative",
-        "value": distance in µm (the firmware's 0.001 mm units)}."""
+        "value": distance in µm (the firmware's 0.001 mm units)}. The PMT
+        is not moved under a capture or acquire (the PMT mixin's refusal)."""
         payload = json.loads(str(message))
         motor_id = self._motor_id(payload.get("motor"))
 
@@ -406,15 +413,23 @@ class PortableDropbotMotorsMixinService(MotionSafetyMixin):
 
         mode = "relative" if payload.get("mode") == "relative" else "absolute"
         value = int(payload.get("value", 0))
-        self._stopped_motor_ids.discard(motor_id)
+        context = f"motor {payload['motor']} {mode} move {value} um"
 
-        self._motion_call(
-            f"motor {payload['motor']} {mode} move {value} um",
-            lambda: self.proxy.uart.motorAction(motor_id, mode, value),
-            MotorBoard.MOTOR_CONTROL,
-            failure=motor_command_failure,
-            motor_id=motor_id,
-        )
+        with self._pmt_move_claim(motor_id == MOTOR_IDS["pmt"]) as refusal:
+            if refusal:
+                self._publish_error(context, refusal)
+                return
+
+            self._stopped_motor_ids.discard(motor_id)
+
+            self._motion_call(
+                context,
+                lambda: self.proxy.uart.motorAction(motor_id, mode, value),
+                MotorBoard.MOTOR_CONTROL,
+                failure=motor_command_failure,
+                motor_id=motor_id,
+            )
+
         self._publish_motors()
 
     def on_motor_set_speed_request(self, message):
@@ -445,32 +460,38 @@ class PortableDropbotMotorsMixinService(MotionSafetyMixin):
         motor firmware PMT_PRESET_PARK_MOTOR_FIRMWARE and newer: there it
         runs the driver's PMT_RESET, which homes and then parks at
         `_dp_park`, so it ends where the PMT pane's spot pick says homing
-        ends. Older firmware parks where its raw home ends."""
+        ends. Older firmware parks where its raw home ends. The PMT is not
+        homed under a capture or acquire (the PMT mixin's refusal)."""
         motor_id = self._motor_id(message)
 
         if motor_id is None:
             return
 
-        self._stopped_motor_ids.discard(motor_id)
+        with self._pmt_move_claim(motor_id == MOTOR_IDS["pmt"]) as refusal:
+            if refusal:
+                self._publish_error("motor pmt home", refusal)
+                return
 
-        if motor_id == MOTOR_IDS["pmt"] and self._motor_firmware_at_least(
-            PMT_PRESET_PARK_MOTOR_FIRMWARE
-        ):
-            self._motion_call(
-                "motor pmt home (PMT_RESET, ends at park)",
-                lambda: self.proxy.motor.pmt_reset(),
-                MotorBoard.PMT_RESET,
-                failure=acknowledged_failure,
-                motor_id=motor_id,
-            )
-        else:
-            self._motion_call(
-                f"motor {message} home",
-                lambda: self.proxy.uart.motorHome(motor_id),
-                MotorBoard.MOTOR_CONTROL,
-                failure=motor_command_failure,
-                motor_id=motor_id,
-            )
+            self._stopped_motor_ids.discard(motor_id)
+
+            if motor_id == MOTOR_IDS["pmt"] and self._motor_firmware_at_least(
+                PMT_PRESET_PARK_MOTOR_FIRMWARE
+            ):
+                self._motion_call(
+                    "motor pmt home (PMT_RESET, ends at park)",
+                    lambda: self.proxy.motor.pmt_reset(),
+                    MotorBoard.PMT_RESET,
+                    failure=acknowledged_failure,
+                    motor_id=motor_id,
+                )
+            else:
+                self._motion_call(
+                    f"motor {message} home",
+                    lambda: self.proxy.uart.motorHome(motor_id),
+                    MotorBoard.MOTOR_CONTROL,
+                    failure=motor_command_failure,
+                    motor_id=motor_id,
+                )
 
         self._publish_motors()
 

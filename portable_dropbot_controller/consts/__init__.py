@@ -177,8 +177,10 @@ from .hardware import STATUS_EVENTS_RESYNC_INTERVAL_S as STATUS_EVENTS_RESYNC_IN
 from .hardware import STATUS_EVENTS_STALE_S as STATUS_EVENTS_STALE_S
 from .hardware import STATUS_FAILURE_DISCONNECT_LIMIT as STATUS_FAILURE_DISCONNECT_LIMIT
 from .hardware import VOLTAGE_BOUNDS as VOLTAGE_BOUNDS
+from .hardware import ActuationSetpointsUpdated as ActuationSetpointsUpdated
 from .hardware import LightFanStateUpdated as LightFanStateUpdated
 from .hardware import StartDeviceMonitoringRequest as StartDeviceMonitoringRequest
+from .hardware import actuation_setpoints_publisher as actuation_setpoints_publisher
 from .hardware import light_fan_state_publisher as light_fan_state_publisher
 from .hardware import (
     start_device_monitoring_publisher as start_device_monitoring_publisher,
@@ -363,6 +365,7 @@ from .settings import (
 from .settings import (
     PORTABLE_DROPBOT_PREFERENCES_PATH as PORTABLE_DROPBOT_PREFERENCES_PATH,
 )
+from .topics import ACTUATION_SETPOINTS_UPDATED as ACTUATION_SETPOINTS_UPDATED
 from .topics import ALARM_RAISED as ALARM_RAISED
 from .topics import ALARMS_CLEARED as ALARMS_CLEARED
 from .topics import CALIBRATION_UPDATED as CALIBRATION_UPDATED

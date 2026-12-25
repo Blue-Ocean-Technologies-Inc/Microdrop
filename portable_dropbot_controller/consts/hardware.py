@@ -18,7 +18,11 @@ from pydantic import BaseModel
 from microdrop_utils.dramatiq_pub_sub_helpers import ValidatedTopicPublisher
 
 # Local imports.
-from .topics import LIGHT_FAN_STATE_UPDATED, START_DEVICE_MONITORING
+from .topics import (
+    ACTUATION_SETPOINTS_UPDATED,
+    LIGHT_FAN_STATE_UPDATED,
+    START_DEVICE_MONITORING,
+)
 
 #: Serial defaults for the Portable Dropbot boards. The driver's
 #: connect() probes its own baud whitelist beyond this starting rate.
@@ -154,4 +158,16 @@ class LightFanStateUpdated(BaseModel):
 
 light_fan_state_publisher = ValidatedTopicPublisher(
     topic=LIGHT_FAN_STATE_UPDATED, validator_class=LightFanStateUpdated
+)
+
+
+class ActuationSetpointsUpdated(BaseModel):
+    """The HV setpoints the backend holds: voltage (V) and frequency (Hz)."""
+
+    voltage: int
+    frequency: int
+
+
+actuation_setpoints_publisher = ValidatedTopicPublisher(
+    topic=ACTUATION_SETPOINTS_UPDATED, validator_class=ActuationSetpointsUpdated
 )

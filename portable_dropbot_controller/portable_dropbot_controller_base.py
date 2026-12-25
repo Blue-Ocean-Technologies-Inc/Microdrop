@@ -56,6 +56,7 @@ from .consts import (
     RETRY_CONNECTION,
     STATUS_FAILURE_DISCONNECT_LIMIT,
     STATUS_UPDATED,
+    actuation_setpoints_publisher,
     alarm_raised_publisher,
     light_fan_state_publisher,
 )
@@ -275,6 +276,12 @@ class PortableDropbotControllerBase(RealtimeModeMixin):
         """Tell every GUI on this backend the light switch and fan state."""
         light_fan_state_publisher.publish(
             {"light_on": self.light_on, "fan_on": self.fan_on}
+        )
+
+    def _publish_actuation_setpoints(self):
+        """Tell every GUI on this backend the HV setpoints it holds."""
+        actuation_setpoints_publisher.publish(
+            {"voltage": self.voltage, "frequency": self.frequency}
         )
 
     def _publish_error(self, context, error, level=logging.ERROR):
