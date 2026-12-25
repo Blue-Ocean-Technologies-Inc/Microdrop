@@ -184,12 +184,17 @@ class OpenDropControllerBase(RealtimeModeMixin):
                 message=json.dumps({"board_id": self.board_id}),
             )
 
-    def _write_state(self, proxy):
-        """Write the state to the board behind ``proxy``; return its telemetry."""
+    def _write_state(self, proxy, max_wait_s=float("inf")):
+        """Write the state to the board behind ``proxy``; return its telemetry.
+
+        Its reply gets the preferred read timeout, at most ``max_wait_s``.
+        """
         return proxy.write_state(
             feedback_enabled=self.feedback_enabled,
             temperatures_c=self.set_temperatures,
-            read_timeout_ms=int(self.preferences.read_timeout_ms),
+            read_timeout_ms=min(
+                int(self.preferences.read_timeout_ms), max_wait_s * 1000
+            ),
         )
 
     def _push_state_to_device(self, force: bool = False):

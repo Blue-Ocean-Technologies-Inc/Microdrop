@@ -10,6 +10,7 @@
 
 # Standard library imports.
 import time
+from threading import Lock
 
 # Third-party imports.
 from apscheduler.events import EVENT_JOB_EXECUTED
@@ -18,7 +19,7 @@ from apscheduler.schedulers.base import STATE_PAUSED, STATE_RUNNING, STATE_STOPP
 from apscheduler.triggers.interval import IntervalTrigger
 
 # Enthought library imports.
-from traits.api import Bool, HasTraits, Instance, Str, provides
+from traits.api import Any, Bool, HasTraits, Instance, Str, provides
 
 # Local imports.
 from ..consts import BOARD_BOOT_TIMEOUT_S, BOARD_PROBE_INTERVAL_S
@@ -44,9 +45,35 @@ class OpenDropMonitorMixinService(HasTraits):
     _error_shown = Bool(False)
     #: True while an attempt runs: it can outlast the monitor interval.
     _connecting = Bool(False)
+    #: True once cleanup has run: nothing may connect any more.
+    _stopped = Bool(False)
+    #: Makes accepting a connection and stopping exclude each other.
+    #: ``Instance(Lock)`` is rejected on the Pi's Python 3.12.
+    stop_lock = Any()
     opendrop_connection_active = Bool(False)
 
+    def _stop_lock_default(self):
+        return Lock()
+
+    def cleanup(self):
+        """Stop monitoring for good and close the connection.
+
+        An attempt still waiting for its board gives up and closes its own
+        port.
+        """
+        with self.stop_lock:
+            self._stopped = True
+
+        if self.monitor_scheduler is not None and self.monitor_scheduler.running:
+            self.monitor_scheduler.shutdown(wait=False)
+
+        super().cleanup()
+
     def on_start_device_monitoring_request(self, *args, **kwargs):
+        if self._stopped:
+            logger.info("OpenDrop monitoring not started: the plugin stopped.")
+            return
+
         if self.opendrop_connection_active and self.proxy is not None:
             self._publish_connected()
             return
@@ -113,7 +140,7 @@ class OpenDropMonitorMixinService(HasTraits):
         return []
 
     def _on_port_discovered(self, event):
-        if self.opendrop_connection_active or self._connecting:
+        if self._stopped or self.opendrop_connection_active or self._connecting:
             return
 
         self._connecting = True
@@ -144,11 +171,17 @@ class OpenDropMonitorMixinService(HasTraits):
             )
             proxy.connect()
             telemetry = self._wait_for_board(proxy)
-            self.proxy = proxy
-            self.opendrop_connection_active = True
-            telemetry["feedback_mask"] = proxy.state_of_channels
-            self._publish_telemetry(telemetry)
-            self._publish_connected()
+
+            with self.stop_lock:
+                if self._stopped:
+                    raise RuntimeError("the plugin stopped")
+
+                self.proxy = proxy
+                self.opendrop_connection_active = True
+                telemetry["feedback_mask"] = proxy.state_of_channels
+                self._publish_telemetry(telemetry)
+                self._publish_connected()
+
             logger.info(f"Connected to OpenDrop on {port_name}")
             self._error_shown = False
             return True
@@ -166,16 +199,21 @@ class OpenDropMonitorMixinService(HasTraits):
         """Write the state until the board answers; return its telemetry."""
         deadline = time.monotonic() + BOARD_BOOT_TIMEOUT_S
 
-        while True:
-            telemetry = self._write_state(proxy)
+        while not self._stopped:
+            remaining_s = deadline - time.monotonic()
+
+            if remaining_s <= 0:
+                raise TimeoutError("the board did not answer")
+
+            telemetry = self._write_state(proxy, max_wait_s=remaining_s)
 
             if telemetry.get("connected", False):
                 return telemetry
 
-            if time.monotonic() >= deadline:
-                raise TimeoutError("the board did not answer")
+            remaining_s = max(0, deadline - time.monotonic())
+            time.sleep(min(BOARD_PROBE_INTERVAL_S, remaining_s))
 
-            time.sleep(BOARD_PROBE_INTERVAL_S)
+        raise RuntimeError("the plugin stopped")
 
     def on_disconnected_signal(self, message):
         """Drop a lost connection. Called where the loss is noticed, never for
@@ -188,7 +226,7 @@ class OpenDropMonitorMixinService(HasTraits):
             logger.warning("OpenDrop disconnected.")
             self._publish_disconnected()
 
-        if self.monitor_scheduler is not None:
+        if self.monitor_scheduler is not None and not self._stopped:
             if self.monitor_scheduler.state == STATE_PAUSED:
                 self.monitor_scheduler.resume()
             elif self.monitor_scheduler.state == STATE_STOPPED:
