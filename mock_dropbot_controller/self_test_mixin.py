@@ -310,8 +310,9 @@ class MockDropbotSelfTestMixin(HasTraits):
             self._finish_mock_self_test(finished)
 
     def _finish_mock_self_test(self, payload):
+        """Publish the run's end, marked simulated: it tested no real board."""
         try:
-            self_test_finished_publisher.publish(payload)
+            self_test_finished_publisher.publish({**payload, "simulated": True})
         except Exception as error:
             logger.error(f"Could not publish mock self-test finished: {error}")
 

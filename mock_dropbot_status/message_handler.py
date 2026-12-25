@@ -8,18 +8,25 @@
 #
 # Thanks for using Microdrop open source!
 
+# Standard library imports.
 import json
 
+# Enthought library imports.
 from traits.api import Instance
 
+# Microdrop package imports.
 from dropbot_controller.models.shorts import ShortsDetectedSignal
-from logger.logger_service import get_logger
+from template_status_and_controls.base_message_handler import BaseMessageHandler
+
+# Microdrop utils imports.
 from microdrop_utils.datetime_helpers import TimestampedMessage
 from microdrop_utils.decorators import timestamped_value
 
-from template_status_and_controls.base_message_handler import BaseMessageHandler
-
+# Local imports.
 from .model import MockDropbotStatusModel
+
+# Logger import.
+from logger.logger_service import get_logger
 
 logger = get_logger(__name__)
 
@@ -49,6 +56,7 @@ class MockDropbotMessageHandler(BaseMessageHandler):
         data = json.loads(body)
         self.model.capacitance_display = data.get("capacitance", "-")
         self.model.voltage_display = data.get("voltage", "-")
+        self.model.frequency_display_text = data.get("frequency", "-")
 
     def _on_halted_triggered(self, message_str):
         data = json.loads(message_str)

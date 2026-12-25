@@ -500,6 +500,7 @@ class MockDropbotController(MockDropbotSelfTestMixin, RealtimeModeMixin):
                 {
                     "capacitance": f"{cap_pf:.4g} pF",
                     "voltage": f"{self.voltage:.3g} V",
+                    "frequency": f"{self.frequency:g} Hz",
                     "instrument_time_us": int(utc_timestamp * 1e6),
                     "reception_time": utc_timestamp,
                 }

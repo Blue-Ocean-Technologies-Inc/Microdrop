@@ -99,13 +99,13 @@ def is_full_run(tests):
 
 def is_completed_full_run(finished):
     """Whether a run's finished message (DropbotSelfTestFinished) ends a
-    full run: it started, was neither cancelled nor cut short, and every test
-    gave an answer."""
+    full run on a real board: it started, was neither cancelled nor cut short, and
+    every test gave an answer."""
 
     if finished.refused_reason or finished.cancelled or finished.error:
         return False
 
-    if finished.errored:
+    if finished.errored or finished.simulated:
         return False
 
     return set(SELF_TEST_TITLES) <= set(finished.verdicts)

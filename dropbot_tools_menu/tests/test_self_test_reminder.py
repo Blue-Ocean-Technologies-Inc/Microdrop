@@ -87,10 +87,11 @@ def test_a_run_of_every_test_is_a_completed_full_run():
         {"cancelled": True},
         {"error": "disconnected"},
         {"errored": ["test_voltage"]},
+        {"simulated": True},
         {"verdicts": {"test_shorts": True, "test_channels": True}},
     ],
 )
-def test_a_run_cut_short_or_partial_is_no_full_run(fields):
+def test_a_run_cut_short_partial_or_simulated_is_no_full_run(fields):
     finished = DropbotSelfTestFinished(
         **{"run_id": "run", "verdicts": FULL_VERDICTS, **fields}
     )
