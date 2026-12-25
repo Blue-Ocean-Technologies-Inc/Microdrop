@@ -1062,9 +1062,7 @@ loaded, and several are hidden until you show them.</p>
   <dt>When to use it</dt><dd><p>When the step must last about a fixed time (incubate while mixing for 60 s) whatever the loop length.</p></dd>
   <dt>How to read it</dt><dd><p>While Route Reps is in control this cell shows the estimated step time instead. If the time is too short
   for even one lap, the run asks <em>Route-rep time expired</em> (see <a href="#part-errors">Errors</a>). Try both knobs
-  in the <a href="#route-demo">route timing demo</a>.</p>
-  <p><strong>A copy of the step counts laps again</strong>, whether you make it with Next Step, copy and paste, cut and paste or
-  Fill Pattern. Set the time again on each copy.</p></dd>
+  in the <a href="#route-demo">route timing demo</a>.</p></dd>
   <dt>Typical value</dt><dd><p>0.00 (Route Reps in control).</p></dd>
 </dl></article>
 
@@ -1444,8 +1442,8 @@ chip does not have, a step that does nothing, a DropBot that is not connected. I
     first.</li>
   </ul></dd>
   <dt>How to read it</dt><dd><p>Only the steps this run covers are checked: from the selected step on, or just the rows of Run Selected
-  Steps. A problem in an earlier step does not show, but with <a href="#repeat-protocol">Repeat Protocol</a> above 1 the later
-  passes run those steps too: check once with no step selected first. The check looks at settings and connections; it cannot see whether a
+  Steps. A problem in an earlier step does not show, unless <a href="#repeat-protocol">Repeat Protocol</a> is above 1: the later
+  passes run those steps too, so they are checked. The check looks at settings and connections; it cannot see whether a
   droplet is on the chip.</p></dd>
   <dt>Typical value</dt><dd><p>On. Turn it off with <span class="ui">Pre-flight check before runs</span> under
   <a href="#dialog-settings">Dialog Settings</a>: the status bar item goes away and Play starts the run unchecked.</p></dd>
@@ -1773,8 +1771,8 @@ chip does not have, a step that does nothing, a DropBot that is not connected. I
   off.</p></dd>
   <dt>When to use it</dt><dd><p>Checking a new protocol's order and timing with no chip in.</p></dd>
   <dt>How to read it</dt><dd><p>When the preview finishes, the protocol's <a href="#protocol-messages">end message</a> shows, if it has one. Then
-  <em>Preview Complete</em> (<em>Preview run completed successfully.</em>) shows for 3 s. It says the same after a preview you
-  stopped or one that failed.
+  <em>Preview Complete</em> (<em>Preview run completed successfully.</em>) shows for 3 s. A preview you stopped
+  or one that failed does not show it.
   Preview runs write no data files, report or copy of the protocol, and do not offer a new experiment. It cannot be changed during a run.</p></dd>
   <dt>Typical value</dt><dd><p>Off.</p></dd>
 </dl></article>

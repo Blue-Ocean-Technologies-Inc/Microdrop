@@ -961,7 +961,7 @@ loaded in the Device Viewer, the chip is in the DropBot, and you have a protocol
       <tr><td class="lbl">Unsaved Protocol Changes</td><td>New, Load or Import Legacy with unsaved changes: <em>Proceed without saving?</em></td><td><span class="ui">Yes</span> drops the changes; <span class="ui">No</span> goes back so you can save.</td></tr>
       <tr><td class="lbl">Unsaved Protocol Changes</td><td>Closing MicroDrop with unsaved changes: <em>Exit without saving?</em></td><td><span class="ui">No</span> keeps MicroDrop open; <span class="ui">Yes</span> closes it.</td></tr>
       <tr><td class="lbl">Protocol File Not Found</td><td>New, Load or Import Legacy when the open protocol's file was deleted or moved.</td><td>The same choice.</td></tr>
-      <tr><td class="lbl">Save error</td><td>The file could not be written; the message says why.</td><td><span class="ui">OK</span>. Your protocol is still on screen, but <strong>the old file may be damaged</strong>. Do not close MicroDrop: use Save As… to save in another place.</td></tr>
+      <tr><td class="lbl">Save error</td><td>The file could not be written; the message says why.</td><td><span class="ui">OK</span>. Your protocol is still on screen, and the old file is unchanged. Do not close MicroDrop before you have saved: use Save As… to save in another place.</td></tr>
       <tr><td class="lbl">Load error</td><td>The file could not be read; the message says why.</td><td><span class="ui">OK</span>. The protocol you had stays open.</td></tr>
     </tbody>
   </table>
@@ -1017,9 +1017,8 @@ loaded in the Device Viewer, the chip is in the DropBot, and you have a protocol
   <em>Import protocol into selected group</em> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd>) and pick a file. Its
   top-level steps are added at the end of the group, with their values. The button is greyed unless one group is
   selected.</p></dd>
-  <dt>How to read it</dt><dd><p>Only the top level comes in: a group in that file arrives as an empty group, without its steps. A
-  step timed by Route Reps Dur arrives counting laps instead: set its time again. If nothing is added, the file could not be
-  read. Values of columns that are not loaded here are skipped without a warning, and nothing is checked against the device. One
+  <dt>How to read it</dt><dd><p>Only the top level comes in: a group in that file arrives as an empty group, without its steps. If the file cannot be
+  read, <em>Import error</em> says why and nothing is added. Values of columns that are not loaded here are skipped without a warning, and nothing is checked against the device. One
   <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes the whole import back.</p></dd>
   <dt>When to use it</dt><dd><p>Reusing a block, such as a wash sequence, in a bigger protocol. To bring in a whole protocol with its
   groups, open it instead and copy and paste the rows.</p></dd>
@@ -1052,7 +1051,7 @@ edit too, so AutoSave writes it.</p>
     <li><em>AutoSave is off. Turn it on to write protocol changes to the protocol file automatically.</em></li>
   </ul>
   <p>If a write fails (a full disk, a read-only or unplugged drive), an <em>AutoSave Failed</em> warning appears once. Your
-  changes stay in MicroDrop and <em>[modified]</em> stays, but the file may be damaged. Do not close MicroDrop: use Save As…
+  changes stay in MicroDrop and <em>[modified]</em> stays. The file still holds the last good save. Do not close MicroDrop: use Save As…
   to save in another place. The next change also tries again.</p></dd>
   <dt>Typical value</dt><dd><p>On. The choice is remembered across restarts. Opening a protocol never rewrites its file.</p></dd>
 </dl></article>
@@ -1344,7 +1343,7 @@ map and a <em>Where is my …?</em> lookup; this part is about how experiments a
       <tr><td class="lbl">Run Summary Generated</td><td>The report is ready.</td><td>Click the file name to open it.</td></tr>
       <tr><td class="lbl">Run Summary Failed</td><td>The report could not be built.</td><td>The run's data files are saved in <code>data</code>. The details say why the report failed.</td></tr>
       <tr><td class="lbl">Run Data Not Saved</td><td>The data files could not be written. This can appear whether or not you asked for a report.</td><td>This run's data is missing or incomplete, and there is no report. Before the next run, check that the disk is not full and that the experiment folder can be written to.</td></tr>
-      <tr><td class="lbl">Preview Complete</td><td>A Preview run ended. It says <em>completed successfully</em> even if you stopped it or it failed.</td><td>Closes by itself after 3 s. A preview writes no data, report or protocol copy, and takes no pictures or videos.</td></tr>
+      <tr><td class="lbl">Preview Complete</td><td>A Preview run finished. It does not show if you stopped the preview or it failed.</td><td>Closes by itself after 3 s. A preview writes no data, report or protocol copy, and takes no pictures or videos.</td></tr>
     </tbody>
   </table>
   </div>
