@@ -11,15 +11,17 @@
 # Standard library imports.
 import json
 from datetime import datetime
+from threading import Lock
 
 # Third-party imports.
 import dramatiq
 
 # Enthought library imports.
-from traits.api import Bool, Instance, Int, List, Str, provides
+from traits.api import Any, Bool, Instance, Int, List, Str, provides
 
 # Microdrop package imports.
 from dropbot_controller.consts import START_DEVICE_MONITORING
+from electrode_controller.consts import ELECTRODES_STATE_CHANGE
 
 # Microdrop utils imports.
 from microdrop_utils.dramatiq_controller_base import (
@@ -69,6 +71,12 @@ class OpenDropControllerBase(RealtimeModeMixin):
     dramatiq_listener_actor = Instance(dramatiq.Actor)
     listener_name = Str(f"{PKG}_listener")
     timestamps = Instance(dict, args=())
+    #: Guards ``timestamps`` across the worker threads. ``Instance(Lock)`` is
+    #: rejected on the Pi's Python 3.12, hence ``Any`` with a default.
+    timestamps_lock = Any()
+
+    def _timestamps_lock_default(self):
+        return Lock()
 
     def __del__(self):
         self.cleanup()
@@ -106,12 +114,18 @@ class OpenDropControllerBase(RealtimeModeMixin):
                 )
 
         if requested_method:
-            if (
-                self.timestamps.get(topic, datetime.min)
-                > timestamped_message.timestamp_dt
-            ):
-                return
-            self.timestamps[topic] = timestamped_message.timestamp_dt
+            # The electrode handler orders its own requests, once valid: here
+            # an older clear-all would be lost to a newer request that fails.
+            if topic != ELECTRODES_STATE_CHANGE:
+                with self.timestamps_lock:
+                    if (
+                        self.timestamps.get(topic, datetime.min)
+                        > timestamped_message.timestamp_dt
+                    ):
+                        return
+
+                    self.timestamps[topic] = timestamped_message.timestamp_dt
+
             invoke_class_method(
                 self, requested_method, timestamped_message, topic=topic
             )

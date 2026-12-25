@@ -43,7 +43,11 @@ class OpenDropSerialProxy:
         self.transaction_lock = RLock()
         self.serial_port = None
 
+        #: The channels every write drives.
         self.state_of_channels = np.zeros(NUM_ELECTRODES, dtype=bool)
+        #: The channels last requested, which realtime mode drives when it
+        #: turns on; never written themselves.
+        self.selected_channels = np.zeros(NUM_ELECTRODES, dtype=bool)
         self.control_data_out = bytearray(NUM_CONTROL_OUT_BYTES)
         self.control_data_in = bytearray(NUM_CONTROL_IN_BYTES)
 
