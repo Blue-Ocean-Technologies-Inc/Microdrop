@@ -29,6 +29,7 @@ from device_viewer.consts import (
     DEVICE_VIEWER_CAMERA_ACTIVE,
     DEVICE_VIEWER_CAMERA_SELECT_SOURCE,
     DISABLED_CHANNELS_CHANGED,
+    DROPLETS_DETECTED,
     PHASE_NAVIGATION_MODE,
     PROTOCOL_RUNNING,
     REALTIME_MODE_UPDATED,
@@ -73,8 +74,11 @@ def controller_and_actor_factory():
     pane = _StubPane(
         model=SimpleNamespace(
             realtime_mode=False,
+            find_liquid_pending=False,
             electrodes=SimpleNamespace(
-                user_disabled_channels={7}, hardware_disabled_channels=set()
+                user_disabled_channels={7},
+                hardware_disabled_channels=set(),
+                actuated_channels={1},
             ),
         ),
         device_viewer_advanced_preferences=SimpleNamespace(
@@ -373,3 +377,86 @@ def test_protocol_end_releases_the_lease(
 
     assert camera_widget.camera_model.camera_leased is False
     assert camera_widget.camera_active_signal.emitted == [False]
+
+
+@pytest.fixture
+def notifications():
+    """The notifications the controller posts, in order."""
+    posted = []
+
+    with patch(
+        f"{CONTROLLER_MODULE}.notification_publisher",
+        SimpleNamespace(publish=posted.append),
+    ):
+        yield posted
+
+
+def _detection_reply(channels=(), error=""):
+    return json.dumps(
+        {"success": not error, "detected_channels": list(channels), "error": error}
+    )
+
+
+def test_a_failed_find_liquid_is_reported_once_with_its_reason(
+    controller_and_actor_factory, notifications
+):
+    controller, _ = controller_and_actor_factory
+    model = controller.pane.model
+    model.find_liquid_pending = True
+
+    _dispatch(controller, DROPLETS_DETECTED, _detection_reply(error="no power"))
+    _dispatch(controller, DROPLETS_DETECTED, _detection_reply(error="no power"))
+
+    assert [(card["title"], card["detail"]) for card in notifications] == [
+        ("Find Liquid failed", "no power")
+    ]
+    assert model.electrodes.actuated_channels == {1}
+
+
+def test_a_failed_detection_started_elsewhere_is_not_reported(
+    controller_and_actor_factory, notifications
+):
+    controller, _ = controller_and_actor_factory
+
+    _dispatch(controller, DROPLETS_DETECTED, _detection_reply(error="no power"))
+
+    assert notifications == []
+    assert controller.pane.model.electrodes.actuated_channels == {1}
+
+
+def test_a_found_droplet_is_switched_on_and_ends_the_wait(
+    controller_and_actor_factory, notifications
+):
+    controller, _ = controller_and_actor_factory
+    model = controller.pane.model
+    model.find_liquid_pending = True
+
+    _dispatch(controller, DROPLETS_DETECTED, _detection_reply(channels=[3, 5]))
+
+    assert model.electrodes.actuated_channels == {1, 3, 5}
+    assert model.find_liquid_pending is False
+    assert notifications == []
+
+
+def test_find_liquid_awaits_a_reply_only_when_it_asks():
+    from device_viewer.services import electrode_interaction_service as module
+
+    electrodes = SimpleNamespace(
+        channels_electrode_ids_map={3: ["a"]}, disabled_channels={3}
+    )
+    service = SimpleNamespace(
+        model=SimpleNamespace(electrodes=electrodes, find_liquid_pending=False)
+    )
+    detect = module.ElectrodeInteractionControllerService.detect_droplet
+
+    with patch.object(module, "publish_message") as publish:
+        detect(service)
+
+        assert service.model.find_liquid_pending is False
+        publish.assert_not_called()
+
+        electrodes.disabled_channels = set()
+        detect(service)
+
+    assert service.model.find_liquid_pending is True
+    publish.assert_called_once()

@@ -34,7 +34,11 @@ from traits.api import HasTraits, Instance, Str, provides
 
 # Microdrop package imports.
 from microdrop_application.dialogs.pyface_wrapper import error
-from notifications.consts import LOG_RECORDED_EXTRA
+from notifications.consts import (
+    LOG_RECORDED_EXTRA,
+    SEVERITY_ERROR,
+    notification_publisher,
+)
 from pluggable_protocol_tree.models.display_state import ProtocolTreeDisplayMessage
 from remote_join_status.consts import RemoteJoinResyncRequestMessage
 
@@ -49,6 +53,7 @@ from microdrop_utils.remote_join import is_joined_remote, joined_host_name
 
 # Local imports.
 from ..consts import (
+    PKG,
     ElectrodesMirrorMessage,
     ElectrodesMirrorRequestMessage,
     PKG_name,
@@ -561,6 +566,28 @@ class DeviceViewerMessageController(HasTraits):
         self.pane.camera_alignment_mirror.receive_push_result(message)
 
     def _on_drops_detected_triggered(self, message):
-        detected_channels = json.loads(message).get("detected_channels") or []
+        """Switch on the electrodes where liquid was found. A failed detection
+        changes nothing, and is reported when this view started it."""
+        reply = json.loads(message)
+        model = self.pane.model
+        started_here = model.find_liquid_pending
+        model.find_liquid_pending = False
 
-        self.pane.model.electrodes.actuated_channels.update(detected_channels)
+        if not reply.get("success", True):
+            reason = reply.get("error") or "The device gave no reason."
+            logger.info(f"Droplet detection failed: {reason}")
+
+            if started_here:
+                notification_publisher.publish(
+                    {
+                        "title": "Find Liquid failed",
+                        "detail": reason,
+                        "severity": SEVERITY_ERROR,
+                        "category": "hardware",
+                        "source": PKG,
+                    }
+                )
+
+            return
+
+        model.electrodes.actuated_channels.update(reply.get("detected_channels") or [])
