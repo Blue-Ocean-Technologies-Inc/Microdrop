@@ -251,6 +251,17 @@ def test_realtime_on_drives_the_remembered_channels(acks):
     assert controller.realtime_mode
 
 
+def test_realtime_on_leaves_out_a_channel_disabled_since(acks, monkeypatch):
+    controller, port = _controller(realtime_mode=False)
+    _request(controller, [0, 1])
+    monkeypatch.setattr(user_disabled_channels_mirror, "read", lambda: {0})
+
+    controller.on_set_realtime_mode_request("True")
+    controller.on_set_feedback_request("True")
+
+    assert [frame[0] for frame in port.electrode_frames] == [0b10, 0b10]
+
+
 def test_a_failed_realtime_on_leaves_no_channel_to_write(acks):
     controller, _port = _controller(realtime_mode=False)
     proxy = controller.proxy
