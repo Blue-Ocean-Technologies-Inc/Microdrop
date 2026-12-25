@@ -107,8 +107,8 @@ with the MicroDrop window. Whether you see them depends on how MicroDrop was sta
     <tr><td>Window only (<em>frontend only</em>), with the backend on another computer</td><td>Yes</td></tr>
     <tr><td>Backend only (no window)</td><td>No: there is no window, so no menu</td></tr>
     <tr><td>A hand-picked plugin list (<code>pixi run microdrop --plugins …</code>)</td><td>Only if the list includes
-    <code>SSHUIPlugin</code>. The two windows also need <code>SSHControlsPlugin</code>, the part that does the work;
-    without it they wait forever</td></tr>
+    <code>SSHUIPlugin</code>. <span class="ui">Generate / Read Key</span> and Sync also need
+    <code>SSHControlsPlugin</code>, the part that does the work; without it they wait forever</td></tr>
   </tbody>
 </table>
 </div>
@@ -151,8 +151,9 @@ notice. Split over two computers, each connection has to work.</p>
   and sends readings back.</li>
 </ul>
 <p>Remote Controls is a fourth, separate path: SSH, straight from this computer to the instrument computer. Key upload
-and Sync use only that path (plus the message server, to pass your button press to MicroDrop's SSH service on this
-computer). They do not need the backend or the DropBot.</p>
+goes from the MicroDrop window straight to the instrument computer, so your password does not pass through the message
+server. Sync also needs the message server, to pass your button press to MicroDrop's SSH service on this computer.
+Neither needs the backend or the DropBot.</p>
 
 <figure data-demo="links">
 <div class="controls" role="group" aria-label="Setup">
@@ -178,7 +179,8 @@ computer). They do not need the backend or the DropBot.</p>
 </div>
 <ul class="outcomes" data-outcomes aria-live="polite"></ul>
 <figcaption><strong>Try it.</strong> Pick a setup, then untick one thing at a time and read what stops working.
-Notice that Sync needs only the message server and SSH, while the DropBot needs the backend. The instrument computer
+Notice that Sync needs only the message server and SSH, while the DropBot needs the backend. Key upload uses the same
+SSH path, but starts in the window. The instrument computer
 here stands for any computer you sync from.</figcaption>
 </figure>
 </section>
@@ -460,7 +462,7 @@ from, the instrument computer.</figcaption>
   <h3>Password</h3>
   <p>The instrument computer user's password, needed once for the key upload.</p>
   <div data-what><p>Used only by <span class="ui">Upload Generated / Read Public Key</span>. It is kept in memory until
-  MicroDrop closes (reopening the Key Portal fills it in again) and never written to disk. Sync never uses it.</p></div>
+  MicroDrop closes (reopening the Key Portal fills it in again). It is never written to disk or to the log. Sync never uses it.</p></div>
   <div data-when><p>Type it right before uploading. After a successful upload you do not need it again.</p></div>
   <div data-read><p>Upload refuses to start with an empty password: <em>All connection fields are required.</em> A
   wrong one gives <em>Authentication Failed. Please check your username and password.</em></p></div>
@@ -617,8 +619,7 @@ preferences tab and both windows. Typing in either window changes the saved valu
     logs.</em></td><td>Ask whoever looks after the instrument computer.</td></tr>
     <tr><td>Success</td><td><em>Public key authorized on dropbot.local. You can now try connecting with your private
     key.</em></td><td>Done; go on to Sync.</td></tr>
-    <tr><td>(no message)</td><td>The status stays at <em>Starting key generation/reading...</em> or <em>Starting key
-    upload...</em> for good.</td><td>The request never reached MicroDrop's SSH service: check the message server, and
+    <tr><td>(no message)</td><td>The status stays at <em>Starting key generation/reading...</em> for good.</td><td>The request never reached MicroDrop's SSH service: check the message server, and
     that MicroDrop was started with its service part. Reopen the window to try again.</td></tr>
     <tr><td colspan="3"><strong>Sync Remote Experiments</strong></td></tr>
     <tr><td>Missing fields</td><td><em>Host, username and port are required.</em></td><td>Fill them in.</td></tr>
@@ -680,7 +681,7 @@ preferences tab and both windows. Typing in either window changes the saved valu
     MicroDrop's settings folder (on Windows <code>AppData\Roaming\Sci-Bots\Microdrop</code>)</td><td>One host key per
     instrument, shared with the Remote Portal. Delete an instrument's line to trust a new key at the next
     Sync.</td></tr>
-    <tr><td>Password</td><td>Nowhere on disk</td><td>Kept in memory until MicroDrop closes.</td></tr>
+    <tr><td>Password</td><td>Nowhere on disk</td><td>Kept in memory until MicroDrop closes. Not in the log.</td></tr>
   </tbody>
 </table>
 </div>
@@ -694,8 +695,9 @@ preferences tab and both windows. Typing in either window changes the saved valu
   <li><strong>The instrument computer's identity is not checked at upload.</strong> The Key Portal accepts whichever
   computer answers at the host address, without comparing its host key to a known one, and sends the password to it.
   Use it only on a network you trust, and double-check the host.</li>
-  <li><strong>The upload request passes through the message server</strong>, password included. When the server runs on
-  another computer, that request crosses the network unencrypted.</li>
+  <li><strong>The password goes only to the computer at the host address.</strong> The MicroDrop window sends it over the
+  encrypted SSH connection. It does not pass through the message server, and it is not in the log or in error
+  messages.</li>
   <li><strong>The message server has no password.</strong> Whoever can reach its address and port can send MicroDrop
   messages. Keep it on the lab network; with the default <code>127.0.0.1</code> only this computer can reach it.</li>
   <li><strong>The private key has no passphrase.</strong> Protect your user account on this computer. To withdraw
