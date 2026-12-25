@@ -19,12 +19,19 @@ from traits.observation.api import trait
 # Microdrop package imports.
 from portable_dropbot_controller.consts import start_device_monitoring_publisher
 from template_status_and_controls.base_plugin import BaseStatusPlugin
+from user_help_plugin.consts import TUTORIAL_ORDER_HARDWARE, TUTORIALS, TutorialEntry
 
 # Microdrop utils imports.
 from microdrop_utils.remote_join import is_joined_remote
 
 # Local imports.
-from .consts import ACTOR_TOPIC_DICT, PKG, PKG_name
+from .consts import (
+    ACTOR_TOPIC_DICT,
+    PKG,
+    PORTABLE_CAPTURE_TUTORIAL_HTML_PATH,
+    PORTABLE_STATUS_TUTORIAL_HTML_PATH,
+    PKG_name,
+)
 
 # Logger import.
 from logger.logger_service import get_logger
@@ -41,6 +48,7 @@ class PortableDropbotStatusAndControlsPlugin(BaseStatusPlugin):
 
     preferences_panes = List(contributes_to=PREFERENCES_PANES)
     preferences_categories = List(contributes_to=PREFERENCES_CATEGORIES)
+    tutorials = List(contributes_to=TUTORIALS)
 
     #: Magnet engage height replies, kept for the session and handed to
     #: every Portable DropBot Settings pane the preferences dialog builds.
@@ -58,6 +66,20 @@ class PortableDropbotStatusAndControlsPlugin(BaseStatusPlugin):
     #: True once the window is fullscreened and flick-scrolling: from
     #: application_initialized at launch, or from start() when started later.
     _window_set_up = Bool(False)
+
+    def _tutorials_default(self):
+        return [
+            TutorialEntry(
+                title="Portable DropBot Status & Controls Tutorial",
+                path=PORTABLE_STATUS_TUTORIAL_HTML_PATH,
+                order=TUTORIAL_ORDER_HARDWARE + 10,
+            ),
+            TutorialEntry(
+                title="Portable Fluorescence & PMT Capture Tutorial",
+                path=PORTABLE_CAPTURE_TUTORIAL_HTML_PATH,
+                order=TUTORIAL_ORDER_HARDWARE + 15,
+            ),
+        ]
 
     def _magnet_engage_model_default(self):
         from .models.magnet_engage_model import MagnetEngageModel

@@ -10,6 +10,7 @@
 
 # Standard library imports.
 import os
+from pathlib import Path
 
 # Microdrop package imports.
 from device_viewer.consts import (
@@ -58,10 +59,21 @@ PKG_name = PKG.title().replace("_", " ")
 VIEW_MENU_GROUP = PKG
 
 current_folder_path = os.path.dirname(os.path.abspath(__file__))
+
+#: Help > Tutorials page, built from resources/portable_capture.src.html.
+PORTABLE_CAPTURE_TUTORIAL_HTML_PATH = (
+    Path(__file__).parent / "resources" / "portable_capture.html"
+)
+
 #: Placeholder device photo (a DropBot image) until the portable
 #: instrument has its own.
 PORTABLE_DROPBOT_IMAGE = os.path.join(
     current_folder_path, "images", "portable_dropbot.png"
+)
+
+#: Help > Tutorials page, built from resources/portable_status.src.html.
+PORTABLE_STATUS_TUTORIAL_HTML_PATH = (
+    Path(__file__).parent / "resources" / "portable_status.html"
 )
 
 #: Portable DropBot Settings preferences: display text for each choice,
