@@ -98,11 +98,13 @@ class PortableDropbotFluorescenceCaptureMessageHandler(CapturePaneMessageHandler
         if not self.model.finish_manual_capture(captured.get("request_id", "")):
             return
 
+        # A capture started meanwhile has its own status on the line.
+        status_is_ours = self.model.progress == MANUAL_FRAME_PROGRESS
+
         if is_joined_remote():
             name = PurePosixPath(captured["path"]).name
 
-            # A capture started meanwhile has its own status on the line.
-            if self.model.progress == MANUAL_FRAME_PROGRESS:
+            if status_is_ours:
                 self.model.progress = f"manual frame saved on the portable: {name}"
 
             return
@@ -110,4 +112,6 @@ class PortableDropbotFluorescenceCaptureMessageHandler(CapturePaneMessageHandler
         path = Path(captured["path"])
         self.model.results_directory = str(path.parent)
         self.model.add_manual_frame(path)
-        self.model.progress = f"manual frame saved: {path.name}"
+
+        if status_is_ours:
+            self.model.progress = f"manual frame saved: {path.name}"
