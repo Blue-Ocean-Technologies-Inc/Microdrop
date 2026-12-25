@@ -428,7 +428,10 @@ class DropbotControllerBase(HasTraits):
     def on_halt_request(self, message):
         # Disable real-time mode before anything that can fail or block on a
         # halted board. Each step below is guarded so that one failing does
-        # not skip the rest.
+        # not skip the rest. The flag goes off here, not when the request comes
+        # back, so that the channel refresh below cannot re-actuate anything.
+        self.realtime_mode = False
+
         try:
             publish_message(topic=SET_REALTIME_MODE, message="False")
         except Exception:

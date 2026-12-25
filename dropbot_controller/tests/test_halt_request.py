@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 # Enthought library imports.
-from traits.api import Any
+from traits.api import Any, Bool
 
 # Microdrop package imports.
 from dropbot_controller import dropbot_controller_base
@@ -60,6 +60,7 @@ class _Proxy:
 
 class _Backend(dropbot_controller_base.DropbotControllerBase):
     proxy = Any()
+    realtime_mode = Bool()
 
     def traits_init(self):
         pass
@@ -90,7 +91,9 @@ def halt(monkeypatch):
     )
 
     def run(proxy, message):
-        _Backend(proxy=proxy).on_halt_request(message)
+        backend = _Backend(proxy=proxy, realtime_mode=True)
+        backend.on_halt_request(message)
+        assert backend.realtime_mode is False
 
         return published, disabled, failures
 
