@@ -219,6 +219,7 @@ class PortableDropbotStatesSettingMixinService(HasTraits):
 
         if refusal:
             self._publish_error("set voltage", f"{refusal}; kept {self.voltage} V")
+            self._publish_actuation_setpoints()
 
             return False
 
@@ -238,6 +239,7 @@ class PortableDropbotStatesSettingMixinService(HasTraits):
 
         if refusal:
             self._publish_error("set frequency", f"{refusal}; kept {self.frequency} Hz")
+            self._publish_actuation_setpoints()
 
             return False
 

@@ -397,7 +397,8 @@ class PortableDropbotMotorsMixinService(MotionSafetyMixin):
 
     def on_motor_move_request(self, message):
         """JSON {"motor": name, "mode": "absolute"|"relative",
-        "value": distance in µm (the firmware's 0.001 mm units)}."""
+        "value": distance in µm (the firmware's 0.001 mm units)}. The PMT
+        is not moved under a capture or acquire (the PMT mixin's refusal)."""
         payload = json.loads(str(message))
         motor_id = self._motor_id(payload.get("motor"))
 
@@ -406,10 +407,17 @@ class PortableDropbotMotorsMixinService(MotionSafetyMixin):
 
         mode = "relative" if payload.get("mode") == "relative" else "absolute"
         value = int(payload.get("value", 0))
+        context = f"motor {payload['motor']} {mode} move {value} um"
+        refusal = self._pmt_move_refusal() if motor_id == MOTOR_IDS["pmt"] else ""
+
+        if refusal:
+            self._publish_error(context, refusal)
+            return
+
         self._stopped_motor_ids.discard(motor_id)
 
         self._motion_call(
-            f"motor {payload['motor']} {mode} move {value} um",
+            context,
             lambda: self.proxy.uart.motorAction(motor_id, mode, value),
             MotorBoard.MOTOR_CONTROL,
             failure=motor_command_failure,

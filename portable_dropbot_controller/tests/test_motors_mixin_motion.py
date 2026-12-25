@@ -321,6 +321,18 @@ def test_pmt_home_is_refused_while_a_session_needs_the_spot():
     assert harness.errors == [("motor pmt home", harness.pmt_move_refusal)]
 
 
+def test_pmt_move_is_refused_while_a_session_needs_the_spot():
+    harness = _harness(True)
+    harness.pmt_move_refusal = "refused: a buffered acquire is running"
+
+    harness.on_motor_move_request('{"motor": "pmt", "mode": "relative", "value": 100}')
+
+    assert harness.log == []
+    assert harness.errors == [
+        ("motor pmt relative move 100 um", harness.pmt_move_refusal)
+    ]
+
+
 def test_other_motors_home_whatever_the_pmt_is_doing():
     harness = _harness(0)
     harness.pmt_move_refusal = "refused: a buffered acquire is running"
