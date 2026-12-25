@@ -24,8 +24,42 @@
 
 ---
 
+## Find the right guide
+
+**Using MicroDrop in the lab?** Open **Help → Tutorials** in the app. The pages
+work offline and are listed there in learning order. The links below open the
+same pages from a copy of this repo. Tutorials for a Portable DropBot, an
+OpenDrop or the simulated DropBot are in the menu only when MicroDrop runs with
+that device.
+
+| Section | Tutorials |
+|---|---|
+| Start here | [Getting Started with MicroDrop](user_help_plugin/resources/getting_started.html) · [How MicroDrop Works](user_help_plugin/resources/how_microdrop_works.html) · [Practise without a DropBot](mock_dropbot_status/resources/practise_without_dropbot.html) |
+| The device | [Device Viewer](device_viewer/resources/device_viewer_basics.html) · [Device Files, Channels & Connections](device_viewer/resources/device_files.html) · [Camera & Alignment](device_viewer/resources/camera_alignment.html) · [Recording Viewer](device_viewer/resources/recording_viewer.html) · [Zones](device_viewer/resources/zones.html) |
+| Protocols | [Protocol Tree](pluggable_protocol_tree/resources/protocol_tree.html) · [Protocol Files & Experiments](pluggable_protocol_tree/resources/protocol_files.html) |
+| Hardware | [DropBot Status & Controls](dropbot_status_and_controls/resources/dropbot_status.html) · [Portable DropBot Status & Controls](portable_dropbot_status_and_controls/resources/portable_status.html) · [Portable Fluorescence & PMT Capture](portable_dropbot_status_and_controls/resources/portable_capture.html) · [Control a Portable DropBot from your computer](remote_join_status/docs/remote_join.html) · [OpenDrop](opendrop_status_and_controls/resources/opendrop.html) |
+| Images | [Image Viewer](image_viewer/resources/image_viewer.html) · [Image Analysis](image_viewer/resources/analysis_help.html) |
+| Managing the app | [Plugin Management](plugin_management/resources/plugin_management.html) · [Preferences](microdrop_application/resources/preferences.html) · [SSH & Remote Backend](ssh_controls_ui/resources/ssh_remote_backend.html) · [Notifications, News & Updates](notifications/resources/notifications.html) |
+| Reference | [Shortcuts, Gamepad & Touch Assist](microdrop_application/resources/shortcuts.html) · [Help, Logs & Saved Files](user_help_plugin/resources/help_logs_storage.html) |
+
+**Developing MicroDrop or a plugin?**
+
+| Document | What's inside |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Repository layout, architecture, code style, testing, releases |
+| [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md) | How to build and publish a plugin, and how plugins are installed and loaded |
+| [docs/pluggable_protocol.md](docs/pluggable_protocol.md) | How to build a protocol column |
+| [MESSAGES.md](MESSAGES.md) | Pub/sub topic map — who sends and receives what |
+| [DRAMATIQ_DOCS.md](DRAMATIQ_DOCS.md) | How MicroDrop uses Dramatiq, and notes on its brokers, encoders and actors |
+| [docs/ENVISAGE_TRAITS_GUIDE.md](docs/ENVISAGE_TRAITS_GUIDE.md) | Envisage / Traits / TraitsUI guide and how this repo uses them |
+| [docs/PROTOCOL_REPORT.md](docs/PROTOCOL_REPORT.md) | The protocol run report: what it holds, how it is made, how to add to it |
+| [device_viewer/README.md](device_viewer/README.md) | Developer overview of the device viewer |
+| [examples/tutorials/README.md](examples/tutorials/README.md) | How to write an in-app tutorial |
+| [docs/DESIGN_HISTORY.md](docs/DESIGN_HISTORY.md) | Why Envisage, Redis and Dramatiq were chosen, and early design briefs |
+
 ## Table of Contents
 
+- [Find the right guide](#find-the-right-guide)
 - [What is MicroDrop?](#what-is-microdrop)
 - [Getting Started](#getting-started)
 - [Running the Application](#running-the-application)
@@ -130,10 +164,13 @@ microdrop-backend`, `pixi run opendrop-microdrop`, `pixi run run_redis`,
 
 ### Option 3 — Manual (conda)
 
-Requires **Python 3.12** and a running Redis server.
+Requires **Python 3.11 or later** (the environment file installs it) and a
+running Redis server. On Windows, first uncomment the `ntfsutils` line in
+[environment.yml](environment.yml).
 
 ```bash
 conda env create -f environment.yml
+conda activate microdrop
 # start Redis (either works):
 redis-server                              # plain terminal
 python examples/start_redis_server.py     # bundled helper
@@ -305,25 +342,19 @@ call each other directly — every interaction is a published message.
 [**MicroDrop Architecture presentation**](user_help_plugin/resources/microdrop-architecture.html)
 walks through the three-layer design, the plugin system, the message bus, and
 the DropBot API with diagrams and code examples. It's also available inside
-the app under **Help → MicroDrop Architecture**, or
+the app under **Help → About MicroDrop...**, or
 [viewable in your browser](https://raw.githack.com/Blue-Ocean-Technologies-Inc/Microdrop/main/user_help_plugin/resources/microdrop-architecture.html).
 
-Deeper reference docs:
-
-| Document | What's inside |
-|---|---|
-| [MESSAGES.md](MESSAGES.md) | Complete pub/sub topic map — who sends and receives what |
-| [docs/ENVISAGE_TRAITS_GUIDE.md](docs/ENVISAGE_TRAITS_GUIDE.md) | Envisage / Traits / TraitsUI guide and how this repo uses them |
-| [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md) | How to build a MicroDrop plugin |
-| [DRAMATIQ_DOCS.md](DRAMATIQ_DOCS.md) | Dramatiq broker / encoder / actor notes |
-| [docs/DESIGN_HISTORY.md](docs/DESIGN_HISTORY.md) | Pre-development research & why Envisage / Redis / Dramatiq were chosen |
+The deeper reference documents are listed under
+[Find the right guide](#find-the-right-guide).
 
 ## Plugins
 
 Every major feature is an Envisage plugin — the device viewer, protocol
-editor, status panes, and hardware controllers alike. Optional peripheral
-plugin groups can be toggled at runtime via **Tools → Peripherals**, no
-restart required.
+editor, status panes, and hardware controllers alike. Optional plugins are
+installed, updated, turned on and off, and removed in **Tools → Manage
+Plugins…**. Most changes take effect at once; MicroDrop says when one needs a
+relaunch.
 
 Peripheral plugins live in their own repos and are published as conda packages
 to [prefix.dev/microdrop-plugins](https://prefix.dev/channels/microdrop-plugins):
@@ -335,7 +366,8 @@ to [prefix.dev/microdrop-plugins](https://prefix.dev/channels/microdrop-plugins)
 | Fluorescence | [fluorescence-microdrop-plugin-py](https://github.com/Blue-Ocean-Technologies-Inc/fluorescence-microdrop-plugin-py) | Fluorescence imaging & measurement (ZWO ASI camera + illumination board) |
 
 Want to write your own? Start with
-[docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md).
+[docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md); to add a column to
+the protocol tree, see [docs/pluggable_protocol.md](docs/pluggable_protocol.md).
 
 ## Developer Workflow
 
@@ -405,8 +437,19 @@ The hooks that run on every `git commit`:
 | `commitizen` (commit-msg) | Rejects the commit if the message isn't valid Conventional Commits — the local mirror of the CI gate |
 | `check-ast` | Staged `.py` files must parse (catches syntax errors before they land) |
 | `check-merge-conflict` | Blocks files containing leftover merge-conflict markers |
-| `check-added-large-files` | Blocks files larger than 500 kB |
+| `check-added-large-files` | Blocks added files larger than 1500 KB |
+| `ruff-check` | Lints staged Python files and sorts their imports, fixing what it can |
+| `ruff-format` | Formats staged Python files |
+| `insert-license` | Adds the copyright header to `.py` files that lack it |
+| `stamp-import-sections` | Adds or corrects the import-section comments (`# Local imports.`, …) |
 | `forbid-scratch-files` | Blocks scratch/artifact paths (`__pycache__/`, `.pixi/`, …) from ever being committed |
+| `forbid-local-agent-docs` | Blocks `docs/superpowers/` and `docs/plans/`, which stay local |
+| `import-linter` | Plugins may import only each other's `consts` and the shared packages listed in `.importlinter` |
+| `check-package-inits` | Every package directory must have an `__init__.py` |
+| `file-length-ratchet` | Checks that Python files over 500 lines do not grow past their recorded length |
+
+A hook that fixes a file also stops the commit: stage the fixed file and commit
+again.
 
 Tips: `pre-commit run --all-files` runs the file hooks over the whole repo. A
 failed hook aborts the commit — fix the issue (or the message) and retry. In a
@@ -432,26 +475,25 @@ history:
 
 - The version lives in **git tags only** (`version_provider = "scm"`, tags
   formatted `vX.Y.Z`) — there is no version string in the source to bump.
-- `cz bump` looks at all commits since the last `v*` tag, derives the bump
-  (`feat` → minor, `fix` → patch, `BREAKING CHANGE`/`!` → major), rewrites
-  CHANGELOG.md with sections grouped by type (Feat / Fix / Refactor / …),
-  commits it as `chore: release vX.Y.Z`, and creates an annotated tag.
+- The bump follows the commits since the last `v*` tag (`feat` → minor, `fix` →
+  patch, `BREAKING CHANGE`/`!` → major), and CHANGELOG.md groups them by type
+  (Feat / Fix / Refactor / …).
 - Commit **scopes** become the bold prefixes in changelog entries
   (e.g. `- **plugin-management**: full Manage Plugins window`), which is why
   meaningful scopes are worth writing.
 
-Cutting a release (maintainers, from an up-to-date `main`):
-
-```bash
-# via pixi-microdrop
-pixi exec --spec "commitizen>=4,<5" -- cz bump
-
-# without pixi (after `pipx install "commitizen>=4,<5"`)
-cz bump
-
-# then, either way (requires branch-protection bypass, i.e. an admin):
-git push origin main --follow-tags
-```
+Releases go through a release PR
+([release.yml](.github/workflows/release.yml)). Every push to `main` that adds a
+releasable commit (`feat`/`fix`/breaking) since the last `v*` tag makes the
+workflow compute the bump with commitizen, regenerate CHANGELOG.md, and open or
+update the `chore: release vX.Y.Z` PR from the `ci/release` branch. **Merging
+that PR is the release**: the workflow tags the merge commit `vX.Y.Z` and
+publishes the GitHub Release, and installs on the "latest release" update policy
+move to it at their next start. So a merge to `main` does not ship by itself, but
+it is one click from shipping — merge the release PR only when `main` is ready.
+Never run `cz bump` or push a release tag by hand. Commits that are not
+releasable (docs/chore/ci/test) open no release PR and appear in the next
+release's changelog.
 
 The **plugin repos** (heater / magnet / fluorescence) release fully
 automatically: every push to `main` containing release-worthy conventional

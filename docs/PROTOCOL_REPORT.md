@@ -91,6 +91,12 @@ still lands in the old experiment folder.
    3 s, range 0.5 to 15 s) and then builds the page.
 5. A "Run Summary Generated" dialog shows a clickable link to the file. If
    generation fails, a "Run Summary Failed" dialog shows the error.
+6. A card for the report is also added to the notifications drawer. Its
+   **Show** button opens the report, now or later.
+
+On a computer that has joined a Portable DropBot, photos and videos from the
+run are listed in the portable's own report, not in the one made on the
+computer.
 
 ### Finding reports later
 
@@ -324,7 +330,7 @@ through dramatiq topics and reads device data from Redis app_globals
 
 ### Lifecycle
 
-1. **Construction** (`PluggableProtocolDockPane`, `views/dock_pane.py:243`).
+1. **Construction** (`PluggableProtocolDockPane`, `views/dock_pane.py:284`).
    The pane builds one `ProtocolLoggingController` for the app's lifetime
    and injects `completion_callback`, `report_failure_callback` (Qt signals
    with queued connections), `flush_scheduler`
@@ -338,7 +344,7 @@ through dramatiq topics and reads device data from Redis app_globals
    asks for the step count of one repetition, and calls
    `start_logging(device_ctx, n_steps, preview_mode)`. This runs on the
    executor worker thread.
-   - `start_logging` (`controller.py:159`) returns early in preview mode.
+   - `start_logging` (`controller.py:225`) returns early in preview mode.
      Otherwise it creates a fresh `LoggingIngestion`, hands it the
      dielectric constant and the filler calibration, seeds metadata
      (Experiment Directory, Device SVG, Dielectric Material, Dielectric
@@ -359,7 +365,7 @@ through dramatiq topics and reads device data from Redis app_globals
      `controller.log_metadata`,
    - decides `generate_report = controller.has_data()` (at least one step
      started), then lets the "Generate Run Summary?" answer turn it off,
-   - calls `stop_logging(generate_report=...)` (`controller.py:203`), which
+   - calls `stop_logging(generate_report=...)` (`controller.py:295`), which
      writes Steps / Start / Stop / Elapsed metadata, calls
      `listener.clear_active_logger()`, and hands itself to the flush
      scheduler.
@@ -369,10 +375,12 @@ through dramatiq topics and reads device data from Redis app_globals
      progress dialog,
    - without a report: directly on the GUI thread via `QTimer.singleShot`,
    - service default (tests, demos): a `threading.Timer`.
-7. **`_flush`** (`controller.py:243`) drains `app_globals[MEDIA_CAPTURES_KEY]`
-   into the media buckets, writes the data files, builds and writes the HTML
+7. **`_flush`** (`controller.py:340`) drains `app_globals[MEDIA_CAPTURES_KEY]`
+   into the media buckets (not on a joined computer: the portable logs its own
+   captures), writes the data files, builds and writes the HTML
    if requested, appends the path to `all_report_paths`, sets
-   `_ingestion = None`, then calls `completion_callback(report_path or None)`
+   `_ingestion = None`, posts the report's notification card
+   (`run_report_card`), then calls `completion_callback(report_path or None)`
    and, if a requested report failed, `report_failure_callback(message)`.
 
 ### Data flow
@@ -436,7 +444,7 @@ All are subscribed through `ACTOR_TOPIC_DICT[LOGGING_LISTENER_NAME]` in
 
 | Topic | Producer | Handler | Lands in |
 |---|---|---|---|
-| `CAPACITANCE_UPDATED` (`dropbot/signals/capacitance_updated`) | `dropbot_controller/dropbot_controller_base.py:_capacitance_updated_wrapper`, `mock_dropbot_controller` | `on_capacitance` → `LoggingIngestion.log_capacitance` | One data row per sample: Data Summary, Data Trends, heatmap, data files. The row also carries the derived `Capacitance Over Area` and `Dielectric Thickness`. Dropped before the first step |
+| `CAPACITANCE_UPDATED` (`dropbot/signals/capacitance_updated`) | `dropbot_controller/dropbot_controller_base.py:_capacitance_updated_wrapper`, `portable_dropbot_controller/portable_dropbot_controller_base.py:_publish_capacitance`, `mock_dropbot_controller` | `on_capacitance` → `LoggingIngestion.log_capacitance` | One data row per sample: Data Summary, Data Trends, heatmap, data files. The row also carries the derived `Capacitance Over Area` and `Dielectric Thickness`. Dropped before the first step |
 | `ELECTRODES_STATE_CHANGE` (`hardware/requests/electrodes_state_change`) | `routes_column` per phase, seek display (`protocol_status_controller`), end-of-run clear (`dock_pane._on_protocol_terminated`), channel-refresh replay (`dropbot_controller_base.on_refresh_channels_request`) | `on_actuation` → `set_actuation` | No row of its own. Sets `actuated_channels` and `Actuated Area (mm^2)` stamped on following capacitance rows, and the area that `Capacitance Over Area` divides by |
 | `CALIBRATION_DATA` (`ui/calibration_data`) | `device_viewer_publish_controller.publish_calibration_message`, on calibration change | `on_calibration` → `update_capacitance_per_unit_area`, `update_filler_capacitance_per_unit_area` | Enables the Force column for following rows, and updates the filler that `Dielectric Thickness` subtracts |
 | `DEVICE_VIEWER_MEDIA_CAPTURED` (`ui/device_viewer/camera/media_captured`) | `device_viewer/services/media_capture_cache.py:_cache_media_capture` (stills and videos) | `on_media` → `log_media` | Media Captures section |
@@ -468,9 +476,9 @@ Parsing is lenient everywhere: malformed JSON, non-object payloads and
 voltage strings such as `"12.5pF"`, `"12.5 pF"` or `"12.5"` are accepted
 (`ingestion.py:_parse_number`).
 
-As of this tree, only `dropbot_controller` (and the mock) publish
-`CAPACITANCE_UPDATED`. On rigs whose backend does not publish it, the
-report contains only contributed data.
+The DropBot, Portable DropBot and mock backends publish
+`CAPACITANCE_UPDATED`. The OpenDrop backend does not, so its report contains
+only contributed data.
 
 ---
 
@@ -517,7 +525,7 @@ active logger:
   own `on_pre_protocol_start`. Anything a column publishes in
   `on_pre_protocol_start` is dropped. `on_protocol_start` (per repetition)
   and all step hooks are inside the window.
-- **Closes** in `stop_logging` (`controller.py:220`), which runs when the
+- **Closes** in `stop_logging` (`controller.py:312`), which runs when the
   user answers the end-of-run prompt. Messages processed after that are
   dropped, including during the settling delay. In practice the prompt
   itself gives in-flight messages time to arrive.
@@ -683,11 +691,11 @@ come from reading the code.
 
 | Concern | Where |
 |---|---|
-| Topic constants, publishers, actor subscriptions | `pluggable_protocol_tree/consts.py:166-223` |
+| Topic constants, publishers, actor subscriptions | `pluggable_protocol_tree/consts.py` (`PROTOCOL_LOGGING_*`, `ACTOR_TOPIC_DICT`) |
 | Contribution payload contracts | `pluggable_protocol_tree/models/report_contributions.py` |
 | Active-logger registry, dispatch by topic | `pluggable_protocol_tree/services/logging/listener.py:set_active_logger`, `route_to_active_logger`, `logging_listener` |
 | Run start (once per run) | `pluggable_protocol_tree/execution/lifecycle/logging.py:LoggingHandler.on_pre_protocol_start` |
-| Controller construction and wiring | `pluggable_protocol_tree/views/dock_pane.py:243-285` |
+| Controller construction and wiring | `pluggable_protocol_tree/views/dock_pane.py:280-325` |
 | Start / stop / has_data | `pluggable_protocol_tree/services/logging/controller.py:start_logging`, `stop_logging`, `has_data` |
 | Step counting | `controller.py:_on_step_started`, fired by `execution/executor.py:_run_one_frame` |
 | Payload handlers | `controller.py:on_capacitance`, `on_actuation`, `on_media`, `on_calibration`, `on_metadata_contribution`, `on_data_contribution` |
@@ -717,16 +725,14 @@ come from reading the code.
 
 Things that look surprising, inconsistent or buggy. Not changed here.
 
-1. **Post-stop window is not real.** `MESSAGES.md` says "contributions are
-   accepted from `start_logging` until the post-`stop_logging` settling
-   flush". The controller docstring and
+1. **Post-stop window is not real.** The controller docstring and
    `_schedule_flush_with_progress` say the delay captures in-flight
    capacitance, and the preference is labelled "Logs Accepted
    Post-Protocol (s)". But `stop_logging` calls
-   `listener.clear_active_logger()` (`controller.py:220`) before scheduling
+   `listener.clear_active_logger()` (`controller.py:312`) before scheduling
    the flush, and `route_to_active_logger` drops everything when no logger
    is active. No test covers post-stop delivery. Either clear the registry
-   in `_flush`, or fix the docs and the label.
+   in `_flush`, or fix the docstrings and the label.
 2. **Late step stamping.** Contributed rows and capacitance rows are
    stamped with the step current when the listener runs. A PMT `at_end`
    row published in `on_post_step` can be stamped with the next step. A
@@ -776,5 +782,3 @@ Things that look surprising, inconsistent or buggy. Not changed here.
 12. **Committed scratch output.** `logging_manual_test_output/` (a CSV and
     an HTML report from `run_logging_manual_test.py`) is tracked at the repo
     root.
-13. **`docs/pluggable_protocol.md`** is the original design brief and has
-    no logging section, so there was nothing there to align with.

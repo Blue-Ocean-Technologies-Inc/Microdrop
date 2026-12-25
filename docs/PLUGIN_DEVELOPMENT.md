@@ -35,9 +35,13 @@ broken or never-enabled plugin can never break startup or discovery.
 | `package_installer.py` | `search_channel()` / `read_cached_index()` (channel discovery + cache), `install_from_channel()` (register channel + `pixi add` + rollback), `uninstall_package()` (`pixi remove`). |
 | `entry_point_discovery.py` | `discover_entry_point_manifests()` — reads every `microdrop.plugins` entry point, loads its `microdrop_plugin.toml`, and returns `[(PluginManifest, dist_name)]`. |
 | `group_manager.py` | `PluginGroupManager` — discovers groups from entry points, and `enable`/`disable`/`apply` them against the live app. The orchestrator. |
-| `manage_dialog.py` / `uninstall_dialog.py` | TraitsUI dialog models (checkbox list / dropdown). |
-| `menus.py` | The three `TaskAction`s: Install, Uninstall, Manage. |
-| `plugin.py` | `PluginManagementPlugin` — offers the manager service, contributes the Tools actions, restores enabled groups on launch. |
+| `manage_model.py` / `manage_view.py` / `manage_controller.py` | The Manage Plugins window: turn groups on and off, change versions, upgrade, uninstall. |
+| `browse_model.py` / `browse_view.py` / `browse_controller.py` | The Browse Plugins window: one tab per channel, search, install, sign in. |
+| `channel_auth.py` | Signing in to and out of private channels through `pixi auth` (§1.4). |
+| `jobs_model.py` / `job_runner.py` / `hot_load.py` | Background installs, version changes, upgrades and uninstalls, and loading the result without a relaunch (§1.10). |
+| `group_access.py` / `access_controller.py` | Locking the plugins of a private channel this computer has no access to (§1.11). |
+| `menus.py` | The one `TaskAction`, Tools → Manage Plugins…. |
+| `plugin.py` | `PluginManagementPlugin` — offers the manager service, contributes the Tools action, owns the job queue, restores enabled groups on launch. |
 | `live_task_extensions.py` | `LiveTaskExtensionsController` — listens to the `TASK_EXTENSIONS` extension point and **reactively, debounced** mounts/unmounts dock panes + rebuilds the menu (via the helpers below) when plugins are loaded/unloaded at runtime. Changes that arrive before a window shows its task are kept until one does. |
 | `deferred_loader.py` / `placeholder_pane_*.py` | `DeferredPluginLoader` and the placeholder panes of the staged launch (§1.9). |
 | `microdrop_utils/tasks_runtime_helpers.py` | The hand-rolled Qt helpers to mount/unmount a dock pane and rebuild the menu bar on a **live** window (Pyface has no public API for this — see Part 3 §5). |
@@ -80,12 +84,12 @@ BUILTIN_PLUGIN_GROUPS = (
 Like every managed group, its plugins must stay out of the static startup lists in
 `examples/plugin_consts.py`, or they load twice.
 
-### 1.4 Install (`Tools → Install Plugin…`)
+### 1.4 Install (`Tools → Manage Plugins… → Browse Plugins…`)
 
-`InstallPluginAction` opens the **Browse Plugins** dialog (`browse_view.py` /
-`BrowseChannelsController` / `BrowseChannelsModel`), one tab (`BrowsePluginsModel`) per
-channel — see "Private plugin channels" below. When a tab is first shown, its
-`fetch_data` runs on a worker thread:
+**Browse Plugins…** in the Manage Plugins window opens the **Browse Plugins** window
+(`browse_view.py` / `BrowseChannelsController` / `BrowseChannelsModel`), one tab
+(`BrowsePluginsModel`) per channel — see "Private plugin channels" below. When a tab is
+first shown, its `fetch_data` runs on a worker thread:
 
 1. **Discover**: `package_installer.search_channel(channel_url=PLUGIN_CHANNEL_URL)` (where
    `PLUGIN_CHANNEL_URL = "https://prefix.dev/microdrop-plugins"`) runs
@@ -93,18 +97,20 @@ channel — see "Private plugin channels" below. When a tab is first shown, its
    `paths.plugin_index_file()` (app-data JSON cache), and returns `list[dict]`. On network
    failure the dialog falls back to `package_installer.read_cached_index()` (returns `[]`
    if absent/malformed) and shows an "Offline" notice.
-2. The dialog shows a table of name/version. Selecting a row and clicking **More details**
-   fills the details panel. Clicking **Install** shows a consent dialog naming the package,
-   version, and dependencies, with a third-party-code warning.
+2. The window shows a searchable table of the plugins, with installed and update markers.
+   Selecting a row fills the details pane beside it. Clicking **Install** shows a consent
+   dialog naming the package, version, and dependencies, with a third-party-code warning.
 3. **Install**: `package_installer.install_from_channel(name, channel_url=PLUGIN_CHANNEL_URL)`:
    1. Snapshot `pyproject.toml` + `pixi.lock`.
    2. Register the channel (idempotent) — `pixi workspace channel add <url>`.
    3. `pixi add <name>` — the conda solver resolves the plugin + all its `run-dependencies`
       and installs them into the default env.
    4. On any failure: restore the snapshot and re-raise.
-   5. Returns `InstallResult(name, requires_relaunch=True)`.
-4. A relaunch dialog is offered (a running interpreter can't import newly-installed
-   packages).
+   5. Returns `EnvChangeResult(name, diff, requires_relaunch)`. `diff` compares the
+      environment before and after; `requires_relaunch` is False when the install only
+      added packages.
+4. The install runs as a background job (§1.10). When it only added packages, its groups
+   are loaded into the running app; otherwise MicroDrop asks for a relaunch and says why.
 
 Security is **hardening only, no cryptographic trust** (deliberate for an internal tool):
 the consent gate is the backstop — installing a conda package runs third-party code.
@@ -113,20 +119,26 @@ the consent gate is the backstop — installing a conda package runs third-party
 
 **Add Channel…** in Browse Plugins takes a channel URL (e.g.
 `https://prefix.dev/lab-plugins`) and gives it a tab of its own, labelled by the last
-segment of the URL; the public channel stays the first tab, "MicroDrop", and the tab bar
-only shows once a channel has been added. The URLs (never a token) are saved in
+segment of the URL; the public channel stays the first tab, "MicroDrop". The tab bar is
+always shown. The URLs (never a token) are saved in
 `plugin_channels.ini` in the application home (`channels.plugin_channels_preferences`),
 not `preferences.ini`, which every process rewrites at exit. Each channel caches its list
 in its own file (`channels.channel_index_file`); the public channel keeps
 `plugin_index.json`.
 
-- **Sign in.** When an added channel's listing fails with HTTP 401, 403 or 404, its tab
-  asks for an access token. **Sign in** runs `pixi auth login <host> --token <token>`
-  (`channel_auth.py`, the token as one argv item, never logged or shown) and lists the
-  channel again; a token the channel still refuses is signed out again, so nothing is
-  kept. The public channel never asks for a token.
-- **One token per host.** pixi stores one credential per host (OS keychain), so two
-  private channels on `prefix.dev` share a token.
+- **Sign in with browser** (prefix.dev channels). When an added channel's listing fails with
+  HTTP 401 or 403, its tab asks the user to sign in. **Sign in with browser** runs
+  `pixi auth login prefix.dev --oauth --oauth-flow auth-code`
+  (`sign_in_to_channel_with_browser`). It can be cancelled and is stopped after
+  `BROWSER_SIGN_IN_TIMEOUT_S` (120 s).
+- **Sign in with a token** (any host). `verify_and_sign_in` first tries the token on the
+  channel with a temporary credentials file, and saves it with `pixi auth login` only when
+  the channel accepts it. The token is never logged or shown. The public channel never asks
+  for a sign-in.
+- **Wrong address.** HTTP 404 means nothing is at that address: the tab says how to correct
+  it and offers to remove the channel, not to sign in.
+- **One sign-in per host.** pixi stores one credential per host (OS keychain), so two
+  private channels on `prefix.dev` share it, and signing in again replaces it.
 - **Removing a tab** forgets the channel only; plugins installed from it stay installed
   and can still be upgraded, reinstalled and uninstalled.
 - **Each plugin keeps its channel.** The channel a plugin came from is the `source`
@@ -172,15 +184,17 @@ or a red X) and opens a panel listing them.
 the captured services** → clear the flag. Withdrawing each plugin's `TASK_EXTENSIONS` triggers
 the same reactive controller to unmount its panes and rebuild the menu.
 
-### 1.6 Uninstall (`Tools → Uninstall Plugin…`)
+### 1.6 Uninstall (the Uninstall button in Manage Plugins)
 
-`UninstallPluginAction`: only installed (non-bundled) plugins are listed. For the selected
-package: **auto-disable** any loaded groups → `manager.deregister_plugin(name)` (drop groups +
-clear flags) → `package_installer.uninstall_package(name)`:
+Only installed (non-bundled) plugins can be uninstalled. After the user confirms, a
+background job (§1.10) unloads the plugin's groups and runs
+`package_installer.uninstall_package(name)`, which is `pixi remove <name>` then
+`pixi install`. When other plugins came in only as its dependencies, the user chooses
+between uninstalling this one only (the others are kept as packages in their own right)
+and uninstalling them all.
 
-1. `pixi remove <name>` removes the package from the default env.
-
-A relaunch dialog is offered; the package is no longer importable after the relaunch.
+A relaunch is asked for only when the removal changed more than it removed, or a plugin
+could not be unloaded cleanly.
 
 ### 1.7 Launch restore
 
@@ -254,6 +268,30 @@ before the window is up (a message published before its listener exists is lost)
 preferences pane appears the first time Preferences is opened after the plugin has
 loaded; a dialog already open keeps the tabs it opened with.
 
+### 1.10 Background jobs
+
+Installs, version changes, upgrades and uninstalls run one at a time in a queue owned by
+`PluginManagementPlugin` (`PluginJobsModel` in `jobs_model.py`, `job_runner.py`), so the user
+can close the window and keep working. Each posts a notification card that follows it to the
+end (category `plugin_management.jobs`). After an install, `hot_load.py` loads the new groups
+into the running app. When it cannot, for instance because a package already in use changed,
+the card gives the reason and asks for a relaunch. Closing MicroDrop while a job runs asks
+first.
+
+### 1.11 Access locking
+
+A plugin from a private channel stays usable only while this computer has access to that
+channel. The `plugin_access_controller` plugin checks each private channel, and Manage Plugins
+locks the plugins of a refused one, and any plugin that depends on them, with the reason.
+
+- `PluginGroupManager.is_group_authorized` and `group_lock_reason` answer for a group.
+- `reconcile_access` unloads locked groups and loads them again once access returns. It never
+  changes the user's own on/off choice. A change during a protocol run waits for its end.
+- Built-in groups and plugins from the public channel are never locked.
+
+The topics, timings and offline grace period are at the end of
+[MESSAGES.md](../MESSAGES.md).
+
 ---
 
 ## Part 2 — Creating an installable plugin
@@ -263,7 +301,8 @@ loaded; a dialog already open keeps the tabs it opened with.
 An Envisage `Plugin` subclass (`envisage.api.Plugin`). It contributes to **extension points**
 (services, task extensions, actor-topic routing, preferences, protocol columns, …) via traits
 tagged `contributes_to=…`, and runs setup/teardown in `start()`/`stop()`. See any existing
-package — `manual_controls/`, `peripheral_controller/`, `pluggable_protocol_tree/`.
+package — `rpi_battery_status/` (small), `dropbot_status_and_controls/`,
+`pluggable_protocol_tree/`.
 
 Standard layout:
 ```
@@ -380,24 +419,15 @@ Key points:
 pixi build --path <plugin_pkg_dir> --output-dir <out_dir>
 ```
 
-This produces a `<name>-<version>-<build>.conda` artifact. See
-`examples/build_plugin_conda.py` for a one-command builder for the demo plugin:
+This produces a `<name>-<version>-<build>.conda` artifact. For the demo plugin (§2.7), from
+the repo root:
 
-```python
-import subprocess
-from pathlib import Path
-
-PKG = Path(__file__).resolve().parent / "demo_plugins" / "scipy_analysis_pkg"
-subprocess.run(
-    ["pixi", "build", "--path", str(PKG), "--output-dir", "dist_plugins"],
-    check=True,
-)
+```bash
+pixi build --path examples/demo_plugins/scipy_analysis_pkg --output-dir dist_plugins
 ```
 
-Run it as: `pixi run python examples/build_plugin_conda.py [output_dir]`
-
-Publish the resulting `.conda` artifact to `PLUGIN_CHANNEL_URL`; users discover and install
-it via **Tools → Install Plugin… → Browse Plugins** dialog.
+Publish the resulting `.conda` artifact to `PLUGIN_CHANNEL_URL`, or to a private channel;
+users find and install it in **Tools → Manage Plugins… → Browse Plugins…**.
 
 ### 2.5 Bundled vs installed
 
@@ -408,23 +438,23 @@ it via **Tools → Install Plugin… → Browse Plugins** dialog.
   uninstalled**. No plugin ships this way today; an in-tree group is simpler as a built-in
   group (§1.3).
 - **Installed:** built into a `.conda` artifact and installed at runtime via `pixi add`;
-  `dist_name` is NOT `microdrop_py`, so it is fully uninstallable via Uninstall Plugin….
+  `dist_name` is NOT `microdrop_py`, so Manage Plugins can uninstall it.
 
 ### 2.6 What your plugin should implement
 
 - **`start(self)` / `stop(self)`** — acquire/release runtime resources. Because your plugin can
   be **hot-unloaded**, `stop()` must fully tear down: stop background schedulers/threads, drop
   Dramatiq actor references, remove any app-globals you own, disconnect Qt signals. (See
-  `peripheral_controller`'s `stop()` → `shutdown_monitoring()` + `cleanup()`.)
+  `rpi_battery_status/plugin.py`.)
 - **Dock pane?** Contribute it via `TaskExtension(dock_pane_factories=[...])` (§2.7). For
   hot-load to mount it cleanly, give the pane a `destroy()` that undoes anything it wired into
-  longer-lived objects (status bar, the global theme signal) — and an optional
-  `on_live_mounted(self)` hook, which `add_dock_pane_live` calls after mounting (used by the
-  peripheral pane to install its status-bar icon, since the usual
-  `task:window:status_bar_manager` observer never fires on a hot-mount).
+  longer-lived objects (such as the global theme signal) — and an optional
+  `on_live_mounted(self)` hook, which `add_dock_pane_live` calls after mounting.
 - **Contributing to an extension point that's consumed live?** (e.g. a protocol column.) Just
   declare `List(contributes_to=THE_ID)` — the consumer reacts if it opted into live events
   (Part 3 §1). You don't need to do anything special on the contributing side.
+- **Protocol column?** See [pluggable_protocol.md](pluggable_protocol.md).
+- **Tutorial, status-bar icon, notification category, pre-flight check?** See §2.8.
 - **`enabled_key`** is owned by the manifest, not your plugin code. Your plugin doesn't read
   it; the manager sets/clears it.
 
@@ -437,15 +467,15 @@ uses `scipy` (not in MicroDrop's base env) to plot random distributions.
 ```
 scipy_analysis_pkg/
   pyproject.toml
+  microdrop_plugin.toml      ← force-included into scipy_analysis/ by pyproject.toml
   scipy_analysis/
     __init__.py
     consts.py
-    microdrop_plugin.toml    ← package data, discovered via entry point
     plugin.py
     dock_pane.py
 ```
 
-**`scipy_analysis/microdrop_plugin.toml`:**
+**`microdrop_plugin.toml`:**
 ```toml
 schema_version = 1
 name = "scipy_analysis"
@@ -481,10 +511,82 @@ class ScipyAnalysisPlugin(Plugin):
                               dock_pane_factories=[ScipyAnalysisDockPane])]
 ```
 
-Build → install → relaunch → enable in Manage Plugins → the dock pane mounts live. The
-`scipy` dependency is declared in `[tool.pixi.package.run-dependencies]` and is resolved by
-the conda solver at install time; it is NOT imported at plugin resolution (only inside
-`_contributed_task_extensions_default`, so enabling fails cleanly until `scipy` is available).
+Build → publish → install from Browse Plugins → the dock pane mounts live, or after a
+relaunch when MicroDrop asks for one. The `scipy` dependency is declared in
+`[tool.pixi.package.run-dependencies]` and is resolved by the conda solver at install time; it
+is NOT imported at plugin resolution (only inside `_contributed_task_extensions_default`, so
+enabling fails cleanly until `scipy` is available).
+
+### 2.8 Tutorials, status-bar icons, notifications and pre-flight checks
+
+Each of the first three is a list your plugin contributes; MicroDrop follows it as the plugin
+loads and unloads. Import only the owner's `consts` module.
+
+**A tutorial (Help → Tutorials).** Write the page as described in
+[`examples/tutorials/README.md`](../examples/tutorials/README.md), then contribute it. `order`
+is a section (`TUTORIAL_ORDER_START`, `_DEVICE`, `_PROTOCOLS`, `_HARDWARE`, `_ANALYSIS`,
+`_MANAGEMENT` or `_REFERENCE`) plus an offset within it.
+
+```python
+from user_help_plugin.consts import TUTORIAL_ORDER_HARDWARE, TUTORIALS, TutorialEntry
+
+tutorials = List(contributes_to=TUTORIALS)
+
+def _tutorials_default(self):
+    return [
+        TutorialEntry(
+            title="Pump Tutorial",
+            path=PUMP_TUTORIAL_HTML_PATH,
+            order=TUTORIAL_ORDER_HARDWARE + 30,
+        )
+    ]
+```
+
+**A status-bar icon.** Contribute a `QWidget`. Make it in `start()`, when the Qt application
+exists, and remove it in `stop()`; the status bar places it and deletes it. Attributes on the
+widget choose its place, such as `status_bar_icon_priority` or `status_bar_side`
+(`microdrop_status_bar/consts.py` lists them). Example: `rpi_battery_status/plugin.py`.
+
+```python
+from microdrop_status_bar.consts import STATUS_BAR_ICONS
+
+status_bar_icons = List(contributes_to=STATUS_BAR_ICONS)
+
+def start(self):
+    super().start()
+    self._icon = make_pump_icon()
+    self.status_bar_icons.append(self._icon)
+
+def stop(self):
+    self.status_bar_icons.remove(self._icon)
+    super().stop()
+```
+
+**A notification category.** A category gives the user a row in the notification settings,
+where they choose whether it pops up, is kept in the drawer and plays a tone. Declare the
+categories in your `consts.py`, contribute them, and name one in each message's `category_id`.
+
+```python
+from notifications.consts import NOTIFICATION_CATEGORIES, NotificationCategorySpec
+
+PUMP_CATEGORIES = [
+    NotificationCategorySpec(
+        id="pump.stopped",
+        group="Pump",
+        label="Pump stopped",
+        description="The pump stopped by itself.",
+    )
+]
+
+notification_categories = List(PUMP_CATEGORIES, contributes_to=NOTIFICATION_CATEGORIES)
+```
+
+Post with `notification_publisher` from the same module; the message's fields are in
+[MESSAGES.md](../MESSAGES.md).
+
+**A pre-flight check.** This one belongs to a protocol column: its handler returns the checks
+from `preflight_checks(context)`. See
+[pluggable_protocol.md](pluggable_protocol.md#pre-flight-checks).
 
 ---
 
@@ -553,7 +655,7 @@ Notes:
 
 `TaskExtension(task_id="microdrop_application.task", actions=[SchemaAddition(factory=…,
 path="MenuBar/Tools")])`, factory returning an `SGroup`/`SMenu` of `TaskAction`s — exactly
-what `plugin_management/plugin.py`, `dropbot_tools_menu`, and `manual_controls` do. A
+what `plugin_management/plugin.py` and `dropbot_tools_menu` do. A
 `TaskAction`'s `self.task` is **auto-populated by the framework** (`task_action.py:35`), so
 prefer `self.task` over `event.task` and over manually threading `plugin=self`. Because actions
 come in via `task_extensions`, they're **always present** and survive `rebuild_menu_bar_live`.

@@ -30,8 +30,10 @@ Sending: (Via publish_message)
 - SHORTS_DETECTED "dropbot/signals/shorts_detected"
 - HALTED "dropbot/signals/halted"
 - !! HALT "dropbot/requests/halt"
-- CHIP_NOT_INSERTED "dropbot/signals/chip_not_inserted"
-- CHIP_INSERTED "dropbot/signals/chip_inserted"
+- CHIP_INSERTED "dropbot/signals/chip_inserted" ("True" / "False")
+- DROPLETS_DETECTED "dropbot/signals/drops_detected" (reply to DETECT_DROPLETS)
+- REALTIME_MODE_UPDATED "hardware/signals/realtime_mode_updated"
+- VOLTAGE_APPLIED "dropbot/signals/voltage_applied" and FREQUENCY_APPLIED "dropbot/signals/frequency_applied" (replies to the protocol setpoint requests)
 - NO_DROPBOT_AVAILABLE "dropbot/signals/warnings/no_dropbot_available"
 - NO_POWER "dropbot/signals/warnings/no_power"
 - HARDWARE_LIMITS_UPDATED "dropbot/signals/hardware_limits_updated" (`HardwareLimitsUpdatedMessage`, via `hardware_limits_updated_publisher`, right after `on_connected_signal` writes the maxima to app_globals)
@@ -56,6 +58,21 @@ Receiving: (Via handlers)
 - SELF_TEST_RUN "dropbot/requests/self_test_run"
 - SELF_TEST_ABORT "dropbot/requests/self_test_abort"
 - SELF_TEST_PREFLIGHT_READ "dropbot/requests/self_test_preflight_read"
+- SET_VOLTAGE "dropbot/requests/set_voltage" and SET_FREQUENCY "dropbot/requests/set_frequency"
+- PROTOCOL_SET_VOLTAGE "dropbot/requests/protocol_set_voltage" and PROTOCOL_SET_FREQUENCY "dropbot/requests/protocol_set_frequency"
+- SET_REALTIME_MODE "hardware/requests/set_realtime_mode"
+- DETECT_DROPLETS "dropbot/requests/detect_droplets"
+- REBOOT "dropbot/requests/reboot"
+- CHANGE_SETTINGS "dropbot/requests/change_settings" (JSON `{preference trait: value}`, applied to the backend's `DropbotPreferences`; sent by `dropbot_preferences_ui`)
+- CHIP_CHECK "dropbot/requests/chip_check" (empty message; answered with CHIP_INSERTED)
+
+Receiving: (the old self-test set, replaced by the self-test hub's topics above; still handled, but only unused modules of `dropbot_tools_menu` send them)
+- RUN_ALL_TESTS "dropbot/requests/run_all_tests" (payload of this and the four below: the report directory)
+- TEST_VOLTAGE "dropbot/requests/test_voltage"
+- TEST_ON_BOARD_FEEDBACK_CALIBRATION "dropbot/requests/test_on_board_feedback_calibration"
+- TEST_SHORTS "dropbot/requests/test_shorts"
+- TEST_CHANNELS "dropbot/requests/test_channels"
+- SELF_TEST_CANCEL "dropbot/requests/self_test_cancel" (empty message)
 
 > **Shared connection topics:** `hardware/signals/connected` and `hardware/signals/disconnected` are published (and self-subscribed) by all four hardware backends, each with its own payload:
 > - `dropbot_controller` (`DROPBOT_CONNECTED` / `DROPBOT_DISCONNECTED`): `""` (`DramatiqDropbotSerialProxy`), `"dropbot_connected"` (`on_start_device_monitoring_request`)
@@ -69,14 +86,131 @@ Sending: (Via proxy)
 - proxy.state_of_channels (electrode_state_change_service.py:38)
 
 Receiving: (Via handlers)
-- ELECTRODES_STATE_CHANGE "dropbot/requests/electrodes_state_change"
+- ELECTRODES_STATE_CHANGE "hardware/requests/electrodes_state_change"
+- ELECTRODES_DISABLE_REQUEST "hardware/requests/electrodes_disable"
+
+Sending: (Via publish_message)
+- ELECTRODES_STATE_APPLIED "hardware/electrodes_state_applied" (the number of actuated channels, as text; the protocol's Routes column waits for it)
+- DISABLED_CHANNELS_CHANGED "hardware/signals/disabled_channels_changed"
+
+### opendrop_controller
+
+Receiving: (Via handlers)
+- RETRY_CONNECTION "opendrop/requests/retry_connection"
+- SET_FEEDBACK "opendrop/requests/set_feedback" ("True" / "False")
+- SET_TEMPERATURES "opendrop/requests/set_temperatures" (JSON, any of `t1`, `t2`, `t3`)
+- SET_TEMPERATURE_1 "opendrop/requests/set_temperature_1", SET_TEMPERATURE_2 "opendrop/requests/set_temperature_2" and SET_TEMPERATURE_3 "opendrop/requests/set_temperature_3" (an integer, as text)
+- CHANGE_SETTINGS "opendrop/requests/change_settings" (JSON `{preference trait: value}`)
+- ELECTRODES_STATE_CHANGE "hardware/requests/electrodes_state_change" and SET_REALTIME_MODE "hardware/requests/set_realtime_mode"
+- ** OPENDROP_CONNECTED "hardware/signals/connected" and ** OPENDROP_DISCONNECTED "hardware/signals/disconnected"
+
+Sending: (Via publish_message)
+- OPENDROP_TEMPERATURES_UPDATED "opendrop/signals/temperatures_updated" (JSON `{t1, t2, t3}`)
+- OPENDROP_FEEDBACK_UPDATED "opendrop/signals/feedback_updated" (JSON `{active_channels}`)
+- OPENDROP_BOARD_INFO "opendrop/signals/board_info" (JSON `{board_id}`)
+- NO_OPENDROP_AVAILABLE "dropbot/signals/warnings/no_dropbot_available" (the DropBot's topic)
+- REALTIME_MODE_UPDATED "hardware/signals/realtime_mode_updated"
+
+### mock_dropbot_controller
+
+Stands in for `dropbot_controller` and `electrode_controller` without hardware: it answers the `dropbot/requests/#` and `hardware/requests/#` topics above, plus its own.
+
+Receiving: (Via handlers)
+- MOCK_CHANGE_SIM_SETTINGS "mock_dropbot/requests/change_simulation_settings" (JSON, any of `base_capacitance_pf`, `capacitance_delta_pf`, `capacitance_noise_pf`, `stream_interval_ms`)
+- MOCK_SIMULATE_CONNECT "mock_dropbot/requests/simulate_connect" and MOCK_SIMULATE_DISCONNECT "mock_dropbot/requests/simulate_disconnect" (empty message)
+- MOCK_SIMULATE_CHIP_INSERT "mock_dropbot/requests/simulate_chip_insert" ("True" / "False")
+- MOCK_SIMULATE_SHORTS "mock_dropbot/requests/simulate_shorts" (JSON list of channels)
+- MOCK_SIMULATE_HALT "mock_dropbot/requests/simulate_halt" (the error name, e.g. `output-current-exceeded`)
+
+Sending: (Via publish_message)
+- MOCK_ACTUATED_CHANNELS_UPDATED "mock_dropbot/signals/actuated_channels_updated" (JSON sorted list)
+- MOCK_STREAM_STATUS_UPDATED "mock_dropbot/signals/stream_status_updated" ("True" / "False")
+
+### portable_dropbot_controller
+
+Listens to `portable_dropbot/requests/#` and `hardware/requests/#`, plus the DropBot's DETECT_DROPLETS and protocol setpoint topics. Only the topics without a flow of their own are listed here; the "Portable DropBot" flows below cover the rest. Constants are in `portable_dropbot_controller/consts/topics.py`. "No sender" means nothing in this repo publishes it.
+
+Receiving: (Via handlers) connection
+- CONNECT_TO_PORT "portable_dropbot/requests/connect_to_port" (the port name; empty resumes the port scan)
+- DISCONNECT "portable_dropbot/requests/disconnect" (empty message; also pauses the port scan)
+- RETRY_CONNECTION "portable_dropbot/requests/retry_connection" (empty message; no sender)
+- REFRESH_PORTS "portable_dropbot/requests/refresh_ports" (empty message; answered with PORTS_UPDATED)
+
+Receiving: (Via handlers) motors and magnet
+- MOTOR_MOVE "portable_dropbot/requests/motor_move" (JSON `{motor, mode: "absolute" | "relative", value}`, µm)
+- MOTOR_SET_SPEED "portable_dropbot/requests/motor_set_speed" (JSON `{motor, value}`, µm/s; lasts until the board reboots)
+- MOTOR_HOME "portable_dropbot/requests/motor_home" (the motor name)
+- MOTOR_PARAMS_READ "portable_dropbot/requests/motor_params_read" and MOTOR_PARAMS_WRITE "portable_dropbot/requests/motor_params_write" (see the settings flow below)
+- MOTOR_PARAMS_PRESET "portable_dropbot/requests/motor_params_preset" (the motor name; answered with MOTOR_PARAMS_UPDATED `{motor, preset}`)
+- REBOOT_MOTOR_BOARD "portable_dropbot/requests/reboot_motor_board"
+- REFRESH_MOTORS "portable_dropbot/requests/refresh_motors" (any message; no sender)
+- MOVE_MAGNET "portable_dropbot/requests/move_magnet" ("engage", "disengage", "press" or "release")
+- SET_POGO "portable_dropbot/requests/set_pogo" ("True" / "False"; no sender)
+- SET_FILTER "portable_dropbot/requests/set_filter" (filter position 1 to 5)
+
+Receiving: (Via handlers) heaters
+- TEMP_SET_TARGET "portable_dropbot/requests/temp_set_target", TEMP_CONTROL "portable_dropbot/requests/temp_control", TEMP_READ_PID "portable_dropbot/requests/temp_read_pid" and TEMP_SET_PID "portable_dropbot/requests/temp_set_pid" (see the settings flow below)
+- TEMP_READ_INFO "portable_dropbot/requests/temp_read_info" (the heater channel; no sender)
+
+Receiving: (Via handlers) PMT
+- PMT_POWER "portable_dropbot/requests/pmt_power" ("True" / "False"; answered with PMT_UPDATED; no sender)
+- PMT_SET_GAIN "portable_dropbot/requests/pmt_set_gain" (0 to 255; no sender)
+
+Receiving: (Via handlers) calibration, each answered with CALIBRATION_UPDATED (the Calibration pane that sends them is currently disabled)
+- RUN_CAP_CALIBRATION "portable_dropbot/requests/run_cap_calibration" (empty message)
+- SET_ML_REALTIME "portable_dropbot/requests/set_ml_realtime" ("True" / "False")
+- READ_ELECTRODE_GAIN "portable_dropbot/requests/read_electrode_gain" (empty message)
+- SET_ELECTRODE_GAIN "portable_dropbot/requests/set_electrode_gain" (the gain in permille)
+- READ_CAL_CAPS "portable_dropbot/requests/read_cal_caps" (empty message)
+- SET_CAL_CAPS "portable_dropbot/requests/set_cal_caps" (3 or 5)
+
+Receiving: (Via handlers) lights, fan and buzzer
+- SET_LIGHT_INTENSITY "portable_dropbot/requests/set_light_intensity" (percent; also used at the next connect)
+- SET_LIGHT_ON "portable_dropbot/requests/set_light_on" ("True" / "False"; keeps the percentage)
+- SET_RGB_LIGHT "portable_dropbot/requests/set_rgb_light" ("off", "red", "green" or "yellow")
+- SET_ILLUMINATION_RAW "portable_dropbot/requests/set_illumination_raw" (0 to 255; no sender)
+- SET_FLUORESCENCE_LED_RAW "portable_dropbot/requests/set_fluorescence_led_raw" (0 to 65535; no sender)
+- SET_FAN "portable_dropbot/requests/set_fan" (JSON `{on}`, optionally `board`)
+- SET_BUZZER "portable_dropbot/requests/set_buzzer" ("True" / "False")
+
+Sending: (Via publish_message)
+- STATUS_UPDATED "portable_dropbot/signals/status_updated"
+- PORTS_UPDATED "portable_dropbot/signals/ports_updated" (JSON list of ports)
+- MOTORS_UPDATED "portable_dropbot/signals/motors_updated"
+- MOTOR_PARAMS_UPDATED "portable_dropbot/signals/motor_params_updated"
+- TEMP_UPDATED "portable_dropbot/signals/temp_updated"
+- PMT_UPDATED "portable_dropbot/signals/pmt_updated"
+- CALIBRATION_UPDATED "portable_dropbot/signals/calibration_updated"
+- ERROR_RAISED "portable_dropbot/signals/error" (JSON `{context, error}`: a refused or failed request, listed in the status pane's Alarms box)
+
+### ssh_controls
+
+Runs beside the GUI, not on the hardware backend. Every request carries `origin`, the asking process's `SESSION_LISTENER_QUEUE`; other processes ignore it.
+
+Receiving: (Via handlers)
+- GENERATE_KEYPAIR "ssh_service/request/generate_keypair" (JSON `{key_name, ssh_dir, origin}`)
+- KEY_UPLOAD "ssh_service/request/key_upload" (JSON `{host, port, username, password, generated_pub_key, origin}`; it carries the password in plain text)
+- SYNC_EXPERIMENTS_REQUEST "ssh_service/request/sync_experiments" (`ExperimentsSyncRequest`, via `experiments_sync_publisher`)
+
+Sending: (Via publish_message; received by `ssh_controls_ui`)
+- SSH_KEYGEN_SUCCESS "ssh_service/success/ssh_keygen_success"
+- SSH_KEYGEN_WARNING "ssh_service/warning/ssh_keygen_warning"
+- SSH_KEYGEN_ERROR "ssh_service/error/ssh_keygen_error"
+- SSH_KEY_UPLOAD_SUCCESS "ssh_service/success/ssh_key_upload_success"
+- SSH_KEY_UPLOAD_ERROR "ssh_service/error/ssh_key_upload_error"
+- SYNC_EXPERIMENTS_STARTED "ssh_service/started/sync_experiments_started"
+- SYNC_EXPERIMENTS_SUCCESS "ssh_service/success/sync_experiments_success"
+- SYNC_EXPERIMENTS_ERROR "ssh_service/error/sync_experiments_error" (JSON `{title, text}`)
 
 ## Frontend
 
-### dropbot_status_plot
+### microdrop_application
 
-Receiving:
-- CAPACITANCE_UPDATED "dropbot/signals/capacitance_updated" (via microdrop_utils/base_dropbot_status_plot_qwidget.py)
+Receiving: (Via handlers)
+- SHORTS_DETECTED "dropbot/signals/shorts_detected"
+
+Sending: (Via publish_message)
+- ADVANCED_MODE_CHANGE "microdrop/advanced_mode_change" ("True" / "False", when the user toggles Advanced Mode; received by the device viewer, the protocol tree and the Portable DropBot status pane)
 
 ### dropbot_tools_menu
 
@@ -92,28 +226,75 @@ Sending: (Via publish_message)
 - REBOOT "dropbot/requests/reboot"
 - START_DEVICE_MONITORING "dropbot/requests/start_device_monitoring" 
 
-### manual_controls
+### dropbot_status_and_controls
+
+Subscribes to `dropbot/signals/#` and `hardware/signals/#`; the ones it handles are listed.
+
+Receiving: (Via handlers)
+- DROPBOT_CONNECTED "hardware/signals/connected" and DROPBOT_DISCONNECTED "hardware/signals/disconnected"
+- CHIP_INSERTED "dropbot/signals/chip_inserted"
+- CAPACITANCE_UPDATED "dropbot/signals/capacitance_updated"
+- REALTIME_MODE_UPDATED "hardware/signals/realtime_mode_updated"
+- NO_POWER "dropbot/signals/warnings/no_power"
+- HALTED "dropbot/signals/halted"
+- CALIBRATION_DATA "ui/calibration_data"
+- DEVICE_VIEWER_VOLUME_ESTIMATE "ui/device_viewer/volume_estimate" (see the droplet readouts flow below)
+- PROTOCOL_RUNNING "microdrop/protocol_running"
+- PROTOCOL_GRID_DISPLAY_STATE "ui/protocol_grid/display_state"
+- VOLTAGE_FREQUENCY_RANGE_CHANGED "ui/preferences/voltage_frequency_range_changed" (from `dropbot_preferences_ui`)
 
 Sending: (Via publish_message)
 - SET_VOLTAGE "dropbot/requests/set_voltage"
 - SET_FREQUENCY "dropbot/requests/set_frequency"
+- SET_REALTIME_MODE "hardware/requests/set_realtime_mode"
+- RETRY_CONNECTION "dropbot/requests/retry_connection"
+- NOTIFICATION_POST "ui/notifications/post"
 
-### dropbot_status
+### opendrop_status_and_controls
 
 Receiving: (Via handlers)
-- SHORTS_DETECTED "dropbot/signals/shorts_detected"
-- CAPACITANCE_UPDATED "dropbot/signals/capacitance_updated"
-- DROPBOT_DISCONNECTED "hardware/signals/disconnected"
-- CHIP_NOT_INSERTED "dropbot/signals/chip_not_inserted"
-- CHIP_INSERTED "dropbot/signals/chip_inserted"
-- NO_POWER "dropbot/signals/warnings/no_power"
-- DEVICE_VIEWER_VOLUME_ESTIMATE "ui/device_viewer/volume_estimate" (see the droplet readouts flow below)
+- `opendrop/signals/#` and `hardware/signals/#` (see opendrop_controller)
+- PROTOCOL_RUNNING "microdrop/protocol_running" and PROTOCOL_GRID_DISPLAY_STATE "ui/protocol_grid/display_state"
 
-There is also a handler for "dropbot/signals/warnings/*" called _on_show_warning_triggered (in widget.py) that is assigned in dramatiq_dropbot_status_controller.py
+### mock_dropbot_status
+
+Receiving: (Via handlers)
+- `dropbot/signals/#`, `hardware/signals/#` and `mock_dropbot/signals/#` (see mock_dropbot_controller)
+- PROTOCOL_RUNNING "microdrop/protocol_running" and PROTOCOL_GRID_DISPLAY_STATE "ui/protocol_grid/display_state"
+
+Sending: (Via publish_message)
+- the six `mock_dropbot/requests/` topics (see mock_dropbot_controller)
+
+### dropbot_protocol_controls
+
+Sending and receiving: (the Droplet Check column asks, this plugin's own dialog answers)
+- ** DROPLET_CHECK_DECISION_REQUEST "ui/droplet_check/decision_request" (JSON `{step_uuid, expected, detected, missing}`; opens the dialog asking whether to go on without the missing droplets)
+- ** DROPLET_CHECK_DECISION_RESPONSE "ui/droplet_check/decision_response" (JSON `{step_uuid, choice: "continue" | "pause"}`; the column waits for it)
+
+Receiving: (Via handlers)
+- CALIBRATION_DATA "ui/calibration_data"
+
+### pluggable_protocol_tree
+
+Its other topics are in the flows below.
+
+Receiving: (Via handlers)
+- PROTOCOL_TREE_ADD_STEP "ui/protocol_tree/add_step" (`ProtocolTreeAddStepMessage {after_step_id, group_id, cells, name}`, via `protocol_tree_add_step_publisher`; the step goes after that step, else last in that group, else at the end; ignored during a run. Nothing in this repo sends it: it is there for other plugins)
+
+Sending: (Via publish_message)
+- PROTOCOL_RUNNING "microdrop/protocol_running" ("True" / "False")
+- PROTOCOL_TREE_DISPLAY_STATE "ui/protocol_tree_display_state"
+- DEVICE_VIEWER_LOAD_SVG_REQUEST "ui/device_viewer/load_svg_request" (the SVG's path, once the user agrees to load the device a protocol was made for)
 
 ### device_viewer
 
 Receiving: (Via handlers)
+- DEVICE_VIEWER_LOAD_SVG_REQUEST "ui/device_viewer/load_svg_request" (the SVG's path)
+- DEVICE_VIEWER_SCREEN_CAPTURE "ui/device_viewer/screen_capture", DEVICE_VIEWER_SCREEN_RECORDING "ui/device_viewer/screen_recording" and DEVICE_VIEWER_CAMERA_ACTIVE "ui/device_viewer/camera_active"
+- PROTOCOL_TREE_DISPLAY_STATE "ui/protocol_tree_display_state"
+- PROTOCOL_GRID_DISPLAY_STATE "ui/protocol_grid/display_state" (the old protocol grid's; nothing in this repo sends it any more)
+- PROTOCOL_RUNNING "microdrop/protocol_running" and ADVANCED_MODE_CHANGE "microdrop/advanced_mode_change"
+- REALTIME_MODE_UPDATED "hardware/signals/realtime_mode_updated" and DROPLETS_DETECTED "dropbot/signals/drops_detected"
 - PHASE_NAVIGATION_MODE "ui/phase_navigation_mode" (** also self-published)
 - PHASE_NAVIGATION_REQUEST "ui/device_viewer/phase_navigation_request"
 - DEVICE_VIEWER_ELECTRODES_MIRROR "ui/device_viewer/electrodes_mirror" (** also self-published) — another frontend's actuated channels (`ElectrodesMirrorMessage`; `origin` = that device viewer model's uuid), applied onto `actuated_channels` under `_disable_state_messages`, so nothing is republished (no hardware request, state message or mirror) and no undo step is recorded; its own echo is dropped (`_on_electrodes_mirror_triggered`)
@@ -130,7 +311,11 @@ Receiving: (Via handlers)
 - SHOW_RECORDING "ui/device_viewer/recording_viewer/show_recording" — play the recording at `path` in the Recording Viewer, its pane brought forward (`ShowRecordingRequest`, via `show_recording_publisher`, in `recording_viewer_consts.py`; the video cards' Show button; heard by `RecordingViewerMessageHandler`, made at the plugin's start); see the camera captures flow below
 
 Sending: (Via publish_method)
-- ELECTRODES_STATE_CHANGE "dropbot/requests/electrodes_state_change"
+- ELECTRODES_STATE_CHANGE "hardware/requests/electrodes_state_change"
+- ROUTES_EXECUTING "ui/device_viewer/routes_executing" ("True" / "False", as a route starts and stops playing; nothing in this repo receives it)
+- DEVICE_VIEWER_GEOMETRY_CHANGED "ui/device_viewer/geometry_changed"
+- CALIBRATION_DATA "ui/calibration_data"
+- DEVICE_VIEWER_MEDIA_CAPTURED "ui/device_viewer/camera/media_captured"
 - ** DEVICE_VIEWER_ELECTRODES_MIRROR "ui/device_viewer/electrodes_mirror" (`electrodes_mirror_publisher`; every local `actuated_channels` change — click, undo/redo, clear, route playback, phase nav — whether or not realtime mode is on or a device is connected, but only while a peer can be mirroring this frontend (`MirrorPeerCheck`: a joined laptop, or a portable whose join lease is held); changes applied under `_disable_state_messages` (an inbound mirror or protocol display state) are not sent); also sent as the answer to a DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST
 - ** DEVICE_VIEWER_ELECTRODES_MIRROR_REQUEST "ui/device_viewer/electrodes_mirror_request" (`electrodes_mirror_request_publisher`; each time this view loads a device while a peer can be mirroring it, so a joining laptop starts from the portable's electrodes)
 - ** DEVICE_VIEWER_DEVICE_MIRROR "ui/device_viewer/device_mirror" (`device_mirror_publisher`; a device the user loads — Device menu, load-SVG request — never the start-up load or a mirrored one; also the answer to a DEVICE_VIEWER_DEVICE_MIRROR_REQUEST)
@@ -181,12 +366,12 @@ Sending:
 
 Deeper references for message flows whose payloads or plumbing are non-obvious from the topic list alone. Add a new subsection here whenever you find yourself reverse-engineering a flow.
 
-### Device Viewer → Protocol Grid: routes / state sync
+### Device Viewer → Protocol Tree: routes / state sync
 
-The device viewer pushes its full UI state (routes, free-mode electrode state, colors) to the protocol grid so the grid can turn user-drawn electrode paths into protocol steps. One topic carries the whole serialized model.
+The device viewer pushes its full UI state (routes, free-mode electrode state, colors) to the protocol tree so the tree can turn user-drawn electrode paths into protocol steps. One topic carries the whole serialized model.
 
 **Topic**
-- `DEVICE_VIEWER_STATE_CHANGED = "ui/device_viewer/state_changed"` — defined in `protocol_grid/consts.py:25`.
+- `DEVICE_VIEWER_STATE_CHANGED = "ui/device_viewer/state_changed"` — defined in `device_viewer/consts.py`.
 
 **Publisher side (device_viewer)**
 - `device_viewer/controllers/device_viewer_publish_controller.py` — `publish_model_message`, `@observe("message_buffer")`, sends `publish_message(topic=DEVICE_VIEWER_STATE_CHANGED, message=self.message_buffer)`.
@@ -198,8 +383,7 @@ The device viewer pushes its full UI state (routes, free-mode electrode state, c
 - Key field: `routes: list[tuple[list[str], str]]` — each entry is `(electrode_id_list, color_string)`.
 - Serialized with `.serialize()` (JSON) and rebuilt with `.deserialize()` on the receiving side.
 
-**Subscriber side (protocol_grid)**
-- `protocol_grid/services/message_listener.py:52-54` — `_on_device_viewer_message_received()` handles the topic, deserializes, and re-emits a Qt signal `device_viewer_message_received` for UI consumption.
+**Subscriber side (pluggable_protocol_tree)**
 - `pluggable_protocol_tree/services/device_viewer_sync.py` — `_on_dv_state` writes a step-scoped message's electrodes/routes back to the step; when that step is the current row of a multi-selection, the columns it changed are written to every selected step (`write_back_targets`, groups expanded one level), and an unchanged echo writes nothing.
 
 ### Device Viewer → protocol widgets: step execution params commit
@@ -209,7 +393,7 @@ execution parameters back to the selected protocol step. Distinct from the
 live route sync so step cells only mutate on deliberate user action.
 
 **Topic**
-- `STEP_PARAMS_COMMIT = "ui/device_viewer/step_params_commit"` — canonical home `device_viewer/consts.py` (the DV publishes it); `protocol_grid/consts.py` keeps a duplicated literal until PPT-9.
+- `STEP_PARAMS_COMMIT = "ui/device_viewer/step_params_commit"` — defined in `device_viewer/consts.py` (the DV publishes it).
 
 **Publisher side (device_viewer)**
 - `device_viewer/views/device_view_dock_pane.py` — `_commit_sidebar_params(step_id)` builds a `StepParamsCommitMessage` and publishes it on `STEP_PARAMS_COMMIT`. Three callers share it: the commit button (`_on_commit_requested`), auto-commit (`_auto_commit_sidebar_params`), and the step-transition Commit/Discard prompt (`_check_unsaved_execution_params`) on "Commit".
@@ -217,19 +401,15 @@ live route sync so step cells only mutate on deliberate user action.
 - Auto-commit (#969, on by default, preference `auto_commit_to_step`): while `DeviceViewMainModel.auto_commit_due` is true (toggle on, step selected, no protocol running, sidebar dirty) a `AUTO_COMMIT_DEBOUNCE_MS` timer restarts on each edit and publishes once edits settle. On a step change, pending edits are committed to the step being left before the new step's values load; loading a step re-baselines and is never committed.
 
 **Payload schema**
-- Pydantic `StepParamsCommitMessage` at `device_viewer/models/step_params_commit.py` (canonical; `protocol_grid/models/step_params_commit.py` is the legacy copy).
+- Pydantic `StepParamsCommitMessage` at `device_viewer/models/step_params_commit.py`.
 - Fields: `step_id, duration, repetitions, repeat_duration, trail_length, trail_overlay, soft_start, soft_terminate, linear_repeats`, plus the slug shape (#682) `lane_left, lane_right, lanes_in_out, rotation_lock, recentre` — defaulted (0, 0, True, True, True) so messages from older senders still parse; on the tree side they are the hidden columns of the same ids.
-
-**Subscriber side (protocol_grid, legacy)**
-- `protocol_grid/services/message_listener.py` — `listener_actor_routine` branches on `STEP_PARAMS_COMMIT`, deserializes, emits `step_params_commit_received`.
-- `protocol_grid/widget.py` — `_on_step_params_commit` finds the step by UID and writes the cell values.
 
 **Subscriber side (pluggable_protocol_tree)**
 - `pluggable_protocol_tree/services/device_viewer_sync.py` — `_on_step_params_commit_qt` finds the row by uuid and writes the mapped columns (`repetitions` → `route_repetitions`, `soft_terminate` → `soft_end`, rest 1:1), firing `cell_changed` per column for dirty tracking. Of the Route Reps / Route Reps Dur pair only the row's controlling knob (per `repeat_duration_controls`) is written — the pane reconciliation derives the other. It then re-publishes `PROTOCOL_TREE_DISPLAY_STATE` for the selected row so the DV rebaselines on the post-reconciliation values.
 - Multi-selection: when the committed step is the current row of a multi-selection, the params the commit changed are written to every selected step (`write_back_targets`), still with one display publish at the end.
 
 **Companion addition (pull direction)**
-- The grid → DV publish on `PROTOCOL_GRID_DISPLAY_STATE` carries the target step's params in `DeviceViewerMessageModel.execution_params`; the tree → DV publish on `PROTOCOL_TREE_DISPLAY_STATE` carries the same dict in `ProtocolTreeDisplayMessage.execution_params` (None in free mode → commit button disabled). The DV applies them on `step_id` transition (`device_view_dock_pane._apply_step_transition`), then baselines the sidebar for dirty tracking; a same-step refresh carrying params re-applies + rebaselines silently when no protocol is running.
+- The tree → DV publish on `PROTOCOL_TREE_DISPLAY_STATE` carries the target step's params in `ProtocolTreeDisplayMessage.execution_params` (None in free mode → commit button disabled). The DV applies them on `step_id` transition (`device_view_dock_pane._apply_step_transition`), then baselines the sidebar for dirty tracking; a same-step refresh carrying params re-applies + rebaselines silently when no protocol is running.
 - The tree publishes that same-step refresh in two cases: the post-commit echo (above), and any tree-originated edit to an execution-param cell on the selected step (`_republish_on_param_cell_change`, gated on `DV_EXECUTION_PARAM_COL_IDS`) — protocol values supersede the sidebar, including uncommitted sidebar edits.
 
 ### Device Viewer → Protocol Tree: device geometry for wide paths (#682)
@@ -239,7 +419,7 @@ lattice, so the tree needs the electrode centroids and the neighbour graph
 that only the device viewer has.
 
 **Topic**
-- `DEVICE_VIEWER_GEOMETRY_CHANGED` — published once per device change (chip insert, SVG load), change-gated on the electrode-to-channel mapping.
+- `DEVICE_VIEWER_GEOMETRY_CHANGED = "ui/device_viewer/geometry_changed"` — published once per device change (chip insert, SVG load), change-gated on the electrode-to-channel mapping.
 
 **Payload schema**
 - Pydantic `GeometryChangedMessage` at `device_viewer/models/messages.py`.
@@ -330,7 +510,7 @@ The device viewer keeps two disabled sets on `Electrodes`; `disabled_channels` i
 
 ### Realtime mode: backend-owned state key (#1073)
 
-- `SET_REALTIME_MODE` (status pane toggle, T shortcut, manual controls, protocol run) → the active backend applies the mode and publishes `REALTIME_MODE_UPDATED`; status panes and the device viewer update their display from that signal.
+- `SET_REALTIME_MODE` (status pane toggle, T shortcut, protocol run) → the active backend applies the mode and publishes `REALTIME_MODE_UPDATED`; status panes and the device viewer update their display from that signal.
 - `REALTIME_MODE_KEY` (app_globals, owned by `dropbot_controller`) — written only by the backend. Every backend controller (DropBot, mock, OpenDrop, portable) mixes in `RealtimeModeMixin` (`microdrop_utils/realtime_mode_mixin.py`), whose `@observe` writes the key on every assignment of `realtime_mode`, an unchanged value included. The backend plugin's `start()` assigns False, overwriting a value an earlier session left in a persistent Redis, and every disconnect sets it False. Frontend models never write it, so a pane built mid-session or a frontend-only restart cannot change it.
 - `RealtimeModeHandler` (`pluggable_protocol_tree/execution/lifecycle/realtime_mode.py`) reads the key at run start: off → `SET_REALTIME_MODE True` for the run and `False` after it; on → keep or turn off afterwards, by prompt or preference.
 
@@ -388,12 +568,12 @@ for later analysis.
 
 ### DropBot tools menu: the self-test window (#1284)
 
-Tools › Dropbot › Self Tests... opens the shared hub (`self_test_hub`) for the classic DropBot, non-modal, whether or not a DropBot is connected. The contract (topics, Pydantic models, publishers, refusals) is at the end of `dropbot_controller/consts.py`; the window is `dropbot_tools_menu/self_tests/`.
+Tools › DropBot® › Self Tests... opens the shared hub (`self_test_hub`) for the classic DropBot, non-modal, whether or not a DropBot is connected. The contract (topics, Pydantic models, publishers, refusals) is at the end of `dropbot_controller/consts.py`; the window is `dropbot_tools_menu/self_tests/`.
 
 - Opening the window, and every 2 s while the pre-flight check shows: `SELF_TEST_PREFLIGHT_READ` → `SELF_TEST_PREFLIGHT_UPDATED` (`DropbotSelfTestPreflight`) → `DropbotPreflightModel`. Start is held while the DropBot is disconnected, while realtime mode is on, and, for a `SELF_TEST_BOARD_TESTS` test, until the operator ticks "The test board is inserted".
 - Start: `SELF_TEST_RUN` with a new `run_id` and the tick as `test_board_acknowledged`. Abort: `SELF_TEST_ABORT` with an empty `run_id`.
 - `DropbotSelfTestsMessageHandler` validates `SELF_TEST_PROGRESS`, `SELF_TEST_RESULT` and `SELF_TEST_FINISHED` and applies them to `DropbotSelfTestHubModel` on the GUI thread; the model ignores any `run_id` but its own. The report and figures are made here from the inline results with `dropbot.self_test`, so a remote frontend works.
-- "Disable shorted channels" publishes the shorts of the last `test_shorts` or `test_channels` result on `DISABLED_CHANNELS_CHANGED`, as the shorts dialog does: they replace the hardware-disabled channels.
+- "Disable shorted channels" publishes the shorts of the last `test_shorts` or `test_channels` result on `ELECTRODES_DISABLE_REQUEST` (`"hardware/requests/electrodes_disable"`). The backend sets its mask, then answers with `DISABLED_CHANNELS_CHANGED`, which replaces the hardware-disabled channels.
 
 ### Classic DropBot self-test hub
 
@@ -434,7 +614,7 @@ Everything a protocol run's HTML report contains flows through one dramatiq list
 - Payloads are flat scalar-valued JSON objects. Publish through `protocol_logging_metadata_contribution_publisher` / `protocol_logging_data_contribution_publisher` in `pluggable_protocol_tree/consts.py` (RootModel contracts in `pluggable_protocol_tree/models/report_contributions.py` — validated publishers that serialize to the bare object). Subscribers stay lenient: malformed / non-object payloads are ignored, matching the other listener handlers.
 - Metadata → `controller.on_metadata_contribution` merges the object into the report's Metadata table (`LoggingIngestion.log_metadata`).
 - Data → `controller.on_data_contribution` appends the object as a data row (`LoggingIngestion.log_contributed_data`); `step_idx`/`step_id` are stamped from the currently running step unless the payload carries its own. Numeric columns automatically get a Data Summary row and a per-step Data Trends chart in the report, and every column lands in the persisted `data_<t>.json`/`.csv`.
-- Timing: contributions are accepted from `start_logging` until the post-`stop_logging` settling flush, so messages published shortly after the run ends still make the report.
+- Timing: contributions are accepted from `start_logging` until `stop_logging`, which clears the active logger before the settling wait. A message that arrives after the run ends, during that wait included, is dropped, so publish before then.
 - Demo: `examples/demos/protocol_report_contribution_demo.py` runs the whole pipeline headlessly over redis and prints the generated report path.
 
 
@@ -947,7 +1127,7 @@ Each capturing step stores the resolution and camera properties it captures with
 
 **Owner (dropbot_preferences_ui)**
 - `VoltageFrequencyRangePreferences.traits_init()` (`models.py`) seeds any key not already in app_globals from its own (ETS-persisted) trait value.
-- `VoltageFrequencyRangePreferences._publish_to_app_globals()` — `@observe` on all six range/default traits — mirrors every change (from the preferences pane, or from any ad hoc instance such as `manual_controls/MVC.py`'s) into app_globals as `app_globals[event.name] = event.new`.
+- `VoltageFrequencyRangePreferences._publish_to_app_globals()` — `@observe` on all six range/default traits — mirrors every change (from the preferences pane, or from any other instance) into app_globals as `app_globals[event.name] = event.new`.
 - The existing `VOLTAGE_FREQUENCY_RANGE_CHANGED` topic (min/max only) is unchanged — it still drives the live QSpinBox bound updates in `dropbot_status_and_controls/dock_pane.py`.
 
 **Reader (dropbot_status_and_controls)**
@@ -1111,7 +1291,7 @@ dropbot/signals/self_test_finished  {refused_reason, cancelled, error, verdicts}
 
 Every post: as the calibration reminder (warning, Needs attention, `pop_up` False, the same category), `thread_id` `dropbot_tools_menu.self_test_reminder`, `condition_id` `dropbot_tools_menu.self_test_needed`, help link "What does it check?" (target "DropBot self tests"). While a DropBot is connected (`DropbotToolsMenuPlugin.dropbot_connected`), the card also has the button "Open self tests", publishing RUN_SELF_TESTS_REQUEST; without one it is help-only and says to connect a DropBot first. The card is re-posted quietly through its thread whenever the connection changes.
 
-- RUN_SELF_TESTS_REQUEST "ui/dropbot_tools_menu/run_self_tests" — open the self-test window, as Tools › Dropbot › Self Tests... does (an open window comes to the front); it runs nothing by itself. Handled on the frontend by `dropbot_tools_menu` (its listener, then `GUI.invoke_later`). Payload `RunSelfTestsRequest` (no fields; `{}`), via `run_self_tests_request_publisher`. The time is kept once for any board: the frontend has no stable id for the connected DropBot.
+- RUN_SELF_TESTS_REQUEST "ui/dropbot_tools_menu/run_self_tests" — open the self-test window, as Tools › DropBot® › Self Tests... does (an open window comes to the front); it runs nothing by itself. Handled on the frontend by `dropbot_tools_menu` (its listener, then `GUI.invoke_later`). Payload `RunSelfTestsRequest` (no fields; `{}`), via `run_self_tests_request_publisher`. The time is kept once for any board: the frontend has no stable id for the connected DropBot.
 
 ### Anyone → user_help_plugin: opening a tutorial by id
 

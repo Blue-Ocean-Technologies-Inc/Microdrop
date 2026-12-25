@@ -1,18 +1,124 @@
-# **Dramatiq Package Documentation**
+# **Dramatiq in MicroDrop**
+
+The first part explains how MicroDrop uses Dramatiq. The rest is a short
+reference to the library itself.
+
+## **How MicroDrop uses Dramatiq**
+
+MicroDrop's plugins never call each other. They publish messages on topics, and
+Dramatiq carries them through Redis to every plugin that listens.
+
+```
+publish_message(message, topic)
+        │  one message, on the "default" queue
+        ▼
+message_router_actor     looks the topic up in the subscriber map (Redis)
+        │  one copy per subscriber, each on that process's own queue
+        ▼
+listener actors          _on_<last part of the topic>_triggered(message)
+```
+
+### Sending a message
+
+Everything is in `microdrop_utils/dramatiq_pub_sub_helpers.py`.
+
+```python
+from microdrop_utils.dramatiq_pub_sub_helpers import publish_message
+
+publish_message(topic=SET_VOLTAGE, message="100")
+```
+
+The message is text. For a new topic, put a Pydantic model and a
+`ValidatedTopicPublisher` beside the topic in the owning plugin's `consts.py`. It
+checks the payload and sends it as JSON; a bad payload raises
+`pydantic.ValidationError` in the sender.
+
+```python
+class PumpSpeedRequest(BaseModel):
+    ul_per_min: float
+
+pump_speed_publisher = ValidatedTopicPublisher(
+    topic=SET_PUMP_SPEED, validator_class=PumpSpeedRequest
+)
+
+pump_speed_publisher.publish({"ul_per_min": 5})
+```
+
+### Receiving messages
+
+1. **Declare the topics** in the plugin's `consts.py`: the listener's name and
+   what it listens to. `+` matches one level of a topic, and `#` all the levels
+   that follow.
+
+   ```python
+   ACTOR_TOPIC_DICT = {LISTENER_NAME: [PUMP_CONNECTED, "pump/signals/#"]}
+   ```
+
+2. **Contribute them** from the plugin. The router subscribes the listener when
+   it exists, and unsubscribes it when the plugin unloads.
+
+   ```python
+   actor_topic_routing = List([ACTOR_TOPIC_DICT], contributes_to=ACTOR_TOPIC_ROUTES)
+   ```
+
+3. **Create the listener** with
+   `generate_class_method_dramatiq_listener_actor(listener_name=…,
+   class_method=…)` from `microdrop_utils/dramatiq_controller_base.py`. The
+   method usually calls `basic_listener_actor_routine(self, message, topic)`,
+   which calls `_on_<last part of the topic>_triggered`. For
+   `pump/signals/speed_updated` that is `_on_speed_updated_triggered`. A topic
+   with no such method is ignored.
+
+4. **Remove it** in `stop()` with `unregister_dramatiq_listener_actor`.
+   Otherwise the old listener keeps answering after the plugin is loaded again.
+
+Hardware controllers use the names `on_<…>_request` and `on_<…>_signal` instead.
+
+Handlers run on Dramatiq's worker threads. To touch a widget, move to the GUI
+thread first, for example with `GUI.invoke_later`. A handler that raises is
+logged with its traceback; the message is not sent again.
+
+### The router
+
+`message_router/plugin.py` runs `MessageRouterActor`. It keeps the subscriber map
+(topic → listener and queue) in the Redis hash `microdrop:message_router_data`.
+Each MicroDrop process listens on a queue of its own (`SESSION_LISTENER_QUEUE` in
+`microdrop_utils/listener_queue.py`), so a separate frontend and backend each get
+their copy. When a process starts, it clears the queues of processes that are no
+longer running.
+
+### The broker and workers
+
+`microdrop_utils/broker_server_helpers.py` sets these up; the run scripts call it.
+
+| Function | What it does |
+|---|---|
+| `configure_dramatiq_broker` | Makes a `RedisBroker` the global broker. Call it before anything else uses `dramatiq.get_broker()` |
+| `redis_server_context` | Starts Redis if it is not running, and stops the one it started |
+| `start_workers` | Empties old queues and starts the worker threads. On a computer that joined another MicroDrop it empties nothing and serves only its own queue |
+
+The Redis address comes from `redis_settings.json` (default `127.0.0.1:6379`),
+and the worker threads and timeout from `dramatiq_settings.json` (default 4
+threads, 100 ms). Copy the matching `.example.json` to change them.
+
+Every topic, with who sends and who receives it, is in
+[MESSAGES.md](MESSAGES.md).
+
+# **Dramatiq library reference**
 
 ## **Functions**
 
-*Dramatiq.get_broker()* -> (Type: Broker) - Gets the global broker instance.
+*dramatiq.get_broker()* -> (Type: Broker) - Gets the global broker instance.
 
     If no global broker is set, a RabbitMQ broker will be returned. If the RabbitMQ dependencies are not installed, a Redis broker will be returned.
 
-*Dramatiq.set_broker(broker: Broker)* -> None - Sets the global broker instance.
+*dramatiq.set_broker(broker: Broker)* -> None - Sets the global broker instance.
 
-*Dramatiq.get_encoder()* -> (Type: Encoder) - Gets the global encoder instance.
+*dramatiq.get_encoder()* -> (Type: Encoder) - Gets the global encoder instance.
 
     Default encoder is JSONEncoder. Other option is PickleEncoder. Base class has decode and encode methods.
 
-*Dramatiq.set_encoder(encoder: Encoder)* -> None - Sets the global encoder instance.
+*dramatiq.set_encoder(encoder: Encoder)* -> None - Sets the global encoder instance.
 
 ## **Actors & Messages**
 
@@ -111,7 +217,7 @@ Encapsulates metadata about messages being sent to individual actors.
 - `args (tuple)`: Positional arguments passed to the actor.
 - `kwargs (dict)`: Keyword arguments passed to the actor.
 - `options (dict)`: Arbitrary options passed to the broker and middleware.
-- `message_id (str)`: A globally unique ID assigned to the actor.
+- `message_id (str)`: A globally unique ID assigned to the message.
 - `message_timestamp (int)`: The UNIX timestamp in milliseconds when the message was first enqueued.
 
 ### Methods
