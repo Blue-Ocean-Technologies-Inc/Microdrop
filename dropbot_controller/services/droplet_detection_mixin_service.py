@@ -274,13 +274,17 @@ class DropletDetectionMixinService(HasTraits):
         """Raise unless the board reports its high voltage output as ``enabled``.
 
         An unreadable reply is asked for again: one garbled reply must not stop
-        a protocol whose output is fine.
+        a protocol whose output is fine. A silent board is not: each read waits
+        15 s with the lock held, which a request to switch off needs.
         """
         for attempts_left in reversed(range(STATE_READ_ATTEMPTS)):
             try:
                 state = proxy.state
                 high_voltage_enabled = self._high_voltage_enabled(state)
                 break
+
+            except TimeoutError:
+                raise
 
             except Exception as read_error:
                 if not attempts_left:
