@@ -228,6 +228,10 @@ def write_protocol_file(path, data) -> None:
 
     write_atomically(target, content)
 
+    if os.name == "nt" and mode is None:
+        # A new file takes its folder's access rights there.
+        return
+
     try:
         # The atomic write's aside file is private to the user; a new protocol
         # gets the permissions of any other new file.
