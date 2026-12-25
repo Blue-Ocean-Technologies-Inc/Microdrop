@@ -78,6 +78,8 @@ class RecordHandler(BaseColumnHandler):
     Cross-step state is held in ctx.protocol.scratch[RECORDING_ACTIVE_KEY]
     so the change-detection survives across multiple steps of the same
     protocol run, and is reset cleanly between runs (scratch is per-run).
+    A preview publishes nothing and leaves that state unset, so its end hook
+    never stops a recording the user started.
 
     Note on hook ordering at protocol end: this handler shares priority 10
     with VideoHandler, which means their on_protocol_end hooks run in
@@ -122,8 +124,12 @@ class RecordHandler(BaseColumnHandler):
         """Once per run, before realtime-mode activation and logging start
         (priority 10 — the earliest pre-protocol bucket). If a recording is
         active and the operator cancels, stop the run here so the
-        lower-priority realtime/logging hooks never fire.
+        lower-priority realtime/logging hooks never fire. A preview records
+        nothing, so it leaves the user's recording running and does not ask.
         """
+        if getattr(ctx, "preview_mode", False):
+            return
+
         proceed = ctx.prompt_gui(self._check_video_recording_and_show_status_message)
 
         if not proceed:
@@ -135,6 +141,9 @@ class RecordHandler(BaseColumnHandler):
         `ctx` here is a StepContext; protocol-scoped scratch is accessed via
         `ctx.protocol.scratch`.
         """
+        if getattr(ctx.protocol, "preview_mode", False):
+            return
+
         desired = bool(row.record)
         last = bool(ctx.protocol.scratch.get(RECORDING_ACTIVE_KEY, False))
         if desired == last:

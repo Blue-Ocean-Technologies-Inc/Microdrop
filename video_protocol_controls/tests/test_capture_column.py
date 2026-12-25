@@ -584,3 +584,27 @@ def test_ack_timeout_propagates(monkeypatch):
 
     with pytest.raises(TimeoutError):
         CaptureHandler().on_post_step(_row(capture=True, capture_at=StepTime.END), ctx)
+
+
+@pytest.mark.parametrize("capture_at", CHOICES)
+def test_preview_neither_captures_nor_waits(monkeypatch, capture_at):
+    """A preview applies no camera setup, takes no picture, and waits for
+    neither the camera lead nor the ack."""
+    fired = _patched_fires(monkeypatch)
+    publisher = MagicMock()
+    monkeypatch.setattr(
+        f"{CAPTURE_COLUMN_MODULE}.camera_apply_settings_publisher", publisher
+    )
+    row = _row(capture=True, capture_at=capture_at, capture_lead_ms=5000)
+    row.capture_camera_settings = {"resolution": [1920, 1080]}
+    ctx = _ctx()
+    ctx.protocol.preview_mode = True
+    handler = CaptureHandler()
+
+    handler.on_pre_step(row, ctx)
+    handler.on_post_step(row, ctx)
+
+    assert fired == []
+    assert ctx.sleeps == []
+    publisher.publish.assert_not_called()
+    ctx.wait_for.assert_not_called()

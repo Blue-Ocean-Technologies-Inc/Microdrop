@@ -107,6 +107,7 @@ def test_on_pre_step_no_publish_when_state_unchanged_false():
     row.video = False
 
     ctx = MagicMock()
+    ctx.protocol.preview_mode = False
     ctx.protocol.scratch = {VIDEO_CAMERA_ON_KEY: False}
 
     with patch(
@@ -125,6 +126,7 @@ def test_on_pre_step_no_publish_when_state_unchanged_true():
     row.video = True
 
     ctx = MagicMock()
+    ctx.protocol.preview_mode = False
     ctx.protocol.scratch = {VIDEO_CAMERA_ON_KEY: True}
 
     with patch(
@@ -148,6 +150,7 @@ def test_on_pre_step_publishes_true_on_flip_on():
     row.video = True
 
     ctx = MagicMock()
+    ctx.protocol.preview_mode = False
     ctx.protocol.scratch = {VIDEO_CAMERA_ON_KEY: False}
 
     published = []
@@ -173,6 +176,7 @@ def test_on_pre_step_publishes_false_on_flip_off():
     row.video = False
 
     ctx = MagicMock()
+    ctx.protocol.preview_mode = False
     ctx.protocol.scratch = {VIDEO_CAMERA_ON_KEY: True}
 
     published = []
@@ -196,6 +200,7 @@ def test_on_pre_step_rearming_across_three_calls():
     handler = VideoHandler()
 
     ctx = MagicMock()
+    ctx.protocol.preview_mode = False
     ctx.protocol.scratch = {}  # empty scratch = last is False
 
     published = []
@@ -325,3 +330,17 @@ def test_camera_off_after_lead_step_when_next_step_wants_neither():
     rows = [_lead_row(), _lead_row(capture=False, capture_lead_ms=0)]
 
     assert _camera_messages(VideoHandler(), rows) == ["true", "false"]
+
+
+def test_preview_leaves_the_camera_alone():
+    """A preview turns the camera neither on nor, at its end, off."""
+    handler = VideoHandler()
+    protocol = SimpleNamespace(scratch={}, preview_mode=True)
+
+    with patch(
+        "video_protocol_controls.protocol_columns.video_column.publish_message"
+    ) as mock_pub:
+        handler.on_pre_step(_lead_row(video=True), SimpleNamespace(protocol=protocol))
+        handler.on_protocol_end(protocol)
+
+    mock_pub.assert_not_called()
